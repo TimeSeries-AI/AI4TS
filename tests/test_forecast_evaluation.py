@@ -1,0 +1,279 @@
+"""Forecast table alignment, manual scoring and test-access receipts."""
+
+import csv
+from dataclasses import replace
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from ai4ts.data_protocols.ingestion import create_ingestion_plan
+from ai4ts.data_protocols.registry import file_sha256
+from ai4ts.evaluation import FORECAST_PROTOCOL_VERSION
+from ai4ts.evaluation.positions import POSITION_KEYS, build_positions, seasonal_period
+from ai4ts.evaluation.receipts import (
+    TEST_ARTIFACTS,
+    artifact_hashes,
+    begin_test,
+    complete_test,
+    read_json,
+    write_json,
+    write_manifest,
+)
+from ai4ts.evaluation.scoring import score
+from ai4ts.evaluation.tables import (
+    prediction_table,
+    prediction_table_from_rows,
+    read_tables,
+    write_tables,
+)
+from ai4ts.evaluation.verification import verify_run, verify_score
+
+
+@pytest.fixture
+def plan_and_source(tmp_path):
+    source = tmp_path / "source.csv"
+    pd.DataFrame(
+        {"series": ["a"] * 60 + ["b"] * 60, "y": np.tile(np.arange(60, dtype=float), 2)}
+    ).to_csv(
+        source,
+        index=False,
+    )
+    plan = create_ingestion_plan(
+        source,
+        "forecasting",
+        roles={
+            "sample_id_col": "series",
+            "timestamp_col": None,
+            "label_col": None,
+            "feature_cols": ["y"],
+        },
+        split_policy="entity_chronological",
+        window_size=2,
+        horizon=2,
+        targets=["y"],
+        allow_irregular=True,
+    )
+    assert plan["status"] == "ready", plan
+    return plan, source
+
+
+def test_raw_positions_and_scores(plan_and_source, tmp_path):
+    plan, source = plan_and_source
+    raw = pd.read_csv(source)
+    missing_row = plan["split"]["rows"]["val"][-1]
+    raw.loc[missing_row, "y"] = np.nan
+    raw.to_csv(source, index=False)
+    plan = create_ingestion_plan(source, **plan["request"])
+    positions = build_positions(source, plan, "val")
+    assert not positions.mask.all()
+    np.testing.assert_allclose(
+        positions.frame["truth"],
+        raw.loc[positions.frame["target_row"], "y"],
+        equal_nan=True,
+    )
+    assert positions.sha256 != build_positions(source, plan, "test").sha256
+    assert positions.sha256 == build_positions(source, plan, "val").sha256
+
+    # Entity A has errors of (1, 3) per origin. Entity B has error 4 at every observed position.
+    errors = np.array([[1], [3]]) + np.where(
+        positions.frame["entity"].to_numpy().reshape(positions.truth.shape) == "a",
+        0,
+        np.array([[3], [1]]),
+    )
+    forecasts = positions.truth + errors
+    baseline = prediction_table(positions, positions.truth + 8)
+    rows = positions.frame[POSITION_KEYS].assign(
+        prediction=forecasts.ravel(), fallback=2
+    )
+    table = prediction_table_from_rows(positions, rows.sample(frac=1, random_state=19))
+    array = prediction_table(positions, forecasts, fallback=np.full(forecasts.shape, 2))
+    np.testing.assert_array_equal(table.values, forecasts)
+    result = score(
+        table, positions, rmse=True, persistence=baseline, training_means=True
+    )
+    assert result == score(
+        array, positions, rmse=True, persistence=baseline, training_means=True
+    )
+    n_a = int((positions.frame["entity"] == "a").sum())
+    n_b = int(positions.mask.sum()) - n_a
+    # Three complete windows per entity, except for the final missing B target.
+    assert (n_a, n_b) == (6, 5)
+    assert result["metrics"]["per_entity"]["a"]["scored_positions"] == 6
+    assert result["metrics"]["per_entity"]["b"]["scored_positions"] == 5
+    assert result["metrics"]["macro_mae"] == 3
+    assert result["metrics"]["macro_rmse"] == pytest.approx((np.sqrt(5) + 4) / 2)
+    assert result["metrics"]["micro_mae"] == pytest.approx(
+        (2 * n_a + 4 * n_b) / (n_a + n_b)
+    )
+    assert result["skill"]["macro_mae"] == 1 - 3 / 8
+    assert result["scored_entity_mean_count"] == n_a + n_b
+    assert result["fallback_count"] == len(rows)
+    with pytest.raises(ValueError, match="exactly once"):
+        prediction_table_from_rows(positions, rows.iloc[:-1])
+    with pytest.raises(ValueError, match="evaluation positions"):
+        score(replace(table, positions_sha256="different"), positions)
+
+    path = tmp_path / "forecasts.csv"
+    receipt = write_tables(path, positions, {"a": table, "persistence": baseline})
+    assert receipt["version"] == FORECAST_PROTOCOL_VERSION
+    restored = read_tables(path, positions, ["a", "persistence"], receipt=receipt)
+    verify_score(
+        result,
+        restored["a"],
+        positions,
+        rmse=True,
+        persistence=restored["persistence"],
+        training_means=True,
+    )
+    result["metrics"]["macro_mae"] += 1
+    with pytest.raises(ValueError, match="macro_mae"):
+        verify_score(
+            result,
+            restored["a"],
+            positions,
+            rmse=True,
+            persistence=restored["persistence"],
+            training_means=True,
+        )
+    path.write_bytes(path.read_bytes() + b"\n")
+    with pytest.raises(ValueError, match="protocol receipt"):
+        read_tables(path, positions, ["a", "persistence"], receipt=receipt)
+
+
+def test_heldout_intent_is_durable_and_requires_force(tmp_path):
+    write_json(tmp_path / "selection.json", {"selected_method": "persistence"})
+    manifest = {
+        "test_access": [],
+        "active_test": None,
+        "artifacts": artifact_hashes(tmp_path),
+        "commands": [],
+    }
+    write_json(tmp_path / "manifest.json", manifest)
+    manifest = begin_test(tmp_path, {"replicates": 1}, False, ["test"])
+    assert (
+        read_json(tmp_path / "manifest.json")["test_access"][0]["status"]
+        == "incomplete"
+    )
+    for name in TEST_ARTIFACTS:
+        (tmp_path / name).touch()
+    complete_test(tmp_path, manifest, {})
+    with pytest.raises(ValueError, match="already accessed"):
+        begin_test(tmp_path, {}, False, ["test"])
+    assert len(read_json(tmp_path / "manifest.json")["test_access"]) == 1
+    begin_test(tmp_path, {}, True, ["test", "--force_reevaluate"])
+    manifest = read_json(tmp_path / "manifest.json")
+    assert manifest["active_test"] == 1
+    first, repeat = manifest["test_access"]
+    assert first["status"] == "completed"
+    assert first["force_reevaluate"] is False
+    assert repeat["status"] == "incomplete"
+    assert repeat["force_reevaluate"] is True
+
+
+def test_seasonal_period_names_observation_units_and_cadence():
+    plan = {
+        "sampling": [{"regular_step_seconds": 3600}],
+        "time_basis": "regular_timestamp",
+    }
+    with pytest.raises(ValueError, match=r"plan's regular interval \(3600 seconds\)"):
+        seasonal_period(plan, "90min")
+    plan["time_basis"] = "observation_index"
+    with pytest.raises(
+        ValueError, match="set --seasonal_period to positive observation steps"
+    ):
+        seasonal_period(plan, "90min")
+
+
+@pytest.mark.parametrize(
+    ("alteration", "message"),
+    [
+        ("persistence", "persistence.validation"),
+        ("origin_row", "alignment or truth mismatch"),
+        ("hash", "protocol receipt mismatch"),
+    ],
+)
+def test_verify_run_rejects_altered_table(
+    plan_and_source, tmp_path, alteration, message
+):
+    plan, source = plan_and_source
+    positions = build_positions(source, plan, "val")
+    run = tmp_path / "run"
+    run.mkdir()
+    write_json(run / "plan.json", plan)
+    write_json(run / "run.json", {"source": str(source)})
+    write_json(run / "val_registry.json", positions.registry.to_dict())
+    table = prediction_table(positions, positions.truth + 1)
+    csv_path = run / "val_forecasts.csv"
+    receipt = write_tables(csv_path, positions, {"persistence": table})
+    write_json(
+        run / "selection.json",
+        {
+            "status": "baseline_selected",
+            "selected_method": "persistence",
+            "baselines": [
+                {
+                    "method": "persistence",
+                    "n_parameters": 0,
+                    "validation": score(table, positions)["metrics"],
+                }
+            ],
+            "candidates": [],
+            "protocol": {
+                "version": FORECAST_PROTOCOL_VERSION,
+                "positions_sha256": positions.sha256,
+                "seasonal_period": {"steps": 2},
+            },
+        },
+    )
+    state = {
+        "commands": [],
+        "identity": {
+            "versions": {},
+            "device": "cpu",
+            "seed": 1,
+            "source_sha256": file_sha256(source),
+            "plan_sha256": file_sha256(run / "plan.json"),
+        },
+    }
+    write_manifest(run, state, None, [], receipt)
+    assert verify_run(run)["status"] == "verified"
+
+    # Reseal file hashes so each mutation reaches the protocol's semantic checks.
+    if alteration == "hash":
+        receipt["table_sha256"] = "0" * 64
+    else:
+        with csv_path.open(newline="", encoding="utf-8") as stream:
+            rows = list(csv.DictReader(stream))
+        rows[0][alteration] = "999"
+        with csv_path.open("w", newline="", encoding="utf-8") as stream:
+            writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
+            writer.writeheader()
+            writer.writerows(rows)
+        receipt["table_sha256"] = file_sha256(csv_path)
+    write_manifest(run, state, None, [], receipt)
+    with pytest.raises(ValueError, match=message):
+        verify_run(run)
+
+
+def test_prediction_csv_preserves_float64_bits(plan_and_source, tmp_path):
+    plan, source = plan_and_source
+    positions = build_positions(source, plan, "val")
+    values = np.array(
+        [
+            -0.0,
+            np.nextafter(0.0, 1.0),
+            np.finfo(np.float64).tiny,
+            np.nextafter(1.0, 0.0),
+            np.nextafter(1.0, 2.0),
+            np.finfo(np.float64).max,
+        ]
+    )
+    forecasts = np.resize(values, positions.truth.shape)
+    path = tmp_path / "forecasts.csv"
+    receipt = write_tables(
+        path, positions, {"model": prediction_table(positions, forecasts)}
+    )
+    actual = read_tables(path, positions, ["model"], receipt=receipt)["model"].values
+    assert actual.dtype == np.float64
+    np.testing.assert_array_equal(actual.view(np.uint64), forecasts.view(np.uint64))

@@ -1,0 +1,268 @@
+"""Row-preserving UTC timestamp composition and independent lineage verification."""
+
+# Created by Wenjie Du <wdu@time-series.ai>
+# SPDX-License-Identifier: Apache-2.0
+
+import csv
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+from shlex import join
+from tempfile import TemporaryDirectory
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+import pandas as pd
+
+from ..contracts.csv_records import csv_header, csv_records
+from ..contracts.limits import MAX_CSV_BYTES, MAX_DECLARATION_BYTES, MAX_SOURCE_CELLS, REDUCE_SOURCE, enforce_limit
+from ..preparation.ingestion_plans import DATE_PARTS
+from ..preparation.registry import file_sha256
+
+SCHEMA = "timeseries-date-part-composition-v1"
+
+
+UTC = timezone.utc
+
+
+INTEGER = re.compile(r"[+-]?[0-9]+")
+
+
+def _utc_timestamp(values, zone):
+    parts = {}
+    for part, value in values:
+        value = value.strip()
+        if not INTEGER.fullmatch(value):
+            raise ValueError(f"Expected an integer {part} date part")
+        parts[part] = int(value)
+    try:
+        wall_time = datetime(**parts)
+    except ValueError as error:
+        raise ValueError(f"Invalid date parts: {error}") from error
+    first, second = wall_time.replace(tzinfo=zone, fold=0), wall_time.replace(tzinfo=zone, fold=1)
+    instant = first.astimezone(UTC)
+    if first.utcoffset() != second.utcoffset():
+        alternate = second.astimezone(UTC)
+        if all(t.astimezone(zone).replace(tzinfo=None) == wall_time for t in (instant, alternate)):
+            raise ValueError(f"Ambiguous local time {wall_time} in {zone.key}")
+        raise ValueError(f"Nonexistent local time {wall_time} in {zone.key}")
+    return instant.isoformat(timespec="seconds").removesuffix("+00:00") + "Z"
+
+
+def _normalize_timestamp(raw, zone):
+    try:
+        value = raw.strip()
+        if not re.match(r"[0-9]{4}-[0-9]{2}-[0-9]{2}(?:[T ]|$)", value):
+            raise ValueError
+        stamp = pd.to_datetime(value, format="ISO8601")
+    except ValueError as error:
+        raise ValueError(f"Invalid timestamp {raw!r}; use an ISO 8601 date and time") from error
+    if stamp.tzinfo is None:
+        if zone is None:
+            raise ValueError("Declare --timezone for naive timestamps")
+        try:
+            stamp = stamp.tz_localize(zone, ambiguous="raise", nonexistent="raise")
+        except Exception as error:
+            raise ValueError(f"Invalid, ambiguous or nonexistent local timestamp {raw!r}: {error}") from error
+    return stamp.tz_convert("UTC").as_unit("ns").isoformat().removesuffix("+00:00") + "Z"
+
+
+def _compose(sources, date_parts, zone_name, timestamp, emit, *, timestamp_column=None, sample_id=None):
+    if (date_parts is None) == (timestamp_column is None):
+        raise ValueError("Provide exactly one of --date-parts and --timestamp-column")
+    if date_parts is not None:
+        columns = [c for c in date_parts if c]
+        if (
+            not 4 <= len(date_parts) <= len(DATE_PARTS)
+            or not all(date_parts[:4])
+            or len(set(columns)) != len(columns)
+            or (len(date_parts) > 4 and not date_parts[-1])
+        ):
+            raise ValueError("Declare distinct year,month,day,hour[,minute[,second]] columns in that order")
+        if sample_id is not None:
+            raise ValueError("--sample-id requires --timestamp-column")
+        if not zone_name:
+            raise ValueError("Declare --timezone for naive date parts")
+    if not isinstance(timestamp, str) or not timestamp.strip():
+        raise ValueError("Choose a nonempty output timestamp column")
+    try:
+        zone = ZoneInfo(zone_name) if zone_name else None
+    except (ValueError, ZoneInfoNotFoundError) as error:
+        raise ValueError(f"Unknown IANA timezone: {zone_name}") from error
+
+    bindings, header, seen = [], None, set()
+    seen_times = set()
+    total_rows = total_bytes = 0
+    for source in sources:
+        path = Path(source).absolute()
+        if path.is_symlink() or not path.is_file():
+            raise ValueError(f"Missing or unsafe source CSV: {path}")
+        path = path.resolve()
+        if path in seen:
+            raise ValueError(f"Duplicate source CSV: {path}")
+        seen.add(path)
+        total_bytes += path.stat().st_size
+        enforce_limit(total_bytes, MAX_CSV_BYTES, "Combined composition input", "bytes", REDUCE_SOURCE)
+        digest = file_sha256(path)
+        with path.open(encoding="utf-8-sig", newline="") as stream:
+            reader = csv.reader(stream, strict=True)
+            current = csv_header(reader)
+            if header is None:
+                header = current
+                if timestamp in header and timestamp != timestamp_column:
+                    raise ValueError("Output timestamp column already exists. Choose a new name with --timestamp")
+                if timestamp_column is None:
+                    missing = [c for c in columns if c not in header]
+                    if missing:
+                        raise ValueError(f"Missing date-part columns: {missing}")
+                    indices = [(part, header.index(col)) for part, col in zip(DATE_PARTS, date_parts) if col]
+                    output_header = [*header, timestamp]
+                else:
+                    if timestamp_column not in header:
+                        raise ValueError(f"Set --timestamp-column to a source header; {timestamp_column!r} is missing")
+                    if sample_id is not None and (sample_id not in header or sample_id == timestamp_column):
+                        raise ValueError("Set --sample-id to an entity column distinct from --timestamp-column")
+                    time_index = header.index(timestamp_column)
+                    entity_index = header.index(sample_id) if sample_id is not None else None
+                    output_header = header.copy()
+                    output_header[time_index] = timestamp
+                emit(output_header)
+            elif current != header:
+                raise ValueError(f"Composition inputs must have exactly the same ordered columns: {path}")
+            start = total_rows
+            for row in csv_records(reader, len(header)):
+                total_rows += 1
+                enforce_limit(
+                    total_rows * len(output_header),
+                    MAX_SOURCE_CELLS,
+                    "Composition output",
+                    "cells",
+                    REDUCE_SOURCE,
+                )
+                try:
+                    if timestamp_column is None:
+                        row.append(_utc_timestamp(((part, row[i]) for part, i in indices), zone))
+                    else:
+                        value = _normalize_timestamp(row[time_index], zone)
+                        entity = row[entity_index] if entity_index is not None else None
+                        key = (entity, value)
+                        if key in seen_times:
+                            raise ValueError(
+                                f"Duplicate composition timestamp {value} in entity {entity!r}; "
+                                "resolve the duplicate in the source CSVs or confirm the entity column with --sample-id"
+                            )
+                        seen_times.add(key)
+                        row[time_index] = value
+                except (ValueError, OverflowError) as error:
+                    raise ValueError(f"{path.name}, source row {total_rows - start - 1}: {error}") from error
+                emit(row)
+        if total_rows == start:
+            raise ValueError(f"CSV must contain data: {path}")
+        if file_sha256(path) != digest:
+            raise ValueError(f"Source changed during composition: {path}")
+        bindings.append({"path": str(path), "sha256": digest, "rows": total_rows - start, "output_start": start})
+    if not bindings:
+        raise ValueError("Provide at least one input CSV")
+    clock = (
+        {"date_parts": list(date_parts)}
+        if timestamp_column is None
+        else {"timestamp_column": timestamp_column, "sample_id_col": sample_id}
+    )
+    return dict(
+        schema=SCHEMA,
+        status="success",
+        sources=bindings,
+        **clock,
+        timezone=zone_name,
+        timestamp_col=timestamp,
+        rows=total_rows,
+    )
+
+
+def compose_date_parts(
+    sources, date_parts=None, timezone=None, timestamp=None, output=None, *, timestamp_column=None, sample_id=None
+):
+    """Write a new time-composition result with a compact, lossless row map."""
+    from .artifacts import write_json
+
+    if timestamp is None:
+        timestamp = "timestamp" if timestamp_column is None else timestamp_column
+    if output is None:
+        raise ValueError("Choose a composition --output directory")
+    root = Path(output).absolute()
+    if root.exists() or root.is_symlink():
+        raise FileExistsError(f"Choose a new composition output directory: {root}")
+    root.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=root.parent) as scratch:
+        data, manifest = Path(scratch) / "data.csv", Path(scratch) / "result.json"
+        with data.open("x", encoding="utf-8", newline="") as stream:
+            result = _compose(
+                sources,
+                date_parts,
+                timezone,
+                timestamp,
+                csv.writer(stream).writerow,
+                timestamp_column=timestamp_column,
+                sample_id=sample_id,
+            )
+        enforce_limit(data.stat().st_size, MAX_CSV_BYTES, "Composed CSV", "bytes", REDUCE_SOURCE)
+        result["derived_sha256"] = file_sha256(data)
+        write_json(manifest, result)
+        enforce_limit(
+            manifest.stat().st_size,
+            MAX_DECLARATION_BYTES,
+            "Composition manifest",
+            "bytes",
+            "Use fewer input CSVs",
+        )
+        root.mkdir()
+        data.rename(root / data.name)
+        manifest.rename(root / manifest.name)
+    return _response(result, root)
+
+
+def _response(result, root):
+    response = dict(**result, data=str(root / "data.csv"), result=str(root))
+    if "timestamp_column" in result:
+        args = ["ai4ts-cli", "data", "temporal", "compose"]
+        for source in result["sources"]:
+            args.extend(("--input", source["path"]))
+        args.extend(("--timestamp-column", result["timestamp_column"]))
+        for option, field in (
+            ("--timezone", "timezone"),
+            ("--timestamp", "timestamp_col"),
+            ("--sample-id", "sample_id_col"),
+        ):
+            if result[field] is not None:
+                args.extend((option, result[field]))
+        response["command"] = join([*args, "--output", str(root), "--json"])
+    return response
+
+
+def verify_date_parts(root, data, saved):
+    """Recompute the timestamp and row map against the original CSV files."""
+    enforce_limit(data.stat().st_size, MAX_CSV_BYTES, "Composed CSV", "bytes", REDUCE_SOURCE)
+    digest = file_sha256(data)
+    if digest != saved["derived_sha256"]:
+        raise ValueError("Composition output hash differs")
+    with data.open(encoding="utf-8", newline="") as stream:
+        reader = csv.reader(stream, strict=True)
+
+        def require_row(expected):
+            if next(reader, None) != expected:
+                raise ValueError("Composition output row or timestamp differs from source")
+
+        verified = _compose(
+            [source["path"] for source in saved["sources"]],
+            saved.get("date_parts"),
+            saved["timezone"],
+            saved["timestamp_col"],
+            require_row,
+            timestamp_column=saved.get("timestamp_column"),
+            sample_id=saved.get("sample_id_col"),
+        )
+        if next(reader, None) is not None:
+            raise ValueError("Composition output has extra rows")
+    verified["derived_sha256"] = digest
+    if verified != saved or file_sha256(data) != digest:
+        raise ValueError("Composition source identity or row mapping differs")
+    return _response(verified, root)

@@ -1,0 +1,143 @@
+"""Read and validate input sources for exact joins."""
+
+# Created by Wenjie Du <wdu@time-series.ai>
+# SPDX-License-Identifier: Apache-2.0
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+from ..contracts.limits import (
+    MAX_CSV_BYTES,
+    MAX_DECLARATION_BYTES,
+    MAX_DERIVED_CSV_BYTES,
+    MAX_MERGE_CONTRIBUTION_REFERENCES,
+    MAX_MERGE_SOURCES,
+    MAX_SOURCE_CELLS,
+    MAX_TRANSFORM_FEATURE_CELLS,
+    MAX_TRANSFORM_ROWS,
+    REDUCE_SOURCE,
+    enforce_limit,
+)
+from ..metadata.feature_semantics import prepare_feature_semantics
+from ..temporal.sources import Clarification, _source
+
+LIMITS = {
+    "input_bytes": 2 * MAX_CSV_BYTES,
+    "source_cells": MAX_SOURCE_CELLS,
+    "output_rows": MAX_TRANSFORM_ROWS,
+    "feature_cells": MAX_TRANSFORM_FEATURE_CELLS,
+    "output_bytes": MAX_DERIVED_CSV_BYTES,
+    "output_cells": MAX_SOURCE_CELLS,
+    "contribution_references": MAX_MERGE_CONTRIBUTION_REFERENCES,
+    "declaration_bytes": MAX_DECLARATION_BYTES,
+}
+
+
+FIELDS = {
+    "source_id",
+    "path",
+    "roles",
+    "timezone",
+    "feature_units",
+    "retain_columns",
+    "drop_columns",
+    "reshape_result",
+    "temporal_result",
+}
+
+
+def safe_path(value):
+    """Reject symlinks in the complete explicitly supplied local path."""
+    path = Path(value).absolute()
+    if any(p.is_symlink() for p in (path, *path.parents)):
+        raise ValueError("Source/result path symlinks are unsupported")
+    return path.resolve()
+
+
+def _parents(sources):
+    """Check the fixed four-branch shape before any inspector can recurse."""
+    from ..temporal.artifact_files import _json
+
+    seen = set()
+    for source in sources:
+        refs = [key for key in ("reshape_result", "temporal_result") if source.get(key) is not None]
+        if len(refs) > 1:
+            raise ValueError("Choose one derived parent per source")
+        if not refs:
+            continue
+        kind = refs[0]
+        ref = source[kind]
+        root = safe_path(ref["path"] if isinstance(ref, dict) else ref)
+        if str(root) in seen:
+            raise ValueError("Duplicate/cyclic parent directory")
+        seen.add(str(root))
+        plan = _json(root, "plan.json")
+        if plan.get("merge_result") or plan.get("request", {}).get("merge_result"):
+            raise ValueError("Nested merge parents are unsupported")
+        expected = "timeseries-temporal-plan-v1" if kind == "temporal_result" else "timeseries-reshape-plan-v1"
+        if plan.get("schema") != expected:
+            raise ValueError("Unsupported parent shape")
+        prior = plan.get("reshape_result")
+        if prior:
+            ancestor = safe_path(prior["path"])
+            if str(ancestor) in seen:
+                raise ValueError("Duplicate/cyclic parent directory")
+            seen.add(str(ancestor))
+            if _json(ancestor, "plan.json").get("schema") != "timeseries-reshape-plan-v1":
+                raise ValueError("Unsupported reshape ancestor")
+    enforce_limit(len(seen), 2 * MAX_MERGE_SOURCES, "Merge ancestry", "results", "Use fewer derived inputs")
+
+
+def _inputs(sources, snapshots=None):
+    from ..temporal.time_basis import _derived
+
+    _parents(sources)
+    prepared = []
+    total_bytes = total_cells = 0
+    for item in sources:
+        if not isinstance(item, dict) or set(item) - FIELDS:
+            raise ValueError("Unsupported source declaration fields")
+        source_id = item.get("source_id")
+        if not isinstance(source_id, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,63}", source_id):
+            raise ValueError("source_id must be a safe unique identifier")
+        path = safe_path(snapshots[source_id] if snapshots is not None else item["path"])
+        roles = item.get("roles")
+        derived = _derived(path, roles, item.get("temporal_result"), item.get("reshape_result"))
+        if derived:
+            roles = derived["roles"]
+        if not roles or not roles.get("feature_cols"):
+            raise Clarification(f"Confirm roles for source {source_id}")
+        frame, roles, facts, times = _source(path, roles, item.get("timezone"))
+        total_bytes += facts["bytes"]
+        total_cells += facts["rows"] * len(facts["columns"])
+        enforce_limit(total_bytes, LIMITS["input_bytes"], "Combined merge input", "bytes", REDUCE_SOURCE)
+        enforce_limit(total_cells, LIMITS["source_cells"], "Combined merge input", "cells", REDUCE_SOURCE)
+        state = prepare_feature_semantics(
+            item.get("feature_units"),
+            roles["feature_cols"],
+            facts["sha256"],
+            derived["feature_semantics"] if derived else None,
+        )
+        index = {}
+        for row in frame.index:
+            entity = str(frame.at[row, roles["sample_id_col"]]) if roles["sample_id_col"] else "0"
+            key = (entity, times[row])
+            if key in index:
+                raise ValueError(f"Duplicate physical key in {source_id}: rows {index[key]} and {row}")
+            index[key] = int(row)
+        prepared.append(
+            {
+                "source_id": source_id,
+                "frame": frame,
+                "roles": roles,
+                "facts": facts,
+                "times": times,
+                "index": index,
+                "semantics": state,
+                "derived": derived,
+                "path": path,
+            }
+        )
+    return prepared

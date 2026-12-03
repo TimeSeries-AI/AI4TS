@@ -1,0 +1,231 @@
+"""Bind fixed-shape sample data to disjoint training, validation and test roles."""
+
+# SPDX-License-Identifier: BSD-3-Clause
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+from sklearn.model_selection import (
+    GroupShuffleSplit,
+    StratifiedGroupKFold,
+    train_test_split,
+)
+
+from ai4ts.data_protocols.preparation.registry import file_sha256
+
+from . import CLASSIFICATION_PROTOCOL_VERSION, CLUSTERING_PROTOCOL_VERSION
+from .receipts import read_json
+
+VERSIONS = {
+    "classification": CLASSIFICATION_PROTOCOL_VERSION,
+    "clustering": CLUSTERING_PROTOCOL_VERSION,
+}
+
+
+@dataclass(frozen=True)
+class SampleSplit:
+    """Candidate input in plan order, with training/validation labels for classifiers."""
+
+    values: np.ndarray
+    labels: np.ndarray | None
+
+
+def _source(source):
+    source = Path(source)
+    metadata = read_json(source)
+    if not isinstance(metadata, dict) or not isinstance(metadata.get("values"), str):
+        raise TypeError("An input JSON manifest must specify a values NPY file.")
+    values = (source.parent / metadata["values"]).resolve()
+    return metadata, values
+
+
+def _array(path):
+    values = np.load(path, mmap_mode="r", allow_pickle=False)
+    if not isinstance(values, np.memmap) or values.ndim != 3 or not all(values.shape):
+        raise ValueError("Expected a nonempty (sample, time, feature) NPY array.")
+    if values.dtype.kind not in "iuf":
+        raise ValueError("Sample measurements must be real numbers.")
+    return values
+
+
+def _column(metadata, name, count, default=None):
+    column = metadata.get(name, default)
+    if column is not None and (not isinstance(column, list) or len(column) != count):
+        raise ValueError(f"{name} must have one entry per sample.")
+    return column
+
+
+def _identifiers(metadata, count):
+    ids = _column(metadata, "sample_ids", count, [str(i) for i in range(count)])
+    entities = _column(metadata, "entities", count, ids)
+    if any(type(value) is not str or not value for value in [*ids, *entities]) or len(set(ids)) != count:
+        raise ValueError("Sample IDs must be unique, and entity and sample IDs must be nonempty strings.")
+    return ids, np.asarray(entities)
+
+
+def _labels(metadata, count):
+    labels = _column(metadata, "labels", count)
+    if labels is not None and not (
+        all(type(value) is int for value in labels) or all(type(value) is str and value for value in labels)
+    ):
+        raise ValueError("Labels must be all integers or all nonempty strings.")
+    return labels
+
+
+def _divide(indices, groups, fraction, seed, labels=None):
+    if labels is None:
+        fit, heldout = next(
+            GroupShuffleSplit(n_splits=1, test_size=fraction, random_state=seed).split(indices, groups=groups[indices])
+        )
+        return indices[fit], indices[heldout], "none"
+
+    labels = np.asarray(labels)[indices]
+    entities, inverse = np.unique(groups[indices], return_inverse=True)
+    group_labels = {}
+    mixed = False
+    for group, label in zip(inverse, labels, strict=True):
+        mixed |= group_labels.setdefault(group, label) != label
+    if mixed:
+        strategy = StratifiedGroupKFold(n_splits=max(2, round(1 / fraction)), shuffle=True, random_state=seed)
+        fit, heldout = next(strategy.split(indices, labels, inverse))
+        return indices[fit], indices[heldout], "stratified_group_fold"
+
+    fit, heldout = train_test_split(
+        np.arange(len(entities)),
+        test_size=fraction,
+        random_state=seed,
+        stratify=[group_labels[i] for i in range(len(entities))],
+    )
+    return (
+        indices[np.isin(inverse, fit)],
+        indices[np.isin(inverse, heldout)],
+        "stratified_entity",
+    )
+
+
+def create_plan(
+    source,
+    task,
+    *,
+    seed=2024,
+    validation_fraction=0.2,
+    test_fraction=0.2,
+    n_clusters=None,
+):
+    """Plan the sample split before fitting any candidate."""
+    if task not in VERSIONS:
+        raise ValueError(f"Unknown sample evaluation task: {task!r}.")
+    if not 0 < validation_fraction < 1 or not 0 < test_fraction < 1:
+        raise ValueError("Split fractions must be between zero and one.")
+    source = Path(source)
+    metadata, path = _source(source)
+    shape = _array(path).shape
+    count = shape[0]
+    _, groups = _identifiers(metadata, count)
+    labels = _labels(metadata, count)
+    if task == "classification" and labels is None:
+        raise ValueError("Classification requires one label per sample.")
+    provided = _column(metadata, "split", count)
+    if provided is None:
+        pool, test, _ = _divide(np.arange(count), groups, test_fraction, seed)
+    else:
+        if set(provided) != {"train", "test"}:
+            raise ValueError("The supplied split must contain train and test roles.")
+        roles = np.asarray(provided)
+        pool, test = np.flatnonzero(roles == "train"), np.flatnonzero(roles == "test")
+        if set(groups[pool]) & set(groups[test]):
+            raise ValueError("The supplied train/test split has entities in both roles.")
+    train, val, stratification = _divide(
+        pool,
+        groups,
+        validation_fraction,
+        seed,
+        labels if task == "classification" else None,
+    )
+    classes = sorted({labels[i] for i in train}) if labels is not None else []
+    if task == "classification" and (len(classes) < 2 or any(labels[i] not in classes for i in val)):
+        raise ValueError("Training must include at least two classes and every validation class.")
+    cluster_basis = None
+    if task == "clustering":
+        if labels is not None:
+            if n_clusters is not None and n_clusters != len(classes):
+                raise ValueError("n_clusters must agree with the number of training classes.")
+            n_clusters = len(classes)
+        cluster_basis = "training labels" if labels is not None else "user"
+        if type(n_clusters) is not int or not 2 <= n_clusters <= len(train):
+            raise ValueError("Set n_clusters between two and the number of training samples.")
+    elif n_clusters is not None:
+        raise ValueError("n_clusters applies only to clustering.")
+    return {
+        "protocol": task,
+        "version": VERSIONS[task],
+        "source_sha256": file_sha256(source),
+        "values_sha256": file_sha256(path),
+        "shape": list(shape),
+        "seed": seed,
+        "split_basis": "provided train/test" if provided is not None else "entity",
+        "stratification": stratification,
+        "validation_fraction": validation_fraction,
+        "test_fraction": test_fraction if provided is None else None,
+        "roles": {
+            "train": sorted(train.tolist()),
+            "val": sorted(val.tolist()),
+            "test": sorted(test.tolist()),
+        },
+        "classes": classes if task == "classification" else [],
+        "n_clusters": n_clusters,
+        "cluster_count_basis": cluster_basis,
+        "has_labels": labels is not None,
+    }
+
+
+def validate_source(source, plan):
+    """Authenticate both source files and reproduce the planned split."""
+    task = plan["protocol"]
+    if plan["version"] != VERSIONS.get(task) or file_sha256(source) != plan["source_sha256"]:
+        raise ValueError("Sample source or protocol version does not match the plan.")
+    actual = create_plan(
+        source,
+        task,
+        seed=plan["seed"],
+        validation_fraction=plan["validation_fraction"],
+        test_fraction=plan["test_fraction"] or 0.2,
+        n_clusters=plan["n_clusters"],
+    )
+    if actual["values_sha256"] != plan["values_sha256"]:
+        raise ValueError("Sample values SHA-256 mismatch. Restore the bound NPY file.")
+    if actual != plan:
+        raise ValueError("Sample split does not match the bound source and settings.")
+
+
+def role_keys(source, plan, role):
+    """Return sample IDs and ground truth for one scoring role."""
+    metadata, _ = _source(source)
+    count = plan["shape"][0]
+    ids, _ = _identifiers(metadata, count)
+    indices = plan["roles"][role]
+    truth = None
+    if plan["has_labels"]:
+        labels = _labels(metadata, count)
+        role_labels = [labels[i] for i in indices]
+        if plan["protocol"] == "classification":
+            codes = {label: i for i, label in enumerate(plan["classes"])}
+            if any(label not in codes for label in role_labels):
+                raise ValueError(f"The {role} split has classes absent from train.")
+            truth = np.asarray([codes[label] for label in role_labels], dtype=int)
+        else:
+            truth = np.asarray(role_labels)
+    return tuple(ids[i] for i in indices), truth
+
+
+def load_split(source, plan, role):
+    """Load only one role's measurements. Clustering never receives labels."""
+    _, path = _source(source)
+    values = _array(path)[plan["roles"][role]]
+    if np.isinf(values).any():
+        raise ValueError("Sample measurements may use NaN for missing values, but cannot contain infinity.")
+    labels = role_keys(source, plan, role)[1] if plan["protocol"] == "classification" and role != "test" else None
+    return SampleSplit(values, labels)

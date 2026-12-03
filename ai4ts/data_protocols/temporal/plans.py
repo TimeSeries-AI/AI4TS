@@ -1,0 +1,393 @@
+"""Explicit, source-bound physical-time preparation; no imputation or estimators."""
+
+# Created by Wenjie Du <wdu@time-series.ai>
+# SPDX-License-Identifier: Apache-2.0
+
+from __future__ import annotations
+
+import copy
+
+import pandas as pd
+
+from ..contracts.fingerprints import content_sha256
+from ..contracts.limits import (
+    MAX_CONTRIBUTION_REFERENCES,
+    MAX_DERIVED_CSV_BYTES,
+    MAX_SOURCE_CELLS,
+    MAX_TRANSFORM_FEATURE_CELLS,
+    MAX_TRANSFORM_ROWS,
+    REDUCE_TRANSFORM,
+    enforce_limit,
+    temporal_limit_remedy,
+)
+from ..metadata.feature_semantics import prepare_feature_semantics
+from ..metadata.semantic_identity import preparation_plan_identity, producer_provenance
+from ..preparation.ingestion_plans import inspect_csv
+from ..preparation.registry import file_sha256
+from .results import (
+    inspect_temporal_result as inspect_temporal_result,
+)
+from .results import (
+    run_temporal_preprocessing as run_temporal_preprocessing,
+)
+from .results import (
+    temporal_context as temporal_context,
+)
+from .sources import ROLES, Clarification, _confirmed, _duration, _partition, _role, _source, declaration
+from .sources import (
+    _timestamps as _timestamps,
+)
+from .sources import (
+    iso as iso,
+)
+
+PLAN_SCHEMA = "timeseries-temporal-plan-v1"
+
+
+RESULT_SCHEMA = "timeseries-temporal-result-v1"
+
+
+# Bump on changed output for a valid input. Keep old versions verifiable with their original checks.
+TEMPORAL_SEMANTICS = "temporal-1"
+
+
+TEMPORAL_RESULT_VERSIONS = ("temporal-1",)
+
+
+LIMITS = {
+    "output_rows": MAX_TRANSFORM_ROWS,
+    "feature_cells": MAX_TRANSFORM_FEATURE_CELLS,
+    "contribution_references": MAX_CONTRIBUTION_REFERENCES,
+}
+
+
+def create_temporal_plan(
+    csv_path,
+    mode=None,
+    roles=None,
+    frequency=None,
+    timezone=None,
+    origin="epoch",
+    duplicate_policy="error",
+    reducers=None,
+    drop_columns=None,
+    feature_units=None,
+    confirmed_plan=None,
+    split_plan=None,
+    execution_identity=None,
+    reshape_result=None,
+    merge_result=None,
+    *,
+    _preview_temporal_result=None,
+    _identity=None,
+):
+    """Plan explicit time operations without producing transformed numerical data.
+
+    Parameters
+    ----------
+    csv_path : str or Path
+        Bounded source wide CSV; never modified.
+    mode : str or None
+        normalize, regularize, or aggregate.
+    roles : dict or None
+        Confirmed entity, timestamp, ordered features and optional label.
+    frequency, timezone, origin : str or None
+        Fixed duration, naive-clock interpretation and shared grid anchor.
+    duplicate_policy : str
+        error, keep-first, or keep-last, applied to complete records.
+    reducers : dict or None
+        Explicit feature-to-mean/sum/last mapping for aggregation.
+    drop_columns : list or None
+        Explicitly excluded non-role metadata columns.
+    feature_units : dict or None
+        Source-bound unit declaration; absent units remain unknown.
+    confirmed_plan, split_plan : dict, str or None
+        Source-matching semantic declaration and optional ready ingestion split.
+    execution_identity : dict or None
+        Optional caller identity, in addition to the temporal semantic version.
+    reshape_result : str, dict or None
+        Verified long-to-wide parent; no fitted state or old split is inherited.
+    merge_result : str, dict or None
+        Unique verified unsplit merge parent, preserved by the temporal result.
+
+    Returns
+    -------
+    dict
+        Content-bound ready, needs_clarification or blocked plan.
+    """
+    request = {
+        "mode": mode,
+        "roles": copy.deepcopy(roles),
+        "frequency": frequency,
+        "timezone": timezone,
+        "origin": origin,
+        "duplicate_policy": duplicate_policy,
+        "reducers": copy.deepcopy(reducers),
+        "drop_columns": copy.deepcopy(drop_columns),
+        "feature_units": copy.deepcopy(feature_units),
+        "confirmed_plan": declaration(confirmed_plan) if confirmed_plan is not None else None,
+        "split_plan": declaration(split_plan) if split_plan is not None else None,
+        "execution_identity": copy.deepcopy(execution_identity),
+    }
+    plan = dict(
+        schema=PLAN_SCHEMA,
+        status="needs_clarification",
+        request=request,
+        unresolved=[],
+        errors=[],
+        limits=dict(LIMITS),
+        budget={"run_seconds": 60, "inspect_seconds": 30},
+        **(
+            _identity
+            if _identity is not None
+            else {"semantic_version": TEMPORAL_SEMANTICS, "producer": producer_provenance()}
+        ),
+    )
+    try:
+        facts = inspect_csv(csv_path)
+        plan["source"] = {k: facts[k] for k in ("sha256", "bytes", "rows", "columns")}
+        prior = _confirmed(request["confirmed_plan"], facts) if confirmed_plan is not None else None
+        if roles is None and prior:
+            roles = prior["roles"]
+        derived = None
+        if reshape_result is not None and merge_result is not None:
+            raise ValueError("Choose one top-level derived reference")
+        if reshape_result is not None or merge_result is not None:
+            from .time_basis import _derived
+
+            derived = _derived(csv_path, roles, reshape_result=reshape_result, merge_result=merge_result)
+            roles = derived["roles"]
+            key = "merge_result" if merge_result is not None else "reshape_result"
+            request[key] = derived["reference"]
+            plan[key] = derived["reference"]
+        if not roles or roles.get("feature_cols") is None:
+            raise Clarification("Confirm entity, physical timestamp and ordered measurement roles")
+        if timezone is None and prior:
+            timezone = prior.get("request", {}).get("timezone")
+            request["timezone"] = timezone
+        if mode is None:
+            raise Clarification("Choose normalize, regularize or aggregate")
+        if mode not in ("normalize", "regularize", "aggregate"):
+            raise ValueError("Unsupported temporal mode")
+        if duplicate_policy not in ("error", "keep-first", "keep-last"):
+            raise ValueError("Unsupported duplicate policy")
+        source, roles, observed, times = _source(csv_path, roles, timezone)
+        if observed["sha256"] != facts["sha256"]:
+            raise ValueError("Source changed while planning")
+        plan["roles"] = roles
+        if mode != "normalize" and frequency is None:
+            raise Clarification("Declare the target fixed-duration frequency")
+        step = _duration(frequency) if mode != "normalize" else None
+        if mode == "normalize" and (frequency is not None or reducers):
+            raise ValueError("normalize does not accept frequency or reducers")
+        anchor = pd.Timestamp("1970-01-01T00:00:00Z") if origin == "epoch" else pd.Timestamp(origin)
+        if anchor.tzinfo is None or pd.isna(anchor):
+            raise ValueError("origin must be epoch or an explicit timezone-aware instant")
+        anchor = int(anchor.tz_convert("UTC").as_unit("ns").value)
+        if mode == "aggregate" and reducers is None:
+            raise Clarification("Declare mean, sum or last for each selected feature")
+        if mode == "aggregate" and (
+            not isinstance(reducers, dict)
+            or set(reducers) != set(roles["feature_cols"])
+            or any(v not in ("mean", "sum", "last") for v in reducers.values())
+        ):
+            raise ValueError("reducers must name every selected feature with mean, sum or last")
+        if mode != "aggregate" and reducers:
+            raise ValueError("reducers require aggregate mode")
+        dropped = drop_columns or []
+        special = [roles[k] for k in ROLES if k != "feature_cols" and roles[k] is not None]
+        if (
+            not isinstance(dropped, list)
+            or len(set(dropped)) != len(dropped)
+            or not set(dropped).issubset(source.columns)
+            or set(dropped) & set(special + roles["feature_cols"])
+        ):
+            raise ValueError("drop_columns may only explicitly exclude non-role metadata")
+        output_columns = [c for c in source.columns if c not in dropped]
+        metadata = [c for c in source.columns if c not in special + roles["feature_cols"] + dropped]
+        if roles["label_col"]:
+            metadata.append(roles["label_col"])
+        donor, _assignment, boundaries = _partition(source, roles, times, request["split_plan"], csv_path)
+        groups = []
+        total = 0
+        estimated_bytes = sum(2 * len(c.encode("utf-8")) + 3 for c in output_columns)
+        refs = 0
+        grid_remedy = temporal_limit_remedy(REDUCE_TRANSFORM, _preview_temporal_result, grid=True)
+        rows_by_role = {name: [] for name in ("train", "val", "test")}
+        grouped = source.groupby(roles["sample_id_col"], sort=False) if roles["sample_id_col"] else [("0", source)]
+        for entity, frame in grouped:
+            ordered = sorted(frame.index.tolist(), key=lambda i: (times[i], i))
+            by_time = {}
+            for row in ordered:
+                by_time.setdefault(times[row], []).append(row)
+            if duplicate_policy == "error" and any(len(rows) > 1 for rows in by_time.values()):
+                raise ValueError(f"Duplicate physical timestamps in entity {entity!r}; declare a duplicate policy")
+            retained = [rows[-1] if duplicate_policy == "keep-last" else rows[0] for rows in by_time.values()]
+            discarded = [
+                {"row": row, "retained": keep, "reason": "unselected-duplicate"}
+                for rows, keep in zip(by_time.values(), retained)
+                for row in rows
+                if row != keep
+            ]
+            constant = {
+                c: source.loc[retained[0], c] for c in metadata if source.loc[retained, c].nunique(dropna=False) == 1
+            }
+            if mode == "aggregate" and set(constant) != set(metadata):
+                raise ValueError(
+                    f"Varying metadata require explicit exclusion: {sorted(set(metadata) - set(constant))}"
+                )
+            low, high = times[retained[0]], times[retained[-1]]
+            if mode == "regularize" and any((times[i] - anchor) % step for i in retained):
+                raise ValueError("Observation is off the declared grid; no rounding or snapping performed")
+            first = low if mode == "regularize" else anchor + ((low - anchor) // step) * step if step else low
+            last = high if mode == "regularize" else anchor + ((high - anchor) // step) * step if step else high
+            count = len(retained) if mode == "normalize" else (last - first) // step + 1
+            if mode == "aggregate" and not pd.Timestamp.min.value <= last + step <= pd.Timestamp.max.value:
+                raise ValueError("Bucket end overflows supported physical time")
+            total += count
+            refs += len(retained) * len(roles["feature_cols"])
+            metadata_size = sum(
+                max(len(str(source.at[i, c]).encode("utf-8")) for i in retained) * 2 + 3 for c in metadata
+            )
+            estimated_bytes += count * (
+                64
+                + 27 * len(roles["feature_cols"])
+                + metadata_size
+                + 2 * len(str(entity).encode("utf-8"))
+                + len(source.columns)
+                + 4
+            )
+            enforce_limit(total, LIMITS["output_rows"], "Temporal output", "rows", grid_remedy)
+            enforce_limit(
+                total * len(roles["feature_cols"]),
+                LIMITS["feature_cells"],
+                "Temporal feature output",
+                "cells",
+                grid_remedy,
+            )
+            enforce_limit(
+                refs,
+                LIMITS["contribution_references"],
+                "Temporal contributions",
+                "references",
+                REDUCE_TRANSFORM,
+            )
+            enforce_limit(total * len(output_columns), MAX_SOURCE_CELLS, "Temporal output", "cells", grid_remedy)
+            enforce_limit(
+                estimated_bytes,
+                MAX_DERIVED_CSV_BYTES,
+                "Estimated temporal output",
+                "bytes",
+                REDUCE_TRANSFORM,
+            )
+            boundary = boundaries.get(str(entity))
+            if (
+                boundary
+                and mode == "aggregate"
+                and "entity_role" not in boundary
+                and any((cut - anchor) % step for cut in boundary.values())
+            ):
+                raise ValueError("Existing split boundary falls inside an aggregation bucket")
+            group = {
+                "entity": str(entity),
+                "rows": frame.index.tolist(),
+                "retained": retained,
+                "discarded": discarded,
+                "first": first,
+                "last": last,
+                "count": count,
+                "constants": constant,
+                "original_first": low,
+                "original_last": high,
+                "boundary": boundary,
+            }
+            groups.append(group)
+            if donor:
+                for offset in range(count):
+                    point = times[retained[offset]] if mode == "normalize" else first + offset * step
+                    role = _role(point, boundary)
+                    rows_by_role[role].append(total - count + offset)
+        if donor and not all(rows_by_role.values()):
+            raise ValueError("Temporal operation emptied an inherited split")
+        units = feature_units
+        if units is None and prior and prior.get("feature_semantics"):
+            unit_state = prior["feature_semantics"]
+        else:
+            unit_state = None
+        if derived and derived["feature_semantics"]:
+            inherited = derived["feature_semantics"]
+            supplements = {}
+            if unit_state:
+                for feature in roles["feature_cols"]:
+                    old, new = unit_state["units"][feature], inherited["units"][feature]
+                    if old != "unknown" and new not in ("unknown", old):
+                        raise ValueError("Confirmed units conflict with reshape source units")
+                    if new == "unknown" and old != "unknown":
+                        supplements[feature] = old
+            unit_state = inherited
+            if supplements:
+                unit_state = prepare_feature_semantics(
+                    supplements, roles["feature_cols"], facts["sha256"], unit_state=inherited
+                )
+        semantic = prepare_feature_semantics(units, roles["feature_cols"], facts["sha256"], unit_state=unit_state)
+        plan.update(
+            groups=groups,
+            times_ns=times,
+            metadata=metadata,
+            columns=output_columns,
+            frequency_ns=step,
+            origin_ns=anchor,
+            feature_semantics=semantic,
+            split=(
+                {"policy": donor["split"]["policy"], "seed": donor["split"]["seed"], "rows": rows_by_role}
+                if donor
+                else None
+            ),
+            preview={
+                "input_rows": len(source),
+                "output_rows": total,
+                "feature_cells": total * len(roles["feature_cols"]),
+                "estimated_csv_bytes_upper_bound": estimated_bytes,
+                "contribution_references": refs,
+                "original_missing": int(source[roles["feature_cols"]].isna().sum().sum()),
+                "retained_rows": sum(len(g["retained"]) for g in groups),
+                "unselected_duplicates": sum(len(g["discarded"]) for g in groups),
+                "grid_added_rows": total - sum(len(g["retained"]) for g in groups) if mode == "regularize" else 0,
+                "dropped_columns": dropped,
+                "split_status": "inherited" if donor else "unsplit",
+                "bucket_rule": "[start,end), labelled end" if mode == "aggregate" else None,
+            },
+            status="ready",
+        )
+        if file_sha256(csv_path) != facts["sha256"]:
+            raise ValueError("Source changed while planning")
+    except Clarification as error:
+        plan["unresolved"] = [str(error)]
+    except (ValueError, TypeError, KeyError, OSError, OverflowError) as error:
+        plan.update(status="blocked", errors=[str(error)])
+    plan["sha256"] = content_sha256(plan)
+    return plan
+
+
+def validate_temporal_plan(plan, csv_path, *, verify=False):
+    """Rebuild ready plan semantics from the actual unchanged source.
+
+    Parameters
+    ----------
+    plan : dict
+        Ready temporal plan.
+    csv_path : str or Path
+        Actual source to validate against all recorded declarations.
+
+    Returns
+    -------
+    dict
+        The validated plan.
+    """
+    if plan.get("schema") != PLAN_SCHEMA or plan.get("status") != "ready":
+        raise ValueError("A ready supported temporal plan is required")
+    remedy = "Run ai4ts-cli data temporal plan with the current source and confirmed settings."
+    identity = preparation_plan_identity(plan, TEMPORAL_SEMANTICS, TEMPORAL_RESULT_VERSIONS, remedy, verify)
+    if create_temporal_plan(csv_path, **plan["request"], _identity=identity) != plan:
+        raise ValueError(f"Temporal plan/source/implementation changed. {remedy}")
+    return plan

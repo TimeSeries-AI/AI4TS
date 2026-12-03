@@ -1,0 +1,82 @@
+"""Resource budgets for local CSV and window preparation."""
+
+# Created by Wenjie Du <wdu@time-series.ai>
+# SPDX-License-Identifier: Apache-2.0
+
+from pathlib import Path
+from shlex import quote
+
+MIB = 1024**2
+
+
+MAX_CSV_BYTES = 256 * MIB
+
+
+MAX_SOURCE_CELLS = 10_000_000
+
+
+MAX_WINDOW_CELLS = 10_000_000
+
+
+MAX_FORECAST_WINDOW_CELLS = 50_000_000
+
+
+MAX_TRANSFORM_ROWS = 100_000
+
+
+MAX_TRANSFORM_FEATURE_CELLS = 1_000_000
+
+
+MAX_CONTRIBUTION_REFERENCES = 10_000_000
+
+
+MAX_MERGE_SOURCES = 4
+
+
+MAX_MERGE_CONTRIBUTION_REFERENCES = 1_000_000
+
+
+MAX_DERIVED_CSV_BYTES = 32 * MIB
+
+
+MAX_DECLARATION_BYTES = 32 * MIB
+
+
+MAX_ARTIFACT_BYTES = 512 * MIB
+
+
+MAX_ANALYSIS_CSV_BYTES = 32 * MIB
+
+
+REDUCE_SOURCE = "Select fewer columns in the input CSV or use smaller per-entity CSV files"
+
+
+SEPARATE_ENTITIES = "Split into entity groups only if separate models per group are intended"
+
+
+REDUCE_TIME_INPUT = f"Select fewer columns when preparing the input CSV. {SEPARATE_ENTITIES}"
+
+
+REDUCE_TRANSFORM = f"Select fewer features or process a smaller time range. {SEPARATE_ENTITIES}"
+
+
+def temporal_limit_remedy(remedy, temporal_result, *, grid=False):
+    """Order row and cell remedies for a time preview or an ingestion plan."""
+    root = temporal_result.get("path") if isinstance(temporal_result, dict) else temporal_result
+    if root is None:
+        return remedy
+    handoff = f"--temporal-result {quote(str(Path(root).absolute()))}"
+    if grid:
+        return (
+            f"If the recorded timestamps already meet your needs, use {handoff} in place of --input "
+            f"and omit --frequency, any other grid options, and any separate time selection flags. {remedy}"
+        )
+    return f"Keep {handoff} to preserve source lineage. {remedy}"
+
+
+def enforce_limit(measured, limit, subject, unit, remedy):
+    """Report the same measurement and its limit wherever a budget is enforced."""
+    if measured > limit:
+        raise ValueError(
+            f"{subject}: {unit.rstrip('s')} limit exceeded, measured {measured} {unit}, limit {limit} {unit}. {remedy}."
+        )

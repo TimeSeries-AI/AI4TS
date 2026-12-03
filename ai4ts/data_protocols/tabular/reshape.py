@@ -1,0 +1,343 @@
+"""Bounded explicit long-to-wide plans; no estimator or implicit aggregation."""
+
+# Created by Wenjie Du <wdu@time-series.ai>
+# SPDX-License-Identifier: Apache-2.0
+
+from __future__ import annotations
+
+import copy
+import json
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from ..contracts.fingerprints import content_sha256
+from ..contracts.limits import (
+    MAX_CONTRIBUTION_REFERENCES,
+    MAX_SOURCE_CELLS,
+    MAX_TRANSFORM_FEATURE_CELLS,
+    MAX_TRANSFORM_ROWS,
+    REDUCE_TRANSFORM,
+    enforce_limit,
+)
+from ..contracts.limits import MAX_DECLARATION_BYTES as MAX_PLAN_BYTES
+from ..contracts.limits import MAX_DERIVED_CSV_BYTES as MAX_CSV_BYTES
+from ..metadata.semantic_identity import preparation_plan_identity, producer_provenance
+from ..preparation.ingestion_plans import inspect_csv
+from ..preparation.registry import file_sha256
+from ..temporal.sources import Clarification, declaration
+from .reshape_results import (
+    inspect_reshape_result as inspect_reshape_result,
+)
+from .reshape_results import (
+    reshape_context as reshape_context,
+)
+from .reshape_results import (
+    run_reshape as run_reshape,
+)
+from .reshape_source import (
+    ROLES as ROLES,
+)
+from .reshape_source import _read_long, _units
+
+PLAN_SCHEMA = "timeseries-reshape-plan-v1"
+
+
+RESULT_SCHEMA = "timeseries-reshape-result-v1"
+
+
+# Bump on changed output for a valid input. Keep old versions verifiable with their original checks.
+RESHAPE_SEMANTICS = "reshape-1"
+
+
+RESHAPE_RESULT_VERSIONS = ("reshape-1",)
+
+
+LIMITS = {
+    "output_rows": MAX_TRANSFORM_ROWS,
+    "feature_cells": MAX_TRANSFORM_FEATURE_CELLS,
+    "contribution_references": MAX_CONTRIBUTION_REFERENCES,
+}
+
+
+def create_reshape_plan(
+    csv_path,
+    roles=None,
+    variables=None,
+    timezone=None,
+    duplicate_policy=None,
+    drop_columns=None,
+    feature_units=None,
+    confirmed_plan=None,
+    execution_identity=None,
+    *,
+    _identity=None,
+):
+    """Plan long-to-wide reshaping without producing a dense table or fitting state.
+
+    Parameters
+    ----------
+    csv_path : str or Path
+        Bounded source long CSV, retained unchanged.
+    roles : dict or None
+        Confirmed timestamp/variable/value and optional entity/unit/label columns.
+    variables : list of str or None
+        Explicit selected measurement names in output order.
+    timezone : str or None
+        Interpretation required for naive clocks.
+    duplicate_policy : str or None
+        error (default), keep-first or keep-last; selects one complete record.
+    drop_columns : list of str or None
+        Explicitly excluded non-role metadata columns.
+    feature_units : dict or None
+        Source-bound or user-confirmed units; never a unit conversion.
+    confirmed_plan : dict, str or None
+        Same-source previous reshape declaration to reuse.
+    execution_identity : dict or None
+        Optional caller identity in addition to the reshape semantic version.
+
+    Returns
+    -------
+    dict
+        A ready, needs_clarification or blocked content-bound plan.
+    """
+    identity = (
+        _identity
+        if _identity is not None
+        else {"semantic_version": RESHAPE_SEMANTICS, "producer": producer_provenance()}
+    )
+    plan = dict(
+        schema=PLAN_SCHEMA,
+        status="needs_clarification",
+        unresolved=[],
+        errors=[],
+        limits=dict(LIMITS),
+        budget={
+            "run_seconds": 60,
+            "inspect_seconds": 30,
+            "model_fit": 0,
+            "model_predict": 0,
+            "statistical_estimation": 0,
+            "scaler_fit": 0,
+            "provider": 0,
+            "replay": 0,
+        },
+        **identity,
+    )
+    try:
+        if Path(csv_path).is_symlink():
+            raise ValueError("Source symlinks are unsupported")
+        initial = inspect_csv(csv_path)
+        plan["source"] = initial
+        prior = declaration(confirmed_plan) if confirmed_plan is not None else None
+        if prior:
+            expected = content_sha256({k: v for k, v in prior.items() if k != "sha256"})
+            if prior.get("schema") != PLAN_SCHEMA or expected != prior.get("sha256"):
+                raise ValueError("Invalid confirmed reshape plan")
+            if prior.get("source", {}).get("sha256") != file_sha256(csv_path):
+                raise ValueError("Confirmed reshape plan belongs to another source")
+            previous = prior["request"]
+            roles = previous["roles"] if roles is None else roles
+            variables = previous["variables"] if variables is None else variables
+            timezone = previous["timezone"] if timezone is None else timezone
+            duplicate_policy = previous["duplicate_policy"] if duplicate_policy is None else duplicate_policy
+            drop_columns = previous["drop_columns"] if drop_columns is None else drop_columns
+            feature_units = previous["feature_units"] if feature_units is None else feature_units
+        policy = duplicate_policy or "error"
+        drops = [] if drop_columns is None else drop_columns
+        plan["request"] = declaration(
+            {
+                "roles": roles,
+                "variables": variables,
+                "timezone": timezone,
+                "duplicate_policy": policy,
+                "drop_columns": drops,
+                "feature_units": feature_units,
+                "confirmed_plan": prior,
+                "execution_identity": execution_identity,
+            }
+        )
+        if policy not in ("error", "keep-first", "keep-last"):
+            raise ValueError("Unsupported duplicate policy")
+        source, roles, facts, times = _read_long(csv_path, roles, timezone)
+        if initial != facts:
+            raise ValueError("Source changed while planning")
+        if variables is None:
+            plan["candidates"] = list(dict.fromkeys(source[roles["variable_col"]]))
+            raise Clarification("Confirm the selected measurement variables and their order")
+        if (
+            not isinstance(variables, list)
+            or not variables
+            or any(not isinstance(v, str) or not v.strip() for v in variables)
+            or len(set(variables)) != len(variables)
+        ):
+            raise ValueError("Select distinct nonempty variable names")
+        if not set(variables).issubset(set(source[roles["variable_col"]])):
+            raise ValueError("Selected variables are absent from the source")
+        if not isinstance(drops, list) or len(set(drops)) != len(drops):
+            raise ValueError("drop_columns must be a list of unique source columns")
+        structural = {roles[k] for k in ("variable_col", "value_col", "unit_col") if roles[k]}
+        special = {value for value in roles.values() if value}
+        if not set(drops).issubset(set(facts["columns"]) - special):
+            raise ValueError("Only non-role metadata columns can be explicitly dropped")
+        metadata = [
+            c
+            for c in facts["columns"]
+            if c not in structural | set(drops) and c not in (roles["sample_id_col"], roles["timestamp_col"])
+        ]
+        prefix = [roles[k] for k in ("sample_id_col", "timestamp_col") if roles[k]]
+        columns = prefix + variables + metadata
+        if len(set(columns)) != len(columns):
+            raise ValueError("Variable names conflict with output role or metadata headers")
+        selected = source[roles["variable_col"]].isin(variables)
+        numeric = pd.to_numeric(source.loc[selected, roles["value_col"]].replace("", np.nan), errors="raise").astype(
+            float
+        )
+        raw = source.loc[selected, roles["value_col"]]
+        if np.isinf(numeric).any() or (numeric.isna() & raw.ne("")).any():
+            raise ValueError("Nonempty readings must be finite numbers")
+        entities, keys, excluded = {}, {}, []
+        chosen_names = set(variables)
+        for index in source.index:
+            variable = source.at[index, roles["variable_col"]]
+            if variable not in chosen_names:
+                excluded.append(int(index))
+                continue
+            entity = source.at[index, roles["sample_id_col"]] if roles["sample_id_col"] else "0"
+            entities.setdefault(entity, len(entities))
+            key = (entity, times[index])
+            keys.setdefault(key, {}).setdefault(variable, []).append(int(index))
+        count, width = len(keys), len(variables)
+        enforce_limit(count, LIMITS["output_rows"], "Wide output", "rows", REDUCE_TRANSFORM)
+        enforce_limit(count * width, LIMITS["feature_cells"], "Wide feature output", "cells", REDUCE_TRANSFORM)
+        enforce_limit(count * len(columns), MAX_SOURCE_CELLS, "Wide output", "cells", REDUCE_TRANSFORM)
+        enforce_limit(
+            int(selected.sum()),
+            LIMITS["contribution_references"],
+            "Wide contributions",
+            "references",
+            REDUCE_TRANSFORM,
+        )
+        rows, discarded = [], []
+        missing, present, finite = 0, 0, 0
+        for key in sorted(keys, key=lambda item: (entities[item[0]], item[1])):
+            entity = key[0]
+            measurements, retained = {}, []
+            for variable, indexes in keys[key].items():
+                if len(indexes) > 1 and policy == "error":
+                    raise ValueError(f"Duplicate measurement key: {entity}/{variable}")
+                chosen = indexes[-1] if policy == "keep-last" else indexes[0]
+                measurements[variable] = {"source_rows": indexes, "selected_row": chosen}
+                retained.append(chosen)
+                present += 1
+                missing += int(pd.isna(numeric.at[chosen]))
+                finite += int(pd.notna(numeric.at[chosen]))
+                discarded.extend(
+                    {"row": i, "retained": chosen, "reason": "unselected-duplicate"} for i in indexes if i != chosen
+                )
+            values = {}
+            for column in metadata:
+                labels = {source.at[i, column] for i in retained}
+                if len(labels) != 1:
+                    raise ValueError(f"Conflicting metadata or label {column}; explicitly drop non-role metadata")
+                values[column] = next(iter(labels))
+            rows.append({"entity": entity, "time_ns": key[1], "measurements": measurements, "metadata": values})
+        semantics, evidence = _units(source, roles, rows, variables, feature_units, facts["sha256"])
+        # CSV quoting may double every source character; include headers and all metadata.
+        byte_bound = 2 * sum(len(c.encode()) + 3 for c in columns)
+        for row in rows:
+            byte_bound += 3 * len(columns) + 1 + 40 + width * 26
+            byte_bound += 2 * (len(row["entity"].encode()) + sum(len(v.encode()) for v in row["metadata"].values())) + 8
+        enforce_limit(byte_bound, MAX_CSV_BYTES, "Estimated wide output", "bytes", REDUCE_TRANSFORM)
+        request = {
+            "roles": roles,
+            "variables": list(variables),
+            "timezone": timezone,
+            "duplicate_policy": policy,
+            "drop_columns": list(drops),
+            "feature_units": copy.deepcopy(feature_units),
+            "confirmed_plan": prior,
+            "execution_identity": copy.deepcopy(execution_identity),
+        }
+        plan.update(
+            status="ready",
+            request=request,
+            source=facts,
+            roles=roles,
+            wide_roles={
+                "sample_id_col": roles["sample_id_col"],
+                "timestamp_col": roles["timestamp_col"],
+                "feature_cols": list(variables),
+                "label_col": roles["label_col"],
+            },
+            columns=columns,
+            metadata=metadata,
+            rows=rows,
+            discarded=discarded,
+            excluded=excluded,
+            feature_semantics=semantics,
+            unit_evidence=evidence,
+            split=None,
+            preview={
+                "input_rows": len(source),
+                "output_rows": count,
+                "feature_cells": count * width,
+                "absent_measurements": count * width - present,
+                "recorded_missing": missing,
+                "finite_measurements": finite,
+                "unselected_duplicates": len(discarded),
+                "excluded_variable_records": len(excluded),
+                "dropped_columns": list(drops),
+                "estimated_csv_bytes_upper_bound": byte_bound,
+                "split_status": "unsplit",
+            },
+        )
+        if file_sha256(csv_path) != facts["sha256"]:
+            raise ValueError("Source changed while planning")
+    except Clarification as error:
+        plan.update(status="needs_clarification", unresolved=[str(error)])
+    except (ValueError, TypeError, KeyError, OSError, OverflowError) as error:
+        plan.update(status="blocked", errors=[str(error)])
+    plan["sha256"] = content_sha256(plan)
+    # The exact CLI serialization must fit the declaration reader as well as the CSV.
+    plan_bytes = len((json.dumps(plan, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode())
+    try:
+        enforce_limit(plan_bytes, MAX_PLAN_BYTES, "Reshape plan declaration", "bytes", REDUCE_TRANSFORM)
+    except ValueError as error:
+        plan = dict(
+            schema=PLAN_SCHEMA,
+            status="blocked",
+            unresolved=[],
+            errors=[str(error)],
+            limits=dict(LIMITS, declaration_bytes=MAX_PLAN_BYTES),
+            budget=plan["budget"],
+            source={"sha256": plan.get("source", {}).get("sha256")},
+            **identity,
+        )
+        plan["sha256"] = content_sha256(plan)
+    return plan
+
+
+def validate_reshape_plan(plan, csv_path, *, verify=False):
+    """Rebuild a ready plan from the unchanged source and confirmed declarations.
+
+    Parameters
+    ----------
+    plan : dict
+        Ready reshape plan.
+    csv_path : str or Path
+        Actual long source.
+
+    Returns
+    -------
+    dict
+        The validated plan, unchanged.
+    """
+    if plan.get("schema") != PLAN_SCHEMA or plan.get("status") != "ready":
+        raise ValueError("A ready supported reshape plan is required")
+    remedy = "Run ai4ts-cli data reshape plan with the current source and confirmed settings."
+    identity = preparation_plan_identity(plan, RESHAPE_SEMANTICS, RESHAPE_RESULT_VERSIONS, remedy, verify)
+    if create_reshape_plan(csv_path, **plan["request"], _identity=identity) != plan:
+        raise ValueError(f"Reshape plan/source/implementation changed. {remedy}")
+    return plan

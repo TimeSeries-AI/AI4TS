@@ -1,0 +1,373 @@
+"""CLI coverage for derived inputs, JSON flags, and saved time selections."""
+
+# Created by Wenjie Du <wdu@time-series.ai>
+# SPDX-License-Identifier: Apache-2.0
+
+import json
+from pathlib import Path
+from shlex import quote
+
+import pytest
+from click.testing import CliRunner
+
+from ai4ts.cli import cli
+from ai4ts.data_protocols.ingestion import content_sha256, validate_ingestion_plan
+from ai4ts.data_protocols.registry import file_sha256
+
+
+def run_json(*args, code=0):
+    reply = CliRunner().invoke(cli, list(map(str, args)))
+    assert reply.exit_code == code, reply.output
+    return json.loads(reply.stdout)
+
+
+@pytest.fixture
+def composition(tmp_path):
+    path = tmp_path / "observed.csv"
+    path.write_text("year,month,day,hour,station,x\n" + "".join(f"2024,2,1,{i},a,{i}\n" for i in range(24)))
+    root = tmp_path / "composed clock"
+    run_json(
+        "data", "temporal", "compose", "--input", path, "--date-parts", "year,month,day,hour",
+        "--timezone", "UTC", "--output", root,
+    )
+    return root
+
+
+def test_result_only_binds_plan_and_preview_and_rejects_other_files(tmp_path, composition):
+    derived = composition / "data.csv"
+    reply = run_json(
+        "data", "time-basis", "--temporal-result", composition, "--sample-id", "station", "--features", "x",
+    )
+    assert reply["derived_reference"]["derived_sha256"] == file_sha256(derived)
+    assert "notices" not in reply
+    same = run_json(
+        "data", "time-basis", "--temporal-result", composition, "--input", derived, "--sample-id", "station",
+        "--features", "x", "--json",
+    )
+    full = Path(same["artifacts"]["detail"]["path"])
+    assert json.loads(full.read_bytes()) == reply
+    plan = ("data", "plan", "--temporal-result", composition, "--sample_id", "station", "--features", "x",
+            "--task", "imputation", "--split_policy", "chronological", "--window_size", "2")
+    summary = run_json(*plan, "--output", tmp_path / "plan")
+    assert "notices" not in summary
+    record = json.loads((tmp_path / "plan/plan.json").read_text())
+    assert record["temporal_result"] == reply["derived_reference"]
+    validate_ingestion_plan(record, derived)
+
+    # File identity matters even if a separate file happens to contain identical bytes.
+    other = tmp_path / "copy.csv"
+    other.write_bytes(derived.read_bytes())
+    for cmd in (
+        (*plan, "--output", tmp_path / "bad"),
+        ("data", "time-basis", "--temporal-result", composition),
+        ("analyze", "plan", "--temporal-result", composition, "--output", tmp_path / "bad-analysis"),
+    ):
+        reply = run_json(*cmd, "--input", other, code=1)
+        assert "--input" in reply["error"] and "--temporal-result" in reply["error"]
+        assert str(derived) in reply["error"]
+    assert not (tmp_path / "bad").exists()
+
+
+@pytest.mark.parametrize(
+    "schema,option",
+    [
+        ("timeseries-date-part-composition-v1", "--temporal-result"),
+        ("timeseries-temporal-result-v1", "--temporal-result"),
+        ("timeseries-reshape-result-v1", "--reshape-result"),
+        ("timeseries-merge-result-v1", "--merge-result"),
+        ("unrelated-v1", None),
+    ],
+)
+def test_notice_identifies_derived_bytes_by_manifest(tmp_path, schema, option):
+    source = tmp_path / "renamed.csv"
+    source.write_text("time,x\n2024-02-01T00:00:00Z,1\n2024-02-01T01:00:00Z,2\n")
+    manifest = tmp_path / "result.json"
+    manifest.write_text(json.dumps(dict(schema=schema, status="success", derived_sha256=file_sha256(source))))
+    args = ("data", "time-basis", "--input", source, "--timestamp", "time", "--features", "x")
+    preview = run_json(*args)
+    digest = preview.pop("sha256")
+    assert digest == content_sha256(preview)
+    if option:
+        assert option in preview["notices"][0] and str(tmp_path) in preview["notices"][0]
+        assert "derived_reference" not in preview
+    else:
+        assert "notices" not in preview
+
+    # An unrelated file beside a recognized manifest remains an ordinary input.
+    unrelated = tmp_path / "unrelated.csv"
+    unrelated.write_text(source.read_text().replace(",1", ",3"))
+    reply = run_json("data", "time-basis", "--input", unrelated, "--timestamp", "time", "--features", "x")
+    assert "notices" not in reply
+
+
+@pytest.mark.parametrize("kind", ["compose", "normalize"])
+def test_temporal_csv_resolves_with_explicit_lineage(tmp_path, composition, kind):
+    root = composition
+    if kind == "normalize":
+        plan = run_json(
+            "data",
+            "temporal",
+            "plan",
+            "--mode",
+            "normalize",
+            "--input",
+            composition / "data.csv",
+            "--sample-id",
+            "station",
+            "--timestamp",
+            "timestamp",
+            "--features",
+            "x",
+            "--output",
+            tmp_path / "norm-plan",
+        )
+        root = tmp_path / "normalized clock"
+        run_json(
+            "data",
+            "temporal",
+            "run",
+            "--input",
+            composition / "data.csv",
+            "--plan",
+            plan["plan"],
+            "--output",
+            root,
+        )
+    data = ("--input", root / "data.csv")
+    explicit = ("--temporal-result", root)
+    preview = ("data", "time-basis", "--sample-id", "station", "--timestamp", "timestamp", "--features", "x")
+    automatic = run_json(*preview, *data)
+    digest = automatic.pop("sha256")
+    assert digest == content_sha256(automatic)
+    assert f"--temporal-result {quote(str(root))}" in automatic.pop("notices")[0]
+    reference = run_json(*preview, *explicit)
+    reference.pop("sha256")
+    assert automatic == reference
+
+    plan = (
+        "data",
+        "plan",
+        "--sample_id",
+        "station",
+        "--timestamp",
+        "timestamp",
+        "--features",
+        "x",
+        "--task",
+        "imputation",
+        "--split_policy",
+        "chronological",
+        "--window_size",
+        "2",
+    )
+    summary = run_json(*plan, *data, "--output", tmp_path / "automatic")
+    assert summary["status"] == "ready"
+    assert f"--temporal-result {quote(str(root))}" in summary["notices"][0]
+    explicit_plan = run_json(*plan, *explicit, "--output", tmp_path / "explicit")
+    assert "notices" not in explicit_plan
+    record = json.loads(Path(summary["plan"]).read_text())
+    assert record == json.loads(Path(explicit_plan["plan"]).read_text())
+    assert record["temporal_result"] == reference["derived_reference"]
+    validate_ingestion_plan(record, root / "data.csv")
+
+
+@pytest.mark.parametrize("command", ["time-basis", "plan"])
+def test_temporal_csv_hash_mismatch_fails(tmp_path, composition, command):
+    source = composition / "data.csv"
+    source.write_text(source.read_text().replace(",a,0,", ",a,99,", 1))
+    output = tmp_path / "plan"
+    args = ("--task", "imputation", "--output", output) if command == "plan" else ()
+    reply = run_json("data", command, "--input", source, *args, code=1)
+    assert "SHA-256" in reply["error"] and "mismatch" in reply["error"]
+    assert f"--temporal-result {quote(str(composition))}" in reply["error"]
+    assert "regenerate" in reply["error"]
+    assert not output.exists()
+
+
+def test_temporal_csv_handoff_still_checks_original_source(tmp_path, composition):
+    (tmp_path / "observed.csv").unlink()
+    reply = run_json("data", "time-basis", "--input", composition / "data.csv", code=1)
+    assert reply["status"] == "blocked"
+    assert "Temporal result verification failed" in reply["errors"][0]
+
+
+@pytest.mark.parametrize("limit", ["output_rows", "feature_cells"])
+def test_grid_limits_put_verified_handoff_first(tmp_path, composition, monkeypatch, limit):
+    from ai4ts.data_protocols.temporal_preprocessing import LIMITS
+
+    monkeypatch.setitem(LIMITS, limit, 23)
+    source = composition / "data.csv"
+    plan = run_json(
+        "data",
+        "plan",
+        "--input",
+        source,
+        "--sample_id",
+        "station",
+        "--features",
+        "x",
+        "--task",
+        "imputation",
+        "--split_policy",
+        "chronological",
+        "--window_size",
+        "2",
+        "--time-basis",
+        "regular_grid",
+        "--time-confirmation",
+        "Use the hourly grid",
+        "--frequency",
+        "1h",
+        "--output",
+        tmp_path / "blocked",
+        code=1,
+    )
+    preview = run_json(
+        "data",
+        "time-basis",
+        "--input",
+        source,
+        "--sample-id",
+        "station",
+        "--features",
+        "x",
+        "--frequency",
+        "1h",
+        "--json",
+        code=1,
+    )
+    assert preview["next_steps"] == [
+        f"ai4ts-cli data time-basis --temporal-result {quote(str(composition))} --sample-id station --features x --json"
+    ]
+    for reply in (plan, preview):
+        error = reply["errors"][0]
+        assert "limit exceeded" in error
+        assert f"--temporal-result {quote(str(composition))}" in error
+        assert error.index("--temporal-result") < error.index("Select fewer features") < error.index("entity groups")
+        assert error.endswith("only if separate models per group are intended.")
+
+
+def test_window_limit_keeps_smallest_stride_after_handoff(tmp_path, composition, monkeypatch):
+    from ai4ts.data_protocols import forecast_windows
+
+    monkeypatch.setattr(forecast_windows, "MAX_FORECAST_WINDOW_CELLS", 30)
+    summary = run_json(
+        "data",
+        "plan",
+        "--input",
+        composition / "data.csv",
+        "--sample_id",
+        "station",
+        "--features",
+        "x",
+        "--task",
+        "forecasting",
+        "--target_features",
+        "x",
+        "--split_policy",
+        "entity_chronological",
+        "--window_size",
+        "2",
+        "--n_pred_steps",
+        "1",
+        "--output",
+        tmp_path / "blocked",
+    )
+    error = summary["errors"][0]
+    assert summary["status"] == "blocked"
+    assert f"--temporal-result {quote(str(composition))}" in error
+    assert error.index("--temporal-result") < error.index("--window-stride 3")
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "data profile",
+        "data plan",
+        "data plan-summary",
+        "data time-basis",
+        "data export-tsfm",
+        "data temporal compose",
+        "data temporal plan",
+        "data temporal run",
+        "data temporal inspect",
+        "data reshape plan",
+        "data reshape run",
+        "data reshape inspect",
+        "data merge plan",
+        "data merge run",
+        "data merge inspect",
+        "analyze capabilities",
+        "analyze plan",
+        "analyze run",
+        "analyze inspect",
+    ],
+)
+def test_all_json_commands_accept_the_json_flag(command):
+    reply = CliRunner().invoke(cli, [*command.split(), "--json", "--help"])
+    assert reply.exit_code == 0 and "--json" in reply.stdout, reply.output
+
+
+def test_saved_time_selection_schema_precedes_conflicts(tmp_path, composition):
+    source = composition / "data.csv"
+    time_args = ("data", "time-basis", "--input", source, "--timestamp", "timestamp", "--features", "x")
+    preview = tmp_path / "preview.json"
+    preview.write_text(json.dumps(run_json(*time_args, "--json")))
+    plan_args = (
+        "data", "plan", "--input", source, "--task", "imputation", "--timestamp", "timestamp", "--features", "x",
+        "--split_policy", "chronological", "--window_size", "2", "--json",
+    )
+    conflicts = ("--time-confirmation", "Accepted the hourly grid", "--timezone", "UTC", "--frequency", "1h",
+                 "--origin", "epoch", "--grid-mode", "regularize")
+    error = run_json(
+        *plan_args, "--output", tmp_path / "wrong", "--time-selection", preview, *conflicts,
+        "--reducers", "invalid", code=1,
+    )["error"]
+    assert "time preview (timeseries-time-preview-v1)" in error
+    assert "time_selection" in error and "data plan" in error
+    assert "drop --time-selection" in error and "--time-basis" in error and "--time-confirmation" in error
+    for supplied, description in (({"schema": "another-v1"}, "another-v1"), ({}, "no schema")):
+        preview.write_text(json.dumps(supplied))
+        error = run_json(*plan_args, "--output", tmp_path / "wrong", "--time-selection", preview, code=1)["error"]
+        assert description in error and "drop --time-selection" in error
+
+    ready = run_json(
+        *plan_args, "--output", tmp_path / "confirmed", "--time-basis", "regular_grid", *conflicts,
+    )
+    selection = tmp_path / "selection.json"
+    selection.write_text(json.dumps(ready["time_selection"]))
+    error = run_json(
+        *plan_args, "--output", tmp_path / "wrong", "--time-selection", selection, *conflicts, code=1,
+    )["error"]
+    for option in ("--time-confirmation", "--timezone", "--frequency", "--origin", "--grid-mode"):
+        assert option in error
+    seen = run_json(*plan_args, "--output", tmp_path / "reused", "--time-selection", selection)
+    assert seen["time_selection"] == ready["time_selection"]
+
+    # A hand-written declaration has no schema; it must keep working as before.
+    declared = tmp_path / "declared.json"
+    declared.write_text(
+        json.dumps({"kind": "observation_index", "reason": "Use record steps", "impact_acknowledged": True})
+    )
+    assert run_json(*plan_args, "--output", tmp_path / "declared", "--time-selection", declared)["status"] == "ready"
+
+
+def test_other_plan_commands_take_the_result_as_input(tmp_path):
+    source = tmp_path / "long.csv"
+    source.write_text("id,time,metric,value\n" + "".join(
+        f"a,2024-02-01T{i:02}:00:00Z,x,{i}\n" for i in range(24)
+    ))
+    planned = run_json(
+        "data", "reshape", "plan", "--input", source, "--output", tmp_path / "reshape-plan",
+        "--sample-id", "id", "--timestamp", "time", "--variable", "metric", "--value", "value", "--feature", "x",
+    )
+    root = tmp_path / "wide"
+    run_json("data", "reshape", "run", "--input", source, "--plan", planned["plan"], "--output", root)
+    for command in (("data", "temporal", "plan", "--mode", "normalize"), ("analyze", "plan")):
+        out = tmp_path / command[0]
+        reply = run_json(*command, "--reshape-result", root, "--output", out, "--json")
+        assert not reply["notices"]
+        plan = json.loads(Path(reply["plan"]).read_text())
+        assert plan["reshape_result"]["derived_sha256"] == file_sha256(root / "data.csv")
+        reply = run_json(*command, "--reshape-result", root, "--input", source, "--output", out, code=1)
+        assert "--input" in reply["error"] and "--reshape-result" in reply["error"]

@@ -1,0 +1,40 @@
+version: 2
+updates:
+  - package-ecosystem: pip
+    # The root pip scan already discovers requirements/ manifests.
+    directory: /
+    # Keep compatible lower bounds; update exact pins when needed.
+    versioning-strategy: increase-if-necessary
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+    groups:
+      development-tools:
+        patterns:
+          - ruff
+          - pre-commit
+          - pytest*
+          - build
+          - twine
+        update-types:
+          - minor
+          - patch
+    # Scientific/runtime dependencies remain individually reviewable.
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+      - github_actions
+    groups:
+      action-minor-patch:
+        patterns:
+          - '*'
+        update-types:
+          - minor
+          - patch

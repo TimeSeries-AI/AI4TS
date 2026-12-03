@@ -1,0 +1,226 @@
+"""Read-only time preview and explicit time-axis declarations."""
+
+# Created by Wenjie Du <wdu@time-series.ai>
+# SPDX-License-Identifier: Apache-2.0
+
+from shlex import join
+
+import click
+
+from .derived_input import input_notices, resolve_input, resolve_temporal_handoff
+from .json_output import JsonCommand, detail_option, emit_json_result, json_option, summary_requested
+
+
+def selection_from_options(
+    *,
+    kind=None,
+    saved=None,
+    reason=None,
+    timezone=None,
+    frequency=None,
+    origin=None,
+    mode=None,
+    reducers=None,
+    drop_columns=None,
+    task=None,
+):
+    """Build a finite declaration from explicit options, or reuse it unchanged."""
+    from ai4ts.data_protocols.temporal.sources import declaration
+
+    if saved is not None:
+        guidance = (
+            "Pass a time selection declaration (kind, reason, impact_acknowledged and optional context) or the "
+            "time_selection object saved by data plan, or drop --time-selection and supply --time-basis and "
+            "--time-confirmation directly."
+        )
+        try:
+            selection = declaration(saved)
+        except (OSError, ValueError) as error:
+            raise ValueError(f"--time-selection requires a readable JSON object. {guidance}") from error
+        # A declaration has no schema and a saved selection carries its own; any other schema is a mix-up.
+        schema = selection.get("schema")
+        if "schema" in selection and schema != "timeseries-time-selection-v1":
+            if schema == "timeseries-time-preview-v1":
+                actual = "a time preview (timeseries-time-preview-v1)"
+            elif isinstance(schema, str):
+                actual = f"schema {schema!r}"
+            else:
+                actual = "a JSON object with a non-string schema"
+            raise ValueError(f"--time-selection received {actual}, not a time selection. {guidance}")
+        if "schema" not in selection and "kind" not in selection:
+            raise ValueError(f"--time-selection received a JSON object with no schema and no kind. {guidance}")
+        options = {
+            "--time-basis": kind,
+            "--time-confirmation": reason,
+            "--timezone": timezone,
+            "--frequency": frequency,
+            "--origin": origin,
+            "--grid-mode": mode,
+            "--reducers": reducers,
+            "--drop-columns": drop_columns,
+        }
+        conflicts = [option for option, value in options.items() if value is not None]
+        if conflicts:
+            raise ValueError(
+                f"Remove {', '.join(conflicts)} to reuse --time-selection. "
+                "To change the choice, drop --time-selection and supply --time-basis and --time-confirmation."
+            )
+        return selection
+
+    origin = "epoch" if origin is None else origin
+    mode = "regularize" if mode is None else mode
+    reducers = reducers_from_option(reducers)
+    drop_columns = drop_columns.split(",") if drop_columns else None
+    grid = None
+    if kind == "regular_grid":
+        grid = {
+            "mode": mode,
+            "frequency": frequency,
+            "origin": origin,
+            "reducers": reducers,
+            "drop_columns": drop_columns,
+        }
+    elif (
+        frequency is not None
+        or reducers is not None
+        or drop_columns is not None
+        or origin != "epoch"
+        or mode != "regularize"
+    ):
+        raise ValueError("Grid options require an explicit regular_grid choice")
+    return {
+        "kind": kind,
+        "reason": reason,
+        "impact_acknowledged": bool(reason),
+        "timezone": timezone,
+        "grid": grid,
+        "context": {"task": task},
+    }
+
+
+def reducers_from_option(value):
+    """Parse the same explicit unique feature=method pairs as temporal plan."""
+    if value is None:
+        return None
+    pairs = [pair.split("=") for pair in value.split(",")]
+    if any(len(pair) != 2 for pair in pairs) or len({pair[0] for pair in pairs}) != len(pairs):
+        raise ValueError("reducers must be unique feature=method pairs")
+    return dict(pairs)
+
+
+@click.command(
+    name="time-basis",
+    cls=JsonCommand,
+    help="Preview one source's time facts and candidate grid; no data production",
+)
+@json_option
+@detail_option
+@click.option("--input", "input_path", type=click.Path(exists=True, dir_okay=False))
+@click.option("--sample-id")
+@click.option("--timestamp")
+@click.option("--features")
+@click.option("--label")
+@click.option("--timezone")
+@click.option("--frequency")
+@click.option("--origin", default="epoch")
+@click.option(
+    "--grid-mode",
+    "mode",
+    type=click.Choice(["regularize", "aggregate"]),
+    default="regularize",
+)
+@click.option("--reducers")
+@click.option("--drop-columns")
+@click.option("--temporal-result", type=click.Path(exists=True, file_okay=False))
+@click.option("--reshape-result", type=click.Path(exists=True, file_okay=False))
+@click.option("--merge-result", type=click.Path(exists=True, file_okay=False))
+def time_basis(**args):
+    """Show time structure and coverage for a candidate grid."""
+
+    def action():
+        from ai4ts.data_protocols.contracts.fingerprints import content_sha256
+        from ai4ts.data_protocols.temporal.time_basis import preview_time_basis
+
+        results = {key: args[key] for key in ("temporal_result", "reshape_result", "merge_result")}
+        handoff = resolve_temporal_handoff(args["input_path"], results)
+        input_path = resolve_input(args["input_path"], **results)
+
+        roles = {"feature_cols": args["features"].split(",")} if args["features"] is not None else None
+        for flag, key in (
+            ("sample_id", "sample_id_col"),
+            ("timestamp", "timestamp_col"),
+            ("label", "label_col"),
+        ):
+            if args[flag] is not None:
+                roles = dict(roles or {}, **{key: args[flag]})
+        value = preview_time_basis(
+            input_path,
+            roles,
+            timezone=args["timezone"],
+            frequency=args["frequency"],
+            origin=args["origin"],
+            mode=args["mode"],
+            reducers=reducers_from_option(args["reducers"]),
+            drop_columns=(args["drop_columns"].split(",") if args["drop_columns"] else None),
+            **results,
+        )
+        notices = handoff or input_notices(input_path, value.get("source", {}).get("sha256"), **results)
+        if notices:
+            value.pop("sha256")
+            value.update(notices)
+            value["sha256"] = content_sha256(value)
+        budget_blocked = value["status"] == "blocked" and any("limit exceeded" in err for err in value["errors"])
+        if summary_requested() and results["temporal_result"] and args["frequency"] and budget_blocked:
+            retry = ["ai4ts-cli", "data", "time-basis", "--temporal-result", results["temporal_result"]]
+            for flag in ("sample_id", "timestamp", "features", "label", "timezone"):
+                if args[flag] is not None:
+                    retry.extend(["--" + flag.replace("_", "-"), args[flag]])
+            # The retry previews the existing clock without requesting another grid.
+            value.pop("sha256")
+            value["next_steps"] = [join([*retry, "--json"])]
+            value["sha256"] = content_sha256(value)
+        return value
+
+    emit_json_result(action, project=_time_summary)
+
+
+def _support_summary(features):
+    return {
+        name: {**facts, "missing_rate": facts["missing"] / max(1, facts["finite"] + facts["missing"])}
+        for name, facts in features.items()
+    }
+
+
+def _time_summary(value):
+    entities = value["entities"]
+    steps = {entity["regular_step_seconds"] for entity in entities}
+    summary = dict(
+        entity_count=len(entities),
+        regular_step_seconds=next(iter(steps)) if len(steps) == 1 else None,
+        duplicate_row_count=sum(len(entity["duplicate_rows"]) for entity in entities),
+        reversed_row_count=sum(len(entity["reversed_rows"]) for entity in entities),
+        **value,
+    )
+    if value.get("source"):
+        summary["source"] = {key: value["source"][key] for key in ("sha256", "bytes", "rows")}
+        if value["status"] == "needs_clarification":
+            summary["source"]["candidates"] = value["source"]["candidates"]
+    summary["entities"] = [
+        {
+            "entity": entity["entity"],
+            "row_count": len(entity["rows"]),
+            "interval_seconds": entity["interval_seconds"],
+            "regular_step_seconds": entity["regular_step_seconds"],
+            "missing_time_points": entity["missing_time_points"],
+            "duplicate_row_count": len(entity["duplicate_rows"]),
+            "reversed_row_count": len(entity["reversed_rows"]),
+        }
+        for entity in entities
+    ]
+    summary["finite_support"] = _support_summary(value["finite_support"])
+    if value["grid"] is not None:
+        summary["grid"] = dict(value["grid"], features=_support_summary(value["grid"]["features"]))
+    if value.get("inherited_split"):
+        del summary["inherited_split"]
+        summary["inherited_split_available"] = True
+    return summary

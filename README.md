@@ -1,0 +1,102 @@
+<a href="https://time-series.ai">
+    <img src="https://time-series.ai/static/figs/TimeSeries_AI_dark.png" width="260" align="right">
+</a>
+
+<h3 align="center">AI4TS</h3>
+<h3 align="center">AI for Time Series: open data and evaluation protocols for time-series analysis</h3>
+
+AI4TS turns raw time-series files into verified, model-ready inputs and judges results under fixed protocols. Agents
+and people use it to inspect a source, decide how time and columns should be read, prepare task data without leaking
+information across splits, run prespecified statistical analyses, and evaluate candidates fairly. Every step writes
+plans and artifacts with hashes, so a result can be traced back to its source rows.
+
+AI4TS works with:
+- [PyPOTS](https://github.com/WenjieDu/PyPOTS), which trains and evaluates models on the data AI4TS prepares;
+- [AgenticTSA](https://time-series.ai), which drives AI4TS and PyPOTS from agent skills;
+- the [Time-Series.AI](https://time-series.ai) platform, which AI4TS reaches through its account and service commands.
+
+## What it covers
+
+| Area | What AI4TS provides |
+| --- | --- |
+| Source inspection | Column types, missing cells, per-feature profiles, units and roles, and a time basis preview with a candidate grid |
+| Explicit transforms | Long-to-wide reshape, exact-time merges of wide sources, physical-time preparation, and timestamps composed from date-part columns. Nothing is imputed or resampled unless requested |
+| Task data plans | Roles, splits and windows for forecasting, imputation, classification, clustering and anomaly detection, with strided forecast windows, covariates, and size limits that report the next step |
+| Model inputs | Window preparation and scaling for PyPOTS, and raw-scale context export for time-series foundation models |
+| Evaluation protocols | Versioned forecasting, imputation, sample (classification and clustering) and anomaly protocols: selection on validation, one test access, receipts and verification |
+| Statistical analysis | Diagnostics, fixed-origin forecast baselines, and prespecified tests such as Mann–Kendall (including seasonal and gap-aware variants) with multiplicity correction |
+| Time-Series.AI | Device sign-in, shared account settings, and remote tasks through `ai4ts-cli service` |
+
+## Installation
+
+AI4TS requires Python 3.10 or later.
+
+```sh
+python -m pip install ai4ts
+```
+
+To install from source with the optional statistical backends:
+
+```sh
+git clone https://github.com/TimeSeries-AI/AI4TS.git
+cd AI4TS
+python -m pip install '.[analysis]'
+```
+
+The `analysis-forecasting` extra adds the forecasting backends used by local analyses.
+
+## Quick start
+
+```sh
+ai4ts-cli --help
+ai4ts-cli data inspect source.csv
+ai4ts-cli data profile --input source.csv --json
+ai4ts-cli data time-basis --input source.csv --timestamp time --features temperature
+ai4ts-cli data plan --input source.csv --task imputation \
+  --timestamp time --features temperature --split_policy chronological \
+  --window_size 8 --output intake
+ai4ts-cli analyze capabilities --json
+```
+
+Commands that support `--json` print one bounded summary on stdout with `status`, `errors`, `notices`, `next_steps`
+and `artifacts`; diagnostics go to stderr. The [CLI guide](docs/cli-guide.md) walks through every command group.
+
+## Documentation
+
+| Topic | Guide |
+| --- | --- |
+| Commands, JSON output and workflows | [ai4ts-cli guide](docs/cli-guide.md) |
+| Time basis and temporal preparation | [Time basis](docs/time-basis.md), [Temporal preprocessing](docs/temporal-preprocessing.md) |
+| Reshape and merge | [Long-format ingestion](docs/long-format-ingestion.md), [Merge](docs/merge.md) |
+| Columns, units and covariates | [Feature units](docs/feature-units.md), [Covariate roles](docs/covariate-roles.md) |
+| Task data and exports | [Task data and exports](docs/task-data-and-exports.md), [PyPOTS bridge](docs/pypots-bridge.md) |
+| Evaluation protocols | [Forecasting](docs/forecast-evaluation.md), [Imputation](docs/imputation-evaluation.md), [Anomaly detection](docs/anomaly-evaluation.md) |
+| Statistical analysis | [Diagnostics, tests and baselines](docs/general-analysis.md) |
+| Python integration | [Public API](docs/public-api.md) |
+
+## Account settings
+
+Account settings live in the shared Time-Series.AI home, `~/.timeseries_ai/` by default: a root `config.toml`,
+credentials in a separate file, and AI4TS settings under `ai4ts/`. Set `TIMESERIES_AI_HOME` or `AI4TS_HOME` to move
+them. The retired `~/.ai4ts` directory is removed the first time the account or configuration commands run.
+
+```sh
+ai4ts-cli login
+ai4ts-cli whoami
+ai4ts-cli config show
+```
+
+## Contributing
+
+Bug reports, feature requests and pull requests are welcome; please use the issue and pull request templates. Before
+opening a pull request, run the tests and the pre-commit hooks:
+
+```sh
+python -m pip install '.[analysis]' pytest 'benchpots==1' pre-commit
+python -m pytest tests -q
+pre-commit run --all-files
+```
+
+## License
+
+AI4TS is released under the [Apache License 2.0](LICENSE).

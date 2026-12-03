@@ -1,0 +1,329 @@
+# ai4ts-cli Guidance
+
+Install AI4TS and check the available commands.
+
+```sh
+python -m pip install ai4ts
+ai4ts-cli version
+ai4ts-cli --help
+```
+
+To use the CLI from a source checkout, run `python -m pip install .` from the
+repository root.
+
+To run the full test suite from the repository root, install the analysis extra
+for statistical reference tests and BenchPOTS for data preparation tests.
+
+```sh
+python -m pip install '.[analysis]' pytest 'benchpots==1'
+python -m pytest tests -q
+```
+
+Use `data` for source inspection and preparation, `analyze` for local
+statistics and forecast baselines, and `service` for TimeSeries.AI requests.
+Each command accepts `--help`. Where supported, `--json` emits one JSON
+document of at most 8 KiB on stdout. The `ai4ts-cli-summary-v1` contract
+includes `status`, `errors`, `notices`, `next_steps`, and `artifacts`.
+Each artifact entry gives an absolute `path` and a file `sha256`.
+Lists and maps preview up to 12 entries. The `truncated` field identifies
+sections shortened or omitted to fit. Diagnostics go to stderr.
+
+`data profile` and `data time-basis` save a full record under
+`artifacts.detail`. Use `--detail-output FILE` to choose its path. Without
+this option, they use a new file in the system temporary directory. Other
+commands link to their existing artifacts. Inspection commands and
+`analyze capabilities` also accept `--detail-output` for a full view.
+
+For source changes, command registration and option handling live in `ai4ts/cli/`.
+The analysis and data protocol libraries own plan validation and artifact
+publication. File-format dispatch and derived source discovery live in
+`ai4ts/file_conversion.py` and `ai4ts/derived_sources.py`.
+
+## Inspect a source
+
+The examples below use `source.csv` with columns `time,temperature`, one
+regularly sampled series, and ISO timestamps with UTC offsets. Keep missing
+measurements empty. Use inspection to confirm the roles before preparing data.
+
+```sh
+ai4ts-cli data inspect source.csv
+ai4ts-cli data profile --input source.csv --json
+ai4ts-cli data time-basis --input source.csv --timestamp time --features temperature
+```
+
+`inspect` reports columns, inferred types, and missing cells. `profile` adds
+sample lengths, per-feature missing rates, and sampling summaries.
+`task_type_source` indicates whether the task was supplied or inferred.
+Use `data validate FILE` to check a file against the AI4TS CSV protocol.
+For multiple entities, pass their identifier with `--sample-id` to `time-basis`. See
+[time representation](time-basis.md) and [feature units](feature-units.md) for
+explicit time and unit declarations.
+
+`data profile --json` includes recognized feature types, missingness, and
+observed value-domain facts for the previewed numeric features in
+`dataset_stats.per_feature_value_domain`. The `ai4ts-data-profile-v1` detail
+has the complete feature maps and `sample_lengths`. The flags use only finite
+observations. `nonnegative` means every observed value is at least zero,
+`integer_valued` means every observed value is exactly integral, and `constant`
+means all observed values are equal. `one_signed` means the feature has no mix
+of strictly positive and strictly negative observations. Zero is compatible
+with either sign.
+
+`leading_missing` reports `{length, entity, n_entities}`: the largest number of
+consecutive missing rows before an entity's first finite observation (the full
+row count if the entity has none), the first entity ID with that length, and
+how many entities start with a missing row. Both summaries stay the same size
+regardless of the entity count. `longest_gap`
+reports `{length, entity}` for the longest missing run bounded by finite
+observations in the same entity. Positive ties use the first entity ID in
+lexicographic order. A feature with observations and no internal gap has
+`length: 0` and `entity: null`. Without `SAMPLE_ID`, the source is one entity
+with `entity: null`. Counts use rows in stable `TIMESTAMP` order when every
+timestamp parses and is present, and CSV row order otherwise. Empty cells,
+NaN, and infinities count as missing for these two fields. For a feature with
+no finite observations, all six facts are `null` and `reason` is
+`"no_finite_observations"`.
+
+These facts describe the input as observed and can inform downstream prediction
+checks. Profiling leaves source values intact.
+
+For numeric format conversion, use `data convert measurements.csv --mode table
+-o measurements.npy` to preserve 2D row and column order. CSV defaults to
+`samples` mode for 3D arrays. Missing values stay NaN unless a strategy such
+as `--missing-value-strategy forward_fill` is specified. NPY-to-CSV uses the
+stored dimensions by default. Extracting from NPZ requires an explicit
+`--key`.
+
+## Transform data when needed
+
+Choose a transformation based on the input and the required output.
+
+| Input or goal | Command | Guide |
+| --- | --- | --- |
+| One measurement per row | `data reshape` | [Long-to-wide ingestion](long-format-ingestion.md) |
+| Separate date parts | `data temporal compose` | [Date-part columns](#compose-a-timestamp-from-date-parts) |
+| A normalized clock, fixed grid, or time buckets | `data temporal` | [Temporal preprocessing](temporal-preprocessing.md) |
+| Two to four wide sources with matching timestamps | `data merge` | [Exact-time merge](merge.md) |
+
+For reshape, merge, and temporal normalization or resampling, use `plan` to
+check the transformation, `run` to create a result directory,
+and `inspect` to verify the saved output. Keep the result directory alongside
+its `data.csv` so downstream plans can verify provenance.
+
+### Saved plan and result compatibility
+
+Temporal preparation, reshape, merge, and local analysis plans record a semantic
+version. Their run commands require the current version for that transform or
+analysis family. When it differs, rerun the corresponding `ai4ts-cli data
+temporal plan`, `ai4ts-cli data reshape plan`, `ai4ts-cli data merge plan`, or
+`ai4ts-cli analyze plan` command with the confirmed declarations.
+
+Inspecting a result verifies its recorded source, file hashes, and lineage
+using its known semantic version. Plans and results record a `producer` with
+the AI4TS version, the code SHA-256, and pandas and NumPy versions. Plan and
+result summaries expose these values for diagnosis. Changes to them do not
+prevent execution of a current-version plan or verification of its result.
+
+Results written before semantic versions can be inspected when their saved
+evidence verifies. Inspection includes a legacy notice and the available
+recorded producer information. Legacy plans can run only when their recorded
+code digest matches the current code. For legacy analysis plans, the digest
+comes from the recorded map of analysis source file hashes. If the code
+differs, create a new plan with the command above. Date-part composition
+continues to use its existing verification contract.
+
+### Compose a timestamp from date parts
+
+For a wide source containing local calendar fields, declare the column names
+in year, month, day, hour, minute, second order. Minute and second default to
+zero when omitted. Use an empty fifth position if supplying second without
+minute. Set the source's IANA timezone.
+
+1. Compose once. Repeat `--input` for station files with the same ordered
+   columns to keep all stations in one result.
+2. Inspect the result, then pass only `--temporal-result` as the source for
+   `data time-basis` and `data plan`. If the recorded timestamps already
+   meet the required frequency, omit candidate grid and time selection options.
+
+```sh
+ai4ts-cli data temporal compose --input station-a.csv --input station-b.csv \
+  --date-parts year,month,day,hour --timezone Asia/Shanghai --output clock
+ai4ts-cli data temporal inspect --result clock
+ai4ts-cli data time-basis --temporal-result clock \
+  --sample-id station --features temperature,pressure --json
+ai4ts-cli data plan --temporal-result clock --task forecasting \
+  --sample_id station --features temperature,pressure --split_policy entity_chronological \
+  --window_size 24h --n_pred_steps 6h --target_features temperature --output forecast-plan --json
+```
+
+Composition copies each record's field values in input order and appends a UTC
+`timestamp` column. One time preview and one plan cover both stations.
+Use `--timestamp` on the compose command to choose another output column name.
+Invalid calendar values, missing declared parts, and ambiguous or nonexistent
+local times fail. The result records each input's SHA-256, output start position,
+and row count. Subtract the output start from a derived row position to get that
+file's zero-based record position. Keep the original files at their recorded
+paths for independent verification. `--temporal-result clock` uses
+`clock/data.csv` as the input and binds its lineage.
+
+CSV inspection, time preview, ingestion planning, and per-file transform intake
+accept up to 256 MiB and 10 million source cells. If a source exceeds either
+limit, export a subset of its columns or process smaller per-entity CSV files.
+`--features` selects model inputs after CSV intake. Composition also checks the
+combined input bytes and the output bytes and cells. Reshape, merge, and other
+temporal modes have separate output and declaration budgets.
+Splitting stations into entity groups to fit a limit gives up pooled training
+across those groups. Split only if separate models per group are intended.
+
+## Prepare a model input plan
+
+The standalone `data plan` records roles, splits, and windows for model data
+preparation. For this example, use a single series with enough observations
+for training, validation, and test windows of eight records.
+
+```sh
+ai4ts-cli data plan --input source.csv --task imputation \
+  --timestamp time --features temperature --split_policy chronological \
+  --window_size 8 --output intake
+```
+
+Read `intake/preview.md` and use `intake/plan.json` once the plan is ready.
+For multiple devices, declare `--sample_id` and choose a split that matches
+the evaluation goal. For transformed data, pass the matching
+`--reshape-result`, `--temporal-result`, or `--merge-result`. When both a
+result option and `--input` are supplied, the input must point to that result's
+derived CSV. When `data time-basis` or `data plan` receives a temporal result's
+`data.csv` alone, it checks the adjacent manifest's hash, verifies the result
+as with `--temporal-result`, and reports the resolved directory in a notice.
+For other recognized derived inputs, the notice gives the option to bind
+lineage explicitly.
+The [PyPOTS bridge](pypots-bridge.md) explains how to pass the plan to PyPOTS.
+See [task data and exports](task-data-and-exports.md) for state, masks, and
+task-specific outputs.
+
+`data time-basis --json` shows entity and row counts, observed steps and
+candidate-grid support. The `timeseries-time-preview-v1` detail preserves
+complete source columns and role candidates, entity row and timestamp arrays,
+duplicate and reversed row indices, any inherited split, and all feature
+coverage records.
+
+`data plan --json` includes per-role window counts and the plan digest.
+To see those facts for an existing plan, run
+`ai4ts-cli data plan-summary --plan PLAN.json --json`. It checks the plan's
+recorded digest using the saved contents. It reads the plan file alone.
+
+To reuse a confirmed time choice, save the complete `time_selection` object
+from `plan.json` as its own JSON file and pass it to `--time-selection`.
+To confirm a new choice, use `--time-basis` and `--time-confirmation` directly.
+
+Forecast plans accept `--window-stride K`, a positive number of observations
+between starts. The default is 1. With `--window-phase split` (the default),
+each entity's first window in each split starts at that split's first record.
+With `--window-phase aligned`, each split uses the same grid of starts as the
+full entity, anchored to its first record. Use `aligned` for daily or fixed-time
+forecasting comparisons. For example, on an hourly grid, stride 24 keeps each
+entity's train, validation, and test forecast origins at the same hour on a
+fixed-offset clock. Each window's history and complete horizon must fit in its
+split. The `full` role uses the same spacing on the complete source and adds
+one window ending at each entity's latest observation for live prediction.
+That terminal window has no observed future targets.
+
+The forecast budget is 50 million input and target cells per role. The full
+role bounds the other roles. If a plan exceeds the budget, its error gives the
+smallest stride that fits or asks you to shorten the history or reduce input
+features. The preview's array estimate excludes transient preparation and
+model memory. Other tasks keep their 10 million window-cell budget.
+
+## Export inputs for a forecasting foundation model
+
+Use `data export-tsfm` to write raw-scale context and future CSVs and a
+source-bound manifest. Declare known-future covariates with evidence and
+provide their values for exactly the forecast horizon. Numeric and categorical
+static covariates must be constant within each entity wherever observed.
+Use absolute ISO 8601 timestamps. The forecast grid accepts fixed and calendar
+offsets such as `1h`, `MS`, and `W-MON`. Omit `--sample-id` to generate
+an entity ID for a single series. Generated grids use the 10 million cell limit.
+See the declaration format, grid rules, and command example in [forecasting covariate roles](covariate-roles.md).
+
+## Run a local analysis
+
+`analyze plan` records the analysis scope, method, and parameters. Use it for
+diagnostics or fixed-origin forecast baselines. Install `ai4ts[analysis]` for
+the diagnostic and plotting dependencies.
+
+```sh
+ai4ts-cli analyze capabilities --json
+ai4ts-cli analyze plan --kind diagnostics --input source.csv \
+  --timestamp time --features temperature --output diagnosis-plan
+ai4ts-cli analyze run --input source.csv --plan diagnosis-plan/plan.json \
+  --output diagnosis
+ai4ts-cli analyze inspect --analysis diagnosis
+```
+
+For multiple devices, add `--sample-id` to the plan command to keep their
+time series separate. See [local diagnostics and forecast baselines](general-analysis.md)
+for method assumptions and interpreting saved results.
+
+## Sign in to Time-Series.AI
+
+```sh
+ai4ts-cli login
+ai4ts-cli whoami
+ai4ts-cli whoami --json
+ai4ts-cli logout
+```
+
+Open the verification URL printed by `login` and approve the displayed code
+in the dashboard. Use `login --no-browser` to open the URL yourself or on
+another device. Press Ctrl+C to cancel sign-in (exit code 130).
+
+`whoami` shows the account email and whether multi-factor authentication is
+enabled. With `--json`, the summary includes `email` and `mfa_enabled`.
+`logout` revokes the saved account token at the API that issued it and removes
+it from this machine. If that server cannot be reached, the token is still
+removed locally; revoke it from the dashboard's API tokens page.
+
+The account API defaults to `https://api.time-series.ai`. Set an alternative
+with `ai4ts-cli config set account_base_url URL` or the higher-priority
+`TIMESERIESAI_ACCOUNT_BASE_URL` environment variable. The CLI accepts HTTPS
+and permits HTTP for `localhost` and `127.0.0.1`. Run `login` again when
+switching to a different account API URL. The account token shares the
+`credentials` file with the model API key under separate settings.
+
+## Call the remote service
+
+`service` uses the TimeSeries.AI API through `ai4ts.client.TimeSeriesAI`.
+Files supplied to these commands are sent to the selected service.
+
+```sh
+ai4ts-cli config set api_key KEY
+ai4ts-cli config set base_url URL
+ai4ts-cli config show
+```
+
+`config set-key KEY` and `config set-url URL` are also supported. Shared account
+settings live under `~/.timeseries_ai` or `TIMESERIES_AI_HOME`. The `base_url`
+setting goes in `config.toml` and `api_key` goes in the separate TOML
+`credentials` file with permissions `0600` on POSIX. The AI4TS-specific home
+defaults to the `ai4ts` subdirectory and can be set with `AI4TS_HOME`. The
+`show` command reports the effective paths and masks the key.
+
+The CLI and Python client use `TIMESERIESAI_API_KEY` and
+`TIMESERIESAI_BASE_URL` before the stored values. Explicit arguments to
+`TimeSeriesAI` take precedence, and the default URL is
+`https://dash.time-series.ai`. The first CLI or configuration use removes
+the retired `~/.ai4ts` path.
+
+```sh
+ai4ts-cli service learn train.csv
+# Set SESSION_ID to the ID printed by learn.
+ai4ts-cli service --session-id "$SESSION_ID" forecast --steps 24
+ai4ts-cli service --session-id "$SESSION_ID" impute incomplete.csv
+ai4ts-cli service --session-id "$SESSION_ID" persist --alias experiment
+ai4ts-cli service restore "$SESSION_ID"
+```
+
+Pass the ID printed by `learn` or `restore` as `--session-id` before the
+task name. `impute`, `forecast`, `classify`, `detect`, `cluster`, and `clean`
+use the specified session's data when the optional CSV is omitted. Missing
+sessions, HTTP failures, and missing task results return a nonzero exit code.

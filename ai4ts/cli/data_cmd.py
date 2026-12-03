@@ -1,0 +1,221 @@
+"""
+Data protocol commands for the AI4TS CLI.
+
+Provides validation, inspection, and conversion of time-series data files.
+"""
+
+# Created by Wenjie Du <wdu@time-series.ai>
+# SPDX-License-Identifier: Apache-2.0
+
+import csv
+from itertools import islice
+from pathlib import Path
+from shlex import quote
+
+import click
+
+from .guidance import present_error
+from .json_output import JsonCommand, cli_diagnostics, emit_json_result, json_option
+from .merge import merge
+from .plan import data_plan, data_plan_summary
+from .profile import data_profile
+from .reshape import reshape
+from .summaries import MAX_ITEMS
+from .temporal import temporal
+from .time_basis import time_basis
+
+
+@click.group()
+def data():
+    """Inspect, plan, and prepare time-series data."""
+
+
+@data.command()
+@click.argument("file", type=click.Path(exists=True, dir_okay=False))
+def validate(file):
+    """Check CSV protocol rules and report pass or fail."""
+    from ai4ts.data_protocols.contracts.validation import ValidationError, validate_csv_file, validate_dataframe
+
+    try:
+        with cli_diagnostics():
+            validate_dataframe(validate_csv_file(file))
+    except ValidationError as error:
+        raise click.ClickException(f"Validation failed: {present_error(str(error))}") from error
+
+    click.echo("Validation passed.")
+
+
+@data.command()
+@click.argument("file", type=click.Path(exists=True, dir_okay=False))
+@click.option("--all-columns", is_flag=True, help="Show every column instead of a preview.")
+def inspect(file, all_columns):
+    """Report columns, inferred types, and missing cells in the source CSV."""
+    from ai4ts.data_protocols.contracts.constants import CLAF_TARGET_SYMBOL, COL_NAME_SAMPLE_ID, COL_NAME_TIMESTAMP
+    from ai4ts.data_protocols.preparation.ingestion_plans import _inspect_csv
+
+    try:
+        suffix = Path(file).suffix
+        if suffix.lower() != ".csv":
+            raise ValueError(f"Unsupported file extension: {suffix}")
+        with cli_diagnostics():
+            facts, frame = _inspect_csv(file)
+    except (OSError, UnicodeError, ValueError, csv.Error) as error:
+        raise click.ClickException(f"Inspection failed: {present_error(str(error))}") from error
+
+    rows, columns = frame.shape
+    counts = frame.isna().sum()
+    total = int(counts.sum())
+    targets = [column for column in frame.columns if CLAF_TARGET_SYMBOL in column]
+
+    click.echo(f"Dataset: {file}")
+    click.echo(f"  Rows          : {rows}")
+    click.echo(f"  Columns       : {columns}")
+    click.echo(f"  Has SAMPLE_ID : {COL_NAME_SAMPLE_ID in frame.columns}")
+    click.echo(f"  Has TIMESTAMP : {COL_NAME_TIMESTAMP in frame.columns}")
+    click.echo(f"  Has targets   : {bool(targets)}")
+    if targets:
+        click.echo(f"  Target cols   : {', '.join(targets if all_columns else targets[:MAX_ITEMS])}")
+    click.echo(f"  Missing cells : {total}/{frame.size} ({total / frame.size:.2%}) across all columns")
+
+    click.echo("\nColumn Details")
+    click.echo(f"  {'Column':<30} {'Inferred dtype':<15} {'Non-null':<10} Missing")
+    display_columns = zip(frame.columns, frame.dtypes, counts)
+    for name, dtype, missing in islice(display_columns, None if all_columns else MAX_ITEMS):
+        click.echo(f"  {name:<30} {dtype!s:<15} {rows - missing:<10} {missing}/{rows} ({missing / rows:.2%})")
+    date_parts = ((name, item) for name, item in facts["candidates"].items() if item["role"] == "date_part")
+    for name, candidate in islice(date_parts, None if all_columns else 6):
+        click.echo(f"  {name}: {candidate['reason']}")
+    if not all_columns and columns > MAX_ITEMS:
+        click.echo(f"  All columns: ai4ts-cli data inspect {quote(file)} --all-columns")
+
+
+@data.command()
+@click.argument("file", type=click.Path(exists=True, dir_okay=False))
+@click.option("--output", "-o", type=click.Path(), default=None, help="Output file path.")
+@click.option(
+    "--format",
+    "fmt",
+    type=click.Choice(["csv", "npy"], case_sensitive=False),
+    default=None,
+    help="Target format (auto-detected from input if omitted).",
+)
+@click.option(
+    "--mode",
+    type=click.Choice(["table", "samples"]),
+    help="2D table or 3D samples. CSV defaults to samples. NPY uses its stored dimensions by default.",
+)
+@click.option("--key", help="Array key to extract for NPZ input.")
+@click.option("--context-len", type=int, default=None, help="Context length for CSV in samples mode.")
+@click.option(
+    "--scaler",
+    type=click.Choice(["standard", "minmax", "none"], case_sensitive=False),
+    default="none",
+    help="Scaler for CSV in samples mode.",
+)
+@click.option(
+    "--missing-value-strategy",
+    type=click.Choice(["nan_keep", "forward_fill"]),
+    help="Missing-value handling for CSV in samples mode (default: nan_keep).",
+)
+@cli_diagnostics()
+def convert(file, output, fmt, mode, key, context_len, scaler, missing_value_strategy):
+    """Convert CSV and NPY data or extract a selected NPZ array to NPY."""
+    source = Path(file)
+    ext = source.suffix.lower()
+    fmt = fmt or ("npy" if ext in (".csv", ".npz") else "csv")
+    if (ext, fmt) not in ((".csv", "npy"), (".npy", "csv"), (".npz", "npy")):
+        raise click.UsageError(
+            "Supported conversions: CSV to NPY, NPY to CSV, and NPZ to NPY. Use --format npy for CSV/NPZ or --format csv for NPY."
+        )
+    if ext == ".npz" and key is None:
+        raise click.UsageError("NPZ extraction requires --key.")
+    if ext != ".npz" and key is not None:
+        raise click.BadParameter("Only supported for NPZ extraction. Remove --key for this file.", param_hint="--key")
+    sample_export = ext == ".csv" and mode != "table"
+    if not sample_export:
+        for option, supplied in (
+            ("--context-len", context_len is not None),
+            ("--scaler", scaler != "none"),
+            ("--missing-value-strategy", missing_value_strategy is not None),
+        ):
+            if supplied:
+                raise click.BadParameter(
+                    f"Only supported for CSV to NPY in samples mode. Omit {option} for this conversion.",
+                    param_hint=option,
+                )
+
+    out_path = output or str(source.with_suffix(f".{fmt}"))
+    if fmt == "npy" and not out_path.endswith(".npy"):
+        out_path += ".npy"
+    try:
+        from ..file_conversion import convert_file
+
+        shape = convert_file(
+            source,
+            out_path,
+            fmt,
+            mode=mode,
+            key=key,
+            context_len=context_len,
+            scaler=scaler,
+            missing_value_strategy=missing_value_strategy,
+        )
+    except ImportError as error:
+        raise click.ClickException(
+            f"Conversion dependencies unavailable: {error}. Use the AI4TS environment with NumPy and pandas."
+        ) from error
+    except Exception as error:
+        raise click.ClickException(f"Conversion failed: {present_error(str(error))}") from error
+
+    click.echo(f"Converted to {out_path}")
+    if fmt == "npy":
+        click.echo(f"  Shape: {shape}")
+
+
+@data.command("export-tsfm", cls=JsonCommand)
+@json_option
+@click.option("--input", "history", required=True, type=click.Path(exists=True, dir_okay=False))
+@click.option("--future", type=click.Path(exists=True, dir_okay=False))
+@click.option("--sample-id", help="Entity column. Omit for a single series with no entity column.")
+@click.option("--timestamp", required=True)
+@click.option("--features", required=True, help="Comma-separated ordered context features, including targets.")
+@click.option("--targets", required=True, help="Comma-separated ordered target features.")
+@click.option("--n-pred-steps", required=True, type=int)
+@click.option("--frequency", help="Pandas offset alias or fixed duration, inferred from history if omitted.")
+@click.option("--covariates", type=click.Path(exists=True, dir_okay=False))
+@click.option("--output", required=True, type=click.Path(file_okay=False))
+def export_tsfm(history, future, sample_id, timestamp, features, targets, n_pred_steps, frequency, covariates, output):
+    """Export raw-scale forecast context, future inputs, and a manifest."""
+
+    def action():
+        from ai4ts.data_protocols.temporal.sources import declaration
+
+        from ..data_protocols import export_tsfm_frames
+
+        return export_tsfm_frames(
+            history,
+            output,
+            sample_id_col=sample_id,
+            timestamp_col=timestamp,
+            feature_columns=features.split(","),
+            target_features=targets.split(","),
+            n_pred_steps=n_pred_steps,
+            covariates=declaration(covariates) if covariates is not None else None,
+            future_csv=future,
+            frequency=frequency,
+        )
+
+    root = Path(output)
+    emit_json_result(
+        action,
+        files={"manifest": root / "manifest.json", "context": root / "context.csv", "future": root / "future.csv"},
+    )
+
+
+data.add_command(data_profile)
+data.add_command(data_plan)
+data.add_command(data_plan_summary)
+data.add_command(time_basis)
+data.add_command(temporal)
+data.add_command(reshape)
+data.add_command(merge)

@@ -1,0 +1,142 @@
+"""Read temporal declarations, source time, and split boundaries."""
+
+# Created by Wenjie Du <wdu@time-series.ai>
+# SPDX-License-Identifier: Apache-2.0
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from ..contracts.fingerprints import content_sha256
+from ..contracts.limits import (
+    MAX_DECLARATION_BYTES,
+    enforce_limit,
+)
+from ..preparation.ingestion_plans import COMPOSE_TIME_COMMAND, validate_ingestion_plan
+
+ROLES = ("feature_cols", "sample_id_col", "timestamp_col", "label_col")
+
+
+class Clarification(ValueError):
+    """A scientific declaration is missing, rather than an invalid source."""
+
+
+def declaration(value):
+    """Read a bounded JSON declaration or copy an already supplied mapping."""
+    if isinstance(value, (str, Path)):
+        path = Path(value)
+        if path.is_symlink() or not path.is_file():
+            raise ValueError("Invalid declaration file")
+        enforce_limit(
+            path.stat().st_size,
+            MAX_DECLARATION_BYTES,
+            "JSON declaration",
+            "bytes",
+            "Use a smaller plan or remove unnecessary declaration fields",
+        )
+        value = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(value, dict):
+        raise ValueError("A JSON object declaration is required")  # noqa: TRY004 - preserve the public exception type
+    return json.loads(json.dumps(value, allow_nan=False))
+
+
+def _confirmed(value, source):
+    value = declaration(value)
+    body = {k: v for k, v in value.items() if k not in ("sha256", "execution_identity")}
+    # Analysis plans include execution identity in their content hash.
+    if value.get("schema") == "timeseries-analysis-plan-v1":
+        body = {k: v for k, v in value.items() if k != "sha256"}
+    if value.get("sha256") != content_sha256(body) or value.get("source", {}).get("sha256") != source["sha256"]:
+        raise ValueError("Confirmed plan does not match its content/source")
+    if not value.get("roles"):
+        raise ValueError("Prior plan has no confirmed roles")
+    return value
+
+
+def _duration(value):
+    match = re.fullmatch(r"([1-9][0-9]*)\s*(s|sec|seconds?|min|minutes?|h|hours?)", str(value))
+    if not match:
+        raise ValueError("frequency must be a positive integer duration in seconds, minutes or hours")
+    factor = 3600 if match[2].startswith("h") else 60 if match[2].startswith("min") else 1
+    nanos = int(match[1]) * factor * 1_000_000_000
+    if nanos > np.iinfo(np.int64).max:
+        raise ValueError("frequency overflows supported physical time")
+    return nanos
+
+
+def _timestamps(values, timezone):
+    if pd.to_numeric(values.replace("", np.nan), errors="coerce").notna().any():
+        raise ValueError("Numeric epoch timestamps are not supported; declare an upstream conversion")
+    stamps = [pd.Timestamp(value) for value in values]
+    if any(pd.isna(stamp) for stamp in stamps):
+        raise ValueError("Invalid or empty physical timestamp")
+    naive = [stamp.tzinfo is None for stamp in stamps]
+    if any(naive) and not all(naive):
+        raise ValueError("Mixed timezone-aware and naive timestamps are unsupported")
+    if all(naive):
+        if not timezone:
+            raise Clarification("Declare timezone for naive timestamps")
+        try:
+            stamps = [stamp.tz_localize(timezone, ambiguous="raise", nonexistent="raise") for stamp in stamps]
+        except Exception as error:
+            raise ValueError(f"Invalid/ambiguous/nonexistent timezone interpretation: {error}") from error
+    return [int(stamp.tz_convert("UTC").as_unit("ns").value) for stamp in stamps]
+
+
+def iso(nanos):
+    """Render a physical instant without discarding subsecond precision."""
+    return pd.Timestamp(nanos, unit="ns", tz="UTC").isoformat().replace("+00:00", "Z")
+
+
+def _source(csv_path, roles, timezone):
+    from ..profiling.analysis_source import read_analysis_source
+
+    path = Path(csv_path)
+    if path.is_symlink():
+        raise ValueError("Source symlinks are unsupported")
+    source, roles, facts = read_analysis_source(path, roles, max_bytes=None)
+    if not roles["timestamp_col"]:
+        raise Clarification(f"Confirm a physical timestamp column or use {COMPOSE_TIME_COMMAND} for date parts")
+    times = _timestamps(source[roles["timestamp_col"]], timezone)
+    return source, roles, facts, times
+
+
+def _partition(source, roles, times, split_plan, csv_path):
+    if split_plan is None:
+        return None, {}, {}
+    donor = declaration(split_plan)
+    validate_ingestion_plan(donor, csv_path)
+    if donor["roles"] != roles or donor["split"]["policy"] not in ("entity", "chronological", "entity_chronological"):
+        raise ValueError("Prior split roles/policy conflict with physical-time preprocessing")
+    assignment = {row: role for role, rows in donor["split"]["rows"].items() for row in rows}
+    if set(assignment) != set(source.index):
+        raise ValueError("Prior split must cover every original row")
+    boundaries = {}
+    groups = source.groupby(roles["sample_id_col"], sort=False) if roles["sample_id_col"] else [("0", source)]
+    for entity, group in groups:
+        present = {assignment[row] for row in group.index}
+        if donor["split"]["policy"] == "entity":
+            if len(present) != 1:
+                raise ValueError("Entity isolation was lost")
+            boundaries[str(entity)] = {"entity_role": next(iter(present))}
+        else:
+            if present != {"train", "val", "test"}:
+                raise ValueError("Temporal split requires all three roles per entity")
+            boundaries[str(entity)] = {
+                role: min(times[row] for row in group.index if assignment[row] == role) for role in ("val", "test")
+            }
+            for row in group.index:
+                if assignment[row] != _role(times[row], boundaries[str(entity)]):
+                    raise ValueError("Prior physical-time split is not chronological")
+    return donor, assignment, boundaries
+
+
+def _role(time, boundary):
+    if "entity_role" in boundary:
+        return boundary["entity_role"]
+    return "train" if time < boundary["val"] else "val" if time < boundary["test"] else "test"

@@ -1,0 +1,39 @@
+"""Read and publish source-bound ingestion plan files."""
+
+# Created by Wenjie Du <wdu@time-series.ai>
+# SPDX-License-Identifier: Apache-2.0
+
+import json
+from pathlib import Path
+
+from ..contracts.fingerprints import content_sha256
+from .ingestion_preview import render_ingestion_preview
+
+
+def write_ingestion_plan(plan, output_path, *, legacy=False):
+    if legacy:
+        output = Path(output_path)
+        output.mkdir(parents=True, exist_ok=False)
+        (output / "plan.json").write_text(json.dumps(plan, indent=2, ensure_ascii=False, allow_nan=False) + "\n")
+        (output / "preview.md").write_text(render_ingestion_preview(plan))
+        return output
+
+    from ..temporal.artifacts import write_json
+
+    output = Path(output_path).absolute()
+    output.mkdir(parents=True, exist_ok=False)
+    write_json(output / "plan.json", plan)
+    with (output / "preview.md").open("x", encoding="utf-8") as stream:
+        stream.write(render_ingestion_preview(plan))
+    return output
+
+
+def read_ingestion_plan(plan_path):
+    with plan_path.open(encoding="utf-8") as stream:
+        plan = json.load(stream)
+    if not isinstance(plan, dict) or type(plan.get("version")) is not int or plan["version"] not in (1, 2):
+        raise ValueError("Expected a supported AI4TS ingestion plan (version 1 or 2)")
+    content = {key: item for key, item in plan.items() if key not in ("sha256", "execution_identity")}
+    if plan.get("sha256") != content_sha256(content):
+        raise ValueError("Plan content fingerprint mismatch")
+    return plan

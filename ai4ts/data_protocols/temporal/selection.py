@@ -1,0 +1,209 @@
+"""Bind a confirmed time representation to an ingestion plan."""
+
+# Created by Wenjie Du <wdu@time-series.ai>
+# SPDX-License-Identifier: Apache-2.0
+
+from __future__ import annotations
+
+import copy
+from pathlib import Path
+
+import pandas as pd
+
+from ..contracts.fingerprints import content_sha256
+from ..preparation.registry import file_sha256
+from .sources import Clarification, _duration, declaration
+from .time_basis import preview_time_basis
+
+
+def _selection(csv_path, supplied, preview, arguments):
+    from ..preparation.sampling import _steps
+
+    task = arguments["task"]
+    temporal_result = arguments.get("temporal_result")
+    record = declaration(supplied)
+    if record.get("schema", "timeseries-time-selection-v1") != "timeseries-time-selection-v1":
+        raise ValueError("Unsupported time selection schema")
+    digest = record.pop("sha256", None)
+    if digest is not None and digest != content_sha256(record):
+        raise ValueError("Time selection content changed; confirm material differences")
+    if record.get("kind") not in ("observation_index", "regular_grid"):
+        raise Clarification("Choose observation_index or regular_grid")
+    if (
+        record.get("impact_acknowledged") is not True
+        or not isinstance(record.get("reason"), str)
+        or not record["reason"].strip()
+    ):
+        raise Clarification("Record the confirmed representation and its known consequences")
+    if len(record["reason"]) > 2000:
+        raise ValueError("Time confirmation exceeds bounded text length")
+    context = record.get("context", {})
+    if not isinstance(context, dict) or context.get("task", task) != task:
+        raise ValueError("Time choice belongs to a different task context")
+    context = dict(context, task=task)
+    index = record["kind"] == "observation_index"
+    frequency = (record.get("grid") or {}).get("frequency")
+    if not index and frequency is None:
+        raise Clarification("Declare the regular-grid frequency and origin")
+    sampling = [{"regular_step_seconds": _duration(frequency) / 1e9 if frequency else None}]
+    inherited = preview.get("inherited_split") or {}
+    operation = {
+        "window_size": _steps(arguments["window_size"], sampling, index)
+        if arguments["window_size"] is not None
+        else None,
+        "horizon": _steps(arguments["horizon"], sampling, index) if arguments["horizon"] is not None else None,
+        "targets": arguments["targets"],
+        "split_policy": arguments["split_policy"] or inherited.get("policy"),
+        "clustering_model": arguments["clustering_model"] if task == "clustering" else None,
+        "n_clusters": arguments["n_clusters"] if task == "clustering" else None,
+        "anomaly_rate": arguments["anomaly_rate"] if task == "anomaly_detection" else None,
+    }
+    if context.get("operation", operation) != operation:
+        raise ValueError("Time selection operation context changed; confirm material differences")
+    context["operation"] = operation
+    current = preview["source"]["sha256"]
+    role_hash = preview["roles_sha256"]
+    if record.get("roles_sha256", role_hash) != role_hash:
+        raise ValueError("Time selection roles changed")
+    origin = record.get("origin_source_sha256", current)
+    previous = record.get("input_sha256", current)
+    if origin != current:
+        if temporal_result is None:
+            raise ValueError("Changed input requires the verified temporal transition from the original decision")
+        reference = preview["derived_reference"]
+        temporal = declaration(Path(reference["path"]) / "plan.json")
+        if temporal["source"]["sha256"] != origin or previous not in {origin, current}:
+            raise ValueError("Time selection origin/input does not match the verified temporal transition")
+        expected = record.get("grid")
+        actual = temporal["request"]
+        if record["kind"] == "regular_grid":
+            if (
+                not expected
+                or actual["mode"] != expected["mode"]
+                or _duration(actual["frequency"]) != _duration(expected["frequency"])
+            ):
+                raise ValueError("Verified transformation differs from the confirmed grid")
+            expected_anchor = (
+                pd.Timestamp("1970-01-01T00:00:00Z")
+                if expected.get("origin", "epoch") == "epoch"
+                else pd.Timestamp(expected["origin"])
+            )
+            if (
+                expected_anchor.tzinfo is None
+                or int(expected_anchor.tz_convert("UTC").as_unit("ns").value) != temporal["origin_ns"]
+            ):
+                raise ValueError("Verified transformation uses another grid origin")
+            if (actual.get("reducers") or None) != (expected.get("reducers") or None) or (
+                actual.get("drop_columns") or None
+            ) != (expected.get("drop_columns") or None):
+                raise ValueError("Verified aggregation/exclusion differs from the confirmed choice")
+        elif actual["mode"] != "normalize":
+            raise ValueError("Observation-index choice does not authorize a grid transformation")
+        if actual.get("timezone") != record.get("timezone"):
+            raise ValueError("Verified timezone differs from the confirmed interpretation")
+    elif previous != current:
+        raise ValueError("Time selection input does not match this source")
+    record.update(
+        schema="timeseries-time-selection-v1",
+        origin_source_sha256=origin,
+        input_sha256=current,
+        roles_sha256=role_hash,
+        context=context,
+        timezone=record.get("timezone"),
+        horizon_unit="record_steps",
+        future_wall_clock="unknown",
+        inherited_fitted_state="none",
+    )
+    record["sha256"] = content_sha256(record)
+    return record
+
+
+def create_time_selection_plan(csv_path, supplied, legacy_arguments):
+    """Compose a v2 decision with the unchanged v1 split/window implementation."""
+    from ..preparation.ingestion_plans import create_ingestion_plan
+
+    request = copy.deepcopy(legacy_arguments)
+    request["time_selection"] = declaration(supplied)
+    value = {
+        "version": 2,
+        "status": "needs_clarification",
+        "request": request,
+        "unresolved": [],
+        "errors": [],
+    }
+    try:
+        declared = request["time_selection"]
+        grid = declared.get("grid") or {}
+        if not isinstance(grid, dict):
+            raise ValueError("Grid declaration must be an object")  # noqa: TRY004 - preserve the public exception type
+        # After verified aggregation the output is already labelled on the grid;
+        # do not propose aggregation for a second time just to inspect its clock.
+        transitioned = declared.get("origin_source_sha256") not in (
+            None,
+            file_sha256(csv_path),
+        )
+        candidate = dict(grid)
+        if transitioned and declared.get("kind") == "regular_grid":
+            candidate = {key: item for key, item in candidate.items() if key not in ("reducers", "drop_columns")}
+            candidate["mode"] = "regularize"
+        preview = preview_time_basis(
+            csv_path,
+            request.get("roles"),
+            timezone=declared.get("timezone"),
+            temporal_result=request.get("temporal_result"),
+            reshape_result=request.get("reshape_result"),
+            merge_result=request.get("merge_result"),
+            _plan_snapshot=True,
+            **candidate,
+        )
+        value["time_preview"] = preview
+        if "source" in preview:
+            value["source"] = preview["source"]
+        if preview["status"] != "ready":
+            value.update(
+                status=preview["status"],
+                unresolved=preview["unresolved"],
+                errors=preview["errors"],
+            )
+            value["sha256"] = content_sha256(value)
+            return value
+        selected = _selection(csv_path, declared, preview, request)
+        request.update(roles=preview["roles"], time_selection=selected)
+        value["time_selection"] = selected
+        value["roles"] = preview["roles"]
+        index = selected["kind"] == "observation_index"
+        if not index and request["allow_irregular"]:
+            raise ValueError("allow_irregular=True conflicts with regular_grid")
+        if any(group["duplicate_rows"] for group in preview["entities"]):
+            raise ValueError("Duplicate instants require a separately confirmed temporal duplicate policy")
+        if not index and not grid.get("frequency"):
+            raise Clarification("Declare the regular-grid frequency and origin")
+        needs_normalize = preview["requires_normalization"]
+        needs_grid = not index and (
+            preview["grid"]["output_rows"] != preview["source"]["rows"]
+            or (grid.get("mode", "regularize") == "aggregate" and not transitioned)
+        )
+        if needs_normalize or needs_grid:
+            value.update(
+                status="needs_preparation",
+                next_step={
+                    "operation": "temporal",
+                    "mode": ("normalize" if needs_normalize and index else grid.get("mode", "regularize")),
+                    "timezone": selected["timezone"],
+                    "grid": selected.get("grid"),
+                    "reason": "Use the existing plan/run/inspect, then pass the verified derived source; do not repeat the time choice.",
+                },
+            )
+        else:
+            arguments = {key: item for key, item in request.items() if key != "time_selection"}
+            arguments["allow_irregular"] = index
+            value = create_ingestion_plan(csv_path, **arguments)
+            value.update(version=2, time_selection=selected, time_preview=preview)
+            value["request"]["time_selection"] = selected
+    except Clarification as error:
+        value.update(status="needs_clarification", unresolved=[str(error)])
+    except (ValueError, TypeError, KeyError, OSError, OverflowError) as error:
+        value.update(status="blocked", errors=[str(error)])
+    value.pop("sha256", None)
+    value["sha256"] = content_sha256(value)
+    return value

@@ -1,0 +1,56 @@
+"""Read source rows with confirmed roles and ordering."""
+
+# Created by Wenjie Du <wdu@time-series.ai>
+# SPDX-License-Identifier: Apache-2.0
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+from ai4ts._deprecations import warn_deprecated_import
+
+from ..profiling.dataset import analyze_dataset
+
+
+def read_source(csv_path, task, schema_mapping, allow_irregular, categorical_columns=()):
+    """Read and validate source roles and ordering without windowing."""
+    from ..profiling.dataset import _parse_feature_values
+
+    profile = analyze_dataset(
+        csv_path, task_type=task, schema_mapping=schema_mapping, categorical_columns=tuple(categorical_columns)
+    )
+
+    schema = profile.schema_mapping
+    sample_id_col = schema.sample_id_col
+    label_col = schema.label_col
+    feature_cols = schema.feature_cols
+    roles = [c for c in (sample_id_col, schema.timestamp_col, label_col) if c]
+    df = pd.read_csv(csv_path)
+    numeric = _parse_feature_values(df, csv_path, roles, feature_cols, categorical_columns)
+    if np.isinf(df[numeric].to_numpy(dtype=float)).any():
+        raise ValueError("Features contain infinite values")
+    if sample_id_col and (df[sample_id_col].isna().any() or df[sample_id_col].eq("").any()):
+        raise ValueError("Sample identifiers cannot be missing")
+    if schema.timestamp_col:
+        ts = pd.to_datetime(df[schema.timestamp_col], format="mixed", utc=True, errors="raise")
+        if ts.isna().any():
+            raise ValueError("Timestamps cannot be missing")
+        keys = [df[sample_id_col], ts] if sample_id_col else [ts]
+        if pd.MultiIndex.from_arrays(keys).duplicated().any():
+            raise ValueError("Duplicate timestamps within a sample")
+        if not profile.timestamp_info.is_regular and not allow_irregular:
+            raise ValueError("Irregular sampling requires explicit record-index analysis")
+        df = df.loc[ts.sort_values(kind="stable").index]
+
+    if not feature_cols:
+        raise ValueError(f"No numeric feature columns found in {csv_path}")
+
+    return df, profile
+
+
+def __getattr__(name):
+    if name == "_read_source":
+        warn_deprecated_import(f"{__name__}.{name}", "ai4ts.data_protocols.preparation.source_data.read_source")
+        return read_source
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

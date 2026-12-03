@@ -1,0 +1,426 @@
+"""Bounded, provider-free CSV ingestion plans; no fitting or tensor preparation."""
+
+# Created by Wenjie Du <wdu@time-series.ai>
+# SPDX-License-Identifier: Apache-2.0
+
+from __future__ import annotations
+
+import csv
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from ..contracts.csv_records import csv_header as csv_header
+from ..contracts.csv_records import csv_records as csv_records
+from ..contracts.fingerprints import content_sha256 as content_sha256
+from ..contracts.limits import (
+    MAX_CSV_BYTES,
+    MAX_SOURCE_CELLS,
+    REDUCE_SOURCE,
+    REDUCE_TIME_INPUT,
+    enforce_limit,
+    temporal_limit_remedy,
+)
+from .forecast_windows import (
+    validate_window_phase,
+    validate_window_stride,
+)
+from .ingestion_preview import (
+    INDEPENDENT as INDEPENDENT,
+)
+from .ingestion_preview import (
+    _descriptors as _descriptors,
+)
+from .ingestion_preview import (
+    _groups as _groups,
+)
+from .ingestion_preview import (
+    _mapping_digest as _mapping_digest,
+)
+from .ingestion_preview import (
+    _preview as _preview,
+)
+from .ingestion_preview import (
+    registry_mapping_sha256 as registry_mapping_sha256,
+)
+from .ingestion_preview import (
+    render_ingestion_preview as render_ingestion_preview,
+)
+from .ingestion_preview import (
+    verify_prepared_plan as verify_prepared_plan,
+)
+from .registry import file_sha256
+from .sampling import _sampling as _sampling
+from .sampling import _steps as _steps
+from .source_data import read_source
+from .source_splits import split_source_rows, validate_source_split
+from .window_preparation import _determine_strategy
+
+TASKS = ("imputation", "classification", "forecasting", "clustering", "anomaly_detection", "representation")
+
+
+DATE_PARTS = ("year", "month", "day", "hour", "minute", "second")
+
+
+COMPOSE_TIME_COMMAND = "ai4ts-cli data temporal compose"
+
+
+def inspect_csv(csv_path, *, date_parts=True, max_bytes=None, _cell_remedy=REDUCE_SOURCE):
+    """Inspect a UTF-8 wide CSV and return bounded role evidence without confirming it.
+
+    Parameters
+    ----------
+    csv_path : str or Path
+        Unmodified source CSV.
+    date_parts : bool
+        Include date-part evidence. Saved ingestion plans retain their original candidate vocabulary.
+    max_bytes : int or None
+        Optional stricter bound for consumers with a separate snapshot budget.
+
+    Returns
+    -------
+    dict
+        Source identity, candidate roles, and evidence. Candidates are not consent.
+    """
+    facts, _ = _inspect_csv(csv_path, date_parts=date_parts, max_bytes=max_bytes, cell_remedy=_cell_remedy)
+    return facts
+
+
+def _inspect_csv(csv_path, *, date_parts=True, max_bytes=None, cell_remedy=REDUCE_SOURCE):
+    path = Path(csv_path)
+    size = path.stat().st_size
+    byte_limit = MAX_CSV_BYTES if max_bytes is None else min(MAX_CSV_BYTES, max_bytes)
+    enforce_limit(size, byte_limit, "CSV input", "bytes", REDUCE_SOURCE)
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        reader = csv.reader(stream)
+        columns = csv_header(reader)
+        n = 0
+        for n, _ in enumerate(csv_records(reader, len(columns)), 1):
+            enforce_limit(n * len(columns), MAX_SOURCE_CELLS, "CSV source", "cells", cell_remedy)
+    if not n:
+        raise ValueError("CSV must contain data")
+    frame = pd.read_csv(path)
+    candidates = {}
+    for column in columns:
+        name = column.casefold()
+        numeric = pd.api.types.is_numeric_dtype(frame[column])
+        if name in ("sample_id", "device_id", "sensor_id", "id", "sensor_number", "sensor_no"):
+            role, reason = "sample_id_col", "identifier name; confirm independent sample versus continuous entity"
+        elif name in ("timestamp", "time", "datetime", "date"):
+            role, reason = "timestamp_col", "time name; confirm format and sampling meaning"
+        elif date_parts and name in DATE_PARTS and pd.api.types.is_integer_dtype(frame[column]):
+            role, reason = (
+                "date_part",
+                f"integer date part; compose a timestamp with {COMPOSE_TIME_COMMAND}",
+            )
+        elif "claf_target" in name or name in ("label", "class", "target", "status", "anomaly"):
+            role, reason = "label_or_target", "possible task truth; confirm meaning before selecting features"
+        elif numeric and (frame[column].nunique() == len(frame) and frame[column].is_monotonic_increasing):
+            role, reason = "feature_or_index", "unique increasing numbers may be a row index"
+        elif numeric and set(frame[column].dropna().unique()).issubset({0, 1}):
+            role, reason = "feature_or_label", "binary values may be a label"
+        elif numeric:
+            role, reason = "feature_cols", "numeric observation candidate; explicit feature selection required"
+        else:
+            role, reason = "passthrough", "not a numeric feature; preserve without encoding"
+        candidates[column] = {"role": role, "reason": reason}
+    return {
+        "sha256": file_sha256(path),
+        "bytes": size,
+        "rows": n,
+        "columns": columns,
+        "candidates": candidates,
+    }, frame
+
+
+def create_ingestion_plan(
+    csv_path,
+    task,
+    roles=None,
+    split_policy=None,
+    window_size=None,
+    horizon=None,
+    targets=None,
+    n_clusters=None,
+    clustering_model="VaDER",
+    anomaly_rate=None,
+    allow_irregular=False,
+    seed=2024,
+    missing_rate=0.1,
+    confirmed_by=None,
+    temporal_result=None,
+    reshape_result=None,
+    time_selection=None,
+    merge_result=None,
+    covariates=None,
+    window_stride=None,
+    window_phase=None,
+):
+    """Create a content-bound CSV plan without fitting, masking or preparing tensors.
+
+    Parameters
+    ----------
+    csv_path : str or Path
+        Source wide CSV; never modified.
+    task : str
+        Explicit task from ``TASKS``.
+    roles : dict or None
+        Confirmed sample/time/label roles and ordered feature columns.
+    split_policy : str or None
+        Explicit evaluation intent: entity, chronological, row_order or entity_chronological.
+    window_size, horizon : int, str or None
+        Positive observation counts or exact durations (e.g. ``24h``).
+    targets : list of str or None
+        Ordered forecast feature subset.
+    n_clusters : int or None
+        Confirmed cluster count.
+    clustering_model : str
+        VaDER or CRLI.
+    anomaly_rate : float or None
+        Confirmed validation calibration rate.
+    allow_irregular : bool
+        Explicit observation-index interpretation.
+    seed : int
+        Reproducible split and missingness seed.
+    missing_rate : float
+        Input artificial missingness rate; actual mask counts are not previewed.
+    confirmed_by : dict or None
+        Field-level references to supplied declarations, not authentication.
+    temporal_result : str, dict or None
+        Explicit verified derived-source reference; inherits exact split rows.
+    reshape_result : str, dict or None
+        Verified long-to-wide source/roles/units; a new split intent is required.
+    time_selection : dict or None
+        Opt-in source-bound time representation; only this path creates version 2.
+    merge_result : str, dict or None
+        Unique verified merge parent; requires a new explicit evaluation intent.
+    covariates : dict or None
+        Forecast declarations used to bind and budget model input columns.
+    window_stride : int or None
+        Forecast start interval in observations within each entity and role. Full
+        also keeps the final unknown-future origin. Defaults to 1.
+    window_phase : {"split", "aligned"} or None
+        Start each role at its first row ("split", the default), or align starts
+        to the full entity's row positions ("aligned").
+
+    Returns
+    -------
+    dict
+        Ready, needs_clarification or blocked plan with a finite JSON digest.
+    """
+    request = {
+        "task": task,
+        "roles": roles,
+        "split_policy": split_policy,
+        "window_size": window_size,
+        "horizon": horizon,
+        "targets": targets,
+        "n_clusters": n_clusters,
+        "clustering_model": clustering_model,
+        "anomaly_rate": anomaly_rate,
+        "allow_irregular": allow_irregular,
+        "seed": seed,
+        "missing_rate": missing_rate,
+        "confirmed_by": confirmed_by,
+    }
+    if covariates is not None:
+        request["covariates"] = covariates
+    stride = 1 if window_stride is None else window_stride
+    if window_stride is not None and (task != "forecasting" or type(stride) is not int or stride != 1):
+        request["window_stride"] = window_stride
+    phase = "split" if window_phase is None else window_phase
+    if window_phase is not None and (task != "forecasting" or phase != "split"):
+        request["window_phase"] = window_phase
+    if time_selection is not None:
+        from ..temporal.selection import create_time_selection_plan
+
+        return create_time_selection_plan(
+            csv_path,
+            time_selection,
+            dict(
+                request,
+                temporal_result=temporal_result,
+                reshape_result=reshape_result,
+                **({"merge_result": merge_result} if merge_result is not None else {}),
+            ),
+        )
+    plan = {"version": 1, "status": "needs_clarification", "request": request, "unresolved": [], "errors": []}
+    try:
+        if window_stride is not None and task != "forecasting":
+            raise ValueError("window_stride is only supported for forecasting")
+        validate_window_stride(task, stride)
+        if window_phase is not None and task != "forecasting":
+            raise ValueError("window_phase is only supported for forecasting")
+        validate_window_phase(task, phase)
+        plan["source"] = inspect_csv(
+            csv_path, date_parts=False, _cell_remedy=temporal_limit_remedy(REDUCE_TIME_INPUT, temporal_result)
+        )
+        derived = None
+        if sum(ref is not None for ref in (temporal_result, reshape_result, merge_result)) > 1:
+            raise ValueError("Choose one top-level derived reference")
+        if any(ref is not None for ref in (temporal_result, reshape_result, merge_result)):
+            from ..temporal.time_basis import _derived
+
+            key = (
+                "merge_result"
+                if merge_result is not None
+                else "temporal_result"
+                if temporal_result is not None
+                else "reshape_result"
+            )
+            derived = _derived(csv_path, roles, temporal_result, reshape_result, merge_result)
+            roles = derived["roles"]
+            request[key] = derived["reference"]
+            plan[key] = derived["reference"]
+            if derived["feature_semantics"]:
+                plan["feature_semantics"] = derived["feature_semantics"]
+            if derived["split"]:
+                if split_policy is not None and split_policy != derived["split"]["policy"]:
+                    raise ValueError("Inherited split policy override conflict")
+                split_policy = derived["split"]["policy"]
+        if task not in TASKS:
+            raise ValueError("Unsupported task")
+        if covariates is not None and task != "forecasting":
+            raise ValueError("Covariate declarations require forecasting")
+        if type(seed) is not int or type(allow_irregular) is not bool or not 0 <= missing_rate < 1:
+            raise ValueError("Invalid seed, time interpretation or missing rate")
+        if roles is None:
+            plan["unresolved"].append(
+                "Confirm sample/entity, time, ordered feature and label/target roles; see column candidates"
+            )
+        if split_policy is None:
+            plan["unresolved"].append("Confirm independent/new-entity evaluation versus the same entities' future")
+        if task in ("forecasting", "anomaly_detection") and window_size is None:
+            plan["unresolved"].append("Confirm history/window length")
+        if task == "forecasting" and (horizon is None or not targets):
+            plan["unresolved"].append("Confirm horizon and ordered forecast targets")
+        if task == "clustering" and (type(n_clusters) is not int or n_clusters < 2):
+            plan["unresolved"].append("Confirm cluster count >=2")
+        if task == "anomaly_detection" and anomaly_rate is None:
+            plan["unresolved"].append("Confirm validation calibration anomaly_rate")
+        if plan["unresolved"]:
+            plan["sha256"] = content_sha256(plan)
+            return plan
+        categorical = []
+        if covariates is not None:
+            from .forecast_inputs import categorical_columns
+
+            categorical = categorical_columns(covariates)
+        source, profile = read_source(csv_path, task, roles, allow_irregular, categorical)
+        roles = {
+            k: getattr(profile.schema_mapping, k)
+            for k in ("sample_id_col", "timestamp_col", "label_col", "feature_cols")
+        }
+        if task in INDEPENDENT and not roles["sample_id_col"]:
+            raise ValueError("Independent samples require confirmed sample identifiers, not continuous stream windows")
+        if task == "classification" and not roles["label_col"]:
+            raise ValueError("Classification requires a confirmed sample label")
+        if task == "forecasting" and (
+            roles["label_col"]
+            or not targets
+            or len(set(targets)) != len(targets)
+            or not set(targets).issubset(roles["feature_cols"])
+        ):
+            raise ValueError("Forecast targets must be an ordered numeric feature subset, not a label")
+        if clustering_model not in ("VaDER", "CRLI"):
+            raise ValueError("Unsupported clustering model")
+        if task == "anomaly_detection" and (not np.isfinite(anomaly_rate) or not 0 < anomaly_rate < 1):
+            raise ValueError("anomaly_rate must be in (0,1)")
+        sampling = _sampling(source, roles)
+        split = (
+            derived["split"]
+            if derived and derived["split"]
+            else split_source_rows(
+                csv_path, roles, seed, allow_irregular, policy=split_policy, categorical_columns=categorical
+            )
+        )
+        validate_source_split(source, roles, split, task, split["rows"]["train"], strict=True)
+        training = source.loc[source.index.isin(split["rows"]["train"])]
+        numeric = [column for column in roles["feature_cols"] if column not in categorical]
+        if training[numeric].isna().all().any():
+            raise ValueError("Training features must contain observed values")
+        lengths = [len(g) for _, g in _groups(training, roles)]
+        length = (
+            _steps(window_size, sampling, allow_irregular)
+            if window_size is not None
+            else (max(lengths) if task in INDEPENDENT else _determine_strategy(lengths, False, None)[1])
+        )
+        steps = _steps(horizon, sampling, allow_irregular) if task == "forecasting" else None
+        if task in INDEPENDENT and roles["label_col"]:
+            from .task_state import _labels
+
+            labels = _labels(source, roles["sample_id_col"], roles["label_col"])
+            if task in ("classification", "representation"):
+                train_ids = {sid for sid, _ in _groups(training, roles)}
+                known = {labels[sid] for sid in train_ids}
+                if set(labels.values()) - known:
+                    raise ValueError("Unknown training class in validation/test")
+        if task == "anomaly_detection" and roles["label_col"]:
+            truth = pd.to_numeric(source[roles["label_col"]].replace("", np.nan), errors="raise")
+            if not truth.dropna().isin([0, 1]).all():
+                raise ValueError("Anomaly truth must be point labels 0/1 or unavailable")
+        parameters = {
+            "window_size": length,
+            "horizon": steps,
+            "targets": targets,
+            "n_clusters": n_clusters,
+            "clustering_model": clustering_model,
+            "anomaly_rate": anomaly_rate,
+            "seed": seed,
+            "missing_rate": missing_rate,
+            "allow_irregular": allow_irregular,
+        }
+        if stride != 1:
+            parameters["window_stride"] = stride
+        if phase != "split":
+            parameters["window_phase"] = phase
+        if covariates is not None:
+            from ..metadata.feature_semantics import resolve_covariates
+            from .forecast_inputs import input_layout
+
+            resolved = resolve_covariates(covariates, roles["feature_cols"], targets)
+            layout = input_layout(roles["feature_cols"], targets, resolved)
+            if length < steps and any(name != source_col and target is None for name, source_col, target in layout):
+                raise ValueError("A lead window must be at least as long as the forecast horizon")
+            parameters["input_features"] = [name for name, _, _ in layout]
+        plan.update(
+            roles=roles,
+            parameters=parameters,
+            split=split,
+            sampling=sampling,
+            time_basis="regular_timestamp" if roles["timestamp_col"] and not allow_irregular else "observation_index",
+            window_policy=(
+                "whole_sample_padding"
+                if task in INDEPENDENT
+                else f"forecast_stride_{stride}"
+                if task == "forecasting"
+                else "non_overlapping_padding"
+            ),
+            confirmation=confirmed_by
+            or {"roles": "explicit declaration", "split_policy": "explicit evaluation intent"},
+            preview=_preview(source, roles, task, parameters, split, plan.get("temporal_result")),
+            status="ready",
+        )
+    except (ValueError, TypeError, KeyError, UnicodeError, pd.errors.ParserError) as error:
+        plan.update(status="blocked", errors=[str(error)])
+    plan["sha256"] = content_sha256(plan)
+    return plan
+
+
+def validate_ingestion_plan(plan, csv_path):
+    """Recompute a ready plan from the actual source; a hash alone is insufficient."""
+    if (
+        not isinstance(plan, dict)
+        or type(plan.get("version")) is not int
+        or plan["version"] not in (1, 2)
+        or plan.get("status") != "ready"
+    ):
+        raise ValueError("Plan must be a supported ready plan with no unresolved semantics")
+    data = {k: v for k, v in plan.items() if k not in ("sha256", "execution_identity")}
+    if plan.get("sha256") != content_sha256(data):
+        raise ValueError("Plan content fingerprint mismatch")
+    actual = create_ingestion_plan(csv_path, **plan["request"])
+    if actual != {k: v for k, v in plan.items() if k != "execution_identity"}:
+        raise ValueError("Plan/source/roles/split/window preview mismatch; generate a new plan")
+    return plan

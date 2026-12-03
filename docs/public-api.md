@@ -1,0 +1,53 @@
+# Public API
+
+These Python imports support the integrations with PyPOTS and AgenticTSA.
+The preparation, evaluation and analysis APIs retain the same input, artifact
+and result contracts used by the corresponding CLI workflows.
+
+## Data and planning
+
+| Import from | Entry points |
+| --- | --- |
+| `ai4ts`, `ai4ts.client` | Package metadata, the `evaluation` namespace, and `TimeSeriesAI` |
+| `ai4ts.cli`, `ai4ts.cli.data_cmd` | Click entry points `cli` and `data` |
+| `ai4ts.data_protocols` | `create_reshape_plan` and convenience exports for `analyze_dataset`, `create_ingestion_plan`, `validate_ingestion_plan`, `render_ingestion_preview`, `preview_time_basis`, `read_source`, `prepare_for_pypots`, `reconstruct_from_predictions`, `reconstruct_semantic_csv`, `WindowEntry`, `WindowRegistry` |
+| `ai4ts.data_protocols.preparation.covariates` | `resolve_covariates` |
+| `ai4ts.data_protocols.preparation.forecast_inputs` | `categorical_columns`, `entity_groups`, `forecast_sample`, `input_layout`, `prepare_live_future` |
+| `ai4ts.data_protocols.preparation.ingestion_plans` | `create_ingestion_plan`, `validate_ingestion_plan` |
+| `ai4ts.data_protocols.preparation.ingestion_preview` | `render_ingestion_preview` |
+| `ai4ts.data_protocols.preparation.plan_files` | `write_ingestion_plan` |
+| `ai4ts.data_protocols.preparation.pipeline` | `prepare_for_pypots` |
+| `ai4ts.data_protocols.preparation.reconstruction` | `reconstruct_from_predictions`, `reconstruct_semantic_csv` |
+| `ai4ts.data_protocols.preparation.registry` | `WindowEntry`, `WindowRegistry`, `file_sha256` |
+| `ai4ts.data_protocols.preparation.scaling` | `fit_scaler`, `load_scaler`, `save_scaler`, `scaler_state`, `state_sha256`, `training_sha256`, `transform_targets`, `transform_values`, `validate_scaler` |
+| `ai4ts.data_protocols.preparation.source_data` | `read_source` |
+| `ai4ts.data_protocols.preparation.task_state` | `validate_task_state` |
+| `ai4ts.data_protocols.metadata.feature_semantics` | `prepare_feature_semantics`, `validate_semantic_binding` |
+| `ai4ts.data_protocols.profiling.dataset` | `analyze_dataset` |
+| `ai4ts.data_protocols.temporal.date_parts` | `compose_date_parts` |
+| `ai4ts.data_protocols.temporal.time_basis` | `preview_time_basis` |
+
+## Evaluation and analysis
+
+| Import from | Entry points |
+| --- | --- |
+| `ai4ts.evaluation` | Protocol version constants, `build_registry_positions`, `prepare_imputation` |
+| `ai4ts.evaluation.anomaly` | `ANOMALY_TEST_ARTIFACTS`, `AnomalyInput`, `build_plan`, `build_positions`, `rank_csv`, `score`, `verify_run` |
+| `ai4ts.evaluation.imputation` | `ImputationPositions`, `ImputationSplit`, `build_positions`, `prepare_imputation`, `prepare_training`, `score`, `verify_run` |
+| `ai4ts.evaluation.positions` | `POSITION_KEYS`, `build_registry_positions`, `positions_from_registry`, `read_forecast_source`, `seasonal_period` |
+| `ai4ts.evaluation.receipts` | `IMPUTATION_TEST_ARTIFACTS`, `TEST_ARTIFACTS`, `artifact_hashes`, `check_artifacts`, `complete_test`, `read_json`, `read_receipts`, `read_run`, `require_unaccessed`, `write_bytes`, `write_json`, `write_manifest`, `write_text` |
+| `ai4ts.evaluation.sample_data` | `role_keys` |
+| `ai4ts.evaluation.samples` | `SAMPLE_TEST_ARTIFACTS`, `build_positions`, `create_plan`, `load_split`, `prediction_table`, `read_tables`, `score`, `validate_source`, `verify_run`, `write_tables` |
+| `ai4ts.evaluation.scoring` | `FORECAST_SELECTION_METRICS`, `block_steps`, `bootstrap_comparisons`, `forecast_selection_winner`, `raw_forecasts`, `score`, `test_report` |
+| `ai4ts.evaluation.tables` | `FALLBACK_ENTITY_MEAN`, `FALLBACK_GLOBAL_MEAN`, `FALLBACK_REFERENCE`, `prediction_table`, `prediction_table_from_rows`, `read_tables`, `write_tables` |
+| `ai4ts.evaluation.verification` | `compare_values`, `verify_run` |
+| `ai4ts.analysis` | `adjust_confirmatory`, `available_methods`, `compare_baselines`, `diagnose`, `inspect_analysis`, `run_test` |
+| `ai4ts.analysis.statistical_tests` | `TEST_RULES`, `adjust_confirmatory`, `check`, `evidence`, `run_test`, `stationarity_interpretation` |
+
+## Compatibility
+
+Flat compatibility modules such as `ai4ts.data_protocols.ingestion` remain
+importable and emit a `DeprecationWarning` with the replacement path. The old
+names `_read_source`, `_prepare` and `_positions` also remain importable and
+warn. Use `read_source`, `prepare_imputation` and `build_registry_positions`
+respectively.

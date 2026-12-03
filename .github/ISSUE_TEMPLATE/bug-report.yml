@@ -1,0 +1,73 @@
+name: "🐞 Bug Report"
+description: Report unexpected behavior or an error in AI4TS.
+labels: ["bug"]
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve AI4TS! Please check the [documentation](https://github.com/TimeSeries-AI/AI4TS/tree/main/docs) and existing issues first.
+        Report security vulnerabilities [privately](https://github.com/TimeSeries-AI/AI4TS/security/advisories/new), not here.
+
+  - type: textarea
+    id: system-info
+    attributes:
+      label: Environment
+      description: Include the installed AI4TS version or commit, Python, OS, relevant dependency versions (for example pandas, NumPy, PyPOTS), and installation method.
+      placeholder: |
+        AI4TS:
+        Python:
+        OS and architecture:
+        Other relevant dependencies:
+        Installation method (pip, conda, source):
+    validations:
+      required: true
+
+  - type: dropdown
+    id: interface
+    attributes:
+      label: Interface
+      description: Select all that apply.
+      multiple: true
+      options:
+        - Python API
+        - ai4ts-cli
+        - Time-Series.AI service client
+        - Not applicable
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal reproduction
+      description: |
+        Provide reproducible code or commands, the data layout (wide or long format, time and entity columns, frequency), and a small synthetic or shareable dataset if relevant.
+        Use fenced code blocks for code and logs; redact credentials and sensitive data.
+      placeholder: |
+        Steps, minimal Python script or CLI command:
+        Data layout and a small sample:
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected-behavior
+    attributes:
+      label: Expected behavior
+      description: What should happen?
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual-behavior
+    attributes:
+      label: Actual behavior
+      description: Describe what actually happens, including the full traceback or relevant logs if available.
+    validations:
+      required: true
+
+  - type: textarea
+    id: additional-context
+    attributes:
+      label: Additional context (optional)
+      description: Related issues, workarounds, or whether you would like to contribute a fix.

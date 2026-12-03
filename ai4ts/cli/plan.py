@@ -1,0 +1,310 @@
+"""Write source-bound ingestion plans without preparing model data."""
+
+# Created by Wenjie Du <wdu@time-series.ai>
+# SPDX-License-Identifier: Apache-2.0
+
+from pathlib import Path
+
+import click
+
+from .derived_input import input_notices, resolve_input, resolve_temporal_handoff
+from .json_output import (
+    JsonCommand,
+    OptionalJsonCommand,
+    cli_diagnostics,
+    emit_json_result,
+    json_option,
+    summary_requested,
+)
+from .time_basis import selection_from_options
+
+
+class TimePlanCommand(OptionalJsonCommand):
+    """Use JSON parsing failures only for the new opt-in time options."""
+
+    def parse_args(self, ctx, args):
+        flags = {
+            "--time-basis",
+            "--time-selection",
+            "--time-confirmation",
+            "--timezone",
+            "--frequency",
+            "--origin",
+            "--grid-mode",
+            "--reducers",
+            "--drop-columns",
+            "--merge-result",
+        }
+        ctx.meta["time_plan"] = any(item.split("=", 1)[0] in flags for item in args)
+        return super().parse_args(ctx, args)
+
+    def json_errors(self, ctx):
+        return super().json_errors(ctx) or ctx.meta["time_plan"]
+
+
+@click.command(
+    name="plan",
+    cls=TimePlanCommand,
+    help="Plan task data roles, splits, and windows without producing tensors",
+)
+@json_option
+@click.option("--input", "input_path", type=click.Path(exists=True))
+@click.option("--output", "output_path", required=True, type=click.Path())
+@click.option(
+    "--task",
+    required=True,
+    type=click.Choice(
+        ["imputation", "classification", "forecasting", "clustering", "anomaly_detection", "representation"]
+    ),
+)
+@click.option("--sample_id", default=None)
+@click.option("--timestamp", default=None)
+@click.option("--features", default=None, help="Confirmed comma-separated ordered numeric features")
+@click.option("--label", default=None)
+@click.option("--split_policy", type=click.Choice(["entity", "chronological", "row_order", "entity_chronological"]))
+@click.option("--window_size", default=None, help="Positive observation count or exact duration, e.g. 24h")
+@click.option("--window-stride", type=click.IntRange(min=1), help="Forecast start interval in observations (default 1)")
+@click.option("--window-phase", type=click.Choice(["split", "aligned"]), help="Forecast start grid (default split)")
+@click.option("--n_pred_steps", default=None)
+@click.option("--target_features", default=None)
+@click.option(
+    "--covariates", type=click.Path(exists=True, dir_okay=False), help="JSON declaration of forecast covariates"
+)
+@click.option("--n_clusters", type=int, default=None)
+@click.option("--clustering_model", type=click.Choice(["VaDER", "CRLI"]), default="VaDER")
+@click.option("--anomaly_rate", type=float, default=None)
+@click.option("--allow_irregular", is_flag=True)
+@click.option("--temporal-result", type=click.Path(exists=True, file_okay=False))
+@click.option("--reshape-result", type=click.Path(exists=True, file_okay=False))
+@click.option("--merge-result", type=click.Path(exists=True, file_okay=False))
+@click.option("--time-basis", type=click.Choice(["observation_index", "regular_grid"]))
+@click.option("--time-selection", type=click.Path(exists=True, dir_okay=False))
+@click.option("--time-confirmation", help="Brief confirmed choice and understood consequences")
+@click.option("--timezone")
+@click.option("--frequency")
+@click.option("--origin")
+@click.option("--grid-mode", type=click.Choice(["regularize", "aggregate"]))
+@click.option("--reducers")
+@click.option("--drop-columns")
+@cli_diagnostics()
+def data_plan(
+    input_path,
+    output_path,
+    task,
+    sample_id,
+    timestamp,
+    features,
+    label,
+    split_policy,
+    window_size,
+    n_pred_steps,
+    target_features,
+    n_clusters,
+    clustering_model,
+    anomaly_rate,
+    allow_irregular,
+    temporal_result=None,
+    reshape_result=None,
+    time_basis=None,
+    time_selection=None,
+    time_confirmation=None,
+    timezone=None,
+    frequency=None,
+    origin=None,
+    grid_mode=None,
+    reducers=None,
+    drop_columns=None,
+    merge_result=None,
+    window_stride=None,
+    window_phase=None,
+    covariates=None,
+):
+    """Write a new plan directory; aliases remain suggestions until roles are declared."""
+    if window_stride is not None and task != "forecasting":
+        raise click.UsageError(
+            "--window-stride is only supported for forecasting. Remove --window-stride for this task."
+        )
+    if window_phase is not None and task != "forecasting":
+        raise click.UsageError("--window-phase is only supported for forecasting. Remove --window-phase for this task.")
+    roles = (
+        {
+            "sample_id_col": sample_id,
+            "timestamp_col": timestamp,
+            "label_col": label,
+            "feature_cols": [c.strip() for c in features.split(",")],
+        }
+        if features is not None
+        else None
+    )
+    if reshape_result is not None or merge_result is not None:
+        roles = {
+            key: value
+            for key, value in (("sample_id_col", sample_id), ("timestamp_col", timestamp), ("label_col", label))
+            if value is not None
+        }
+        if features is not None:
+            roles["feature_cols"] = [c.strip() for c in features.split(",")]
+        roles = roles or None
+    time_requested = (
+        any(
+            item is not None
+            for item in (
+                time_basis,
+                time_selection,
+                time_confirmation,
+                timezone,
+                frequency,
+                reducers,
+                drop_columns,
+            )
+        )
+        or origin not in (None, "epoch")
+        or grid_mode not in (None, "regularize")
+    )
+    results = {"temporal_result": temporal_result, "reshape_result": reshape_result, "merge_result": merge_result}
+    try:
+        handoff = resolve_temporal_handoff(input_path, results)
+    except click.UsageError as error:
+        message = error.format_message()
+        return emit_json_result(lambda: {"status": "failed", "error": message})
+
+    def make_plan(selection=None):
+        source = resolve_input(input_path, **results)
+        try:
+            from ai4ts.data_protocols.preparation.ingestion_plans import create_ingestion_plan
+            from ai4ts.data_protocols.temporal.sources import declaration
+        except ImportError as error:
+            raise click.ClickException("Installed AI4TS lacks ingestion plans; install matching packages") from error
+        plan = create_ingestion_plan(
+            source,
+            task,
+            roles=roles,
+            split_policy=split_policy,
+            window_size=window_size,
+            window_stride=window_stride,
+            window_phase=window_phase,
+            horizon=n_pred_steps,
+            targets=[c.strip() for c in target_features.split(",")] if target_features else None,
+            n_clusters=n_clusters,
+            clustering_model=clustering_model,
+            anomaly_rate=anomaly_rate,
+            allow_irregular=allow_irregular,
+            time_selection=selection,
+            covariates=declaration(covariates) if covariates is not None else None,
+            **results,
+        )
+        return plan, handoff or input_notices(source, plan.get("source", {}).get("sha256"), **results)
+
+    def write_plan(selection=None):
+        plan, notices = make_plan(selection)
+        return dict(save_plan(plan, output_path), **notices)
+
+    if time_requested or merge_result is not None:
+
+        def action():
+            selection = (
+                selection_from_options(
+                    kind=time_basis,
+                    saved=time_selection,
+                    reason=time_confirmation,
+                    timezone=timezone,
+                    frequency=frequency,
+                    origin=origin,
+                    mode=grid_mode,
+                    reducers=reducers,
+                    drop_columns=drop_columns,
+                    task=task,
+                )
+                if time_requested
+                else None
+            )
+            return write_plan(selection)
+
+        return emit_json_result(action)
+
+    if summary_requested() or covariates is not None:
+        return emit_json_result(write_plan, keep_plan_exit=True)
+
+    try:
+        plan, notices = make_plan()
+    except click.UsageError as error:
+        if temporal_result is None and reshape_result is None:
+            raise
+        message = error.format_message()
+        return emit_json_result(lambda: {"status": "failed", "error": message})
+
+    def write_legacy_plan():
+        from ai4ts.data_protocols.preparation.plan_files import write_ingestion_plan
+
+        output = write_ingestion_plan(plan, output_path, legacy=True)
+        return dict(
+            status=plan["status"],
+            plan=str(output / "plan.json"),
+            unresolved=plan["unresolved"],
+            errors=plan["errors"],
+            **notices,
+        )
+
+    return emit_json_result(write_legacy_plan, keep_plan_exit=True)
+
+
+def save_plan(plan, output_path):
+    """Create a new plan directory and return its bounded JSON summary."""
+    from ai4ts.data_protocols.preparation.plan_files import write_ingestion_plan
+
+    output = write_ingestion_plan(plan, output_path)
+    if summary_requested():
+        return dict(_plan_summary(plan, output / "plan.json"), preview=str(output / "preview.md"))
+    return {
+        "status": plan["status"],
+        "plan": str(output / "plan.json"),
+        "preview": str(output / "preview.md"),
+        "unresolved": plan["unresolved"],
+        "errors": plan["errors"],
+        "time_selection": plan.get("time_selection"),
+        "next_step": plan.get("next_step"),
+    }
+
+
+def _plan_summary(plan, path):
+    request = plan["request"]
+    fields = ("window_size", "window_stride", "window_phase", "horizon", "targets")
+    parameters = plan.get("parameters") or {}
+    summary = {
+        "status": plan["status"],
+        "plan": str(path),
+        "plan_version": plan["version"],
+        "plan_sha256": plan["sha256"],
+        "task": request["task"],
+        "split_policy": request["split_policy"],
+        "source_rows": (plan.get("source") or {}).get("rows"),
+        "unknown_future_windows": (plan.get("preview") or {}).get("full", {}).get("unknown_future_windows"),
+        "windows": {role: facts["windows"] for role, facts in (plan.get("preview") or {}).items()},
+        "parameters": {key: parameters[key] for key in fields if key in parameters},
+        "errors": plan["errors"],
+        "unresolved": plan["unresolved"],
+        "time_selection": plan.get("time_selection"),
+        "next_step": plan.get("next_step"),
+    }
+    declaration = request.get("covariates")
+    if isinstance(declaration, dict):
+        summary["covariate_roles"] = {
+            name: item["role"]
+            for name, item in declaration.items()
+            if isinstance(item, dict) and isinstance(item.get("role"), str)
+        }
+    return summary
+
+
+@click.command("plan-summary", cls=JsonCommand, help="Summarize a saved ingestion plan without reading its source")
+@json_option
+@click.option("--plan", "plan_path", required=True, type=click.Path(exists=True, dir_okay=False, path_type=Path))
+def data_plan_summary(plan_path):
+    def action():
+        from ai4ts.data_protocols.preparation.plan_files import read_ingestion_plan
+
+        plan = read_ingestion_plan(plan_path)
+        return _plan_summary(plan, plan_path.absolute())
+
+    click.get_current_context().meta["json_summary"] = True
+    emit_json_result(action, keep_plan_exit=True)

@@ -1,0 +1,138 @@
+"""Run, inspect, and verify temporal preparation handoffs."""
+
+# Created by Wenjie Du <wdu@time-series.ai>
+# SPDX-License-Identifier: Apache-2.0
+
+from __future__ import annotations
+
+import copy
+from pathlib import Path
+
+from ..preparation.registry import file_sha256
+from .sources import ROLES, declaration
+
+
+def run_temporal_preprocessing(csv_path, plan, output, timeout=60):
+    """Execute a ready temporal plan into a new directory within its time budget.
+
+    Parameters
+    ----------
+    csv_path : str or Path
+        Source matching the ready plan.
+    plan : dict
+        Confirmed temporal plan.
+    output : str or Path
+        New directory; existing results are never overwritten.
+    timeout : float
+        Worker budget in (0, 60] seconds.
+
+    Returns
+    -------
+    dict
+        Execution status and real output paths.
+    """
+    from .artifacts import supervise
+
+    return supervise("run", csv_path, plan, output, timeout)
+
+
+def inspect_temporal_result(result, timeout=30):
+    """Independently verify existing temporal data without a new preparation run.
+
+    Parameters
+    ----------
+    result : str or Path
+        Saved temporal result directory.
+    timeout : float
+        Read-only worker budget in (0, 30] seconds.
+
+    Returns
+    -------
+    dict
+        Verified saved facts and existing artifact paths.
+    """
+    from .artifacts import supervise
+
+    return supervise("inspect", result, None, None, timeout)
+
+
+def temporal_context(result, csv_path, roles=None):
+    """Verify an explicit derived-source reference for downstream plan creation."""
+    from . import artifacts as temporal_artifacts
+    from .date_parts import SCHEMA as DATE_PARTS_SCHEMA
+
+    supplied = declaration(result) if isinstance(result, dict) else None
+    root = Path(supplied["path"] if supplied else result).absolute()
+    if root.is_symlink():
+        raise ValueError("Temporal result symlinks are unsupported")
+    result_path = root / "result.json"
+    if result_path.is_symlink() or not result_path.is_file():
+        raise ValueError("Missing or unsafe temporal result")
+    digest = file_sha256(result_path)
+    if supplied and (
+        set(supplied) != {"path", "result_sha256", "derived_sha256"} or supplied["result_sha256"] != digest
+    ):
+        raise ValueError("Temporal result reference changed")
+    # A supervised verifier/producer may validate a prior derived source without
+    # spawning grandchildren that could outlive its own deadline.
+    verified = temporal_artifacts._verify(root) if temporal_artifacts._IN_WORKER else inspect_temporal_result(root)
+    if verified["status"] != "success":
+        raise ValueError("Temporal result verification failed: " + verified.get("error", "unknown"))
+    if file_sha256(csv_path) != verified["derived_sha256"] or (
+        supplied and supplied["derived_sha256"] != verified["derived_sha256"]
+    ):
+        raise ValueError("Temporal result is bound to a different derived CSV")
+    if file_sha256(result_path) != digest:
+        raise ValueError("Temporal result changed while reading")
+    reference = {"path": str(root), "result_sha256": digest, "derived_sha256": verified["derived_sha256"]}
+    if verified.get("schema") == DATE_PARTS_SCHEMA:
+        if roles is not None:
+            if set(roles) - set(ROLES):
+                raise ValueError("Unsupported derived roles")
+            timestamp = verified["timestamp_col"]
+            if roles.get("timestamp_col") not in (None, timestamp):
+                raise ValueError("Timestamp role conflicts with verified date-part composition")
+            roles = dict(roles, timestamp_col=timestamp)
+        role_hints = {"timestamp_col": verified["timestamp_col"]}
+        if verified.get("sample_id_col") is not None:
+            role_hints["sample_id_col"] = verified["sample_id_col"]
+        return {
+            "reference": reference,
+            "roles": roles,
+            "split": None,
+            "feature_semantics": None,
+            "role_hints": role_hints,
+        }
+
+    bound_roles = verified["roles"]
+    if roles is not None:
+        if set(roles) - set(ROLES):
+            raise ValueError("Unsupported derived roles")
+        requested = {key: copy.deepcopy(roles.get(key)) for key in ROLES}
+        features = requested["feature_cols"]
+        if (
+            not isinstance(features, list)
+            or not features
+            or len(set(features)) != len(features)
+            or not set(features).issubset(bound_roles["feature_cols"])
+            or any(requested[k] != bound_roles[k] for k in ROLES if k != "feature_cols")
+        ):
+            raise ValueError("Derived roles conflict with verified temporal semantics")
+        bound_roles = requested
+    semantics = verified["feature_semantics"]
+    if semantics and bound_roles["feature_cols"] != semantics["feature_columns"]:
+        from ..preparation.scaling import state_sha256
+
+        parent = state_sha256(semantics)
+        semantics = copy.deepcopy(semantics)
+        semantics.update(
+            feature_columns=bound_roles["feature_cols"],
+            units={f: semantics["units"][f] for f in bound_roles["feature_cols"]},
+            inherited_from_sha256=parent,
+        )
+    return {
+        "reference": reference,
+        "roles": bound_roles,
+        "split": verified["split"],
+        "feature_semantics": semantics,
+    }

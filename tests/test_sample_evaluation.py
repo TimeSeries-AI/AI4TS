@@ -1,0 +1,120 @@
+import json
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from ai4ts.evaluation.samples import (
+    build_positions,
+    create_plan,
+    load_split,
+    prediction_table,
+    prediction_table_from_rows,
+    read_tables,
+    score,
+    write_tables,
+)
+
+
+def source(tmp_path, *, labeled=True, preset=True):
+    np.save(tmp_path / "values.npy", np.arange(48).reshape(24, 2, 1))
+    manifest = {"values": "values.npy"}
+    if labeled:
+        manifest["labels"] = ["a", "b"] * 12
+    if preset:
+        manifest["split"] = ["train"] * 20 + ["test"] * 4
+    file = tmp_path / "source.json"
+    file.write_text(json.dumps(manifest))
+    return file
+
+
+def test_seeded_stratification_preserves_supplied_test(tmp_path):
+    path = source(tmp_path)
+    plan = create_plan(path, "classification", seed=2024)
+    assert plan == create_plan(path, "classification", seed=2024)
+    assert plan["roles"]["test"] == [20, 21, 22, 23]
+    np.testing.assert_array_equal(
+        np.bincount(load_split(path, plan, "val").labels), [2, 2]
+    )
+
+
+def test_entity_split_keeps_groups_together(tmp_path):
+    path = source(tmp_path, preset=False)
+    manifest = json.loads(path.read_text())
+    manifest["entities"] = [f"entity{i // 2}" for i in range(24)]
+    manifest["labels"] = [i // 2 % 2 for i in range(24)]
+    path.write_text(json.dumps(manifest))
+    plan = create_plan(
+        path, "classification", validation_fraction=0.25, test_fraction=0.25
+    )
+    groups = [
+        {manifest["entities"][i] for i in indices} for indices in plan["roles"].values()
+    ]
+    assert len(set.union(*groups)) == sum(map(len, groups))
+
+
+def test_keyed_classification_macro_f1_and_tampered_table(tmp_path):
+    path = source(tmp_path)
+    plan = create_plan(path, "classification")
+    positions = build_positions(path, plan, "val")
+    truth = positions.truth
+    predictions = np.zeros(4, dtype=int)
+    rows = pd.DataFrame({"sample": positions.ids, "prediction": predictions})
+    direct = score(prediction_table(positions, predictions), positions)
+    assert direct["macro_f1"] == pytest.approx(1 / 3)
+    assert direct["accuracy"] == 0.5
+    assert direct["confusion_matrix"] == [[2, 0], [2, 0]]
+    np.testing.assert_array_equal(truth, load_split(path, plan, "val").labels)
+    keyed = prediction_table_from_rows(positions, rows.iloc[::-1])
+    assert score(keyed, positions) == direct
+    with pytest.raises(ValueError, match="exactly once"):
+        prediction_table_from_rows(positions, rows.iloc[[0, 0, 2, 3]])
+    table = prediction_table(
+        positions, predictions, probabilities=np.tile([0.75, 0.25], (4, 1))
+    )
+    target = tmp_path / "predictions.csv"
+    receipt = write_tables(target, positions, {"majority": table})
+    assert (
+        score(
+            read_tables(target, positions, ["majority"], receipt)["majority"], positions
+        )["pr_auc"]
+        == 0.5
+    )
+    target.write_text(target.read_text().replace("0.75", "0.7"))
+    with pytest.raises(ValueError, match="receipt mismatch"):
+        read_tables(target, positions, ["majority"], receipt)
+
+
+def test_clustering_ari_and_feature_inputs_exclude_labels(tmp_path):
+    path = source(tmp_path)
+    plan = create_plan(path, "clustering")
+    setup = load_split(path, plan, "test")
+    assert setup.labels is None
+    np.testing.assert_array_equal(setup.values.ravel(), np.arange(40, 48))
+    positions = build_positions(path, plan, "test")
+    table = prediction_table(positions, [0, 0, 1, 1])
+    assert score(table, positions)["ari"] == pytest.approx(-0.5)
+    assert score(table, positions)["nmi"] == pytest.approx(0)
+    assert plan["n_clusters"] == 2
+    assert plan["cluster_count_basis"] == "training labels"
+
+
+def test_unlabeled_clustering_requires_declared_count(tmp_path):
+    path = source(tmp_path, labeled=False)
+    with pytest.raises(ValueError, match="n_clusters"):
+        create_plan(path, "clustering")
+    plan = create_plan(path, "clustering", n_clusters=2)
+    positions = build_positions(path, plan, "val")
+    table = prediction_table(positions, [0, 0, 1, 1], features=[[0], [1], [3], [4]])
+    assert score(table, positions)["ari"] is None
+    assert score(table, positions)["silhouette"] > 0
+
+
+def test_values_hash_is_bound(tmp_path):
+    path = source(tmp_path)
+    plan = create_plan(path, "classification")
+    np.save(tmp_path / "values.npy", np.zeros((24, 2, 1)))
+    from ai4ts.evaluation.samples import validate_source
+
+    with pytest.raises(ValueError, match="values SHA-256"):
+        validate_source(path, plan)

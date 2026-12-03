@@ -1,0 +1,142 @@
+"""Size and artifact contracts for explicit machine-readable CLI output."""
+
+import json
+from itertools import islice
+from pathlib import Path
+from shlex import join
+from tempfile import mkdtemp
+
+from .guidance import presentation
+
+SUMMARY_SCHEMA = "ai4ts-cli-summary-v1"
+MAX_STDOUT_BYTES = 8192
+MAX_ITEMS = 12
+MAX_TEXT_BYTES = 1536
+
+
+def encode(value):
+    return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+
+
+def _compact(value, depth=0):
+    if isinstance(value, str):
+        data = value.encode("utf-8")
+        if len(data) > MAX_TEXT_BYTES:
+            return data[: MAX_TEXT_BYTES - 3].decode("utf-8", errors="ignore") + "…", True
+    elif isinstance(value, (dict, list)):
+        if depth >= 7:
+            return type(value)(), bool(value)
+        if isinstance(value, list):
+            items = [_compact(item, depth + 1) for item in islice(value, MAX_ITEMS)]
+            return [item for item, _ in items], len(value) > MAX_ITEMS or any(cut for _, cut in items)
+        selected = {}
+        truncated = len(value) > MAX_ITEMS
+        for key, item in islice(value.items(), MAX_ITEMS):
+            if len(key.encode("utf-8")) > MAX_TEXT_BYTES:
+                truncated = True
+                continue
+            selected[key], cut = _compact(item, depth + 1)
+            truncated |= cut
+        return selected, truncated
+    return value, False
+
+
+def _artifact(path):
+    from ai4ts.data_protocols.preparation.registry import file_sha256
+
+    path = Path(path).absolute()
+    return {"path": str(path), "sha256": file_sha256(path)}
+
+
+def _artifacts(result, files):
+    paths = dict(files or {})
+    for key in ("plan", "preview", "data", "report"):
+        if isinstance(result.get(key), str):
+            paths[key] = result[key]
+    if result.get("result"):
+        root = Path(result["result"])
+        paths["result"] = root / "result.json"
+        paths.setdefault("data", root / "data.csv")
+    if result.get("analysis"):
+        paths["analysis"] = Path(result["analysis"]) / "analysis.json"
+        paths["results"] = Path(result["analysis"]) / "results.json"
+    if result.get("export"):
+        paths["view"] = Path(result["export"]) / "view.json"
+    return {key: _artifact(path) for key, path in paths.items() if Path(path).is_file()}
+
+
+def next_steps(result, command):
+    if result.get("next_steps"):
+        return result["next_steps"]
+    steps = [result["next_step"]] if result.get("next_step") else []
+    args = None
+    if command == ["data", "plan"] and result.get("plan"):
+        args = ["data", "plan-summary", "--plan", result["plan"]]
+    elif result.get("result") and len(command) == 3 and command[-1] in ("compose", "run"):
+        args = [*command[:-1], "inspect", "--result", result["result"]]
+    elif result.get("analysis") and command == ["analyze", "run"] and result["status"] != "failed":
+        args = ["analyze", "inspect", "--analysis", result["analysis"]]
+    elif result["status"] == "failed" and command:
+        steps.append(join(["ai4ts-cli", *command, "--help"]))
+    if args:
+        steps.append(join(["ai4ts-cli", *args, "--json"]))
+    return steps
+
+
+def summarize(result, command, project=None, detail_output=None, files=None, params=None):
+    artifacts = _artifacts(result, files)
+    original = presentation(result, params or {}, summary=True)
+    original["errors"] = original.get("errors") or ([original["error"]] if original.get("error") else [])
+    original.setdefault("notices", [])
+    original["next_steps"] = next_steps(original, command)
+    value = project(original) if project else original
+
+    if detail_output or project:
+        artifacts["detail"] = _write_detail(result, detail_output)
+
+    reply = {"summary_schema": SUMMARY_SCHEMA, "status": result["status"], "artifacts": artifacts, "truncated": []}
+    identity = (key for key in ("semantic_version", "producer") if key in value)
+    for key in ("errors", "notices", "next_steps", *identity, *value):
+        if key in reply:
+            continue
+        # Signed selections and executable commands must be complete when included.
+        item, cut = (value[key], False) if key in ("time_selection", "next_steps") else _compact(value[key])
+        reply[key] = item
+        if len(encode(reply).encode("utf-8")) + 512 >= MAX_STDOUT_BYTES:
+            reply.pop(key)
+            if key in ("errors", "notices", "next_steps"):
+                reply[key] = []
+            cut = True
+        if cut:
+            reply["truncated"].append(key)
+
+    # Inspection facts can be larger than their saved manifests.
+    if (
+        reply["truncated"]
+        and "detail" not in artifacts
+        and (not artifacts or (command and command[-1] == "inspect" and "view" not in artifacts))
+    ):
+        artifacts["detail"] = _write_detail(result)
+
+    if len(encode(reply).encode("utf-8")) >= MAX_STDOUT_BYTES:
+        # Keep full paths and diagnostics retrievable even for unusually deep output paths.
+        detail = _write_detail({"result": result, "artifacts": artifacts})
+        reply = {
+            "summary_schema": SUMMARY_SCHEMA,
+            "status": result["status"],
+            "errors": [],
+            "notices": [],
+            "next_steps": [],
+            "artifacts": {"detail": detail},
+            "truncated": ["summary"],
+        }
+    return encode(reply)
+
+
+def _write_detail(result, path=None):
+    from ai4ts.data_protocols.temporal.artifacts import write_json
+
+    path = path or Path(mkdtemp(prefix="ai4ts-cli-")) / "detail.json"
+    record = result if "schema" in result else {"schema": "ai4ts-cli-detail-v1", **result}
+    write_json(path, record)
+    return _artifact(path)

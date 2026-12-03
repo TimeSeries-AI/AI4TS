@@ -1,0 +1,246 @@
+"""Verify stored protocol receipts and raw forecasts without model checkpoints."""
+
+# SPDX-License-Identifier: BSD-3-Clause
+
+import numpy as np
+
+from ai4ts.data_protocols.preparation.registry import WindowRegistry
+
+from . import FORECAST_PROTOCOL_VERSION
+from .positions import positions_from_registry, read_forecast_source
+from .receipts import TEST_ARTIFACTS, check_artifacts, read_json, read_run
+from .scoring import block_steps, forecast_selection_winner, score, test_report
+from .tables import check_table_receipt, read_tables
+
+
+def compare_values(actual, expected, path):
+    """Compare recomputed receipt values and identify any differing field."""
+    if isinstance(expected, dict) and isinstance(actual, dict):
+        if actual.keys() != expected.keys():
+            raise ValueError(f"Metric fields mismatch at {path}.")
+        for key, value in expected.items():
+            compare_values(actual[key], value, f"{path}.{key}")
+    elif actual != expected:
+        raise ValueError(f"Metric mismatch at {path}: recorded {actual!r}, recomputed {expected!r}.")
+
+
+def verify_score(
+    recorded,
+    table,
+    positions,
+    *,
+    rmse=False,
+    persistence=None,
+    training_means=False,
+    path="score",
+):
+    """Recompute and compare a saved score against its stored forecast table."""
+    compare_values(
+        recorded,
+        score(
+            table,
+            positions,
+            rmse=rmse,
+            persistence=persistence,
+            training_means=training_means,
+        ),
+        path,
+    )
+
+
+def _forecasts(output, manifest, plan, role, raw, period, methods, reference_tables):
+    registry = WindowRegistry.from_dict(read_json(output / f"{role}_registry.json"))
+    positions = positions_from_registry(raw, plan, role, registry)
+    receipt = manifest.get("forecast_protocol", {}).get(role)
+    path = output / f"{role}_forecasts.csv"
+    tables = read_tables(path, positions, methods)
+    if reference_tables is not None:
+        references = reference_tables(raw, positions, plan["split"]["rows"]["train"], period)
+        for name, expected in references.items():
+            table = tables[name]
+            if not np.array_equal(table.values, expected.values, equal_nan=True):
+                raise ValueError(f"Baseline forecast mismatch in {path.name} column {name}.")
+            if receipt is None:
+                # Legacy CSVs lack fallback codes.
+                tables[name] = expected
+            elif not np.array_equal(table.fallback, expected.fallback):
+                raise ValueError(f"Baseline fallback mismatch in {path.name} column {name}.")
+    if receipt is not None:
+        check_table_receipt(path, positions, receipt)
+    return tables, positions
+
+
+def verify_run(output, *, reference_tables=None):
+    """Verify a sealed backtest under the caller's run lock.
+
+    An optional reference factory checks baseline forecasts independently and can
+    supply the fallback codes missing from pre-protocol CSVs.
+    """
+    manifest, source, plan = read_run(output)
+    active = manifest["active_test"]
+    attempt = manifest["test_access"][active] if active is not None else None
+    if attempt is not None and attempt["status"] != "completed":
+        raise ValueError("Test access is incomplete. Use backtest test --force_reevaluate to record a new attempt.")
+    check_artifacts(output, manifest)
+    selection = read_json(output / "selection.json")
+    protocol = selection["protocol"]
+    if "version" in protocol:
+        val_receipt = manifest.get("forecast_protocol", {}).get("val", {})
+        compare_values(protocol["version"], FORECAST_PROTOCOL_VERSION, "selection.protocol.version")
+        compare_values(
+            val_receipt.get("positions_sha256"),
+            protocol["positions_sha256"],
+            "selection.protocol.positions_sha256",
+        )
+        compare_values(
+            val_receipt.get("version"),
+            FORECAST_PROTOCOL_VERSION,
+            "manifest.forecast_protocol.val.version",
+        )
+        if attempt is not None and "test" not in manifest["forecast_protocol"]:
+            raise ValueError("Missing test forecast protocol receipt.")
+    metric = protocol.get("selection_metric", "macro_mae")
+    period = protocol["seasonal_period"]["steps"]
+    baselines = selection["baselines"]
+    references = [row["method"] for row in baselines]
+    trained = [row for row in selection["candidates"] if row["status"] == "trained"]
+    rows = [
+        *baselines,
+        *(row for row in selection["candidates"] if row["status"] in ("trained", "evaluated")),
+    ]
+    trials = [
+        (row, trial)
+        for row in selection["candidates"]
+        for trial in row.get("trials", [])
+        if trial["status"] == "trained"
+    ]
+    methods = [row["method"] for row in rows] + [trial["forecast_column"] for _, trial in trials]
+    raw = read_forecast_source(source, plan, "test" if attempt else "val")
+    tables, positions = _forecasts(output, manifest, plan, "val", raw, period, methods, reference_tables)
+    for row in rows:
+        name = row["method"]
+        recorded = {
+            "metrics": row["validation"],
+            **{k: v for k, v in row.items() if k.endswith("_count")},
+        }
+        verify_score(
+            recorded,
+            tables[name],
+            positions,
+            rmse="macro_rmse" in row["validation"],
+            training_means=name == "persistence",
+            path=f"{name}.validation",
+        )
+        if row.get("status") == "trained":
+            candidate = read_json(output / "candidates" / name / "result.json")
+            compare_values(candidate["validation"], row["validation"], f"{name}.result.validation")
+    for row, trial in trials:
+        name = trial["forecast_column"]
+        trial_path = f"{row['method']}.trial[{trial['number']}]"
+        verify_score(
+            {"metrics": trial["validation"]},
+            tables[name],
+            positions,
+            rmse="macro_rmse" in trial["validation"],
+            path=f"{trial_path}.validation",
+        )
+        candidate = read_json(output / "candidates" / row["method"] / "trials" / str(trial["number"]) / "result.json")
+        compare_values(
+            candidate["validation"],
+            trial["validation"],
+            f"{trial_path}.result.validation",
+        )
+    for row in trained:
+        if "trials" not in row:
+            continue
+        best = min(
+            (trial for trial in row["trials"] if trial["status"] == "trained"),
+            key=lambda trial: trial["validation"][metric],
+        )
+        compare_values(row["best_trial"], best["number"], f"{row['method']}.best_trial")
+        if not np.array_equal(
+            tables[row["method"]].values,
+            tables[best["forecast_column"]].values,
+            equal_nan=True,
+        ):
+            raise ValueError(f"Best trial forecasts differ from selected candidate {row['method']}.")
+    winner = forecast_selection_winner(rows, metric, protocol.get("tie_margin", 0))
+    compare_values(selection["selected_method"], winner["method"], "selection.selected_method")
+    compare_values(
+        selection["status"],
+        "baseline_selected" if winner in baselines else "model_selected",
+        "selection.status",
+    )
+
+    if attempt is not None:
+        _verify_test(
+            output,
+            manifest,
+            plan,
+            raw,
+            period,
+            rows,
+            winner,
+            references,
+            attempt,
+            reference_tables,
+        )
+    return {
+        "status": "verified",
+        "artifacts": len(manifest["artifacts"]),
+        "test": attempt is not None,
+    }
+
+
+def _verify_test(
+    output,
+    manifest,
+    plan,
+    raw,
+    period,
+    rows,
+    winner,
+    references,
+    attempt,
+    reference_tables,
+):
+    if attempt["selection_sha256"] != manifest["artifacts"]["selection.json"]:
+        raise ValueError("The test receipt references a different frozen selection.")
+    report = read_json(output / "test.json")
+    failures = {name: row for name, row in report["non_selected_candidates"].items() if row.get("status") == "failed"}
+    non_selected = {row["method"] for row in rows} - set(references) - {winner["method"]}
+    if not failures.keys() <= non_selected or any(
+        set(row) != {"status", "error_type", "message"}
+        or not all(isinstance(row[key], str) for key in ("error_type", "message"))
+        for row in failures.values()
+    ):
+        raise ValueError("Unexpected test failure record for a non-selected candidate.")
+    methods = [row["method"] for row in rows if row["method"] not in failures]
+    tables, positions = _forecasts(output, manifest, plan, "test", raw, period, methods, reference_tables)
+    bootstrap = attempt["bootstrap"]
+    compare_values(
+        bootstrap["block_origins"],
+        block_steps(plan, bootstrap["block"]),
+        "test.bootstrap.block_origins",
+    )
+    compare_values(bootstrap["seed"], manifest["seed"], "test.bootstrap.seed")
+    compare_values(
+        report,
+        test_report(
+            tables,
+            winner["method"],
+            references,
+            raw,
+            plan["split"]["rows"]["train"],
+            positions,
+            bootstrap,
+            failures,
+            winner,
+        ),
+        "test",
+    )
+    if attempt["artifacts"].keys() != set(TEST_ARTIFACTS):
+        raise ValueError("Test receipt does not bind all test artifacts.")
+    for name, digest in attempt["artifacts"].items():
+        if digest != manifest["artifacts"].get(name):
+            raise ValueError(f"Test receipt hash mismatch for {name}.")
