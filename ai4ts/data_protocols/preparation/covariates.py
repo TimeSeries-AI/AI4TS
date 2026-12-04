@@ -58,9 +58,11 @@ def _normalize(frame, keys, numeric, name, single_series):
             raise ValueError(f"{name} numeric timestamps require upstream epoch conversion")
         if not raw.str.match(r"[0-9]{4}-[0-9]{2}-[0-9]{2}(?:$|[Tt ])", na=False).all():
             raise ValueError(invalid)
-    times = pd.to_datetime(raw, format="ISO8601", errors="coerce", utc=True)
-    if times.isna().any():
+    if pd.to_datetime(raw, format="ISO8601", errors="coerce", utc=True).isna().any():
         raise ValueError(invalid)
+    # pandas < 3 reads offset-free values with the first value's UTC offset under format="ISO8601";
+    # "mixed" parses each validated value on its own, so offset-free values are UTC in every pandas version.
+    times = pd.to_datetime(raw, format="mixed", utc=True)
     frame[id_col], frame[time_col] = ids.astype("string").array, times.array
     if frame.duplicated(keys).any():
         raise ValueError(f"Duplicate {name.lower()} timestamps within an entity")
