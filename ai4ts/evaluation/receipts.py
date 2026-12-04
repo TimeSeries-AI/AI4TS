@@ -175,11 +175,9 @@ def _legacy_attempts(output, manifest, names):
         if entry["status"] == "completed":
             artifacts = entry.get("artifacts", {})
             archived = f".test-attempts/{index}"
-            if artifacts and all(hashes.get(name) == digest for name, digest in artifacts.items()):
-                pass  # The current root also holds the earlier result if all bytes match.
-            elif artifacts and _test_hashes(output / archived, names) == artifacts:
+            if artifacts and artifacts != root and _test_hashes(output / archived, names) == artifacts:
                 attempt["directory"] = archived
-            else:
+            elif not artifacts or any(hashes.get(name) != digest for name, digest in artifacts.items()):
                 attempt["unrecoverable"] = True
         elif entry["status"] in ("incomplete", "failed"):
             attributable = (

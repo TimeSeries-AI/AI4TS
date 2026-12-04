@@ -195,6 +195,33 @@ def test_legacy_ledger_without_artifacts(tmp_path, status, used):
     assert state["attempts"][0]["selection_sha256"] == "prior"
 
 
+def test_legacy_snapshot_supplies_the_first_confirmatory_result(tmp_path):
+    from ai4ts.evaluation.receipts import read_receipts
+
+    manifest = _receipt_run(tmp_path)
+    snapshot = tmp_path / ".test-attempts/0"
+    snapshot.mkdir(parents=True)
+    for name in TEST_ARTIFACTS:
+        write_json(snapshot / name, {"result": "original"})
+        write_json(tmp_path / name, {"result": "repeat"})
+    selection = manifest["artifacts"]["selection.json"]
+    manifest["test_access"] = [
+        {
+            "status": "completed",
+            "started_at": f"2024-01-0{index}",
+            "selection_sha256": selection,
+            "artifacts": {name: file_sha256(directory / name) for name in TEST_ARTIFACTS},
+        }
+        for index, directory in enumerate((snapshot, tmp_path), start=1)
+    ]
+    manifest["active_test"] = 1
+    manifest["artifacts"].update(manifest["test_access"][1]["artifacts"])
+    write_json(tmp_path / "manifest.json", manifest)
+    assert heldout_state(tmp_path)["confirmatory"]["directory"] == ".test-attempts/0"
+    assert read_receipts(tmp_path, test=True)[1] == {"result": "original"}
+    assert read_json(tmp_path / "test.json") == {"result": "repeat"}
+
+
 @pytest.mark.parametrize("interruption", [1, 2, 3])
 def test_selection_commit_recovers_interrupted_writes(tmp_path, monkeypatch, interruption):
     from ai4ts.evaluation import receipts
