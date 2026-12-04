@@ -8,7 +8,7 @@ from ai4ts.data_protocols.preparation.registry import WindowRegistry
 
 from . import FORECAST_PROTOCOL_VERSION
 from .positions import positions_from_registry, read_forecast_source
-from .receipts import TEST_ARTIFACTS, check_artifacts, read_json, read_run
+from .receipts import NO_CONFIRMATORY, check_artifacts, confirmatory_evidence, read_json, read_run
 from .scoring import block_steps, forecast_selection_winner, score, test_report
 from .tables import check_table_receipt, read_tables
 
@@ -49,9 +49,11 @@ def verify_score(
 
 
 def _forecasts(output, manifest, plan, role, raw, period, methods, reference_tables):
+    receipt = manifest.get("forecast_protocol", {}).get(role)
+    if role == "test":
+        output, receipt = confirmatory_evidence(output, manifest)
     registry = WindowRegistry.from_dict(read_json(output / f"{role}_registry.json"))
     positions = positions_from_registry(raw, plan, role, registry)
-    receipt = manifest.get("forecast_protocol", {}).get(role)
     path = output / f"{role}_forecasts.csv"
     tables = read_tables(path, positions, methods)
     if reference_tables is not None:
@@ -60,7 +62,7 @@ def _forecasts(output, manifest, plan, role, raw, period, methods, reference_tab
             table = tables[name]
             if not np.array_equal(table.values, expected.values, equal_nan=True):
                 raise ValueError(f"Baseline forecast mismatch in {path.name} column {name}.")
-            if receipt is None:
+            if table.fallback is None:
                 # Legacy CSVs lack fallback codes.
                 tables[name] = expected
             elif not np.array_equal(table.fallback, expected.fallback):
@@ -79,8 +81,8 @@ def verify_run(output, *, reference_tables=None):
     manifest, source, plan = read_run(output)
     active = manifest["active_test"]
     attempt = manifest["test_access"][active] if active is not None else None
-    if attempt is not None and attempt["status"] != "completed":
-        raise ValueError("Test access is incomplete. Use backtest test --force_reevaluate to record a new attempt.")
+    if attempt is None and any(entry["status"] == "completed" for entry in manifest["test_access"]):
+        raise ValueError(NO_CONFIRMATORY)
     check_artifacts(output, manifest)
     selection = read_json(output / "selection.json")
     protocol = selection["protocol"]
@@ -97,7 +99,7 @@ def verify_run(output, *, reference_tables=None):
             FORECAST_PROTOCOL_VERSION,
             "manifest.forecast_protocol.val.version",
         )
-        if attempt is not None and "test" not in manifest["forecast_protocol"]:
+        if attempt is not None and not attempt.get("sealed_late") and "test" not in manifest["forecast_protocol"]:
             raise ValueError("Missing test forecast protocol receipt.")
     metric = protocol.get("selection_metric", "macro_mae")
     period = protocol["seasonal_period"]["steps"]
@@ -206,7 +208,8 @@ def _verify_test(
 ):
     if attempt["selection_sha256"] != manifest["artifacts"]["selection.json"]:
         raise ValueError("The test receipt references a different frozen selection.")
-    report = read_json(output / "test.json")
+    directory, _ = confirmatory_evidence(output, manifest)
+    report = read_json(directory / "test.json")
     failures = {name: row for name, row in report["non_selected_candidates"].items() if row.get("status") == "failed"}
     non_selected = {row["method"] for row in rows} - set(references) - {winner["method"]}
     if not failures.keys() <= non_selected or any(
@@ -239,8 +242,3 @@ def _verify_test(
         ),
         "test",
     )
-    if attempt["artifacts"].keys() != set(TEST_ARTIFACTS):
-        raise ValueError("Test receipt does not bind all test artifacts.")
-    for name, digest in attempt["artifacts"].items():
-        if digest != manifest["artifacts"].get(name):
-            raise ValueError(f"Test receipt hash mismatch for {name}.")

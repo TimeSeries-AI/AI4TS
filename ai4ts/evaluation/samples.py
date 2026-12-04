@@ -21,14 +21,13 @@ from sklearn.metrics import (
     silhouette_score,
 )
 
-from .receipts import check_artifacts, read_receipts, read_run, write_text
+from .receipts import SAMPLE_TEST_ARTIFACTS as SAMPLE_TEST_ARTIFACTS  # noqa: PLC0414
+from .receipts import check_artifacts, confirmatory_evidence, read_receipts, read_run, write_text
 from .sample_data import VERSIONS, create_plan, load_split, role_keys, validate_source
 from .tables import TableSchema, check_table_receipt, table_receipt
 from .verification import compare_values
 
 __all__ = ["create_plan", "load_split", "validate_source"]
-
-SAMPLE_TEST_ARTIFACTS = ("test.json", "test_predictions.csv")
 
 
 @dataclass(frozen=True)
@@ -224,16 +223,7 @@ def verify_run(output, *, task=None):
     check_artifacts(output, manifest)
     validate_source(source, plan)
     selection, tested, _ = read_receipts(output, selection=True, test=True)
-    access, active = manifest["test_access"], manifest["active_test"]
-    compare_values(active, len(access) - 1 if access else None, "active_test")
-    if active is not None and tested is None:
-        raise ValueError("Test access is incomplete. Inspect the recorded attempt.")
-    if tested is not None:
-        compare_values(
-            access[active]["artifacts"],
-            {name: manifest["artifacts"][name] for name in SAMPLE_TEST_ARTIFACTS},
-            "test_access.artifacts",
-        )
+    access = manifest["test_access"]
     evaluated = {row["method"] for row in selection["candidates"] if row["status"] == "evaluated"}
     for role, result in (("val", selection), ("test", tested)):
         if result is None:
@@ -243,12 +233,12 @@ def verify_run(output, *, task=None):
         scores = {row["method"]: row["score"] for row in result["candidates"] if row["status"] == "evaluated"}
         if set(scores) != evaluated:
             raise ValueError("Test methods differ from the frozen validation methods.")
-        tables = read_tables(
-            output / f"{role}_predictions.csv",
-            positions,
-            scores,
-            manifest[f"{protocol}_protocol"][role],
+        directory, receipt = (
+            confirmatory_evidence(output, manifest)
+            if role == "test"
+            else (output, manifest[f"{protocol}_protocol"][role])
         )
+        tables = read_tables(directory / f"{role}_predictions.csv", positions, scores, receipt=receipt)
         for name, table in tables.items():
             compare_values(scores[name], score(table, positions), f"{role}.{name}")
     return {

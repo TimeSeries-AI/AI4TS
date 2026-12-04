@@ -214,8 +214,8 @@ def score(table, positions, scaler):
 def verify_run(output):
     """Verify hashes, plan-derived truth, train-only scaling and stored scores without models."""
     from .receipts import (
-        IMPUTATION_TEST_ARTIFACTS,
         check_artifacts,
+        confirmatory_evidence,
         read_json,
         read_receipts,
         read_run,
@@ -230,16 +230,6 @@ def verify_run(output):
     _, scaler = prepare_training(source, plan)
     compare_values(selection["scaler_sha256"], state_sha256(scaler), "scaler_sha256")
     access = manifest["test_access"]
-    active = manifest["active_test"]
-    compare_values(active, len(access) - 1 if access else None, "active_test")
-    if active is not None and tested is None:
-        raise ValueError("Test access is incomplete. Inspect the recorded attempt.")
-    if tested is not None:
-        compare_values(
-            access[active]["artifacts"],
-            {name: manifest["artifacts"][name] for name in IMPUTATION_TEST_ARTIFACTS},
-            "test_access.artifacts",
-        )
     for role, result in (("val", selection), ("test", tested)):
         if result is None:
             continue
@@ -247,12 +237,12 @@ def verify_run(output):
         compare_values(result["holdout"], positions.settings, f"{role}.holdout")
         compare_values(result["counts"], positions.counts, f"{role}.counts")
         methods = {row["method"]: row["score"] for row in result["candidates"] if row["status"] == "evaluated"}
-        tables = read_tables(
-            output / f"{role}_imputations.csv",
-            positions,
-            methods,
-            receipt=manifest["imputation_protocol"][role],
+        directory, receipt = (
+            confirmatory_evidence(output, manifest)
+            if role == "test"
+            else (output, manifest["imputation_protocol"][role])
         )
+        tables = read_tables(directory / f"{role}_imputations.csv", positions, methods, receipt=receipt)
         for name, table in tables.items():
             compare_values(methods[name], score(table, positions, scaler), f"{role}.{name}")
     return {

@@ -15,14 +15,17 @@ from ai4ts.data_protocols.preparation.registry import file_sha256
 
 from . import ANOMALY_PROTOCOL_VERSION
 from .receipts import (
+    ANOMALY_TEST_ARTIFACTS as ANOMALY_TEST_ARTIFACTS,  # noqa: PLC0414
+)
+from .receipts import (
     check_artifacts,
+    confirmatory_evidence,
     read_receipts,
     read_run,
 )
 from .tables import TableSchema, _check_table, read_tables
 from .verification import compare_values
 
-ANOMALY_TEST_ARTIFACTS = ("test.json", "test_anomaly_scores.csv")
 KEYS = ("entity", "time_row")
 SCHEMAS = {version: TableSchema("Anomaly", version, KEYS, ("entity",)) for version in (1, ANOMALY_PROTOCOL_VERSION)}
 UCR_HIT_RULE = "start - max(100, length) < row < end + max(100, length)"
@@ -372,16 +375,7 @@ def verify_run(output):
     manifest, source, plan = read_run(output)
     check_artifacts(output, manifest)
     selection, tested, _ = read_receipts(output, selection=True, test=True)
-    access, active = manifest["test_access"], manifest["active_test"]
-    compare_values(active, len(access) - 1 if access else None, "active_test")
-    if active is not None and tested is None:
-        raise ValueError("Test access is incomplete. Inspect the recorded attempt.")
-    if tested is not None:
-        compare_values(
-            access[active]["artifacts"],
-            {name: manifest["artifacts"][name] for name in ANOMALY_TEST_ARTIFACTS},
-            "test_access.artifacts",
-        )
+    access = manifest["test_access"]
     thresholds = {}
     for role, result in (("val", selection), ("test", tested)):
         if result is None:
@@ -389,12 +383,10 @@ def verify_run(output):
         compare_values(result["plan"], plan, f"{role}.plan")
         positions, _ = build_positions(source, plan, role)
         methods = {row["method"]: row for row in result["candidates"] if row["status"] == "evaluated"}
-        tables = read_tables(
-            output / f"{role}_anomaly_scores.csv",
-            positions,
-            methods,
-            receipt=manifest["anomaly_protocol"][role],
+        directory, receipt = (
+            confirmatory_evidence(output, manifest) if role == "test" else (output, manifest["anomaly_protocol"][role])
         )
+        tables = read_tables(directory / f"{role}_anomaly_scores.csv", positions, methods, receipt=receipt)
         for method, table in tables.items():
             if plan["mode"] == "unlabelled":
                 continue

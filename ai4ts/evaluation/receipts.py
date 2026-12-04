@@ -43,6 +43,17 @@ def artifact_hashes(directory, excluded=()):
 
 TEST_ARTIFACTS = ("test.json", "test_forecasts.csv", "test_registry.json")
 IMPUTATION_TEST_ARTIFACTS = ("test.json", "test_imputations.csv")
+ANOMALY_TEST_ARTIFACTS = ("test.json", "test_anomaly_scores.csv")
+SAMPLE_TEST_ARTIFACTS = ("test.json", "test_predictions.csv")
+
+_TEST_ARTIFACTS = {
+    "forecast": TEST_ARTIFACTS,
+    "imputation": IMPUTATION_TEST_ARTIFACTS,
+    "anomaly": ANOMALY_TEST_ARTIFACTS,
+    "classification": SAMPLE_TEST_ARTIFACTS,
+    "clustering": SAMPLE_TEST_ARTIFACTS,
+}
+NO_CONFIRMATORY = "The test was used and its confirmatory result is unavailable. Start a new run directory."
 
 
 def check_artifacts(output, manifest, *, ignore=()):
@@ -72,7 +83,7 @@ def read_run(output):
         raise ValueError("Source SHA-256 mismatch. Restore the original source CSV.")
     if file_sha256(output / "plan.json") != manifest["plan_sha256"]:
         raise ValueError("Plan SHA-256 mismatch. Restore the bound plan.json.")
-    return manifest, source, read_json(output / "plan.json")
+    return _test_view(output, manifest)[0], source, read_json(output / "plan.json")
 
 
 def write_manifest(
@@ -126,61 +137,198 @@ def read_receipts(run, *, selection=False, test=False):
     hashes = manifest["artifacts"]
     selected = _receipt(run, "selection.json", hashes["selection.json"]) if selection else None
     tested = None
-    active = manifest["active_test"]
-    if test and active is not None:
-        attempt = manifest["test_access"][active]
-        if attempt["status"] == "completed":
-            if attempt["selection_sha256"] != hashes["selection.json"] or (
-                attempt["artifacts"]["test.json"] != hashes["test.json"]
-            ):
-                raise ValueError("Test receipt does not match the selection and test artifacts. Inspect manifest.json.")
-            tested = _receipt(run, "test.json", hashes["test.json"])
+    if test:
+        _, state = _test_view(run, manifest)
+        if state["used"] and state["confirmatory"] is None:
+            raise ValueError(NO_CONFIRMATORY)
+        if attempt := state["confirmatory"]:
+            _receipt(run, "selection.json", hashes["selection.json"])
+            tested = _receipt(run / attempt.get("directory", "."), "test.json", attempt["artifacts"]["test.json"])
     return selected, tested, hashes
 
 
-def require_unaccessed(access, force, action):
-    """Require explicit authorization before accessing the test role again."""
-    if access and not force:
-        raise ValueError(f"Test was already accessed. Use --force_reevaluate to {action}.")
+def _protocol(manifest):
+    return next((name for name in _TEST_ARTIFACTS if f"{name}_protocol" in manifest), "forecast")
 
 
-def begin_test(output, bootstrap, force, command, *, test_artifacts=TEST_ARTIFACTS):
-    """Persist test intent before the caller opens the test role. Hold the run lock throughout."""
-    manifest = read_json(output / "manifest.json")
+def _test_hashes(directory, names):
+    return {name: file_sha256(directory / name) for name in names if (directory / name).is_file()}
+
+
+def _settle(attempt, hashes):
+    if hashes:
+        return {**attempt, "status": "completed", "artifacts": hashes, "sealed_late": True}
+    return {**attempt, "status": "failed"}
+
+
+def _legacy_attempts(output, manifest, names):
+    active = manifest.get("active_test")
+    hashes = manifest["artifacts"]
+    root = _test_hashes(output, names)
+    known = {digest for entry in manifest["test_access"] for digest in entry.get("artifacts", {}).values()}
+    attempts = []
+    for index, entry in enumerate(manifest["test_access"]):
+        attempt = dict(entry)
+        if entry["status"] == "completed":
+            artifacts = entry.get("artifacts", {})
+            archived = f".test-attempts/{index}"
+            if artifacts and all(hashes.get(name) == digest for name, digest in artifacts.items()):
+                pass  # The current root also holds the earlier result if all bytes match.
+            elif artifacts and _test_hashes(output / archived, names) == artifacts:
+                attempt["directory"] = archived
+            else:
+                attempt["unrecoverable"] = True
+        elif entry["status"] in ("incomplete", "failed"):
+            attributable = (
+                {name: digest for name, digest in root.items() if digest not in known} if index == active else {}
+            )
+            attempt = _settle(attempt, attributable)
+            if not attributable and entry["status"] == "incomplete":
+                attempt.update(status="completed", unrecoverable=True)
+        attempts.append(attempt)
+    for entry in manifest.get("failed_test_attempts", ()):
+        attempts.append(dict(entry))
+    return sorted(attempts, key=lambda entry: entry.get("started_at", ""))
+
+
+def _test_view(output, manifest):
+    names = _TEST_ARTIFACTS[_protocol(manifest)]
+    hashes = dict(manifest["artifacts"])
+    if manifest.get("test_attempt_version") == 1:
+        attempts = list(manifest["test_access"])
+        if attempts and attempts[-1]["status"] == "started":
+            last = attempts[-1]
+            attempts[-1] = _settle(last, _test_hashes(output / last.get("directory", "."), names))
+    else:
+        attempts = _legacy_attempts(output, manifest, names)
+    for attempt in attempts:
+        if attempt.get("sealed_late") and not attempt.get("directory"):
+            hashes.update(attempt["artifacts"])
+    active = next(
+        (
+            index
+            for index, attempt in enumerate(attempts)
+            if attempt["status"] == "completed"
+            and not attempt.get("exploratory")
+            and attempt.get("selection_sha256") == hashes.get("selection.json")
+        ),
+        None,
+    )
+    confirmatory = attempts[active] if active is not None else None
+    if confirmatory and (
+        confirmatory.get("unrecoverable")
+        or not (output / "selection.json").is_file()
+        or set(confirmatory.get("artifacts", {})) != set(names)
+        or any(not (output / confirmatory.get("directory", ".") / name).is_file() for name in names)
+    ):
+        active = confirmatory = None
+    used = any(attempt["status"] == "completed" for attempt in attempts)
+    return {**manifest, "test_access": attempts, "active_test": active, "artifacts": hashes}, {
+        "used": used,
+        "confirmatory": confirmatory,
+        "retry_allowed": bool(attempts) and not used,
+        "attempts": attempts,
+    }
+
+
+def test_state(output):
+    """Read the test ledger, including the effective outcome of any interrupted attempt."""
+    return _test_view(output, read_json(output / "manifest.json"))[1]
+
+
+def confirmatory_evidence(output, manifest):
+    """Return the authenticated test artifact directory and available protocol receipt."""
+    attempt = manifest["test_access"][manifest["active_test"]]
+    directory = output / attempt.get("directory", ".")
+    protocol = _protocol(manifest)
+    hashes = _test_hashes(directory, _TEST_ARTIFACTS[protocol])
+    if hashes != attempt["artifacts"]:
+        raise ValueError("Test artifact hash mismatch. Restore the confirmatory artifacts.")
+    receipt = manifest.get(f"{protocol}_protocol", {}).get("test")
+    if attempt.get("directory") and receipt and receipt.get("table_sha256") not in hashes.values():
+        receipt = None
+    return directory, receipt
+
+
+def recover_test(output):
+    """Seal a stopped current-format attempt while holding the run lock."""
+    path = output / "manifest.json"
+    manifest = read_json(path)
+    view, state = _test_view(output, manifest)
     access = manifest["test_access"]
-    require_unaccessed(access, force, "record a new attempt")
-    active = manifest["active_test"]
-    recovering = active is not None and access[active]["status"] == "incomplete"
-    check_artifacts(output, manifest, ignore=test_artifacts if recovering else ())
+    if manifest.get("test_attempt_version") == 1 and access and access[-1]["status"] == "started":
+        write_json(path, view)
+    return state
+
+
+def begin_test(output, *, mode, reason=None, bootstrap=None, command=()):
+    """Persist intent and return the attempt and its artifact directory. Hold the run lock throughout."""
+    path = output / "manifest.json"
+    recover_test(output)
+    manifest, state = _test_view(output, read_json(path))
+    reason = reason.strip() if reason else None
+    if mode not in ("first", "retry", "exploratory") or (mode != "exploratory" and reason):
+        raise ValueError("Use a first attempt, --retry, or --exploratory with --reason.")
+    if mode == "exploratory" and (not state["used"] or not reason):
+        raise ValueError("Use --exploratory with a nonempty --reason after a test use.")
+    if mode != "exploratory" and state["used"]:
+        raise ValueError("Test was already used. Use --exploratory with --reason for a new attempt.")
+    if mode == "first" and state["attempts"]:
+        raise ValueError("An earlier attempt failed before metrics. Use --retry.")
+    if mode == "retry" and not state["retry_allowed"]:
+        raise ValueError("--retry requires an earlier failed attempt. Start with a first attempt.")
+    check_artifacts(output, manifest)
+    number = len(state["attempts"]) + 1
     attempt = {
-        "status": "incomplete",
+        "number": number,
+        "status": "started",
+        "mode": mode,
         "started_at": datetime.now(timezone.utc).isoformat(),
-        "force_reevaluate": force,
         "command": list(command),
         "selection_sha256": manifest["artifacts"]["selection.json"],
         "bootstrap": bootstrap,
     }
-    manifest["active_test"] = len(access)
-    access.append(attempt)
+    if mode == "exploratory":
+        attempt.update(exploratory=True, reason=reason, directory=f".test-attempts/{number}")
+        (output / attempt["directory"]).mkdir(parents=True, exist_ok=True)
+    manifest.pop("failed_test_attempts", None)
+    manifest["test_attempt_version"] = 1
+    manifest["test_access"].append(attempt)
     manifest["commands"].append(list(command))
-    write_json(output / "manifest.json", manifest)
-    return manifest
+    write_json(path, manifest)
+    return attempt
 
 
-def complete_test(
-    output,
-    manifest,
-    protocol_receipt,
-    *,
-    protocol="forecast",
-    test_artifacts=TEST_ARTIFACTS,
-):
-    """Seal the test artifacts and complete the recorded access. Hold the run lock throughout."""
-    attempt = manifest["test_access"][manifest["active_test"]]
-    if attempt["status"] != "incomplete":
-        raise ValueError("Expected an incomplete test access receipt.")
-    attempt.update(status="completed", completed_at=datetime.now(timezone.utc).isoformat())
-    manifest["artifacts"] = artifact_hashes(output, ("manifest.json",))
-    attempt["artifacts"] = {name: manifest["artifacts"][name] for name in test_artifacts}
-    manifest.setdefault(f"{protocol}_protocol", {})["test"] = protocol_receipt
-    write_json(output / "manifest.json", manifest)
+def _close_test(output, attempt, protocol_receipt, error):
+    path = output / "manifest.json"
+    manifest = read_json(path)
+    recorded = manifest["test_access"][-1]
+    if recorded != attempt or recorded["status"] != "started":
+        raise ValueError("Expected the current started test attempt.")
+    protocol = _protocol(manifest)
+    directory = output / attempt.get("directory", ".")
+    names = _TEST_ARTIFACTS[protocol]
+    hashes = _test_hashes(directory, names)
+    if error is None:
+        if set(hashes) != set(names):
+            raise ValueError("Cannot complete the test attempt without all expected artifacts.")
+        recorded.update(status="completed", completed_at=datetime.now(timezone.utc).isoformat(), artifacts=hashes)
+        if not attempt.get("exploratory"):
+            manifest.setdefault(f"{protocol}_protocol", {})["test"] = protocol_receipt
+        else:
+            recorded["protocol_receipt"] = protocol_receipt
+    else:
+        recorded.update(_settle(recorded, hashes), error=f"{type(error).__name__}: {error}")
+    if not attempt.get("exploratory"):
+        manifest["artifacts"].update(hashes)
+    write_json(path, _test_view(output, manifest)[0])
+
+
+def complete_test(output, attempt, protocol_receipt):
+    """Seal the started attempt and its artifacts under the run lock."""
+    _close_test(output, attempt, protocol_receipt, None)
+
+
+def fail_test(output, attempt, error):
+    """Record a failed attempt or seal it late if it wrote artifacts."""
+    _close_test(output, attempt, None, error)

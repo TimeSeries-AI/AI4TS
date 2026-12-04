@@ -20,6 +20,9 @@ from ai4ts.evaluation.receipts import (
     write_json,
     write_manifest,
 )
+from ai4ts.evaluation.receipts import (
+    test_state as heldout_state,
+)
 from ai4ts.evaluation.scoring import score
 from ai4ts.evaluation.tables import (
     prediction_table,
@@ -131,7 +134,7 @@ def test_raw_positions_and_scores(plan_and_source, tmp_path):
         read_tables(path, positions, ["a", "persistence"], receipt=receipt)
 
 
-def test_heldout_intent_is_durable_and_requires_force(tmp_path):
+def _receipt_run(tmp_path):
     write_json(tmp_path / "selection.json", {"selected_method": "persistence"})
     manifest = {
         "test_access": [],
@@ -140,22 +143,54 @@ def test_heldout_intent_is_durable_and_requires_force(tmp_path):
         "commands": [],
     }
     write_json(tmp_path / "manifest.json", manifest)
-    manifest = begin_test(tmp_path, {"replicates": 1}, False, ["test"])
-    assert read_json(tmp_path / "manifest.json")["test_access"][0]["status"] == "incomplete"
+    return manifest
+
+
+def test_heldout_intent_retry_and_exploratory_receipts(tmp_path):
+    _receipt_run(tmp_path)
+    begin_test(tmp_path, mode="first")
+    assert read_json(tmp_path / "manifest.json")["test_access"][0]["status"] == "started"
+    assert heldout_state(tmp_path)["retry_allowed"]
+    with pytest.raises(ValueError, match="--retry"):
+        begin_test(tmp_path, mode="first")
+    attempt = begin_test(tmp_path, mode="retry")
     for name in TEST_ARTIFACTS:
-        (tmp_path / name).touch()
-    complete_test(tmp_path, manifest, {})
-    with pytest.raises(ValueError, match="already accessed"):
-        begin_test(tmp_path, {}, False, ["test"])
-    assert len(read_json(tmp_path / "manifest.json")["test_access"]) == 1
-    begin_test(tmp_path, {}, True, ["test", "--force_reevaluate"])
-    manifest = read_json(tmp_path / "manifest.json")
-    assert manifest["active_test"] == 1
-    first, repeat = manifest["test_access"]
-    assert first["status"] == "completed"
-    assert first["force_reevaluate"] is False
-    assert repeat["status"] == "incomplete"
-    assert repeat["force_reevaluate"] is True
+        (tmp_path / name).write_text("confirmatory")
+    complete_test(tmp_path, attempt, {})
+    with pytest.raises(ValueError, match="--exploratory"):
+        begin_test(tmp_path, mode="retry")
+    exploratory = begin_test(tmp_path, mode="exploratory", reason="Check determinism")
+    for name in TEST_ARTIFACTS:
+        (tmp_path / exploratory["directory"] / name).write_text("exploratory")
+    complete_test(tmp_path, exploratory, {})
+    state = heldout_state(tmp_path)
+    assert state["used"] and not state["retry_allowed"]
+    assert state["confirmatory"] == state["attempts"][1]
+    assert [row["status"] for row in state["attempts"]] == ["failed", "completed", "completed"]
+    assert state["attempts"][-1]["exploratory"] is True
+    assert (tmp_path / "test.json").read_text() == "confirmatory"
+
+
+def test_partial_test_write_seals_late(tmp_path):
+    _receipt_run(tmp_path)
+    begin_test(tmp_path, mode="first")
+    (tmp_path / "test_forecasts.csv").write_text("predictions")
+    state = heldout_state(tmp_path)
+    assert state["used"] and not state["retry_allowed"] and state["confirmatory"] is None
+    assert state["attempts"][0]["sealed_late"] is True
+    with pytest.raises(ValueError, match="--exploratory"):
+        begin_test(tmp_path, mode="retry")
+
+
+@pytest.mark.parametrize("status,used", [("completed", True), ("incomplete", True), ("failed", False)])
+def test_legacy_ledger_without_artifacts(tmp_path, status, used):
+    manifest = _receipt_run(tmp_path)
+    manifest["test_access"] = [{"status": status, "selection_sha256": "prior", "started_at": "2024-01-01"}]
+    write_json(tmp_path / "manifest.json", manifest)
+    state = heldout_state(tmp_path)
+    assert state["used"] is used and state["retry_allowed"] is not used
+    assert state["confirmatory"] is None
+    assert state["attempts"][0]["selection_sha256"] == "prior"
 
 
 def test_seasonal_period_names_observation_units_and_cadence():
