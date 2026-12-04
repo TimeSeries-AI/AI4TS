@@ -426,7 +426,8 @@ def test_export_rejects_numeric_tokens_with_embedded_null(tmp_path):
 
     source, output = tmp_path / "history.csv", tmp_path / "output"
     source.write_bytes(b"id,time,sales\n001,2024-01-01,5\x00c\n")
-    with pytest.raises(ValueError, match="real numeric"):
+    # Python < 3.11's csv module rejects the NUL byte before numeric validation.
+    with pytest.raises(ValueError, match="real numeric|line contains NUL"):
         export_tsfm_frames(source, output, **dict(OPTIONS, feature_columns=["sales"], frequency="1h"))
     assert not output.exists()
 
