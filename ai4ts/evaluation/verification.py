@@ -62,7 +62,7 @@ def _forecasts(output, manifest, plan, role, raw, period, methods, reference_tab
             table = tables[name]
             if not np.array_equal(table.values, expected.values, equal_nan=True):
                 raise ValueError(f"Baseline forecast mismatch in {path.name} column {name}.")
-            if table.fallback is None:
+            if receipt is None and table.fallback is None:
                 # Legacy CSVs lack fallback codes.
                 tables[name] = expected
             elif not np.array_equal(table.fallback, expected.fallback):
