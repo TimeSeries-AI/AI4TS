@@ -35,7 +35,7 @@ and result contracts used by the corresponding CLI workflows.
 | `ai4ts.evaluation.anomaly` | `ANOMALY_TEST_ARTIFACTS`, `AnomalyInput`, `build_plan`, `build_positions`, `rank_csv`, `score`, `verify_run` |
 | `ai4ts.evaluation.imputation` | `ImputationPositions`, `ImputationSplit`, `build_positions`, `prepare_imputation`, `prepare_training`, `score`, `verify_run` |
 | `ai4ts.evaluation.positions` | `POSITION_KEYS`, `build_registry_positions`, `positions_from_registry`, `read_forecast_source`, `seasonal_period` |
-| `ai4ts.evaluation.receipts` | `IMPUTATION_TEST_ARTIFACTS`, `TEST_ARTIFACTS`, `artifact_hashes`, `check_artifacts`, `begin_test`, `complete_test`, `confirmatory_evidence`, `fail_test`, `read_json`, `read_receipts`, `read_run`, `recover_test`, `test_state`, `write_bytes`, `write_json`, `write_manifest`, `write_text` |
+| `ai4ts.evaluation.receipts` | `IMPUTATION_TEST_ARTIFACTS`, `TEST_ARTIFACTS`, `artifact_hashes`, `check_artifacts`, `begin_test`, `commit_selection`, `complete_test`, `confirmatory_evidence`, `fail_test`, `read_json`, `read_receipts`, `read_run`, `recover_pending`, `recover_test`, `test_state`, `write_bytes`, `write_json`, `write_manifest`, `write_text` |
 | `ai4ts.evaluation.sample_data` | `role_keys` |
 | `ai4ts.evaluation.samples` | `SAMPLE_TEST_ARTIFACTS`, `build_positions`, `create_plan`, `load_split`, `prediction_table`, `read_tables`, `score`, `validate_source`, `verify_run`, `write_tables` |
 | `ai4ts.evaluation.scoring` | `FORECAST_SELECTION_METRICS`, `block_steps`, `bootstrap_comparisons`, `forecast_selection_winner`, `raw_forecasts`, `score`, `test_report` |

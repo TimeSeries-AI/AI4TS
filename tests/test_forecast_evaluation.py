@@ -137,6 +137,8 @@ def test_raw_positions_and_scores(plan_and_source, tmp_path):
 def _receipt_run(tmp_path):
     write_json(tmp_path / "selection.json", {"selected_method": "persistence"})
     manifest = {
+        "version": 2,
+        "selection_status": "completed",
         "test_access": [],
         "active_test": None,
         "artifacts": artifact_hashes(tmp_path),
@@ -191,6 +193,53 @@ def test_legacy_ledger_without_artifacts(tmp_path, status, used):
     assert state["used"] is used and state["retry_allowed"] is not used
     assert state["confirmatory"] is None
     assert state["attempts"][0]["selection_sha256"] == "prior"
+
+
+@pytest.mark.parametrize("interruption", [1, 2, 3])
+def test_selection_commit_recovers_interrupted_writes(tmp_path, monkeypatch, interruption):
+    from ai4ts.evaluation import receipts
+
+    manifest = _receipt_run(tmp_path)
+    original_write = receipts.write_bytes
+    writes = 0
+
+    def interrupted(path, contents):
+        nonlocal writes
+        writes += 1
+        if writes == interruption:
+            raise OSError("interrupted")
+        original_write(path, contents)
+
+    prior = manifest["artifacts"]["selection.json"]
+    new = {"selected_method": "seasonal_naive"}
+    selector = {"name": "external", "metric": "mae"}
+    with monkeypatch.context() as patch, pytest.raises(OSError, match="interrupted"):
+        patch.setattr(receipts, "write_bytes", interrupted)
+        receipts.commit_selection(tmp_path, new, selector=selector, prior_sha256=prior)
+    selected, _, hashes = receipts.read_receipts(tmp_path, selection=True)
+    assert hashes["selection.json"] == file_sha256(tmp_path / "selection.json")
+    if interruption == 1:
+        assert selected == {"selected_method": "persistence"}
+    else:
+        assert selected == new
+        assert read_json(tmp_path / "manifest.json")["selector"] == selector
+        with pytest.raises(ValueError, match="changed"):
+            receipts.commit_selection(tmp_path, new, selector=selector, prior_sha256=prior)
+
+
+def test_selection_commit_refuses_after_test_use(tmp_path):
+    from ai4ts.evaluation.receipts import commit_selection
+
+    manifest = _receipt_run(tmp_path)
+    begin_test(tmp_path, mode="first")
+    (tmp_path / "test_forecasts.csv").write_text("metrics")
+    with pytest.raises(ValueError, match="new run directory"):
+        commit_selection(
+            tmp_path,
+            {"selected_method": "other"},
+            selector={"name": "external"},
+            prior_sha256=manifest["artifacts"]["selection.json"],
+        )
 
 
 def test_seasonal_period_names_observation_units_and_cadence():

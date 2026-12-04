@@ -5,6 +5,7 @@
 import json
 import os
 import shlex
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
@@ -66,6 +67,7 @@ def check_artifacts(output, manifest, *, ignore=()):
 
 def read_run(output):
     """Load a Phase B run and authenticate its source and plan before using them."""
+    recover_pending(output)
     try:
         manifest = read_json(output / "manifest.json")
     except FileNotFoundError as error:
@@ -123,6 +125,7 @@ def _receipt(run, name, digest):
 
 
 def read_receipts(run, *, selection=False, test=False):
+    recover_pending(run)
     try:
         manifest = read_json(run / "manifest.json")
     except FileNotFoundError as error:
@@ -233,6 +236,7 @@ def _test_view(output, manifest):
 
 def test_state(output):
     """Read the test ledger, including the effective outcome of any interrupted attempt."""
+    recover_pending(output)
     return _test_view(output, read_json(output / "manifest.json"))[1]
 
 
@@ -252,6 +256,7 @@ def confirmatory_evidence(output, manifest):
 
 def recover_test(output):
     """Seal a stopped current-format attempt while holding the run lock."""
+    recover_pending(output)
     path = output / "manifest.json"
     manifest = read_json(path)
     view, state = _test_view(output, manifest)
@@ -332,3 +337,84 @@ def complete_test(output, attempt, protocol_receipt):
 def fail_test(output, attempt, error):
     """Record a failed attempt or seal it late if it wrote artifacts."""
     _close_test(output, attempt, None, error)
+
+
+_SELECTION_JOURNAL = ".selection-commit.json"
+
+
+@contextmanager
+def _selection_lock(output):
+    fd = os.open(output / ".selection-commit.lock", os.O_RDWR | os.O_CREAT, 0o600)
+    with os.fdopen(fd, "rb"):
+        if os.name == "nt":
+            from msvcrt import LK_LOCK, locking
+
+            locking(fd, LK_LOCK, 1)
+        else:
+            from fcntl import LOCK_EX, flock
+
+            flock(fd, LOCK_EX)
+        yield
+
+
+def _apply_selection(output):
+    pending = output / _SELECTION_JOURNAL
+    if not pending.is_file():
+        return
+    update = read_json(pending)
+    for name, contents, prior in (
+        ("selection.json", update["selection"], update["before_selection"]),
+        ("manifest.json", update["manifest"], update["before_manifest"]),
+    ):
+        if file_sha256(output / name) not in (prior, sha256(contents.encode()).hexdigest()):
+            raise ValueError(f"{name} changed during a pending selection commit. Restore the run receipts.")
+    write_text(output / "selection.json", update["selection"])
+    write_text(output / "manifest.json", update["manifest"])
+    if update.get("legacy"):
+        (output / ".workflow-selection.json").unlink(missing_ok=True)
+    pending.unlink()
+
+
+def recover_pending(output):
+    """Finish a staged selection commit before its receipts are read."""
+    if (output / _SELECTION_JOURNAL).is_file():
+        with _selection_lock(output):
+            _apply_selection(output)
+
+
+def commit_selection(output, receipt, *, selector, prior_sha256):
+    """Commit a validation selection with compare-and-swap under the caller's run lock."""
+    selection_path = output / "selection.json"
+    manifest_path = output / "manifest.json"
+    with _selection_lock(output):
+        _apply_selection(output)
+        manifest = read_json(manifest_path)
+        if manifest.get("selection_status") != "completed":
+            raise ValueError("Complete validation selection before committing a choice.")
+        if _test_view(output, manifest)[1]["used"] or (output / "test.json").exists():
+            raise ValueError("Selection is frozen after test use. Start a new run directory.")
+        contents = json.dumps(receipt, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
+        digest = sha256(contents.encode()).hexdigest()
+        legacy_path = output / ".workflow-selection.json"
+        legacy = legacy_path.is_file() and read_json(legacy_path) == {
+            "prior_sha256": prior_sha256,
+            "receipt": contents,
+        }
+        accepted = (prior_sha256, digest) if legacy else (prior_sha256,)
+        previous = file_sha256(selection_path)
+        if previous not in accepted or manifest["artifacts"]["selection.json"] not in accepted:
+            raise ValueError("The validation selection changed. Read the current selection receipt and try again.")
+        manifest["artifacts"]["selection.json"] = digest
+        manifest["selector"] = selector
+        write_json(
+            output / _SELECTION_JOURNAL,
+            {
+                "selection": contents,
+                "manifest": json.dumps(manifest, indent=2, allow_nan=False) + "\n",
+                "before_selection": previous,
+                "before_manifest": file_sha256(manifest_path),
+                "legacy": legacy,
+            },
+        )
+        _apply_selection(output)
+        return digest

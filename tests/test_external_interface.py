@@ -106,6 +106,8 @@ EXTERNAL_IMPORTS = (
     ("ai4ts.evaluation.receipts", "fail_test"),
     ("ai4ts.evaluation.receipts", "recover_test"),
     ("ai4ts.evaluation.receipts", "test_state"),
+    ("ai4ts.evaluation.receipts", "commit_selection"),
+    ("ai4ts.evaluation.receipts", "recover_pending"),
     ("ai4ts.evaluation.receipts", "write_bytes"),
     ("ai4ts.evaluation.receipts", "write_json"),
     ("ai4ts.evaluation.receipts", "write_manifest"),
