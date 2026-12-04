@@ -225,9 +225,7 @@ def _test_view(output, manifest):
         or any(not (output / confirmatory.get("directory", ".") / name).is_file() for name in names)
     ):
         active = confirmatory = None
-    used = any(attempt["status"] == "completed" for attempt in attempts) or any(
-        (output / name).is_file() for name in names
-    )
+    used = any(attempt["status"] == "completed" for attempt in attempts)
     return {**manifest, "test_access": attempts, "active_test": active, "artifacts": hashes}, {
         "used": used,
         "confirmatory": confirmatory,

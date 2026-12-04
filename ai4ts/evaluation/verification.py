@@ -8,7 +8,7 @@ from ai4ts.data_protocols.preparation.registry import WindowRegistry
 
 from . import FORECAST_PROTOCOL_VERSION
 from .positions import positions_from_registry, read_forecast_source
-from .receipts import NO_CONFIRMATORY, check_artifacts, confirmatory_evidence, read_json, read_run, test_state
+from .receipts import NO_CONFIRMATORY, check_artifacts, confirmatory_evidence, read_json, read_run
 from .scoring import block_steps, forecast_selection_winner, score, test_report
 from .tables import check_table_receipt, read_tables
 
@@ -81,7 +81,7 @@ def verify_run(output, *, reference_tables=None):
     manifest, source, plan = read_run(output)
     active = manifest["active_test"]
     attempt = manifest["test_access"][active] if active is not None else None
-    if attempt is None and test_state(output)["used"]:
+    if attempt is None and any(entry["status"] == "completed" for entry in manifest["test_access"]):
         raise ValueError(NO_CONFIRMATORY)
     check_artifacts(output, manifest)
     selection = read_json(output / "selection.json")
