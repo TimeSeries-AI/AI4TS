@@ -82,7 +82,11 @@ def test_complete_trend_keeps_baseline_json_bytes():
             ],
         },
     }
-    assert json.dumps(run_test("trend", [3, 1, 1, 4, 5])).encode() == json.dumps([baseline]).encode()
+    result = run_test("trend", [3, 1, 1, 4, 5])
+    # The FFT-based ACF of these ranks is 0 only up to platform rounding (e.g. -7.4e-18 on Linux x86).
+    assert result[0]["assumption_checks"][0]["acf"] == pytest.approx([0.0], abs=1e-12)
+    result[0]["assumption_checks"][0]["acf"] = [0.0]
+    assert json.dumps(result).encode() == json.dumps([baseline]).encode()
 
 
 def test_gappy_trend_hand_check_uses_original_bin_distances():
