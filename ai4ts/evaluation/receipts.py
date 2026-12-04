@@ -168,7 +168,8 @@ def _legacy_attempts(output, manifest, names):
     active = manifest.get("active_test")
     hashes = manifest["artifacts"]
     root = _test_hashes(output, names)
-    known = {digest for entry in manifest["test_access"] for digest in entry.get("artifacts", {}).values()}
+    known = {item for entry in manifest["test_access"] for item in entry.get("artifacts", {}).items()}
+    unknown = {name: digest for name, digest in root.items() if (name, digest) not in known}
     attempts = []
     for index, entry in enumerate(manifest["test_access"]):
         attempt = dict(entry)
@@ -180,16 +181,17 @@ def _legacy_attempts(output, manifest, names):
             elif not artifacts or any(hashes.get(name) != digest for name, digest in artifacts.items()):
                 attempt["unrecoverable"] = True
         elif entry["status"] in ("incomplete", "failed"):
-            attributable = (
-                {name: digest for name, digest in root.items() if digest not in known} if index == active else {}
-            )
+            attributable = unknown if index == active else {}
             attempt = _settle(attempt, attributable)
             if not attributable and entry["status"] == "incomplete":
                 attempt.update(status="completed", unrecoverable=True)
         attempts.append(attempt)
     for entry in manifest.get("failed_test_attempts", ()):
         attempts.append(dict(entry))
-    return sorted(attempts, key=lambda entry: entry.get("started_at", ""))
+    attempts.sort(key=lambda entry: entry.get("started_at", ""))
+    if attempts and attempts[-1]["status"] == "failed" and unknown:
+        attempts[-1] = _settle(attempts[-1], unknown)
+    return attempts
 
 
 def _test_view(output, manifest):
@@ -223,7 +225,9 @@ def _test_view(output, manifest):
         or any(not (output / confirmatory.get("directory", ".") / name).is_file() for name in names)
     ):
         active = confirmatory = None
-    used = any(attempt["status"] == "completed" for attempt in attempts)
+    used = any(attempt["status"] == "completed" for attempt in attempts) or any(
+        (output / name).is_file() for name in names
+    )
     return {**manifest, "test_access": attempts, "active_test": active, "artifacts": hashes}, {
         "used": used,
         "confirmatory": confirmatory,

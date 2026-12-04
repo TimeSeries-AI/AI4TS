@@ -222,6 +222,17 @@ def test_legacy_snapshot_supplies_the_first_confirmatory_result(tmp_path):
     assert read_json(tmp_path / "test.json") == {"result": "repeat"}
 
 
+def test_legacy_failed_ledger_does_not_discard_leftover_test_artifacts(tmp_path):
+    manifest = _receipt_run(tmp_path)
+    manifest["failed_test_attempts"] = [{"status": "failed", "selection_sha256": "prior", "started_at": "2024-01-01"}]
+    write_json(tmp_path / "manifest.json", manifest)
+    (tmp_path / "test_forecasts.csv").write_text("partial")
+    state = heldout_state(tmp_path)
+    assert state["used"] and not state["retry_allowed"]
+    assert state["attempts"][0]["sealed_late"] is True
+    assert state["confirmatory"] is None
+
+
 @pytest.mark.parametrize("interruption", [1, 2, 3])
 def test_selection_commit_recovers_interrupted_writes(tmp_path, monkeypatch, interruption):
     from ai4ts.evaluation import receipts
