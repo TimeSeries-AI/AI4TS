@@ -57,7 +57,9 @@ Use `prepare_for_pypots(..., preprocessing="standard-v1", set_type="train",
 row_indices=split["rows"]["train"], split_info=split)` first. Its `scaler_state`
 is passed unchanged to val/test/full; a missing state is rejected. Each evaluation
 split derives an independent seed with `SeedSequence([seed, split_index])` and
-uses BenchPOTS point missingness while restoring the caller's NumPy RNG. Train,
+applies point missingness with its own RNG, leaving the global NumPy RNG unchanged.
+The mask matches BenchPOTS' `create_missingness(..., "point")` under
+`np.random.seed(split_seed)`, without importing BenchPOTS. Train,
 val and test keep `X_ori` and static indicating masks; full keeps only natural
 missingness. Padding and unknown targets are excluded. SAITS may additionally
 apply its existing dynamic training mask. Registries/predictions bind the scaler

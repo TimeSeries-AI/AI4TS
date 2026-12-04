@@ -67,7 +67,7 @@ module names, and keep modules under about 400 lines unless they are cohesive.
 - Install and test from the repository root:
 
   ```sh
-  python -m pip install '.[analysis]' pytest 'benchpots==1'
+  python -m pip install '.[analysis]' pytest
   python -m pytest tests -q
   ```
 

@@ -84,8 +84,6 @@ def test_classification_rejections_and_binding(tmp_path):
 
 
 def test_forecast_targets_split_order_benchpots_and_live_future(tmp_path):
-    from benchpots.utils.task_type import convert_processed_dataset_by_task_type
-
     source = tmp_path / "forecast.csv"
     df = pd.DataFrame({"a": np.arange(60), "b": np.arange(60) * 10, "c": np.arange(60) * 100})
     df.loc[45, "c"] = np.nan
@@ -115,17 +113,12 @@ def test_forecast_targets_split_order_benchpots_and_live_future(tmp_path):
     assert e.forecast_origin == 48
     standardized = (df.to_numpy() - state["scaler_state"]["mean"]) / state["scaler_state"]["scale"]
     np.testing.assert_allclose(test["X_pred"][0], standardized[49:51, [2, 0]])
-    # The same complete history+future block follows BenchPOTS' target conversion.
-    block = standardized[:6][None]
-    ref_data = {"n_steps": 6, "n_features": 3}
-    for role in ("train", "val", "test"):
-        ref_data.update({f"{role}_X": block.copy(), f"{role}_X_ori": block.copy()})
-    ref = convert_processed_dataset_by_task_type(
-        ref_data, task_type="forecasting", n_pred_steps=2, forecast_feature_indices=[2, 0]
-    )
+    # BenchPOTS' forecasting conversion of a 6-step block: X is the first 4 steps with all features,
+    # X_pred the last 2 steps with forecast_feature_indices=[2, 0]. AI4TS puts the targets first.
+    block = standardized[:6]
     assert train["registry"].feature_columns == ["c", "a", "b"]
-    np.testing.assert_allclose(train["X"][0], ref["train_X"][0][:, [2, 0, 1]])
-    np.testing.assert_allclose(train["X_pred"][0], ref["train_X_pred"][0])
+    np.testing.assert_allclose(train["X"][0], block[:4][:, [2, 0, 1]])
+    np.testing.assert_allclose(train["X_pred"][0], block[4:6][:, [2, 0]])
     live = prepare_for_pypots(source, set_type="full", task_state=state, **options)
     assert not live["X_pred_valid_mask"][-1].any() and np.isnan(live["X_pred"][-1]).all()
     assert live["registry"].entries[-1].row_indices == [56, 57, 58, 59]
@@ -194,3 +187,17 @@ def test_forecast_export_preserves_timezone_or_observation_index(tmp_path, timez
         np.zeros_like(index_full["X_pred"]), reg, path, reg.prediction_binding(), train["task_state"]
     )
     assert table.iloc[-4:].time_basis.eq("observation_index").all() and table.iloc[-4:].target_time.isna().all()
+
+
+def test_point_masking_matches_benchpots_reference():
+    from ai4ts.data_protocols.preparation.window_preparation import _inject_artificial_missing
+
+    X = np.arange(24, dtype=float).reshape(2, 4, 3)
+    X[0, 1, 2] = np.nan
+    state = np.random.get_state()
+    masked = _inject_artificial_missing(X, 0.3, 20260)
+    # Reference: np.random.seed(20260); benchpots.utils.missingness.create_missingness(X, 0.3, "point") (BenchPOTS 1).
+    expected = [[0, 0, 1], [0, 0, 2], [0, 1, 2], [0, 3, 0], [0, 3, 2], [1, 1, 1], [1, 3, 0], [1, 3, 1], [1, 3, 2]]
+    assert np.argwhere(np.isnan(masked)).tolist() == expected
+    assert np.isnan(X).sum() == 1
+    assert np.array_equal(np.random.get_state()[1], state[1])
