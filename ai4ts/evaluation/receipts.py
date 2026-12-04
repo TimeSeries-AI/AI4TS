@@ -282,6 +282,13 @@ def begin_test(output, *, mode, reason=None, bootstrap=None, command=()):
         raise ValueError("An earlier attempt failed before metrics. Use --retry.")
     if mode == "retry" and not state["retry_allowed"]:
         raise ValueError("--retry requires an earlier failed attempt. Start with a first attempt.")
+    selection = manifest["artifacts"]["selection.json"]
+    if mode == "exploratory" and any(
+        attempt.get("mode") and attempt["selection_sha256"] != selection
+        for attempt in state["attempts"]
+        if attempt["status"] == "completed"
+    ):
+        raise ValueError("The selection digest differs from the frozen scoring attempt. Restore the selection.")
     check_artifacts(output, manifest)
     number = len(state["attempts"]) + 1
     attempt = {
@@ -290,7 +297,7 @@ def begin_test(output, *, mode, reason=None, bootstrap=None, command=()):
         "mode": mode,
         "started_at": datetime.now(timezone.utc).isoformat(),
         "command": list(command),
-        "selection_sha256": manifest["artifacts"]["selection.json"],
+        "selection_sha256": selection,
         "bootstrap": bootstrap,
     }
     if mode == "exploratory":
