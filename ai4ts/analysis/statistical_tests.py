@@ -52,9 +52,7 @@ def evidence(
     **details,
 ):
     """Build a JSON-ready statistical evidence record."""
-    if any(
-        value is not None and not np.isfinite(value) for value in (statistic, p_value)
-    ):
+    if any(value is not None and not np.isfinite(value) for value in (statistic, p_value)):
         raise ValueError("The test did not produce finite statistics.")
     library_version = __version__ if library == "AI4TS" else version(library)
     return {
@@ -107,11 +105,7 @@ def _stationarity(x, trend):
             "statsmodels",
             kp[0],
             kp[1],
-            checks=[
-                check(
-                    "lag selection", "recorded", rule="automatic", selected=int(kp[2])
-                )
-            ],
+            checks=[check("lag selection", "recorded", rule="automatic", selected=int(kp[2]))],
             deterministic_terms=deterministic,
             warnings=[str(item.message) for item in captured],
         ),
@@ -326,12 +320,8 @@ def _seasonality(x, period):
             "unit": "fraction",
             "confidence_interval": None,
         },
-        checks=[
-            check("at least two cycles", "pass", period=period, cycles=len(x) / period)
-        ],
-        caveats=[
-            "Ljung–Box is an omnibus serial dependence test. STL strength is descriptive."
-        ],
+        checks=[check("at least two cycles", "pass", period=period, cycles=len(x) / period)],
+        caveats=["Ljung–Box is an omnibus serial dependence test. STL strength is descriptive."],
     )
 
 
@@ -344,13 +334,7 @@ def _ccf(x, y, max_lag, alpha, step_unit):
     x, y = (z[1:] - coefficient * z[:-1] for z in (x, y))
     peaks = []
     for lag in range(-max_lag, max_lag + 1):
-        left, right = (
-            (x[:-lag], y[lag:])
-            if lag > 0
-            else (x[-lag:], y[:lag])
-            if lag < 0
-            else (x, y)
-        )
+        left, right = (x[:-lag], y[lag:]) if lag > 0 else (x[-lag:], y[:lag]) if lag < 0 else (x, y)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", category=RuntimeWarning)
             correlation, p = pearsonr(left, right)
@@ -358,9 +342,7 @@ def _ccf(x, y, max_lag, alpha, step_unit):
             peaks.append((lag, len(left), correlation, p))
     if not peaks:
         raise ValueError("The filtered series have no defined Pearson correlations.")
-    lag, n, ccf, p = max(
-        peaks, key=lambda peak: (abs(peak[2]), -abs(peak[0]), -peak[0])
-    )
+    lag, n, ccf, p = max(peaks, key=lambda peak: (abs(peak[2]), -abs(peak[0]), -peak[0]))
     whiteness_lag = min(12, len(x) // 4)
     whiteness = [_ljung_box(z, whiteness_lag)[1] for z in (x, y)]
     converged = bool(result.mle_retvals["converged"])
@@ -415,12 +397,7 @@ def _granger(x, y, max_lag, alpha):
         "The F-test is conditional on the AIC-selected lag.",
     ]
     for differences in (0, 1):
-        outcomes = [
-            [e["p_value"] for e in _stationarity(col, "c")]
-            if np.ptp(col)
-            else [None, None]
-            for col in pair.T
-        ]
+        outcomes = [[e["p_value"] for e in _stationarity(col, "c")] if np.ptp(col) else [None, None] for col in pair.T]
         stationary = all(a is not None and a <= alpha < k for a, k in outcomes)
         checks.append(
             check(
@@ -445,9 +422,7 @@ def _granger(x, y, max_lag, alpha):
         )
     model = VAR((pair - pair.mean(axis=0)) / pair.std(axis=0))
     order = int(model.select_order(maxlags=max_lag).aic)
-    checks.append(
-        check("lag selection", "recorded", rule="AIC", maximum=max_lag, selected=order)
-    )
+    checks.append(check("lag selection", "recorded", rule="AIC", maximum=max_lag, selected=order))
     if order == 0:
         return evidence(
             hypothesis,
@@ -514,9 +489,7 @@ def run_test(
         "granger": 24,
     }[family]
     x = np.asarray(values, dtype=float)
-    columns = (
-        (x, np.asarray(response, dtype=float)) if family in ("ccf", "granger") else (x,)
-    )
+    columns = (x, np.asarray(response, dtype=float)) if family in ("ccf", "granger") else (x,)
     for column in columns:
         if column.ndim != 1 or len(column) != len(x) or len(column) < minimum:
             raise ValueError(f"{family} needs aligned one-dimensional series with at least {minimum} observations.")
@@ -525,9 +498,7 @@ def run_test(
     n = len(x)
     if family == "stationarity":
         records = _stationarity(x, "c") + _stationarity(x, "ct")
-        interpretation = stationarity_interpretation(
-            [record["p_value"] for record in records], alpha
-        )
+        interpretation = stationarity_interpretation([record["p_value"] for record in records], alpha)
         for record in records:
             record["details"]["joint_interpretation_before_adjustment"] = interpretation
         return records
@@ -554,9 +525,7 @@ def run_test(
         return [record]
     if family == "seasonality":
         if type(period) is not int or not 2 <= period <= n // 2:
-            raise ValueError(
-                "Declare a seasonal period of at least two steps and provide at least two cycles."
-            )
+            raise ValueError("Declare a seasonal period of at least two steps and provide at least two cycles.")
         return [_seasonality(x, period)]
     if family == "autocorrelation":
         if type(lag) is not int or not 1 <= lag < n:
@@ -573,14 +542,8 @@ def run_test(
                 checks=[check("lag specified before execution", "recorded", lag=lag)],
             )
         ]
-    if (
-        type(max_lag) is not int
-        or max_lag < 1
-        or max_lag > (n - 5) // (3 if family == "granger" else 1)
-    ):
-        raise ValueError(
-            "The stated maximum lag is too large for the available observations."
-        )
+    if type(max_lag) is not int or max_lag < 1 or max_lag > (n - 5) // (3 if family == "granger" else 1):
+        raise ValueError("The stated maximum lag is too large for the available observations.")
     if family == "ccf":
         return [_ccf(*columns, max_lag, alpha, step_unit)]
     return [_granger(*columns, max_lag, alpha)]
@@ -592,7 +555,5 @@ def adjust_confirmatory(p_values):
 
     if not p_values:
         return []
-    adjusted = multipletests(
-        [1.0 if p is None else p for p in p_values], method="fdr_bh"
-    )[1]
+    adjusted = multipletests([1.0 if p is None else p for p in p_values], method="fdr_bh")[1]
     return [None if p is None else float(q) for p, q in zip(p_values, adjusted)]

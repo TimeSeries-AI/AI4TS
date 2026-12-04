@@ -53,17 +53,17 @@ def test_invalid_declarations_fail(units):
 )
 def test_semantic_pipeline_does_not_change_numbers_and_rejects_tampering(tmp_path, task):
     source = tmp_path / "source.csv"
-    source.write_text("id,a,b,label\n" + "".join(f"{i//8},{i},{i*2},{i//8%2}\n" for i in range(32)))
+    source.write_text("id,a,b,label\n" + "".join(f"{i // 8},{i},{i * 2},{i // 8 % 2}\n" for i in range(32)))
     roles = {"sample_id_col": "id", "feature_cols": ["a", "b"]}
     if task in ("classification", "clustering", "representation"):
         roles["label_col"] = "label"
-    opts = dict(
-        task=task,
-        window_size=4 if task == "forecasting" else 8,
-        schema_mapping=roles,
-        preprocessing="standard-v1",
-        missing_rate=0.25,
-    )
+    opts = {
+        "task": task,
+        "window_size": 4 if task == "forecasting" else 8,
+        "schema_mapping": roles,
+        "preprocessing": "standard-v1",
+        "missing_rate": 0.25,
+    }
     if task == "forecasting":
         opts.update(n_pred_steps=2, target_features=["b", "a"])
     raw = prepare_for_pypots(source, **opts)

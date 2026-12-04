@@ -6,20 +6,19 @@
 import copy
 import json
 
-import numpy as np
 import pandas as pd
 import pytest
 
 from ai4ts.data_protocols import (
     create_temporal_plan,
-    validate_temporal_plan,
-    run_temporal_preprocessing,
     inspect_temporal_result,
+    run_temporal_preprocessing,
+    validate_temporal_plan,
 )
-from ai4ts.data_protocols.registry import file_sha256
 from ai4ts.data_protocols.analysis import create_analysis_plan
+from ai4ts.data_protocols.registry import file_sha256
 
-ROLES = dict(sample_id_col="id", timestamp_col="time", feature_cols=["a", "b"], label_col=None)
+ROLES = {"sample_id_col": "id", "timestamp_col": "time", "feature_cols": ["a", "b"], "label_col": None}
 
 
 def source(tmp_path, rows):
@@ -103,7 +102,7 @@ def test_precision_offsets_duplicates_and_whole_record_selection(tmp_path):
     assert data.a.tolist() == ["", "4"] and data.b.tolist() == [2, 5]
     assert data.note.tolist() == ["last", "later"]
     assert data.time.tolist()[-1].endswith(".123456789Z")
-    assert plan["groups"][0]["discarded"] == [dict(row=1, retained=2, reason="unselected-duplicate")]
+    assert plan["groups"][0]["discarded"] == [{"row": 1, "retained": 2, "reason": "unselected-duplicate"}]
     assert path.read_bytes() == original
     with pytest.raises(FileExistsError):
         run_temporal_preprocessing(path, plan, root)
@@ -140,7 +139,7 @@ def test_grid_preserves_original_and_new_unknowns_with_shared_phase(tmp_path):
 )
 def test_unsupported_semantics_are_blocked(tmp_path, option, value):
     path = source(tmp_path, "001,2024-01-01T00:00:00Z,1,2,keep\n")
-    options = dict(mode="regularize", frequency="5min", roles=ROLES)
+    options = {"mode": "regularize", "frequency": "5min", "roles": ROLES}
     options[option] = value
     assert create_temporal_plan(path, **options)["status"] == "blocked"
 
@@ -183,7 +182,7 @@ def test_aggregate_direct_values_unknowns_units_and_boundary(tmp_path):
 
 def test_aggregate_metadata_projection_is_explicit(tmp_path):
     path = source(tmp_path, "001,2024-01-01T00:00:00Z,1,2,a\n001,2024-01-01T00:30:00Z,3,4,b\n")
-    options = dict(mode="aggregate", roles=ROLES, frequency="1h", reducers={"a": "mean", "b": "mean"})
+    options = {"mode": "aggregate", "roles": ROLES, "frequency": "1h", "reducers": {"a": "mean", "b": "mean"}}
     assert "metadata" in create_temporal_plan(path, **options)["errors"][0]
     plan = create_temporal_plan(path, drop_columns=["note"], **options)
     assert plan["status"] == "ready"
@@ -236,7 +235,7 @@ def test_inherited_rows_survive_grid_expansion_and_training_prepare(tmp_path):
     path = source(
         tmp_path,
         "".join(
-            f"001,{(origin + pd.Timedelta(minutes=5*i + (60 if i >= 20 else 0))).isoformat()},{i},{i*10},keep\n"
+            f"001,{(origin + pd.Timedelta(minutes=5 * i + (60 if i >= 20 else 0))).isoformat()},{i},{i * 10},keep\n"
             for i in range(50)
         ),
     )
@@ -275,7 +274,7 @@ def test_aggregate_preserves_train_bucket_right_label_and_rejects_crossing(tmp_p
 
     origin = pd.Timestamp("2024-01-01T00:00:00Z")
     path = source(
-        tmp_path, "".join(f"001,{(origin + pd.Timedelta(minutes=5*i)).isoformat()},{i},{i},keep\n" for i in range(40))
+        tmp_path, "".join(f"001,{(origin + pd.Timedelta(minutes=5 * i)).isoformat()},{i},{i},keep\n" for i in range(40))
     )
     old = create_ingestion_plan(path, "imputation", roles=ROLES, split_policy="entity_chronological", window_size=2)
     assert old["status"] == "ready"
@@ -316,7 +315,7 @@ def test_write_failure_source_links_and_readonly_inspection(tmp_path, monkeypatc
         return original(path, value)
 
     monkeypatch.setattr(artifacts, "write_json", fail_execution)
-    outcome = artifacts._work(dict(operation="run", source=str(path), plan=plan, output=str(failed)))
+    outcome = artifacts._work({"operation": "run", "source": str(path), "plan": plan, "output": str(failed)})
     assert outcome["status"] == "failed" and (failed / "data.csv").is_file()
     assert not (failed / "result.json").exists()
     monkeypatch.undo()
@@ -329,8 +328,9 @@ def test_write_failure_source_links_and_readonly_inspection(tmp_path, monkeypatc
 
 
 def test_timeout_has_owned_failure_evidence_and_no_retry(tmp_path, monkeypatch):
-    from ai4ts.data_protocols import temporal_artifacts as artifacts
     import subprocess
+
+    from ai4ts.data_protocols import temporal_artifacts as artifacts
 
     path = source(tmp_path, "001,2024-01-01T00:00:00Z,1,2,keep\n")
     plan = create_temporal_plan(path, mode="normalize", roles=ROLES)

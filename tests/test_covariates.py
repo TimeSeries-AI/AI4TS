@@ -295,13 +295,21 @@ def test_export_rejects_static_values_that_change_within_an_entity(tmp_path, kin
 
     source, output = tmp_path / "history.csv", tmp_path / "output"
     history = pd.DataFrame(
-        {"id": "a", "time": pd.date_range("2024-01-01", periods=12, freq="h"), "sales": 1,
-         "s": [constant] * 11 + [different]},
+        {
+            "id": "a",
+            "time": pd.date_range("2024-01-01", periods=12, freq="h"),
+            "sales": 1,
+            "s": [constant] * 11 + [different],
+        },
     )
     history.to_csv(source, index=False)
-    options = dict(OPTIONS, feature_columns=["sales", "s"], covariates={
-        "s": {"role": "static", "kind": kind, "evidence": EVIDENCE},
-    })
+    options = dict(
+        OPTIONS,
+        feature_columns=["sales", "s"],
+        covariates={
+            "s": {"role": "static", "kind": kind, "evidence": EVIDENCE},
+        },
+    )
     with pytest.raises(ValueError, match=r"Static covariate 's'.*entity 'a'"):
         export_tsfm_frames(source, output, **options)
     assert not output.exists()
@@ -320,7 +328,10 @@ def test_export_single_series_with_no_identifier_and_supplied_known_covariates(t
     history = pd.DataFrame({"time": ["2024-01-01", "2024-02-01", "2024-03-01"], "sales": [1, 2, 3], "promo": 0})
     future = pd.DataFrame({"time": ["2024-04-01", "2024-05-01"], "promo": [1, 0]})
     opts = dict(
-        OPTIONS, sample_id_col=None, feature_columns=["sales", "promo"], covariates={"promo": COVARIATES["promo"]},
+        OPTIONS,
+        sample_id_col=None,
+        feature_columns=["sales", "promo"],
+        covariates={"promo": COVARIATES["promo"]},
     )
     validated = validate_future_covariates(history, future, **opts)
     source, ahead, output = (tmp_path / name for name in ("history.csv", "future.csv", "out"))
@@ -341,10 +352,25 @@ def test_export_single_series_with_no_identifier_and_supplied_known_covariates(t
 def test_cli_without_sample_id_generates_an_entity_and_grid(tmp_path):
     source, output = tmp_path / "history.csv", tmp_path / "out"
     source.write_text("time,sales,item_id\n2024-01-01,1,9\n2024-01-02,2,10\n2024-01-03,3,11\n")
-    result = CliRunner().invoke(cli, [
-        "data", "export-tsfm", "--input", str(source), "--timestamp", "time", "--features", "sales,item_id",
-        "--targets", "sales", "--n-pred-steps", "2", "--output", str(output),
-    ])
+    result = CliRunner().invoke(
+        cli,
+        [
+            "data",
+            "export-tsfm",
+            "--input",
+            str(source),
+            "--timestamp",
+            "time",
+            "--features",
+            "sales,item_id",
+            "--targets",
+            "sales",
+            "--n-pred-steps",
+            "2",
+            "--output",
+            str(output),
+        ],
+    )
     assert result.exit_code == 0, result.output
     manifest = json.loads(result.stdout)
     assert manifest["sample_id_col"] == "item_id_"
@@ -400,7 +426,8 @@ def test_export_rejects_numeric_tokens_with_embedded_null(tmp_path):
 
     source, output = tmp_path / "history.csv", tmp_path / "output"
     source.write_bytes(b"id,time,sales\n001,2024-01-01,5\x00c\n")
-    with pytest.raises(ValueError, match="real numeric"):
+    # Python < 3.11's csv module rejects the NUL byte before numeric validation.
+    with pytest.raises(ValueError, match="real numeric|line contains NUL"):
         export_tsfm_frames(source, output, **dict(OPTIONS, feature_columns=["sales"], frequency="1h"))
     assert not output.exists()
 
@@ -412,9 +439,26 @@ def test_cli_export_and_invalid_input(frames, tmp_path):
     future.to_csv(ahead, index=False)
     declared.write_text(json.dumps(COVARIATES), encoding="utf-8")
     args = [
-        "data", "export-tsfm", "--input", str(source), "--future", str(ahead), "--covariates", str(declared),
-        "--sample-id", "id", "--timestamp", "time", "--features", ",".join(OPTIONS["feature_columns"]),
-        "--targets", "sales", "--n-pred-steps", "2", "--output", str(output),
+        "data",
+        "export-tsfm",
+        "--input",
+        str(source),
+        "--future",
+        str(ahead),
+        "--covariates",
+        str(declared),
+        "--sample-id",
+        "id",
+        "--timestamp",
+        "time",
+        "--features",
+        ",".join(OPTIONS["feature_columns"]),
+        "--targets",
+        "sales",
+        "--n-pred-steps",
+        "2",
+        "--output",
+        str(output),
     ]
     runner = CliRunner()
     result = runner.invoke(cli, args)
@@ -542,7 +586,7 @@ def test_cli_plan_covariates_match_api_and_validate_declaration(tmp_path, error)
     expected = create_ingestion_plan(
         source,
         "forecasting",
-        roles=dict(feature_cols=["y", "promo", "zone"], sample_id_col=None, timestamp_col=None, label_col=None),
+        roles={"feature_cols": ["y", "promo", "zone"], "sample_id_col": None, "timestamp_col": None, "label_col": None},
         split_policy="chronological",
         window_size="2",
         horizon="2",

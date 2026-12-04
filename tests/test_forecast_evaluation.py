@@ -33,9 +33,7 @@ from ai4ts.evaluation.verification import verify_run, verify_score
 @pytest.fixture
 def plan_and_source(tmp_path):
     source = tmp_path / "source.csv"
-    pd.DataFrame(
-        {"series": ["a"] * 60 + ["b"] * 60, "y": np.tile(np.arange(60, dtype=float), 2)}
-    ).to_csv(
+    pd.DataFrame({"series": ["a"] * 60 + ["b"] * 60, "y": np.tile(np.arange(60, dtype=float), 2)}).to_csv(
         source,
         index=False,
     )
@@ -83,18 +81,12 @@ def test_raw_positions_and_scores(plan_and_source, tmp_path):
     )
     forecasts = positions.truth + errors
     baseline = prediction_table(positions, positions.truth + 8)
-    rows = positions.frame[POSITION_KEYS].assign(
-        prediction=forecasts.ravel(), fallback=2
-    )
+    rows = positions.frame[POSITION_KEYS].assign(prediction=forecasts.ravel(), fallback=2)
     table = prediction_table_from_rows(positions, rows.sample(frac=1, random_state=19))
     array = prediction_table(positions, forecasts, fallback=np.full(forecasts.shape, 2))
     np.testing.assert_array_equal(table.values, forecasts)
-    result = score(
-        table, positions, rmse=True, persistence=baseline, training_means=True
-    )
-    assert result == score(
-        array, positions, rmse=True, persistence=baseline, training_means=True
-    )
+    result = score(table, positions, rmse=True, persistence=baseline, training_means=True)
+    assert result == score(array, positions, rmse=True, persistence=baseline, training_means=True)
     n_a = int((positions.frame["entity"] == "a").sum())
     n_b = int(positions.mask.sum()) - n_a
     # Three complete windows per entity, except for the final missing B target.
@@ -103,9 +95,7 @@ def test_raw_positions_and_scores(plan_and_source, tmp_path):
     assert result["metrics"]["per_entity"]["b"]["scored_positions"] == 5
     assert result["metrics"]["macro_mae"] == 3
     assert result["metrics"]["macro_rmse"] == pytest.approx((np.sqrt(5) + 4) / 2)
-    assert result["metrics"]["micro_mae"] == pytest.approx(
-        (2 * n_a + 4 * n_b) / (n_a + n_b)
-    )
+    assert result["metrics"]["micro_mae"] == pytest.approx((2 * n_a + 4 * n_b) / (n_a + n_b))
     assert result["skill"]["macro_mae"] == 1 - 3 / 8
     assert result["scored_entity_mean_count"] == n_a + n_b
     assert result["fallback_count"] == len(rows)
@@ -151,10 +141,7 @@ def test_heldout_intent_is_durable_and_requires_force(tmp_path):
     }
     write_json(tmp_path / "manifest.json", manifest)
     manifest = begin_test(tmp_path, {"replicates": 1}, False, ["test"])
-    assert (
-        read_json(tmp_path / "manifest.json")["test_access"][0]["status"]
-        == "incomplete"
-    )
+    assert read_json(tmp_path / "manifest.json")["test_access"][0]["status"] == "incomplete"
     for name in TEST_ARTIFACTS:
         (tmp_path / name).touch()
     complete_test(tmp_path, manifest, {})
@@ -179,9 +166,7 @@ def test_seasonal_period_names_observation_units_and_cadence():
     with pytest.raises(ValueError, match=r"plan's regular interval \(3600 seconds\)"):
         seasonal_period(plan, "90min")
     plan["time_basis"] = "observation_index"
-    with pytest.raises(
-        ValueError, match="set --seasonal_period to positive observation steps"
-    ):
+    with pytest.raises(ValueError, match="set --seasonal_period to positive observation steps"):
         seasonal_period(plan, "90min")
 
 
@@ -193,9 +178,7 @@ def test_seasonal_period_names_observation_units_and_cadence():
         ("hash", "protocol receipt mismatch"),
     ],
 )
-def test_verify_run_rejects_altered_table(
-    plan_and_source, tmp_path, alteration, message
-):
+def test_verify_run_rejects_altered_table(plan_and_source, tmp_path, alteration, message):
     plan, source = plan_and_source
     positions = build_positions(source, plan, "val")
     run = tmp_path / "run"
@@ -271,9 +254,7 @@ def test_prediction_csv_preserves_float64_bits(plan_and_source, tmp_path):
     )
     forecasts = np.resize(values, positions.truth.shape)
     path = tmp_path / "forecasts.csv"
-    receipt = write_tables(
-        path, positions, {"model": prediction_table(positions, forecasts)}
-    )
+    receipt = write_tables(path, positions, {"model": prediction_table(positions, forecasts)})
     actual = read_tables(path, positions, ["model"], receipt=receipt)["model"].values
     assert actual.dtype == np.float64
     np.testing.assert_array_equal(actual.view(np.uint64), forecasts.view(np.uint64))

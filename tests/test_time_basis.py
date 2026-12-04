@@ -4,8 +4,10 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import copy
+import functools
 import importlib
 import json
+import operator
 from pathlib import Path
 
 import numpy as np
@@ -13,12 +15,12 @@ import pandas as pd
 import pytest
 
 from ai4ts.data_protocols.ingestion import (
+    content_sha256,
     create_ingestion_plan,
     validate_ingestion_plan,
-    content_sha256,
 )
 
-ROLES = dict(sample_id_col="id", timestamp_col="time", feature_cols=["x"], label_col=None)
+ROLES = {"sample_id_col": "id", "timestamp_col": "time", "feature_cols": ["x"], "label_col": None}
 
 
 def test_saved_choice_does_not_silently_change_window_or_target_context(tmp_path):
@@ -49,7 +51,7 @@ def source(tmp_path, *, regular=False, naive=False, rows=24):
     ]
     if naive:
         times = [stamp.tz_localize(None) for stamp in times]
-    pd.DataFrame(dict(id=["001"] * rows, time=[str(t) for t in times], x=range(rows))).to_csv(path, index=False)
+    pd.DataFrame({"id": ["001"] * rows, "time": [str(t) for t in times], "x": range(rows)}).to_csv(path, index=False)
     return path
 
 
@@ -58,7 +60,7 @@ def choice(kind="observation_index", **extra):
         kind=kind,
         reason="User accepts the time representation and its consequences",
         impact_acknowledged=True,
-        context=dict(task="imputation"),
+        context={"task": "imputation"},
         **extra,
     )
 
@@ -82,9 +84,13 @@ def test_preview_preserves_clock_rows_ids_and_unknown_sampling(tmp_path):
     assert value["status"] == "ready", value
     assert value["entities"][0]["entity"] == "001"
     entity = value["entities"][0]
-    assert entity["rows"] == list(range(24)) and entity["interval_seconds"] == dict(min=60.0, median=60.0, max=180.0)
+    assert entity["rows"] == list(range(24)) and entity["interval_seconds"] == {
+        "min": 60.0,
+        "median": 60.0,
+        "max": 180.0,
+    }
     assert entity["missing_time_points"] is None and entity["regular_step_seconds"] is None
-    assert value["finite_support"]["x"] == dict(finite=24, missing=0)
+    assert value["finite_support"]["x"] == {"finite": 24, "missing": 0}
     assert value["grid"] is None and path.read_bytes() == before
     assert list(tmp_path.iterdir()) == [path]
 
@@ -131,7 +137,11 @@ def test_sparse_grid_counts_and_limits_without_producing(tmp_path):
     value = api().preview_time_basis(path, ROLES, frequency="1min", mode="regularize")
     assert value["status"] == "ready", value
     grid = value["grid"]
-    assert grid["output_rows"] == 26 and grid["features"]["x"] == dict(finite=24, missing=2, longest_unsupported_run=2)
+    assert grid["output_rows"] == 26 and grid["features"]["x"] == {
+        "finite": 24,
+        "missing": 2,
+        "longest_unsupported_run": 2,
+    }
     fine = api().preview_time_basis(path, ROLES, frequency="1s", mode="regularize")
     assert fine["grid"]["output_rows"] == 1501 and fine["grid"]["features"]["x"]["finite"] == 24
     path.write_text("id,time,x\n001,2024-01-01T00:00:00Z,1\n001,2025-01-01T00:00:00Z,2\n")
@@ -156,11 +166,11 @@ def test_per_feature_support_follows_actual_reducer_including_missing_last(tmp_p
         roles,
         frequency="1min",
         mode="aggregate",
-        reducers=dict(x=reducer, y=reducer),
+        reducers={"x": reducer, "y": reducer},
     )
     assert value["status"] == "ready", value
     assert value["grid"]["features"]["x"]["finite"] == finite
-    assert value["grid"]["features"]["y"] == dict(finite=0, missing=2, longest_unsupported_run=2)
+    assert value["grid"]["features"]["y"] == {"finite": 0, "missing": 2, "longest_unsupported_run": 2}
     off = api().preview_time_basis(path, roles, frequency="1min", mode="regularize")
     assert off["status"] == "blocked" and "off" in " ".join(off["errors"]).lower()
 
@@ -206,7 +216,7 @@ def test_regular_grid_requires_existing_preparation_and_naive_requires_normalize
 ):
     path = source(tmp_path)
     api()
-    selected = choice("regular_grid", grid=dict(mode="regularize", frequency="1min", origin="epoch"))
+    selected = choice("regular_grid", grid={"mode": "regularize", "frequency": "1min", "origin": "epoch"})
     waiting = plan(path, selected)
     assert waiting["status"] == "needs_preparation" and waiting["next_step"]["operation"] == "temporal", waiting
     assert len(list(tmp_path.iterdir())) == 1
@@ -233,7 +243,7 @@ def test_naive_grid_normalizes_and_regularizes_in_one_existing_transform(tmp_pat
         choice(
             "regular_grid",
             timezone="UTC",
-            grid=dict(mode="regularize", frequency="1min", origin="epoch"),
+            grid={"mode": "regularize", "frequency": "1min", "origin": "epoch"},
         ),
     )
     assert waiting["status"] == "needs_preparation" and waiting["next_step"]["mode"] == "regularize", waiting
@@ -249,15 +259,15 @@ def test_changed_roles_context_or_grid_cannot_reuse_selection(tmp_path):
     api()
     selection = plan(path, choice())["time_selection"]
     for updates in [
-        dict(roles_sha256="0" * 64),
-        dict(context=dict(task="forecasting")),
+        {"roles_sha256": "0" * 64},
+        {"context": {"task": "forecasting"}},
     ]:
         assert plan(path, dict(selection, **updates))["status"] == "blocked"
     selection = plan(
         path,
         choice(
             "regular_grid",
-            grid=dict(mode="regularize", frequency="1min", origin="epoch"),
+            grid={"mode": "regularize", "frequency": "1min", "origin": "epoch"},
         ),
     )["time_selection"]
     mutated = copy.deepcopy(selection)
@@ -266,11 +276,11 @@ def test_changed_roles_context_or_grid_cannot_reuse_selection(tmp_path):
 
 
 def test_verified_derived_selection_keeps_origin_and_input_separate(tmp_path):
+    from ai4ts.data_protocols.pipeline import prepare_for_pypots
     from ai4ts.data_protocols.temporal_preprocessing import (
         create_temporal_plan,
         run_temporal_preprocessing,
     )
-    from ai4ts.data_protocols.pipeline import prepare_for_pypots
 
     path = source(tmp_path)
     api()
@@ -278,7 +288,7 @@ def test_verified_derived_selection_keeps_origin_and_input_separate(tmp_path):
         path,
         choice(
             "regular_grid",
-            grid=dict(mode="regularize", frequency="1min", origin="epoch"),
+            grid={"mode": "regularize", "frequency": "1min", "origin": "epoch"},
         ),
     )
     temporal = create_temporal_plan(path, mode="regularize", roles=ROLES, frequency="1min")
@@ -300,7 +310,9 @@ def test_verified_derived_selection_keeps_origin_and_input_separate(tmp_path):
         window_size=2,
     )
     assert raw["scaler_state"] is None if "scaler_state" in raw else True
-    assert set(sum([entry.row_indices for entry in raw["registry"].entries], [])) == set(rows)
+    assert set(functools.reduce(operator.iadd, [entry.row_indices for entry in raw["registry"].entries], [])) == set(
+        rows
+    )
     assert np.nanmax(raw["X"]) > 1
     bad = copy.deepcopy(final)
     bad["time_selection"]["input_sha256"] = "0" * 64
@@ -329,7 +341,7 @@ def test_inherited_split_survives_grid_and_bucket_conflict_is_rejected(tmp_path)
         path,
         choice(
             "regular_grid",
-            grid=dict(mode="regularize", frequency="1min", origin="epoch"),
+            grid={"mode": "regularize", "frequency": "1min", "origin": "epoch"},
         ),
     )
     prepared = create_temporal_plan(path, mode="regularize", roles=ROLES, frequency="1min", split_plan=donor)

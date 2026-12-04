@@ -44,7 +44,7 @@ def test_date_parts_compose_keeps_row_identity_and_ingestion_roles(tmp_path):
     assert result["status"] == "success", result
     manifest = json.loads((root / "result.json").read_text())
     assert manifest["sources"] == [
-        dict(path=str(source), sha256=file_sha256(source), rows=24, output_start=i * 24)
+        {"path": str(source), "sha256": file_sha256(source), "rows": 24, "output_start": i * 24}
         for i, source in enumerate(inputs)
     ]
     data = root / "data.csv"
@@ -149,7 +149,7 @@ def test_timestamp_composition_preserves_sources_and_verifies(tmp_path):
         [first, second], timezone="America/New_York", output=root, timestamp_column="time", sample_id="station"
     )
     assert result["sources"] == [
-        dict(path=str(path), sha256=file_sha256(path), rows=rows, output_start=start)
+        {"path": str(path), "sha256": file_sha256(path), "rows": rows, "output_start": start}
         for path, rows, start in ((first, 1, 0), (second, 2, 1))
     ]
     assert (root / "data.csv").read_text().splitlines() == [

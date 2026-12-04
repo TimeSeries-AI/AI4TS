@@ -33,9 +33,7 @@ def test_seeded_stratification_preserves_supplied_test(tmp_path):
     plan = create_plan(path, "classification", seed=2024)
     assert plan == create_plan(path, "classification", seed=2024)
     assert plan["roles"]["test"] == [20, 21, 22, 23]
-    np.testing.assert_array_equal(
-        np.bincount(load_split(path, plan, "val").labels), [2, 2]
-    )
+    np.testing.assert_array_equal(np.bincount(load_split(path, plan, "val").labels), [2, 2])
 
 
 def test_entity_split_keeps_groups_together(tmp_path):
@@ -44,12 +42,8 @@ def test_entity_split_keeps_groups_together(tmp_path):
     manifest["entities"] = [f"entity{i // 2}" for i in range(24)]
     manifest["labels"] = [i // 2 % 2 for i in range(24)]
     path.write_text(json.dumps(manifest))
-    plan = create_plan(
-        path, "classification", validation_fraction=0.25, test_fraction=0.25
-    )
-    groups = [
-        {manifest["entities"][i] for i in indices} for indices in plan["roles"].values()
-    ]
+    plan = create_plan(path, "classification", validation_fraction=0.25, test_fraction=0.25)
+    groups = [{manifest["entities"][i] for i in indices} for indices in plan["roles"].values()]
     assert len(set.union(*groups)) == sum(map(len, groups))
 
 
@@ -69,17 +63,10 @@ def test_keyed_classification_macro_f1_and_tampered_table(tmp_path):
     assert score(keyed, positions) == direct
     with pytest.raises(ValueError, match="exactly once"):
         prediction_table_from_rows(positions, rows.iloc[[0, 0, 2, 3]])
-    table = prediction_table(
-        positions, predictions, probabilities=np.tile([0.75, 0.25], (4, 1))
-    )
+    table = prediction_table(positions, predictions, probabilities=np.tile([0.75, 0.25], (4, 1)))
     target = tmp_path / "predictions.csv"
     receipt = write_tables(target, positions, {"majority": table})
-    assert (
-        score(
-            read_tables(target, positions, ["majority"], receipt)["majority"], positions
-        )["pr_auc"]
-        == 0.5
-    )
+    assert score(read_tables(target, positions, ["majority"], receipt)["majority"], positions)["pr_auc"] == 0.5
     target.write_text(target.read_text().replace("0.75", "0.7"))
     with pytest.raises(ValueError, match="receipt mismatch"):
         read_tables(target, positions, ["majority"], receipt)

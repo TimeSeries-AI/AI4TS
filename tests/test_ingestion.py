@@ -13,14 +13,14 @@ import pytest
 
 from ai4ts.data_protocols import pipeline
 from ai4ts.data_protocols.ingestion import (
+    content_sha256,
     create_ingestion_plan,
+    render_ingestion_preview,
     validate_ingestion_plan,
     verify_prepared_plan,
-    content_sha256,
-    render_ingestion_preview,
 )
 
-ROLES = dict(sample_id_col="device_id", timestamp_col="time", feature_cols=["temperature"], label_col=None)
+ROLES = {"sample_id_col": "device_id", "timestamp_col": "time", "feature_cols": ["temperature"], "label_col": None}
 
 
 def source_file(tmp_path, n=51, entities=("001", "NA"), freq="5min"):
@@ -112,7 +112,7 @@ def test_real_preparation_matches_manual_counts_and_source_rows(tmp_path, task, 
 
 def test_plan_is_no_fit_no_mask_no_tensor_and_bounded(tmp_path, monkeypatch):
     path = source_file(tmp_path)
-    import ai4ts.data_protocols.preprocessing as preprocessing
+    from ai4ts.data_protocols import preprocessing
 
     def forbidden(*a, **kw):
         pytest.fail("plan cannot prepare/fit/mask")
@@ -125,7 +125,7 @@ def test_plan_is_no_fit_no_mask_no_tensor_and_bounded(tmp_path, monkeypatch):
         path, "imputation", roles=ROLES, split_policy="entity_chronological", window_size=10_000_001
     )
     assert huge["status"] == "blocked" and "cells" in huge["errors"][0]
-    assert set(p.name for p in tmp_path.iterdir()) == {"source.csv"}
+    assert {p.name for p in tmp_path.iterdir()} == {"source.csv"}
 
 
 def test_plan_tampering_recomputed_hash_and_relocation(tmp_path):
@@ -219,7 +219,7 @@ def test_whole_sample_padding_plan_consumption_without_models(tmp_path, task):
     pd.DataFrame(
         [{"id": str(sid), "label": str(sid % 2), "x": np.sin(t)} for sid in range(12) for t in range(8)]
     ).to_csv(path, index=False)
-    roles = dict(sample_id_col="id", timestamp_col=None, feature_cols=["x"], label_col="label")
+    roles = {"sample_id_col": "id", "timestamp_col": None, "feature_cols": ["x"], "label_col": "label"}
     plan = create_ingestion_plan(
         path, task, roles=roles, split_policy="entity", n_clusters=2 if task == "clustering" else None
     )
@@ -239,26 +239,40 @@ def test_whole_sample_padding_plan_consumption_without_models(tmp_path, task):
 @pytest.mark.parametrize(
     "stride,plan_digest,preview_digest,registry_digest,registry_fingerprint",
     [
-        (1, "d5e4bbe586609cbaa2b94465cb860e80074c09eeee6664d4e2f41bfeaac880f1",
-         "560f448b35d6b13872bfe5165e5ab6c157a6d72bb1fec847d9c746284bc7ce9f",
-         "772bc9bacb9b5b8a99125b81d1bba53ef7691f968354a61d100f575322442756",
-         "8fe9681cba66d3d6a9fb6df1a4c50cda76e9a53470aa8e6ede5e89d08d8f4c14"),
-        (3, "59e3abfef803ab96e70c387a7053df6490eae0431d720bf769ab5b5daa4fa334",
-         "8cbeb9ca7e9ab25ac77973f974ccaf31da1a11d703773d4e126d56160040dd86",
-         "85720cffc17be67b085c5e094ab81789b3de341e130699bcd300b590d334d19a",
-         "5cb27f9b00005d144cb86e60b370796d2d97c0e648ade06d207d637e84408852"),
+        (
+            1,
+            "d5e4bbe586609cbaa2b94465cb860e80074c09eeee6664d4e2f41bfeaac880f1",
+            "560f448b35d6b13872bfe5165e5ab6c157a6d72bb1fec847d9c746284bc7ce9f",
+            "772bc9bacb9b5b8a99125b81d1bba53ef7691f968354a61d100f575322442756",
+            "8fe9681cba66d3d6a9fb6df1a4c50cda76e9a53470aa8e6ede5e89d08d8f4c14",
+        ),
+        (
+            3,
+            "59e3abfef803ab96e70c387a7053df6490eae0431d720bf769ab5b5daa4fa334",
+            "8cbeb9ca7e9ab25ac77973f974ccaf31da1a11d703773d4e126d56160040dd86",
+            "85720cffc17be67b085c5e094ab81789b3de341e130699bcd300b590d334d19a",
+            "5cb27f9b00005d144cb86e60b370796d2d97c0e648ade06d207d637e84408852",
+        ),
     ],
 )
 def test_split_phase_preserves_plan_preview_and_registry_bytes(
-    tmp_path, stride, plan_digest, preview_digest, registry_digest, registry_fingerprint,
+    tmp_path,
+    stride,
+    plan_digest,
+    preview_digest,
+    registry_digest,
+    registry_fingerprint,
 ):
     path = tmp_path / "source.csv"
     rows = "".join(f"2024-01-{i:02}T00:00:00Z,2024,{i}\n" for i in range(1, 31))
     path.write_bytes(("time,year,x\n" + rows).encode())
-    options = dict(
-        roles={"timestamp_col": "time", "feature_cols": ["x"]},
-        split_policy="chronological", window_size=2, horizon=1, targets=["x"],
-    )
+    options = {
+        "roles": {"timestamp_col": "time", "feature_cols": ["x"]},
+        "split_policy": "chronological",
+        "window_size": 2,
+        "horizon": 1,
+        "targets": ["x"],
+    }
     plan = create_ingestion_plan(path, "forecasting", window_stride=stride, **options)
     if stride == 1:
         assert create_ingestion_plan(path, "forecasting", **options) == plan
@@ -268,7 +282,10 @@ def test_split_phase_preserves_plan_preview_and_registry_bytes(
     assert create_ingestion_plan(path, "forecasting", window_stride=stride, window_phase="split", **options) == plan
     default = pipeline.prepare_for_pypots(path, task="forecasting", ingestion_plan=plan)["registry"]
     explicit = pipeline.prepare_for_pypots(
-        path, task="forecasting", ingestion_plan=plan, window_phase="split",
+        path,
+        task="forecasting",
+        ingestion_plan=plan,
+        window_phase="split",
     )["registry"]
     assert explicit.to_dict() == default.to_dict()
     assert hashlib.sha256(json.dumps(default.to_dict()).encode()).hexdigest() == registry_digest
@@ -300,7 +317,11 @@ def test_forecast_phase_preview_and_preparation(tmp_path, phase, val_starts, tes
     state = None
     for (role, offset, length, starts), hour in zip(expected, hours):
         data = pipeline.prepare_for_pypots(
-            path, task="forecasting", set_type=role, task_state=state, ingestion_plan=plan,
+            path,
+            task="forecasting",
+            set_type=role,
+            task_state=state,
+            ingestion_plan=plan,
         )
         state = data["task_state"]
         reg = WindowRegistry.from_dict(data["registry"].to_dict())
@@ -332,10 +353,15 @@ def test_aligned_forecast_budget_uses_actual_split_offset(tmp_path, monkeypatch)
     path = source_file(tmp_path, n=314, freq="h")
     monkeypatch.setattr(forecast_windows, "MAX_FORECAST_WINDOW_CELLS", 10)
     rows = list(range(62, 93)) + list(range(376, 407))
-    options = dict(
-        task="forecasting", schema_mapping=ROLES, window_size=3, n_pred_steps=2,
-        target_features=["temperature"], window_stride=24, row_indices=rows,
-    )
+    options = {
+        "task": "forecasting",
+        "schema_mapping": ROLES,
+        "window_size": 3,
+        "n_pred_steps": 2,
+        "target_features": ["temperature"],
+        "window_stride": 24,
+        "row_indices": rows,
+    }
     with pytest.raises(ValueError, match="20 cells"):
         pipeline.prepare_for_pypots(path, **options)
     assert pipeline.prepare_for_pypots(path, window_phase="aligned", **options)["registry"].n_windows == 2
@@ -343,8 +369,12 @@ def test_aligned_forecast_budget_uses_actual_split_offset(tmp_path, monkeypatch)
 
 def test_aligned_forecast_plan_blocks_role_without_windows(tmp_path):
     plan = plan_for(
-        source_file(tmp_path), "forecasting", horizon=2, targets=["temperature"],
-        window_stride=24, window_phase="aligned",
+        source_file(tmp_path),
+        "forecasting",
+        horizon=2,
+        targets=["temperature"],
+        window_stride=24,
+        window_phase="aligned",
     )
     assert plan["status"] == "blocked"
     assert "No aligned forecast windows in val" in plan["errors"][0]
@@ -354,7 +384,7 @@ def test_forecast_stride_preview_preparation_and_registry(tmp_path):
     from ai4ts.data_protocols.registry import WindowRegistry
 
     path = source_file(tmp_path)
-    options = dict(horizon=2, targets=["temperature"])
+    options = {"horizon": 2, "targets": ["temperature"]}
     plan = plan_for(path, "forecasting", window_stride=4, **options)
     assert plan["status"] == "ready", plan
     assert plan["window_policy"] == "forecast_stride_4"
@@ -364,7 +394,11 @@ def test_forecast_stride_preview_preparation_and_registry(tmp_path):
     state = None
     for role, count in zip(("train", "val", "test", "full"), (36, 5, 10, 51)):
         data = pipeline.prepare_for_pypots(
-            path, task="forecasting", set_type=role, task_state=state, ingestion_plan=plan,
+            path,
+            task="forecasting",
+            set_type=role,
+            task_state=state,
+            ingestion_plan=plan,
         )
         state = data["task_state"]
         reg = WindowRegistry.from_dict(data["registry"].to_dict())
@@ -408,7 +442,7 @@ def test_forecast_budget_suggests_smallest_stride_for_all_roles(tmp_path, monkey
 
     path = source_file(tmp_path)
     monkeypatch.setattr(forecast_windows, "MAX_FORECAST_WINDOW_CELLS", 130)
-    options = dict(horizon=2, targets=["temperature"])
+    options = {"horizon": 2, "targets": ["temperature"]}
     assert "480 cells" in plan_for(path, "forecasting", **options)["errors"][0]
     error = plan_for(path, "forecasting", window_stride=3, **options)["errors"][0]
     assert all(item in error for item in ("170 cells", "130 cells", "--window-stride 4", "shorter window", "fewer"))

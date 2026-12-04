@@ -17,9 +17,7 @@ def test_inspect_uses_source_columns_and_denominators(tmp_path):
     assert "Has SAMPLE_ID : False" in result.stdout
     assert "Has TIMESTAMP : False" in result.stdout
     assert "Missing cells : 1/4 (25.00%) across all columns" in result.stdout
-    assert any(
-        line.strip().startswith("note") and "1/2 (50.00%)" in line for line in result.stdout.splitlines()
-    )
+    assert any(line.strip().startswith("note") and "1/2 (50.00%)" in line for line in result.stdout.splitlines())
     assert source.read_bytes() == original
 
 

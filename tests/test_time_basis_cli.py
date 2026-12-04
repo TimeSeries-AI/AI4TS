@@ -6,10 +6,10 @@
 import json
 import subprocess
 import sys
-import pytest
 
-from click.testing import CliRunner
 import pandas as pd
+import pytest
+from click.testing import CliRunner
 
 from ai4ts.cli.data_cmd import data
 
@@ -28,12 +28,12 @@ def test_new_plan_parse_errors_are_json_but_legacy_errors_stay_legacy(args):
 def source(tmp_path):
     path = tmp_path / "source.csv"
     pd.DataFrame(
-        dict(
-            time=[
+        {
+            "time": [
                 str(pd.Timestamp("2024-01-01", tz="UTC") + pd.Timedelta(minutes=i + (i >= 5) * 2)) for i in range(24)
             ],
-            x=range(24),
-        )
+            "x": range(24),
+        }
     ).to_csv(path, index=False)
     return path
 
@@ -140,6 +140,7 @@ cli.main(args=sys.argv[1:])
         capture_output=True,
         text=True,
         timeout=30,
+        check=False,
     )
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout)["status"] == "ready"

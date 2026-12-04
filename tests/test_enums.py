@@ -5,15 +5,13 @@ Tests for ai4ts.data_protocols.enums module.
 # Created by Wenjie Du <wdu@time-series.ai>
 # SPDX-License-Identifier: Apache-2.0
 
-import pytest
-
 from ai4ts.data_protocols.enums import (
-    TaskType,
-    FeatureType,
     ColumnRole,
-    ScalerType,
-    MissingValueStrategy,
+    FeatureType,
     InputFormat,
+    MissingValueStrategy,
+    ScalerType,
+    TaskType,
 )
 
 

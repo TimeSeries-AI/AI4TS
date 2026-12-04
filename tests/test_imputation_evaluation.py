@@ -22,9 +22,9 @@ def source_plan(tmp_path):
     # Each feature has a training population std of 2. Natural gaps occur only outside training.
     values = np.where(np.arange(120) % 2, 4.0, 0.0)
     values[[43, 49, 103, 115]] = np.nan
-    pd.DataFrame(
-        {"site": ["NA"] * 60 + ["002"] * 60, "y": values, "z": values + 10}
-    ).replace({"NA": "001"}).to_csv(source, index=False)
+    pd.DataFrame({"site": ["NA"] * 60 + ["002"] * 60, "y": values, "z": values + 10}).replace({"NA": "001"}).to_csv(
+        source, index=False
+    )
     plan = create_ingestion_plan(
         source,
         "imputation",
@@ -78,10 +78,7 @@ def test_blocks_are_observed_fixed_length_and_reproducible(source_plan):
     for _, rows in first.frame.groupby(["entity", "feature"]):
         indices = rows["time_row"].to_numpy()
         assert 49 not in indices and 115 not in indices
-        assert all(
-            len(run) % 3 == 0
-            for run in np.split(indices, np.flatnonzero(np.diff(indices) != 1) + 1)
-        )
+        assert all(len(run) % 3 == 0 for run in np.split(indices, np.flatnonzero(np.diff(indices) != 1) + 1))
 
 
 def test_score_and_tampered_tables(source_plan, tmp_path):
@@ -89,25 +86,17 @@ def test_score_and_tampered_tables(source_plan, tmp_path):
     positions, _ = build_positions(source, plan, "val")
     _, scaler = prepare_training(source, plan)
     errors = np.where(positions.frame["feature"] == "y", 2, 6)
-    rows = positions.frame[["entity", "time_row", "feature"]].assign(
-        prediction=positions.truth + errors
-    )
+    rows = positions.frame[["entity", "time_row", "feature"]].assign(prediction=positions.truth + errors)
     table = prediction_table_from_rows(positions, rows.sample(frac=1, random_state=7))
     result = score(table, positions, scaler)
-    assert result == score(
-        prediction_table(positions, positions.truth + errors), positions, scaler
-    )
+    assert result == score(prediction_table(positions, positions.truth + errors), positions, scaler)
     assert [(row["mae"], row["rmse"]) for row in result["per_feature"].values()] == [
         (2, 2),
         (6, 6),
     ]
     sizes = positions.frame["feature"].value_counts()
-    assert result["pooled_standardized_mae"] == (sizes["y"] + 3 * sizes["z"]) / len(
-        rows
-    )
-    assert result["entity_aggregation"]["macro_mae"] == np.mean(
-        [row["mae"] for row in result["per_entity"].values()]
-    )
+    assert result["pooled_standardized_mae"] == (sizes["y"] + 3 * sizes["z"]) / len(rows)
+    assert result["entity_aggregation"]["macro_mae"] == np.mean([row["mae"] for row in result["per_entity"].values()])
     with pytest.raises(ValueError, match="exactly once"):
         prediction_table_from_rows(positions, rows.assign(time_row=-1))
     path = tmp_path / "table.csv"

@@ -5,27 +5,26 @@ Tests for ai4ts.data_protocols.utils module.
 # Created by Wenjie Du <wdu@time-series.ai>
 # SPDX-License-Identifier: Apache-2.0
 
-import pytest
 import numpy as np
 import pandas as pd
 
+from ai4ts.data_protocols.constants import COL_NAME_SAMPLE_ID, COL_NAME_TIMESTAMP
+from ai4ts.data_protocols.enums import FeatureType
 from ai4ts.data_protocols.utils import (
-    separate_features,
-    get_feature_type,
-    compute_sliding_stride,
     compute_n_samples,
-    forward_fill,
+    compute_sliding_stride,
     create_missing_mask,
-    fill_and_get_mask,
-    insert_anchor_points,
-    pad_sequence,
     create_padding_mask,
-    inject_artificial_missing,
     ensure_sample_id,
     ensure_timestamp,
+    fill_and_get_mask,
+    forward_fill,
+    get_feature_type,
+    inject_artificial_missing,
+    insert_anchor_points,
+    pad_sequence,
+    separate_features,
 )
-from ai4ts.data_protocols.enums import FeatureType
-from ai4ts.data_protocols.constants import COL_NAME_SAMPLE_ID, COL_NAME_TIMESTAMP
 
 
 class TestSeparateFeatures:
@@ -33,49 +32,57 @@ class TestSeparateFeatures:
 
     def test_numeric_only(self):
         df = pd.DataFrame({"a": [1.0, 2.0], "b": [3.0, 4.0]})
-        numeric, string, integer, claf = separate_features(df)
+        numeric, string, _integer, claf = separate_features(df)
         assert numeric == ["a", "b"]
         assert string == []
         assert claf == []
 
     def test_mixed_types(self):
-        df = pd.DataFrame({
-            "num": [1.0, 2.0],
-            "str_col": ["x", "y"],
-            "int_col": pd.array([1, 2], dtype="int64"),
-        })
-        numeric, string, integer, claf = separate_features(df)
+        df = pd.DataFrame(
+            {
+                "num": [1.0, 2.0],
+                "str_col": ["x", "y"],
+                "int_col": pd.array([1, 2], dtype="int64"),
+            }
+        )
+        numeric, string, integer, _claf = separate_features(df)
         assert "num" in numeric
         assert "int_col" in numeric  # integer is also numeric
         assert "str_col" in string
         assert "int_col" in integer
 
     def test_reserved_columns_excluded(self):
-        df = pd.DataFrame({
-            "SAMPLE_ID": [0, 0],
-            "TIMESTAMP": ["2024-01-01", "2024-01-02"],
-            "feat": [1.0, 2.0],
-        })
-        numeric, string, integer, claf = separate_features(df)
+        df = pd.DataFrame(
+            {
+                "SAMPLE_ID": [0, 0],
+                "TIMESTAMP": ["2024-01-01", "2024-01-02"],
+                "feat": [1.0, 2.0],
+            }
+        )
+        numeric, string, _integer, _claf = separate_features(df)
         assert "SAMPLE_ID" not in numeric
         assert "TIMESTAMP" not in string
         assert "feat" in numeric
 
     def test_classification_target_detected(self):
-        df = pd.DataFrame({
-            "feat": [1.0, 2.0],
-            "CLAF_TARGET": [0, 1],
-        })
-        numeric, string, integer, claf = separate_features(df)
+        df = pd.DataFrame(
+            {
+                "feat": [1.0, 2.0],
+                "CLAF_TARGET": [0, 1],
+            }
+        )
+        numeric, _string, _integer, claf = separate_features(df)
         assert "CLAF_TARGET" in claf
         assert "CLAF_TARGET" not in numeric
 
     def test_multiple_claf_targets_uses_first(self):
-        df = pd.DataFrame({
-            "feat": [1.0, 2.0],
-            "CLAF_TARGET_A": [0, 1],
-            "CLAF_TARGET_B": [1, 0],
-        })
+        df = pd.DataFrame(
+            {
+                "feat": [1.0, 2.0],
+                "CLAF_TARGET_A": [0, 1],
+                "CLAF_TARGET_B": [1, 0],
+            }
+        )
         _, _, _, claf = separate_features(df)
         assert len(claf) == 1
         assert claf[0] == "CLAF_TARGET_A"
@@ -195,7 +202,7 @@ class TestFillAndGetMask:
 
     def test_filled_has_no_nan(self):
         data = np.array([[1.0, np.nan], [np.nan, 4.0]])
-        filled, mask = fill_and_get_mask(data)
+        filled, _mask = fill_and_get_mask(data)
         assert not np.isnan(filled).any()
 
     def test_mask_tracks_originals(self):
@@ -246,7 +253,7 @@ class TestPadSequence:
 
     def test_truncation(self):
         data = np.array([[1.0], [2.0], [3.0], [4.0]])
-        padded, valid = pad_sequence(data, max_len=2)
+        padded, _valid = pad_sequence(data, max_len=2)
         assert padded.shape == (2, 1)
         np.testing.assert_array_equal(padded, data[:2])
 
@@ -317,7 +324,7 @@ class TestEnsureSampleId:
 
     def test_does_not_modify_original(self):
         df = pd.DataFrame({"a": [1, 2]})
-        result = ensure_sample_id(df)
+        ensure_sample_id(df)
         assert COL_NAME_SAMPLE_ID not in df.columns
 
 
@@ -331,14 +338,16 @@ class TestEnsureTimestamp:
         assert len(result[COL_NAME_TIMESTAMP]) == 3
 
     def test_preserves_existing(self):
-        df = pd.DataFrame({
-            COL_NAME_TIMESTAMP: ["2024-01-01", "2024-01-02"],
-            "a": [1, 2],
-        })
+        df = pd.DataFrame(
+            {
+                COL_NAME_TIMESTAMP: ["2024-01-01", "2024-01-02"],
+                "a": [1, 2],
+            }
+        )
         result = ensure_timestamp(df)
         assert list(result[COL_NAME_TIMESTAMP]) == ["2024-01-01", "2024-01-02"]
 
     def test_does_not_modify_original(self):
         df = pd.DataFrame({"a": [1, 2]})
-        result = ensure_timestamp(df)
+        ensure_timestamp(df)
         assert COL_NAME_TIMESTAMP not in df.columns

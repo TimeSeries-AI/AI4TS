@@ -348,16 +348,9 @@ def prepare_for_pypots(
 
     # Build X (with artificial missing for val/test)
     if preprocessing and set_type != "full":
-        from benchpots.utils.missingness import create_missingness
-
         split_seed = int(np.random.SeedSequence([seed, ("train", "val", "test").index(set_type)]).generate_state(1)[0])
-        # BenchPOTS point masking uses the global NumPy RNG; restore the caller's state.
-        rng_state = np.random.get_state()
-        try:
-            np.random.seed(split_seed)
-            X = create_missingness(X_ori, missing_rate, "point") if missing_rate else X_ori.copy()
-        finally:
-            np.random.set_state(rng_state)
+        # Same MT19937 draws as BenchPOTS point masking under np.random.seed(split_seed), without global RNG state.
+        X = _inject_artificial_missing(X_ori, missing_rate, split_seed)
         registry.split_info = dict(
             registry.split_info, masking={"pattern": "point", "seed": split_seed, "rate": missing_rate}
         )

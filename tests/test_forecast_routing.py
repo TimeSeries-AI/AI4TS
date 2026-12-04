@@ -56,19 +56,31 @@ def test_live_future_groups_multiple_entities(tmp_path):
 def test_lead_never_uses_values_after_origin_plus_horizon(tmp_path, preprocessing, frequency):
     dates = pd.date_range("2024-01-01", periods=33, freq=frequency)
     history, future = tmp_path / "history.csv", tmp_path / "future.csv"
-    frame = pd.DataFrame({
-        "time": dates[:30], "past": np.arange(30) + 100, "promo": np.arange(30) + 1000,
-        "units": np.arange(30) * 10, "revenue": np.arange(30) + 400, "capacity": 12.0,
-    })
+    frame = pd.DataFrame(
+        {
+            "time": dates[:30],
+            "past": np.arange(30) + 100,
+            "promo": np.arange(30) + 1000,
+            "units": np.arange(30) * 10,
+            "revenue": np.arange(30) + 400,
+            "capacity": 12.0,
+        }
+    )
     frame.to_csv(history, index=False)
     pd.DataFrame({"time": dates[30:], "promo": np.arange(30, 33) + 1000}).to_csv(future, index=False)
     rows = {"train": list(range(10)), "val": list(range(10, 20)), "test": list(range(20, 30))}
     options = {
-        "task": "forecasting", "window_size": 4, "n_pred_steps": 3, "target_features": ["revenue", "units"],
+        "task": "forecasting",
+        "window_size": 4,
+        "n_pred_steps": 3,
+        "target_features": ["revenue", "units"],
         "schema_mapping": {"timestamp_col": "time", "feature_cols": list(frame.columns[1:])},
         "covariates": {"promo": declaration("known", "numeric"), "capacity": declaration("static", "numeric")},
-        "feature_units": {"promo": "count"}, "split_info": {"rows": rows}, "missing_rate": 0,
-        "preprocessing": preprocessing, "allow_irregular": frequency == "MS",
+        "feature_units": {"promo": "count"},
+        "split_info": {"rows": rows},
+        "missing_rate": 0,
+        "preprocessing": preprocessing,
+        "allow_irregular": frequency == "MS",
     }
     train = prepare_for_pypots(history, row_indices=rows["train"], **options)
     state = train["task_state"]
@@ -130,20 +142,33 @@ def test_lead_never_uses_values_after_origin_plus_horizon(tmp_path, preprocessin
 @pytest.mark.parametrize(("targets", "preprocessing"), [(["y"], None), (["z", "y"], None), (["z", "y"], "standard-v1")])
 def test_categorical_encoding_per_target_uses_only_training_rows(tmp_path, targets, preprocessing):
     history, held_out = tmp_path / "history.csv", tmp_path / "held.csv"
-    train_data = pd.DataFrame({
-        "id": ["a"] * 4 + ["b"] * 6, "tag": ["001", "001", None, "NA"] + ["001"] * 6,
-        "y": [2, 6, 8, 4] + [10] * 6, "z": [20, 40, 80, 60] + [100] * 6,
-    })
-    eval_data = pd.DataFrame({
-        "id": ["a"] * 4 + ["new"] * 4, "tag": ["001", None, "unseen", "NA"] * 2,
-        "y": [900] * 8, "z": [999] * 8,
-    })
+    train_data = pd.DataFrame(
+        {
+            "id": ["a"] * 4 + ["b"] * 6,
+            "tag": ["001", "001", None, "NA"] + ["001"] * 6,
+            "y": [2, 6, 8, 4] + [10] * 6,
+            "z": [20, 40, 80, 60] + [100] * 6,
+        }
+    )
+    eval_data = pd.DataFrame(
+        {
+            "id": ["a"] * 4 + ["new"] * 4,
+            "tag": ["001", None, "unseen", "NA"] * 2,
+            "y": [900] * 8,
+            "z": [999] * 8,
+        }
+    )
     pd.concat([train_data, eval_data]).to_csv(history, index=False)
     eval_data.to_csv(held_out, index=False)
     options = {
-        "task": "forecasting", "window_size": 3, "n_pred_steps": 1, "target_features": targets, "missing_rate": 0,
+        "task": "forecasting",
+        "window_size": 3,
+        "n_pred_steps": 1,
+        "target_features": targets,
+        "missing_rate": 0,
         "schema_mapping": {"sample_id_col": "id", "feature_cols": ["tag", "y", "z"]},
-        "covariates": {"tag": declaration("known", "categorical")}, "preprocessing": preprocessing,
+        "covariates": {"tag": declaration("known", "categorical")},
+        "preprocessing": preprocessing,
     }
     train = prepare_for_pypots(history, row_indices=list(range(len(train_data))), **options)
     state = json.loads(json.dumps(train["task_state"], allow_nan=False))
@@ -163,15 +188,16 @@ def test_categorical_encoding_per_target_uses_only_training_rows(tmp_path, targe
         reg.validate_task_binding(held_out, reg.prediction_binding(), state)
         for sid, expected in (("a", entity), ("new", {t: [global_means[t]] * 3 for t in targets})):
             entry = reg.get_entries_for_sample(sid)[0]
-            encoded = result["X"][entry.window_id, :, len(targets):2 * len(targets)]
+            encoded = result["X"][entry.window_id, :, len(targets) : 2 * len(targets)]
             if preprocessing:
                 encoded = transform_targets(encoded, state["scaler_state"], targets, inverse=True)
             np.testing.assert_allclose(
-                encoded, np.array([expected[target] for target in targets]).T,
+                encoded,
+                np.array([expected[target] for target in targets]).T,
             )
         if role == "full":
             entry = reg.get_entries_for_sample("a")[-1]
-            encoded = result["X"][entry.window_id, -1, len(targets):2 * len(targets)]
+            encoded = result["X"][entry.window_id, -1, len(targets) : 2 * len(targets)]
             if preprocessing:
                 encoded = transform_targets(encoded, state["scaler_state"], targets, inverse=True)
             literal_na = {"y": 4.5, "z": 55}
@@ -187,8 +213,12 @@ def test_static_broadcast_does_not_read_beyond_origin(tmp_path, kind, value, con
     history = tmp_path / "history.csv"
     pd.DataFrame({"y": range(7), "capacity": [np.nan] * 4 + [value, np.nan, value]}).to_csv(history, index=False)
     options = {
-        "task": "forecasting", "window_size": 2, "n_pred_steps": 1, "target_features": ["y"],
-        "covariates": {"capacity": declaration("static", kind)}, "missing_rate": 0,
+        "task": "forecasting",
+        "window_size": 2,
+        "n_pred_steps": 1,
+        "target_features": ["y"],
+        "covariates": {"capacity": declaration("static", kind)},
+        "missing_rate": 0,
     }
     result = prepare_for_pypots(history, **options)
     capacity = result["X"][:, :, 1]
@@ -208,13 +238,22 @@ def test_forecast_routing_preserves_ingestion_plan_window_mapping(tmp_path):
     pd.DataFrame({"flag": ["red", "blue"] * 20, "y": range(40), "z": np.arange(40) * 10}).to_csv(path, index=False)
     roles = {"sample_id_col": None, "timestamp_col": None, "label_col": None, "feature_cols": ["flag", "y", "z"]}
     plan = create_ingestion_plan(
-        path, "forecasting", roles=roles, split_policy="row_order", window_size=2,
-        horizon=1, targets=["z", "y"], missing_rate=0,
+        path,
+        "forecasting",
+        roles=roles,
+        split_policy="row_order",
+        window_size=2,
+        horizon=1,
+        targets=["z", "y"],
+        missing_rate=0,
         covariates={"flag": declaration("past", "categorical")},
     )
     assert plan["status"] == "ready", plan
     result = prepare_for_pypots(
-        path, task="forecasting", missing_rate=0, ingestion_plan=plan,
+        path,
+        task="forecasting",
+        missing_rate=0,
+        ingestion_plan=plan,
     )
     assert result["registry"].feature_columns == ["z", "y", "flag@te:z", "flag@te:y"]
     assert list(result["X"].shape) == plan["preview"]["train"]["X_shape"]
@@ -231,6 +270,10 @@ def test_short_sample_is_rejected_before_compiling_leads(tmp_path, monkeypatch):
     monkeypatch.setattr(task_data, "forecast_sample", lambda *args: pytest.fail("compiled before checking the window"))
     with pytest.raises(ValueError, match="Sample too short"):
         prepare_for_pypots(
-            history, task="forecasting", window_size=10**9, n_pred_steps=10**9, target_features=["y"],
+            history,
+            task="forecasting",
+            window_size=10**9,
+            n_pred_steps=10**9,
+            target_features=["y"],
             covariates={"promo": declaration("known", "numeric")},
         )

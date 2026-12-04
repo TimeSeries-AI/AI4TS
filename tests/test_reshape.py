@@ -3,7 +3,6 @@
 # Created by Wenjie Du <wdu@time-series.ai>
 # SPDX-License-Identifier: Apache-2.0
 
-import copy
 import csv
 import json
 
@@ -11,13 +10,13 @@ import pytest
 
 import ai4ts.data_protocols as protocols
 
-ROLES = dict(sample_id_col="id", timestamp_col="time", variable_col="metric", value_col="value")
+ROLES = {"sample_id_col": "id", "timestamp_col": "time", "variable_col": "metric", "value_col": "value"}
 
 
 def plan(path, **options):
     factory = getattr(protocols, "create_reshape_plan", None)
     assert callable(factory), "The public source-bound long-to-wide planner is missing"
-    return factory(path, **(dict(roles=ROLES, variables=["b", "a"]) | options))
+    return factory(path, **({"roles": ROLES, "variables": ["b", "a"]} | options))
 
 
 def source(tmp_path, rows, header="id,time,metric,value,note\n"):
@@ -35,9 +34,12 @@ def test_ready_plan_preserves_selected_key_union_and_order_without_export(tmp_pa
     )
     value = plan(path)
     assert value["status"] == "ready", value
-    assert value["wide_roles"] == dict(
-        sample_id_col="id", timestamp_col="time", feature_cols=["b", "a"], label_col=None
-    )
+    assert value["wide_roles"] == {
+        "sample_id_col": "id",
+        "timestamp_col": "time",
+        "feature_cols": ["b", "a"],
+        "label_col": None,
+    }
     assert value["preview"]["output_rows"] == 3
     assert value["preview"]["absent_measurements"] == 2
     assert value["preview"]["recorded_missing"] == 1
@@ -104,7 +106,7 @@ def test_physical_clock_requires_an_interpretation(tmp_path, stamp, zone, status
 
 
 def test_duplicate_default_and_explicit_last_keep_missing_record(tmp_path):
-    path = source(tmp_path, "001,2024-01-01T00:00:00Z,a,1,first\n" "001,2024-01-01T08:00:00+08:00,a,,last\n")
+    path = source(tmp_path, "001,2024-01-01T00:00:00Z,a,1,first\n001,2024-01-01T08:00:00+08:00,a,,last\n")
     assert plan(path, variables=["a"])["status"] == "blocked"
     last = plan(path, variables=["a"], duplicate_policy="keep-last")
     assert last["status"] == "ready", last
@@ -116,12 +118,12 @@ def test_duplicate_default_and_explicit_last_keep_missing_record(tmp_path):
 @pytest.mark.parametrize(
     "change",
     [
-        dict(roles=dict(ROLES, value_col="id")),
-        dict(variables=["time"]),
-        dict(variables=["a", "a"]),
-        dict(variables=["not-present"]),
-        dict(duplicate_policy="mean"),
-        dict(drop_columns=["metric"]),
+        {"roles": dict(ROLES, value_col="id")},
+        {"variables": ["time"]},
+        {"variables": ["a", "a"]},
+        {"variables": ["not-present"]},
+        {"duplicate_policy": "mean"},
+        {"drop_columns": ["metric"]},
     ],
 )
 def test_invalid_roles_names_and_projection_block(tmp_path, change):
@@ -148,7 +150,7 @@ def test_unit_evidence_conflicts_and_unknown_rows_need_confirmation(tmp_path):
         "001,2024-01-01T00:00:00Z,a,1,C\n001,2024-01-01T00:05:00Z,a,2,C\n",
         header="id,time,metric,value,unit\n",
     )
-    options = dict(roles=dict(ROLES, unit_col="unit"), variables=["a"])
+    options = {"roles": dict(ROLES, unit_col="unit"), "variables": ["a"]}
     value = plan(path, **options)
     assert value["status"] == "ready" and value["feature_semantics"]["units"] == {"a": "C"}
     path.write_text(path.read_text().replace(",2,C", ",2,"))
@@ -163,7 +165,7 @@ def test_width_expansion_is_rejected_without_export(tmp_path):
     with path.open("w") as stream:
         stream.write("id,time,metric,value\n")
         for i in range(1001):
-            stream.write(f"001,2024-01-01T00:{i//60:02d}:{i%60:02d}Z,v{i},1\n")
+            stream.write(f"001,2024-01-01T00:{i // 60:02d}:{i % 60:02d}Z,v{i},1\n")
     value = plan(path, variables=[f"v{i}" for i in range(1001)])
     assert value["status"] == "blocked" and "limit" in str(value["errors"]).lower()
     assert list(tmp_path.iterdir()) == [path]
@@ -208,12 +210,18 @@ def test_export_retains_physical_keys_cells_missing_reasons_and_source(tmp_path)
     assert [(r["id"], r["a"], r["b"]) for r in records] == [("001", "", ""), ("001", "", "0"), ("NA", "7", "")]
     assert records[0]["time"] == "2024-01-01T00:00:00.123456789Z"
     lines = [json.loads(s) for s in (root / "lineage.jsonl").read_text().splitlines()]
-    assert lines[0]["cells"]["a"] == dict(
-        source_rows=[0], selected_row=0, finite_count=0, unknown_reason="recorded-missing"
-    )
-    assert lines[0]["cells"]["b"] == dict(
-        source_rows=[], selected_row=None, finite_count=0, unknown_reason="absent-measurement"
-    )
+    assert lines[0]["cells"]["a"] == {
+        "source_rows": [0],
+        "selected_row": 0,
+        "finite_count": 0,
+        "unknown_reason": "recorded-missing",
+    }
+    assert lines[0]["cells"]["b"] == {
+        "source_rows": [],
+        "selected_row": None,
+        "finite_count": 0,
+        "unknown_reason": "absent-measurement",
+    }
     assert verified["split"] is None and verified["split_status"] == "unsplit"
     assert original == path.read_bytes() == (root / "source.csv").read_bytes()
     assert verified["summary"]["output_missing"] == 4
@@ -225,7 +233,7 @@ def test_export_retains_physical_keys_cells_missing_reasons_and_source(tmp_path)
 
 def test_single_stream_without_entity_preserves_quoted_variable_and_precision(tmp_path):
     path = source(tmp_path, '2024-01-01T00:00:00.123456789Z,"temperature,C",1\n', header="time,metric,value\n")
-    roles = dict(timestamp_col="time", variable_col="metric", value_col="value")
+    roles = {"timestamp_col": "time", "variable_col": "metric", "value_col": "value"}
     _, _, records, verified = execute(tmp_path, path, roles=roles, variables=["temperature,C"])
     assert list(records[0]) == ["time", "temperature,C"] and records[0]["temperature,C"] == "1"
     assert verified["roles"]["sample_id_col"] is None
@@ -240,7 +248,7 @@ def test_mixed_naive_and_aware_clock_is_not_inferred(tmp_path):
 def test_export_selected_duplicate_units_and_metadata_are_whole_records(tmp_path):
     path = source(
         tmp_path,
-        "001,2024-01-01T00:00:00Z,a,9,C,first\n" "001,2024-01-01T00:00:00Z,a,,C,last\n",
+        "001,2024-01-01T00:00:00Z,a,9,C,first\n001,2024-01-01T00:00:00Z,a,,C,last\n",
         header="id,time,metric,value,unit,note\n",
     )
     _, root, records, verified = execute(
@@ -249,7 +257,7 @@ def test_export_selected_duplicate_units_and_metadata_are_whole_records(tmp_path
     assert records[0]["a"] == "" and records[0]["note"] == "last"
     assert verified["feature_semantics"]["units"] == {"a": "C"}
     disposition = json.loads((root / "row-disposition.json").read_text())
-    assert disposition["discarded"] == [dict(row=0, retained=1, reason="unselected-duplicate")]
+    assert disposition["discarded"] == [{"row": 0, "retained": 1, "reason": "unselected-duplicate"}]
 
 
 @pytest.mark.parametrize("fault", ["value", "support", "units", "mapping"])
@@ -304,7 +312,7 @@ def test_partial_write_failure_symlinks_and_timeout_leave_no_success(tmp_path, m
     monkeypatch.setattr(artifacts, "write_json", fail_write)
     partial = tmp_path / "partial"
     partial.mkdir()
-    result = artifacts._work(dict(operation="run", source=str(path), plan=value, output=str(partial)))
+    result = artifacts._work({"operation": "run", "source": str(path), "plan": value, "output": str(partial)})
     assert result["status"] == "failed" and (partial / "data.csv").is_file()
     assert not (partial / "result.json").exists()
     monkeypatch.undo()

@@ -27,8 +27,17 @@ def composition(tmp_path):
     path.write_text("year,month,day,hour,station,x\n" + "".join(f"2024,2,1,{i},a,{i}\n" for i in range(24)))
     root = tmp_path / "composed clock"
     run_json(
-        "data", "temporal", "compose", "--input", path, "--date-parts", "year,month,day,hour",
-        "--timezone", "UTC", "--output", root,
+        "data",
+        "temporal",
+        "compose",
+        "--input",
+        path,
+        "--date-parts",
+        "year,month,day,hour",
+        "--timezone",
+        "UTC",
+        "--output",
+        root,
     )
     return root
 
@@ -36,18 +45,48 @@ def composition(tmp_path):
 def test_result_only_binds_plan_and_preview_and_rejects_other_files(tmp_path, composition):
     derived = composition / "data.csv"
     reply = run_json(
-        "data", "time-basis", "--temporal-result", composition, "--sample-id", "station", "--features", "x",
+        "data",
+        "time-basis",
+        "--temporal-result",
+        composition,
+        "--sample-id",
+        "station",
+        "--features",
+        "x",
     )
     assert reply["derived_reference"]["derived_sha256"] == file_sha256(derived)
     assert "notices" not in reply
     same = run_json(
-        "data", "time-basis", "--temporal-result", composition, "--input", derived, "--sample-id", "station",
-        "--features", "x", "--json",
+        "data",
+        "time-basis",
+        "--temporal-result",
+        composition,
+        "--input",
+        derived,
+        "--sample-id",
+        "station",
+        "--features",
+        "x",
+        "--json",
     )
     full = Path(same["artifacts"]["detail"]["path"])
     assert json.loads(full.read_bytes()) == reply
-    plan = ("data", "plan", "--temporal-result", composition, "--sample_id", "station", "--features", "x",
-            "--task", "imputation", "--split_policy", "chronological", "--window_size", "2")
+    plan = (
+        "data",
+        "plan",
+        "--temporal-result",
+        composition,
+        "--sample_id",
+        "station",
+        "--features",
+        "x",
+        "--task",
+        "imputation",
+        "--split_policy",
+        "chronological",
+        "--window_size",
+        "2",
+    )
     summary = run_json(*plan, "--output", tmp_path / "plan")
     assert "notices" not in summary
     record = json.loads((tmp_path / "plan/plan.json").read_text())
@@ -82,7 +121,7 @@ def test_notice_identifies_derived_bytes_by_manifest(tmp_path, schema, option):
     source = tmp_path / "renamed.csv"
     source.write_text("time,x\n2024-02-01T00:00:00Z,1\n2024-02-01T01:00:00Z,2\n")
     manifest = tmp_path / "result.json"
-    manifest.write_text(json.dumps(dict(schema=schema, status="success", derived_sha256=file_sha256(source))))
+    manifest.write_text(json.dumps({"schema": schema, "status": "success", "derived_sha256": file_sha256(source)}))
     args = ("data", "time-basis", "--input", source, "--timestamp", "time", "--features", "x")
     preview = run_json(*args)
     digest = preview.pop("sha256")
@@ -314,14 +353,44 @@ def test_saved_time_selection_schema_precedes_conflicts(tmp_path, composition):
     preview = tmp_path / "preview.json"
     preview.write_text(json.dumps(run_json(*time_args, "--json")))
     plan_args = (
-        "data", "plan", "--input", source, "--task", "imputation", "--timestamp", "timestamp", "--features", "x",
-        "--split_policy", "chronological", "--window_size", "2", "--json",
+        "data",
+        "plan",
+        "--input",
+        source,
+        "--task",
+        "imputation",
+        "--timestamp",
+        "timestamp",
+        "--features",
+        "x",
+        "--split_policy",
+        "chronological",
+        "--window_size",
+        "2",
+        "--json",
     )
-    conflicts = ("--time-confirmation", "Accepted the hourly grid", "--timezone", "UTC", "--frequency", "1h",
-                 "--origin", "epoch", "--grid-mode", "regularize")
+    conflicts = (
+        "--time-confirmation",
+        "Accepted the hourly grid",
+        "--timezone",
+        "UTC",
+        "--frequency",
+        "1h",
+        "--origin",
+        "epoch",
+        "--grid-mode",
+        "regularize",
+    )
     error = run_json(
-        *plan_args, "--output", tmp_path / "wrong", "--time-selection", preview, *conflicts,
-        "--reducers", "invalid", code=1,
+        *plan_args,
+        "--output",
+        tmp_path / "wrong",
+        "--time-selection",
+        preview,
+        *conflicts,
+        "--reducers",
+        "invalid",
+        code=1,
     )["error"]
     assert "time preview (timeseries-time-preview-v1)" in error
     assert "time_selection" in error and "data plan" in error
@@ -332,12 +401,23 @@ def test_saved_time_selection_schema_precedes_conflicts(tmp_path, composition):
         assert description in error and "drop --time-selection" in error
 
     ready = run_json(
-        *plan_args, "--output", tmp_path / "confirmed", "--time-basis", "regular_grid", *conflicts,
+        *plan_args,
+        "--output",
+        tmp_path / "confirmed",
+        "--time-basis",
+        "regular_grid",
+        *conflicts,
     )
     selection = tmp_path / "selection.json"
     selection.write_text(json.dumps(ready["time_selection"]))
     error = run_json(
-        *plan_args, "--output", tmp_path / "wrong", "--time-selection", selection, *conflicts, code=1,
+        *plan_args,
+        "--output",
+        tmp_path / "wrong",
+        "--time-selection",
+        selection,
+        *conflicts,
+        code=1,
     )["error"]
     for option in ("--time-confirmation", "--timezone", "--frequency", "--origin", "--grid-mode"):
         assert option in error
@@ -354,12 +434,25 @@ def test_saved_time_selection_schema_precedes_conflicts(tmp_path, composition):
 
 def test_other_plan_commands_take_the_result_as_input(tmp_path):
     source = tmp_path / "long.csv"
-    source.write_text("id,time,metric,value\n" + "".join(
-        f"a,2024-02-01T{i:02}:00:00Z,x,{i}\n" for i in range(24)
-    ))
+    source.write_text("id,time,metric,value\n" + "".join(f"a,2024-02-01T{i:02}:00:00Z,x,{i}\n" for i in range(24)))
     planned = run_json(
-        "data", "reshape", "plan", "--input", source, "--output", tmp_path / "reshape-plan",
-        "--sample-id", "id", "--timestamp", "time", "--variable", "metric", "--value", "value", "--feature", "x",
+        "data",
+        "reshape",
+        "plan",
+        "--input",
+        source,
+        "--output",
+        tmp_path / "reshape-plan",
+        "--sample-id",
+        "id",
+        "--timestamp",
+        "time",
+        "--variable",
+        "metric",
+        "--value",
+        "value",
+        "--feature",
+        "x",
     )
     root = tmp_path / "wide"
     run_json("data", "reshape", "run", "--input", source, "--plan", planned["plan"], "--output", root)
