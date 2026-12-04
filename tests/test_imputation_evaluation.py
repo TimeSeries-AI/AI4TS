@@ -117,3 +117,132 @@ def test_score_and_tampered_tables(source_plan, tmp_path):
         read_tables(path, positions, ["method"], receipt=receipt)
     with pytest.raises(ValueError, match="truth mismatch"):
         read_tables(path, positions, ["method"])
+
+
+@pytest.mark.parametrize("delay", [0, 1, 2, 3, 2**100])
+def test_causal_queries_mask_every_unavailable_cell(tmp_path, delay):
+    from ai4ts.evaluation.imputation import build_causal_queries, check_causal_queries, prepare_imputation
+
+    for seed in range(4):
+        rng = np.random.default_rng(seed)
+        source = tmp_path / "shuffled.csv"
+        frame = pd.DataFrame(
+            {
+                "device": np.repeat(["A", "B"], 46),
+                "time": np.tile(pd.date_range("2025-01-01", periods=46, freq="h"), 2),
+                "load": rng.normal(size=92),
+                "voltage": rng.normal(size=92),
+            }
+        )
+        frame.loc[rng.choice(len(frame), size=9, replace=False), "voltage"] = np.nan
+        frame = frame.sample(frac=1, random_state=seed).reset_index(drop=True)
+        frame.to_csv(source, index=False)
+        window = int(rng.integers(5, 14))
+        plan = create_ingestion_plan(
+            source,
+            "imputation",
+            roles={"sample_id_col": "device", "timestamp_col": "time", "feature_cols": ["load", "voltage"]},
+            split_policy="entity_chronological",
+            window_size=window,
+        )
+        positions, _ = build_positions(source, plan, "test", context="causal", delay=delay, rate=0.65, seed=seed)
+        queries = build_causal_queries(source, plan, "test", positions, window=window, delay=delay)
+        held_out = set(positions.frame[["entity", "time_row", "feature"]].itertuples(index=False, name=None))
+        expected_keys = list(
+            dict.fromkeys(
+                (entity, row) for entity, row, _ in positions.frame.iloc[:, :3].itertuples(index=False, name=None)
+            )
+        )
+        assert list(zip(queries.entities, queries.rows[:, -1])) == expected_keys
+        assert positions.counts["queries"] == len(expected_keys) <= len(positions.truth)
+        assert len(prepare_imputation(source, plan, "full").features) == queries.values.shape[-1]
+        assert check_causal_queries(source, plan, positions, queries)["queries"] == len(expected_keys)
+
+        for index, (entity, target_row) in enumerate(expected_keys):
+            ordered = frame[frame.device == entity].sort_values("time")
+            offset = ordered.index.get_loc(target_row)
+            history = ordered.iloc[max(0, offset - window + 1) : offset + 1]
+            pad = window - len(history)
+            np.testing.assert_array_equal(queries.rows[index], [-1] * pad + list(history.index))
+            expected = np.full((window, 2), np.nan)
+            for i, (row, readings) in enumerate(history.iterrows(), start=pad):
+                for j, feature in enumerate(queries.features):
+                    if i <= window - 1 - delay and (entity, row, feature) not in held_out:
+                        expected[i, j] = readings[feature]
+            np.testing.assert_array_equal(queries.values[index], expected)
+
+        predictions = np.arange(queries.values.size).reshape(queries.values.shape)
+        np.testing.assert_array_equal(
+            positions.from_queries(predictions),
+            [
+                predictions[expected_keys.index((entity, row)), -1, queries.features.index(feature)]
+                for entity, row, feature, _ in positions.frame.itertuples(index=False, name=None)
+            ],
+        )
+
+
+def test_causal_block_queries_preserve_past_roles_and_hide_earlier_targets(source_plan):
+    from ai4ts.evaluation.imputation import build_causal_queries, check_causal_queries
+
+    source, plan = source_plan
+    positions, _ = build_positions(source, plan, "test", pattern="blocks", block_length=3, context="causal")
+    queries = build_causal_queries(source, plan, "test", positions, window=14, delay=0)
+    for role in ("train", "val"):
+        assert np.isfinite(queries.values[np.isin(queries.rows, plan["split"]["rows"][role])]).any()
+    for entity, row, feature in positions.frame[["entity", "time_row", "feature"]].itertuples(index=False, name=None):
+        assert np.isnan(
+            queries.values[..., queries.features.index(feature)][
+                (queries.entities[:, None] == entity) & (queries.rows == row)
+            ]
+        ).all()
+    target = positions.frame[["entity", "time_row", "feature"]]
+    assert any(
+        row + 1 in group["time_row"].values
+        for _, group in target.groupby(["entity", "feature"])
+        for row in group["time_row"]
+    )
+    assert check_causal_queries(source, plan, positions, queries) == {
+        "queries": len(queries.values),
+        "cutoff": "passed",
+        "held_out": "passed",
+    }
+    query, step, feature = positions.query_indices()
+    queries.values[query[0], step, feature[0]] = positions.truth[0]
+    with pytest.raises(ValueError, match="contains a held-out reading"):
+        check_causal_queries(source, plan, positions, queries)
+
+
+def test_causal_settings_leave_retrospective_positions_and_receipts_unmodified(source_plan, tmp_path):
+    from hashlib import sha256
+
+    from ai4ts.data_protocols.preparation.scaling import state_sha256
+
+    source, plan = source_plan
+    original, _ = build_positions(source, plan, "val")
+    explicit, _ = build_positions(source, plan, "val", context="retrospective", delay=0)
+    causal, _ = build_positions(source, plan, "val", context="causal")
+    delayed, _ = build_positions(source, plan, "val", context="causal", delay=1)
+    pd.testing.assert_frame_equal(original.frame, causal.frame)
+    pd.testing.assert_frame_equal(causal.frame, delayed.frame)
+    assert len({causal.sha256, delayed.sha256, original.sha256}) == 3
+    assert (
+        original.settings
+        == explicit.settings
+        == {
+            "role": "val",
+            "rate": 0.5,
+            "pattern": "points",
+            "block_length": None,
+            "seed": plan["parameters"]["seed"],
+        }
+    )
+    legacy_digest = state_sha256({"version": 1, "plan": plan["sha256"], **original.settings})
+    expected = sha256(legacy_digest.encode() + original.frame.to_csv(index=False).encode()).hexdigest()
+    assert original.sha256 == explicit.sha256 == expected
+    path = tmp_path / "val_imputations.csv"
+    receipt = write_tables(path, original, {"mean": prediction_table(original, original.truth)})
+    assert receipt == {
+        "version": 1,
+        "positions_sha256": expected,
+        "table_sha256": sha256(path.read_bytes()).hexdigest(),
+    }
