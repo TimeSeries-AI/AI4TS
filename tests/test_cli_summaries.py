@@ -4,8 +4,8 @@ import json
 import warnings
 from pathlib import Path
 
-from click.testing import CliRunner
 import pytest
+from click.testing import CliRunner
 
 from ai4ts.cli import cli
 from ai4ts.data_protocols.registry import file_sha256

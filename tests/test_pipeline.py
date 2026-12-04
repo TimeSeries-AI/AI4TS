@@ -11,18 +11,18 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from ai4ts.data_protocols.pipeline import (
+    _DIRECT_THRESHOLD,
+    _determine_strategy,
+    prepare_for_pypots,
+    reconstruct_from_predictions,
+    split_by_sample_id,
+)
 from ai4ts.data_protocols.profile import (
     DataProfile,
     analyze_dataset,
 )
 from ai4ts.data_protocols.registry import WindowEntry, WindowRegistry
-from ai4ts.data_protocols.pipeline import (
-    prepare_for_pypots,
-    split_by_sample_id,
-    reconstruct_from_predictions,
-    _determine_strategy,
-    _DIRECT_THRESHOLD,
-)
 
 # ──────────────────────────────────────────────────────────────
 # Fixtures: reusable CSV files
@@ -249,7 +249,7 @@ class TestDetermineStrategy:
         assert ws == _DIRECT_THRESHOLD
 
     def test_variable_length_is_sliding_window(self):
-        strategy, ws = _determine_strategy([50, 100], False, None)
+        strategy, _ws = _determine_strategy([50, 100], False, None)
         assert strategy == "sliding_window"
 
     def test_explicit_window_size(self):
@@ -373,9 +373,9 @@ class TestReconstructFromPredictions:
         reconstructed = reconstruct_from_predictions(X_ori, registry)
         expected_lengths = [10, 15, 10, 20, 12, 15, 10, 18, 14, 10]
         for sid, expected_len in enumerate(expected_lengths):
-            assert (
-                reconstructed[str(sid)].shape[0] == expected_len
-            ), f"Sample {sid}: expected {expected_len} but got {reconstructed[str(sid)].shape[0]}"
+            assert reconstructed[str(sid)].shape[0] == expected_len, (
+                f"Sample {sid}: expected {expected_len} but got {reconstructed[str(sid)].shape[0]}"
+            )
 
     def test_sliding_window_reconstruction(self, long_single_csv):
         """Sliding window: reconstruction should exactly match original length."""

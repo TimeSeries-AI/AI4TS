@@ -27,11 +27,11 @@ def csv(tmp_path):
     return path
 
 
-ROLES = dict(sample_id_col="id", timestamp_col="time", feature_cols=["x"], label_col=None)
+ROLES = {"sample_id_col": "id", "timestamp_col": "time", "feature_cols": ["x"], "label_col": None}
 
 
 def test_plan_is_source_bound_relocatable_and_does_not_prepare(csv, tmp_path, monkeypatch):
-    import ai4ts.data_protocols.pipeline as pipeline
+    from ai4ts.data_protocols import pipeline
 
     monkeypatch.setattr(pipeline, "prepare_for_pypots", lambda *a, **k: pytest.fail("tensor preparation"))
     before = csv.read_bytes()
@@ -97,7 +97,7 @@ def test_mixed_frequencies_ids_and_missing_values(tmp_path):
         for sid, freq in (("001", "5min"), ("NA", "10min"))
     ]
     pd.concat(frames).to_csv(path, index=False)
-    source, roles, _ = a.read_analysis_source(path, ROLES)
+    source, _roles, _ = a.read_analysis_source(path, ROLES)
     assert set(source.id) == {"001", "NA"}
     plan = a.create_analysis_plan(path, roles=ROLES)
     assert [g["time"]["regular_step_seconds"] for g in plan["groups"]] == [300, 600]

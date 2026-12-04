@@ -9,9 +9,7 @@ from ai4ts.analysis.statistical_tests import adjust_confirmatory, run_test
 
 
 def ar1(seed, n, coefficient):
-    return signal.lfilter(
-        [1], [1, -coefficient], np.random.default_rng(seed).normal(size=n + 100)
-    )[100:]
+    return signal.lfilter([1], [1, -coefficient], np.random.default_rng(seed).normal(size=n + 100))[100:]
 
 
 def test_mann_kendall_ar1_trend_and_interval():
@@ -19,11 +17,7 @@ def test_mann_kendall_ar1_trend_and_interval():
     record = run_test("trend", 0.05 * time + ar1(17, len(time), 0.65), alpha=0.05)[0]
     assert record["details"]["variance_factor"] > 1
     assert record["p_value"] < 0.05
-    assert (
-        record["effect_size"]["confidence_interval"][0]
-        < 0.05
-        < record["effect_size"]["confidence_interval"][1]
-    )
+    assert record["effect_size"]["confidence_interval"][0] < 0.05 < record["effect_size"]["confidence_interval"][1]
 
 
 def test_autocorrelation_inflates_false_positives_and_tau_agrees_with_scipy():
@@ -31,9 +25,7 @@ def test_autocorrelation_inflates_false_positives_and_tau_agrees_with_scipy():
     for seed in range(80):
         x = ar1(seed, 600, 0.75)
         result = run_test("trend", x, alpha=0.05)[0]
-        assert result["details"]["tau_b"] == pytest.approx(
-            stats.kendalltau(np.arange(len(x)), x).statistic
-        )
+        assert result["details"]["tau_b"] == pytest.approx(stats.kendalltau(np.arange(len(x)), x).statistic)
         raw.append(result["details"]["uncorrected_p_value"] < 0.05)
         corrected.append(result["p_value"] < 0.05)
     assert sum(raw) >= 15
@@ -83,8 +75,10 @@ def test_complete_trend_keeps_baseline_json_bytes():
             "variance_factor": 1.0,
             "uncorrected_p_value": p,
             "caveats": [
-                "The normal and rank interval approximations depend on the adequacy "
-                "of the serial dependence correction."
+                (
+                    "The normal and rank interval approximations depend on the adequacy "
+                    "of the serial dependence correction."
+                )
             ],
         },
     }
@@ -231,9 +225,7 @@ def test_bh_retains_unavailable_planned_tests():
 
 
 def test_fixed_seasonal_and_whiteness_lags():
-    x = np.sin(2 * np.pi * np.arange(120) / 12) + 0.08 * np.random.default_rng(
-        3
-    ).normal(size=120)
+    x = np.sin(2 * np.pi * np.arange(120) / 12) + 0.08 * np.random.default_rng(3).normal(size=120)
     seasonal = run_test("seasonality", x, period=12)[0]
     assert 0.95 < seasonal["effect_size"]["value"] <= 1
     assert seasonal["assumption_checks"][0]["period"] == 12

@@ -5,41 +5,39 @@ Tests for ai4ts.data_protocols.validation module.
 # Created by Wenjie Du <wdu@time-series.ai>
 # SPDX-License-Identifier: Apache-2.0
 
-import os
-import tempfile
-
 import numpy as np
 import pandas as pd
 import pytest
 
+from ai4ts.data_protocols.constants import (
+    CLAF_TARGET_SYMBOL,
+    COL_NAME_SAMPLE_ID,
+)
+from ai4ts.data_protocols.enums import ColumnRole
+from ai4ts.data_protocols.schemas import ProcessingConfig, TimeSeriesMetadata
 from ai4ts.data_protocols.validation import (
     ValidationError,
     validate_csv_file,
-    validate_numpy_array,
     validate_dataframe,
+    validate_numpy_array,
     validate_processing_config,
 )
-from ai4ts.data_protocols.schemas import ProcessingConfig, TimeSeriesMetadata
-from ai4ts.data_protocols.constants import (
-    COL_NAME_SAMPLE_ID,
-    COL_NAME_TIMESTAMP,
-    CLAF_TARGET_SYMBOL,
-)
-from ai4ts.data_protocols.enums import ColumnRole, MissingValueStrategy
-
 
 # ──────────────────────────────────────────────────
 # Fixtures
 # ──────────────────────────────────────────────────
 
+
 @pytest.fixture
 def simple_csv(tmp_path):
     """Create a simple CSV file for testing."""
     path = tmp_path / "test.csv"
-    df = pd.DataFrame({
-        "feat_0": [1.0, 2.0, 3.0, 4.0, 5.0],
-        "feat_1": [10.0, 20.0, 30.0, 40.0, 50.0],
-    })
+    df = pd.DataFrame(
+        {
+            "feat_0": [1.0, 2.0, 3.0, 4.0, 5.0],
+            "feat_1": [10.0, 20.0, 30.0, 40.0, 50.0],
+        }
+    )
     df.to_csv(path, index=False)
     return path
 
@@ -48,10 +46,12 @@ def simple_csv(tmp_path):
 def csv_with_missing(tmp_path):
     """Create a CSV file with missing values."""
     path = tmp_path / "missing.csv"
-    df = pd.DataFrame({
-        "feat_0": [1.0, np.nan, 3.0, np.nan, 5.0],
-        "feat_1": [np.nan, 20.0, np.nan, 40.0, 50.0],
-    })
+    df = pd.DataFrame(
+        {
+            "feat_0": [1.0, np.nan, 3.0, np.nan, 5.0],
+            "feat_1": [np.nan, 20.0, np.nan, 40.0, 50.0],
+        }
+    )
     df.to_csv(path, index=False)
     return path
 
@@ -60,11 +60,13 @@ def csv_with_missing(tmp_path):
 def csv_with_sample_id(tmp_path):
     """Create a CSV with SAMPLE_ID column."""
     path = tmp_path / "multi_sample.csv"
-    df = pd.DataFrame({
-        COL_NAME_SAMPLE_ID: [0, 0, 0, 1, 1, 1],
-        "feat_0": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
-        "feat_1": [10.0, 20.0, 30.0, 40.0, 50.0, 60.0],
-    })
+    df = pd.DataFrame(
+        {
+            COL_NAME_SAMPLE_ID: [0, 0, 0, 1, 1, 1],
+            "feat_0": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+            "feat_1": [10.0, 20.0, 30.0, 40.0, 50.0, 60.0],
+        }
+    )
     df.to_csv(path, index=False)
     return path
 
@@ -73,11 +75,13 @@ def csv_with_sample_id(tmp_path):
 def csv_with_claf(tmp_path):
     """Create a CSV with classification target."""
     path = tmp_path / "claf.csv"
-    df = pd.DataFrame({
-        COL_NAME_SAMPLE_ID: [0, 0, 1, 1],
-        "feat_0": [1.0, 2.0, 3.0, 4.0],
-        CLAF_TARGET_SYMBOL: [0, 0, 1, 1],
-    })
+    df = pd.DataFrame(
+        {
+            COL_NAME_SAMPLE_ID: [0, 0, 1, 1],
+            "feat_0": [1.0, 2.0, 3.0, 4.0],
+            CLAF_TARGET_SYMBOL: [0, 0, 1, 1],
+        }
+    )
     df.to_csv(path, index=False)
     return path
 
@@ -85,6 +89,7 @@ def csv_with_claf(tmp_path):
 # ──────────────────────────────────────────────────
 # validate_csv_file
 # ──────────────────────────────────────────────────
+
 
 class TestValidateCsvFile:
     """Tests for validate_csv_file."""
@@ -120,6 +125,7 @@ class TestValidateCsvFile:
 # ──────────────────────────────────────────────────
 # validate_numpy_array
 # ──────────────────────────────────────────────────
+
 
 class TestValidateNumpyArray:
     """Tests for validate_numpy_array."""
@@ -167,7 +173,7 @@ class TestValidateNumpyArray:
 
     def test_3d_array_with_sample_ids(self):
         arr = np.random.randn(3, 8, 2)
-        df, names = validate_numpy_array(arr, sample_ids=["a", "b", "c"])
+        df, _names = validate_numpy_array(arr, sample_ids=["a", "b", "c"])
         assert set(df[COL_NAME_SAMPLE_ID].unique()) == {"a", "b", "c"}
 
     def test_3d_wrong_sample_ids_length(self):
@@ -196,6 +202,7 @@ class TestValidateNumpyArray:
 # validate_dataframe
 # ──────────────────────────────────────────────────
 
+
 class TestValidateDataframe:
     """Tests for validate_dataframe."""
 
@@ -217,50 +224,60 @@ class TestValidateDataframe:
             validate_dataframe(df)
 
     def test_multi_sample_metadata(self):
-        df = pd.DataFrame({
-            COL_NAME_SAMPLE_ID: [0, 0, 0, 1, 1],
-            "feat": [1.0, 2.0, 3.0, 4.0, 5.0],
-        })
+        df = pd.DataFrame(
+            {
+                COL_NAME_SAMPLE_ID: [0, 0, 0, 1, 1],
+                "feat": [1.0, 2.0, 3.0, 4.0, 5.0],
+            }
+        )
         meta = validate_dataframe(df)
         assert meta.n_samples == 2
         assert meta.n_timesteps_per_sample == [3, 2]
 
     def test_missing_value_detection(self):
-        df = pd.DataFrame({
-            "feat_0": [1.0, np.nan, 3.0],
-            "feat_1": [np.nan, 2.0, np.nan],
-        })
+        df = pd.DataFrame(
+            {
+                "feat_0": [1.0, np.nan, 3.0],
+                "feat_1": [np.nan, 2.0, np.nan],
+            }
+        )
         meta = validate_dataframe(df)
         assert meta.has_missing_values is True
         assert meta.overall_missing_rate == pytest.approx(0.5)
 
     def test_classification_target_detected(self):
-        df = pd.DataFrame({
-            COL_NAME_SAMPLE_ID: [0, 0],
-            "feat": [1.0, 2.0],
-            CLAF_TARGET_SYMBOL: [0, 1],
-        })
+        df = pd.DataFrame(
+            {
+                COL_NAME_SAMPLE_ID: [0, 0],
+                "feat": [1.0, 2.0],
+                CLAF_TARGET_SYMBOL: [0, 1],
+            }
+        )
         meta = validate_dataframe(df)
         assert meta.has_classification_target is True
         assert CLAF_TARGET_SYMBOL in meta.classification_target_names
 
     def test_column_descriptors_populated(self):
-        df = pd.DataFrame({
-            "feat_0": [1.0, np.nan, 3.0],
-            "feat_1": [4.0, 5.0, 6.0],
-        })
+        df = pd.DataFrame(
+            {
+                "feat_0": [1.0, np.nan, 3.0],
+                "feat_1": [4.0, 5.0, 6.0],
+            }
+        )
         meta = validate_dataframe(df)
         feat_cols = [c for c in meta.columns if c.role == ColumnRole.FEATURE]
         assert len(feat_cols) == 2
-        missing_col = [c for c in feat_cols if c.name == "feat_0"][0]
+        missing_col = next(c for c in feat_cols if c.name == "feat_0")
         assert missing_col.has_missing is True
         assert missing_col.missing_count == 1
 
     def test_config_validation_rejects_oversized_samples(self):
-        df = pd.DataFrame({
-            COL_NAME_SAMPLE_ID: [0] * 200 + [1] * 200,
-            "feat": list(range(400)),
-        })
+        df = pd.DataFrame(
+            {
+                COL_NAME_SAMPLE_ID: [0] * 200 + [1] * 200,
+                "feat": list(range(400)),
+            }
+        )
         config = ProcessingConfig(ts_context_len=100)
         with pytest.raises(ValidationError, match="exceeds ts_context_len"):
             validate_dataframe(df, config)
@@ -269,6 +286,7 @@ class TestValidateDataframe:
 # ──────────────────────────────────────────────────
 # validate_processing_config
 # ──────────────────────────────────────────────────
+
 
 class TestValidateProcessingConfig:
     """Tests for validate_processing_config."""

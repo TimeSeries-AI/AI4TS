@@ -67,9 +67,7 @@ def test_profile_rejects_missing_or_corrupt_temporal_parents(tmp_path, damage):
 
 def test_profile_prints_summary_and_json(tmp_path):
     source = tmp_path / "profile.csv"
-    source.write_text(
-        "SAMPLE_ID,x,y,CLAF_TARGET\n001,1,2,0\n001,,3,0\nNA,4,,1\nNA,6,,1\nNA,0,8,1\n"
-    )
+    source.write_text("SAMPLE_ID,x,y,CLAF_TARGET\n001,1,2,0\n001,,3,0\nNA,4,,1\nNA,6,,1\nNA,0,8,1\n")
     runner = CliRunner()
     args = ["data", "profile", "--input", str(source)]
     human = runner.invoke(cli, args)

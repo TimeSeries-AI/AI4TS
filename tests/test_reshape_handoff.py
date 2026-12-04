@@ -8,7 +8,7 @@ import json
 import pandas as pd
 import pytest
 
-from ai4ts.data_protocols import create_reshape_plan, run_reshape, create_temporal_plan, run_temporal_preprocessing
+from ai4ts.data_protocols import create_reshape_plan, create_temporal_plan, run_reshape, run_temporal_preprocessing
 from ai4ts.data_protocols.analysis import create_analysis_plan
 from ai4ts.data_protocols.ingestion import create_ingestion_plan, validate_ingestion_plan
 
@@ -19,14 +19,20 @@ def transformed(tmp_path, b_unit="kPa"):
     source.write_text(
         "id,time,metric,value,unit\n"
         + "".join(
-            f"001,{(origin+pd.Timedelta(minutes=5*i+(60 if i>=20 else 0))).isoformat()},{name},{i+j},{unit}\n"
+            f"001,{(origin + pd.Timedelta(minutes=5 * i + (60 if i >= 20 else 0))).isoformat()},{name},{i + j},{unit}\n"
             for i in range(50)
             for j, name, unit in [(0, "a", "C"), (100, "b", b_unit)]
         )
     )
     plan = create_reshape_plan(
         source,
-        roles=dict(sample_id_col="id", timestamp_col="time", variable_col="metric", value_col="value", unit_col="unit"),
+        roles={
+            "sample_id_col": "id",
+            "timestamp_col": "time",
+            "variable_col": "metric",
+            "value_col": "value",
+            "unit_col": "unit",
+        },
         variables=["a", "b"],
     )
     root = tmp_path / "reshape"
@@ -51,7 +57,7 @@ def test_direct_handoff_requires_new_evaluation_and_reuses_units_roles(tmp_path)
     subset = create_analysis_plan(
         csv,
         reshape_result=root,
-        roles=dict(sample_id_col="id", timestamp_col="time", feature_cols=["b"], label_col=None),
+        roles={"sample_id_col": "id", "timestamp_col": "time", "feature_cols": ["b"], "label_col": None},
     )
     assert subset["status"] == "ready" and subset["feature_semantics"]["units"] == {"b": "kPa"}
     assert subset["feature_semantics"]["inherited_from_sha256"]
@@ -96,8 +102,9 @@ def test_parent_is_verified_in_same_owned_worker_without_grandchildren(tmp_path,
     root, csv = transformed(tmp_path)
     plan = create_temporal_plan(csv, "regularize", reshape_result=root, frequency="5min")
     assert plan["status"] == "ready", plan
-    from ai4ts.data_protocols import temporal_artifacts as artifacts
     import subprocess
+
+    from ai4ts.data_protocols import temporal_artifacts as artifacts
 
     def forbidden(*args, **kwargs):
         raise AssertionError("Nested parent verification spawned another worker")
@@ -105,7 +112,7 @@ def test_parent_is_verified_in_same_owned_worker_without_grandchildren(tmp_path,
     monkeypatch.setattr(subprocess, "run", forbidden)
     output = tmp_path / "owned"
     output.mkdir()
-    result = artifacts._work(dict(operation="run", source=str(csv), plan=plan, output=str(output)))
+    result = artifacts._work({"operation": "run", "source": str(csv), "plan": plan, "output": str(output)})
     assert result["status"] == "success", result
 
 
@@ -114,11 +121,11 @@ def test_aggregate_train_right_label_remains_train_with_reshape_parent(tmp_path)
     origin = pd.Timestamp("2024-01-01T00:00:00Z")
     source.write_text(
         "id,time,metric,value\n"
-        + "".join(f"001,{(origin+pd.Timedelta(minutes=5*i)).isoformat()},a,{i}\n" for i in range(40))
+        + "".join(f"001,{(origin + pd.Timedelta(minutes=5 * i)).isoformat()},a,{i}\n" for i in range(40))
     )
     reshape = create_reshape_plan(
         source,
-        roles=dict(sample_id_col="id", timestamp_col="time", variable_col="metric", value_col="value"),
+        roles={"sample_id_col": "id", "timestamp_col": "time", "variable_col": "metric", "value_col": "value"},
         variables=["a"],
     )
     root = tmp_path / "reshape"

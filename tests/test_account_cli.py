@@ -71,7 +71,7 @@ def account_api(monkeypatch, request):
         elif method == "DELETE" and path == "/v1/tokens/current" and auth == f"Bearer {TOKEN}":
             return 204, None
         elif path == "/v1/me" and auth == f"Bearer {TOKEN}":
-            return 200, dict(email=EMAIL, mfa_enabled=True, display_name=None, updates_opt_in=False)
+            return 200, {"email": EMAIL, "mfa_enabled": True, "display_name": None, "updates_opt_in": False}
         else:
             status, code = 401, "invalid_api_token"
         return status, {"error": {"code": code, "message": "Fake message", "fix": None}}

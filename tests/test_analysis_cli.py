@@ -50,7 +50,7 @@ assert seasonal['references'] == [
 assert not any(m in sys.modules for m in ('numpy','torch','statsmodels','sktime','scipy'))
 print('lazy_optional_failure_check_passed')
 """
-    result = subprocess.run([sys.executable, "-c", code], text=True, capture_output=True, timeout=30)
+    result = subprocess.run([sys.executable, "-c", code], text=True, capture_output=True, timeout=30, check=False)
     assert result.returncode == 0, result.stderr
 
 
@@ -110,12 +110,12 @@ def test_run_uses_the_same_api(monkeypatch, tmp_path):
 
     source, plan = tmp_path / "source.csv", tmp_path / "plan.json"
     source.touch()
-    plan.write_text(json.dumps(dict(request=dict(kind="diagnostics"))))
+    plan.write_text(json.dumps({"request": {"kind": "diagnostics"}}))
     calls = []
 
     def diagnose(*args):
         calls.append(args)
-        return dict(status="partial", fact="same-public-api")
+        return {"status": "partial", "fact": "same-public-api"}
 
     monkeypatch.setattr(analysis, "diagnose", diagnose)
     result = CliRunner().invoke(

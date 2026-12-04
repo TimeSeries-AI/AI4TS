@@ -18,9 +18,13 @@ def classification_source(tmp_path):
     source.write_text("id,label,a,b\n001,zebra,1,2\n001,zebra,3,4\n002,ant,5,6\n002,ant,7,8\n003,zebra,100,200\n")
     roles = {"sample_id_col": "id", "label_col": "label", "feature_cols": ["a", "b"]}
     split = {"policy": "entity", "rows": {"train": [0, 1, 2, 3], "val": [4], "test": []}}
-    options = dict(
-        task="classification", schema_mapping=roles, preprocessing="standard-v1", split_info=split, missing_rate=0.3
-    )
+    options = {
+        "task": "classification",
+        "schema_mapping": roles,
+        "preprocessing": "standard-v1",
+        "split_info": split,
+        "missing_rate": 0.3,
+    }
     train = prepare_for_pypots(source, row_indices=split["rows"]["train"], **options)
     return source, options, train
 
@@ -90,16 +94,16 @@ def test_forecast_targets_split_order_benchpots_and_live_future(tmp_path):
         "policy": "row_order",
         "rows": {"train": list(range(30)), "val": list(range(30, 45)), "test": list(range(45, 60))},
     }
-    options = dict(
-        task="forecasting",
-        window_size=4,
-        n_pred_steps=2,
-        target_features=["c", "a"],
-        schema_mapping={"feature_cols": ["a", "b", "c"]},
-        split_info=split,
-        preprocessing="standard-v1",
-        missing_rate=0,
-    )
+    options = {
+        "task": "forecasting",
+        "window_size": 4,
+        "n_pred_steps": 2,
+        "target_features": ["c", "a"],
+        "schema_mapping": {"feature_cols": ["a", "b", "c"]},
+        "split_info": split,
+        "preprocessing": "standard-v1",
+        "missing_rate": 0,
+    }
     train = prepare_for_pypots(source, row_indices=split["rows"]["train"], **options)
     assert train["scaler_state"]["mean"] == [14.5, 145, 1450]
     state = train["task_state"]
@@ -160,16 +164,16 @@ def test_forecast_export_preserves_timezone_or_observation_index(tmp_path, timez
     )
     frame.to_csv(path, index=False)
     split = {"rows": {"train": list(range(12)), "val": list(range(12, 18)), "test": list(range(18, 24))}}
-    options = dict(
-        task="forecasting",
-        window_size=4,
-        n_pred_steps=2,
-        target_features=["b", "a"],
-        schema_mapping={"timestamp_col": "time", "feature_cols": ["a", "b"]},
-        split_info=split,
-        preprocessing="standard-v1",
-        missing_rate=0,
-    )
+    options = {
+        "task": "forecasting",
+        "window_size": 4,
+        "n_pred_steps": 2,
+        "target_features": ["b", "a"],
+        "schema_mapping": {"timestamp_col": "time", "feature_cols": ["a", "b"]},
+        "split_info": split,
+        "preprocessing": "standard-v1",
+        "missing_rate": 0,
+    }
     train = prepare_for_pypots(path, row_indices=split["rows"]["train"], **options)
     full = prepare_for_pypots(path, set_type="full", task_state=train["task_state"], **options)
     reg = full["registry"]

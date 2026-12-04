@@ -62,9 +62,7 @@ def test_point_metrics_alignment_and_tampering(tmp_path):
     source = source_for(tmp_path, "point", n=1)
     plan = build_plan(source)
     positions, _ = build_positions(source, plan, "val")
-    rows = positions.frame.assign(prediction=[3, 4, 2, 1]).sample(
-        frac=1, random_state=4
-    )
+    rows = positions.frame.assign(prediction=[3, 4, 2, 1]).sample(frac=1, random_state=4)
     table = prediction_table_from_rows(positions, rows)
     result = score(table, positions)
     assert result["point_pr_auc"] == pytest.approx(19 / 24)
@@ -93,10 +91,7 @@ def test_ucr_seed_role_isolation_and_strict_tolerance(tmp_path):
     scores[0, 22] = 1  # strictly inside: start - 100 = 21
     scores[1, 21] = 1  # exactly on the excluded boundary
     assert len(inputs) == 2
-    assert (
-        score(prediction_table(positions, scores.ravel()), positions)["top1_accuracy"]
-        == 0.5
-    )
+    assert score(prediction_table(positions, scores.ravel()), positions)["top1_accuracy"] == 0.5
     with pytest.raises(FileNotFoundError):
         build_positions(source, plan, "test")
 
@@ -133,9 +128,7 @@ def test_test_threshold_cannot_be_recalibrated(tmp_path):
     test_table = prediction_table(tested, [0, 2, 3, 1])
     with pytest.raises(ValueError, match="frozen validation threshold"):
         score(test_table, tested)
-    assert score(test_table, tested, threshold=threshold)["point_f1"] == pytest.approx(
-        2 / 3
-    )
+    assert score(test_table, tested, threshold=threshold)["point_f1"] == pytest.approx(2 / 3)
     with pytest.raises(ValueError, match="evaluation positions"):
         score(val_table, tested, threshold=threshold)
 
@@ -147,9 +140,7 @@ def test_test_threshold_cannot_be_recalibrated(tmp_path):
         ((0, 1, 0, 0, 1, 0, 0, 1, 0), [1] * 9, 0.5, 1.0),
     ],
 )
-def test_composite_f1_from_point_precision_and_event_recall(
-    tmp_path, truth, scores, expected, legacy
-):
+def test_composite_f1_from_point_precision_and_event_recall(tmp_path, truth, scores, expected, legacy):
     source = source_for(tmp_path, "point", n=1, point_truth=truth)
     positions, _ = build_positions(source, build_plan(source), "val")
     metrics = score(prediction_table(positions, scores), positions, threshold=1.0)

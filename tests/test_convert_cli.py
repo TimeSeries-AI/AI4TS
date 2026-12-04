@@ -31,9 +31,7 @@ def test_convert_keeps_nan_unless_forward_fill_is_requested(tmp_path):
     np.testing.assert_array_equal(np.load(explicit_output), samples)
 
     filled_output = tmp_path / "filled.npy"
-    filled = runner.invoke(
-        cli, [*args, "--output", str(filled_output), "--missing-value-strategy", "forward_fill"]
-    )
+    filled = runner.invoke(cli, [*args, "--output", str(filled_output), "--missing-value-strategy", "forward_fill"])
     assert filled.exit_code == 0, filled.output
     samples[0, 3, 0] = 1
     np.testing.assert_array_equal(np.load(filled_output), samples)
@@ -46,7 +44,6 @@ def test_convert_missing_value_option_applies_only_to_csv_input(tmp_path):
     assert result.exit_code == 2
     assert "Only supported for CSV to NPY" in result.stderr
     assert not source.with_suffix(".csv").exists()
-
 
 
 def test_table_round_trip_retains_row_order_column_order_and_nan(tmp_path):

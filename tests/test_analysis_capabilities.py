@@ -4,14 +4,13 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import json
-from pathlib import Path
 import subprocess
 import sys
 import unittest
-
+from pathlib import Path
 
 PROJECT = Path(__file__).resolve().parents[1]
-CHILD = r'''
+CHILD = r"""
 import hashlib,json,sys
 from pathlib import Path
 from unittest.mock import patch
@@ -61,14 +60,17 @@ else:
         assert result['code'][key]==hashlib.sha256(path.read_bytes()).hexdigest()
     assert not blocked.intersection(sys.modules)
     print(json.dumps({'schema':result['schema'],'backends_imported':False}))
-'''
+"""
 
 
 class TestMetadataIdentity(unittest.TestCase):
     def check_mode(self, mode):
         result = subprocess.run(
             [sys.executable, "-I", "-B", "-S", "-c", CHILD, str(PROJECT), mode],
-            capture_output=True, text=True, timeout=15,
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)

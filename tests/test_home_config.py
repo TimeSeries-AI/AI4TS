@@ -238,7 +238,7 @@ def test_account_credential_updates_are_private_and_atomic(home, monkeypatch):
         get_account_token("http://localhost")
     set_account_token(None)
     assert get_account_token(origin) is None
-    assert dict(tomlkit.parse(path.read_text())) == dict(api_key="updated-model-key", other_client="test-value")
+    assert dict(tomlkit.parse(path.read_text())) == {"api_key": "updated-model-key", "other_client": "test-value"}
 
 
 def test_concurrent_model_key_and_account_token_updates(home):
