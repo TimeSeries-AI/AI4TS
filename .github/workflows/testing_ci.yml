@@ -1,0 +1,55 @@
+name: CI
+
+on:
+    push:
+        branches: [main, dev]
+    pull_request:
+        branches: [main, dev]
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: true
+
+jobs:
+    CI-testing:
+        name: tests / ubuntu-latest / Python ${{ matrix.python }}
+        strategy:
+            fail-fast: false
+            matrix:
+                python: ['3.10', '3.13']
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        env:
+            OMP_NUM_THREADS: '1'
+            MKL_NUM_THREADS: '1'
+            OPENBLAS_NUM_THREADS: '1'
+            MPLBACKEND: Agg
+            PYTHONUNBUFFERED: '1'
+            PYTHONUTF8: '1'
+            PIP_INDEX_URL: https://pypi.org/simple
+
+        steps:
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              with:
+                  persist-credentials: false
+
+            - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+              with:
+                  python-version: ${{ matrix.python }}
+                  cache: pip
+                  cache-dependency-path: |
+                      requirements/*.txt
+                      pyproject.toml
+
+            - name: Install this checkout with the analysis extra and test dependencies
+              run: |
+                  python -m pip install --upgrade pip
+                  python -m pip install '.[analysis]' pytest
+                  python -m pip list
+
+            - name: Run the test suite
+              run: python -m pytest tests -q -rfE
