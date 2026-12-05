@@ -7,6 +7,7 @@ import click
 
 from .agent_contract import machine_requested
 from .json_output import JsonCommandGroup, detail_option, emit_json_result, json_option
+from .source_account import describe_csv, describe_result
 
 
 class ReshapeGroup(JsonCommandGroup):
@@ -76,7 +77,7 @@ def plan(**args):
             confirmed_plan=prior,
         )
         output = write_reshape_plan(value, args["output"])
-        return {
+        summary = {
             "status": value["status"],
             "plan": str(output / "plan.json"),
             "preview": str(output / "preview.md"),
@@ -86,6 +87,13 @@ def plan(**args):
             "semantic_version": value["semantic_version"],
             "producer": value["producer"],
         }
+        if "source" in value:
+            return describe_csv(
+                summary,
+                args["input_path"],
+                dict(value.get("roles") or roles or {}, drop_columns=value["request"].get("drop_columns")),
+            )
+        return summary
 
     emit_json_result(action)
 
@@ -115,6 +123,6 @@ def inspect(result_path, seconds):
     def action():
         from ai4ts.data_protocols import inspect_reshape_result
 
-        return inspect_reshape_result(result_path, timeout=seconds)
+        return describe_result(inspect_reshape_result(result_path, timeout=seconds))
 
     emit_json_result(action)

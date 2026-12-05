@@ -1,0 +1,282 @@
+"""Account for CSV columns and expose choices that change the time-series interpretation."""
+
+# Created by Wenjie Du <wdu@time-series.ai>
+# SPDX-License-Identifier: Apache-2.0
+
+from itertools import combinations, pairwise
+from pathlib import Path
+
+import pandas as pd
+
+from ..contracts.constants import CLAF_TARGET_SYMBOL, COL_NAME_SAMPLE_ID, COL_NAME_TIMESTAMP, RESERVED_COLUMNS
+from ..contracts.limits import MAX_SOURCE_SAMPLE_CELL_BYTES, MAX_SOURCE_SAMPLE_ROWS
+
+DATE_PARTS = {
+    "year": (1, 9999),
+    "month": (1, 12),
+    "day": (1, 31),
+    "hour": (0, 23),
+    "minute": (0, 59),
+    "second": (0, 59),
+}
+COMPOSE_TIME_COMMAND = "ai4ts-cli data temporal compose"
+
+
+def _clock(values):
+    if not values.str.match(r"^\d{4}-\d{2}-\d{2}(?:[T ]|$)").all():
+        return None
+    clock = pd.to_datetime(values, format="mixed", utc=True, errors="coerce")
+    return clock if clock.notna().all() else None
+
+
+def _sample_value(value):
+    data = value.encode("utf-8")
+    if len(data) <= MAX_SOURCE_SAMPLE_CELL_BYTES:
+        return value
+    return data[: MAX_SOURCE_SAMPLE_CELL_BYTES - 3].decode("utf-8", errors="ignore") + "…"
+
+
+def _range(values, start, end):
+    return values.notna().all() and pd.api.types.is_integer_dtype(values) and values.between(start, end).all()
+
+
+def _segments(clock, sources):
+    if clock is None or len(sources) < 2:
+        return False
+    spans = sorted(
+        (part.min(), part.max())
+        for source in sources
+        if len(part := clock.iloc[source["output_start"] : source["output_start"] + source["rows"]])
+    )
+    return len(spans) == len(sources) and all(left[1] < right[0] for left, right in pairwise(spans))
+
+
+def _long_layouts(raw, clock, numeric, distinct):
+    # Both keys must recur across instants. A value that simply numbers rows contributes no layout evidence.
+    keys = [
+        name
+        for name in raw
+        if 1 < distinct[name] < len(raw)
+        and raw[name].ne("").all()
+        and pd.DataFrame({"time": clock, "key": raw[name]}).duplicated().any()
+        and pd.DataFrame({"time": clock, "key": raw[name]}).drop_duplicates()["key"].duplicated().any()
+    ]
+    return [
+        {"key_columns": [left, right], "value_columns": values}
+        for left, right in combinations(keys, 2)
+        if (values := [name for name in numeric if name not in (left, right)])
+        and not pd.DataFrame({"time": clock, "left": raw[left], "right": raw[right]}).duplicated().any()
+    ]
+
+
+def account_columns(csv_path, frame=None, *, roles=None, composition=None):
+    """Describe literal CSV evidence, optional confirmed roles and verified composition row ranges."""
+    raw = pd.read_csv(csv_path, dtype=str, keep_default_na=False, encoding="utf-8-sig")
+    if frame is None:
+        frame = pd.read_csv(csv_path, encoding="utf-8-sig")
+    roles = roles if isinstance(roles, dict) else {}
+    composition = composition or {}
+    sources = composition.get("sources", [])
+    header = raw.columns.tolist()
+    declared_time = roles.get("timestamp_col") or composition.get("timestamp_col")
+    bound_entity = composition.get("sample_id_col")
+    declared_entity = roles.get("sample_id_col") or bound_entity
+    if composition.get("single_series") and declared_entity:
+        raise ValueError(
+            "The composition binds all rows to one timeline. Omit --sample-id here, "
+            "or recompose with --sample-id to bind the intended entity column."
+        )
+    if bound_entity is not None and declared_entity != bound_entity:
+        raise ValueError(
+            f"The composition binds rows to {bound_entity!r} entities. "
+            "Use that column or recompose with the intended --sample-id."
+        )
+    numeric = [name for name in header if pd.api.types.is_numeric_dtype(frame[name])]
+    clocks = {name: value for name in header if (value := _clock(raw[name])) is not None}
+    if declared_time in raw and declared_time not in clocks:
+        parsed = pd.to_datetime(raw[declared_time], format="mixed", utc=True, errors="coerce")
+        if parsed.notna().all():
+            clocks[declared_time] = parsed
+    timestamp = declared_time or (next(iter(clocks)) if len(clocks) == 1 else None)
+    clock = clocks.get(timestamp)
+    keys = pd.DataFrame({"time": clock}) if clock is not None else None
+    if keys is not None and roles.get("variable_col") in raw:
+        keys["variable"] = raw[roles["variable_col"]]
+    repeated = keys is not None and keys.duplicated().any()
+    distinct = raw.nunique()
+    date_parts = [
+        name for name in header if name.casefold() in DATE_PARTS and _range(frame[name], *DATE_PARTS[name.casefold()])
+    ]
+    declared_parts = composition.get("date_parts", ())
+    date_parts = list(dict.fromkeys([*date_parts, *(name for name in declared_parts if name)]))
+    declared_roles = {
+        **{name: "feature_cols" for name in roles.get("feature_cols") or ()},
+        **{name: "excluded" for name in roles.get("drop_columns") or ()},
+        **{
+            name: key
+            for key, name in (
+                ("label_col", roles.get("label_col")),
+                ("sample_id_col", declared_entity),
+                ("timestamp_col", declared_time),
+                ("variable_col", roles.get("variable_col")),
+                ("value_col", roles.get("value_col")),
+                ("unit_col", roles.get("unit_col")),
+            )
+            if name is not None
+        },
+    }
+    columns, candidates = {}, []
+    segments = _segments(clock, sources)
+    for name in header:
+        item = raw[name]
+        varies = distinct[name] > 1 and item.ne("").all()
+        separates = False
+        pairs_unique = False
+        if varies and name not in clocks and name not in date_parts:
+            if repeated:
+                pairs_unique = not keys.assign(entity=item).duplicated().any()
+            if len(sources) > 1:
+                first = []
+                for source in sources:
+                    start, count = source["output_start"], source["rows"]
+                    values = item.iloc[start : start + count]
+                    if values.nunique() != 1:
+                        break
+                    first.append(values.iloc[0])
+                separates = len(set(first)) == len(sources)
+        if pairs_unique or separates:
+            candidates.append(name)
+        evidence = {
+            "dtype": str(frame[name].dtype),
+            "distinct_values": int(distinct[name]),
+            "empty_cells": int(item.eq("").sum()),
+            "unique_with_timestamp": bool(pairs_unique),
+            "constant_and_distinct_by_source": separates,
+            "shared_across_nonoverlapping_sources": bool(segments and distinct[name] == 1 and item.ne("").all()),
+        }
+        if name in declared_roles:
+            role, reason = declared_roles[name], "Role supplied by the caller or verified result."
+        elif name in clocks:
+            role, reason = "timestamp_col", "Every row contains a parseable timestamp."
+        elif name in date_parts:
+            role, reason = "date_part", f"Integer values fit the date-part range. Use {COMPOSE_TIME_COMMAND}."
+        elif name in candidates:
+            role = "sample_id_col"
+            reason = "One distinct value per source." if separates else "The column and timestamp together are unique."
+        elif roles.get("feature_cols") is not None:
+            role, reason = "excluded", "Outside the declared feature and special roles."
+        elif name in numeric:
+            role, reason = "feature_cols", "Numeric values are eligible measurements."
+        else:
+            reason = "Constant text." if distinct[name] == 1 else "Text requires a structural or declared role."
+            role = "excluded"
+        columns[name] = {"role": role, "reason": reason, "evidence": evidence}
+    source_entity = len(sources) > 1 and not any(
+        item["evidence"]["constant_and_distinct_by_source"] for item in columns.values()
+    )
+    layouts = (
+        _long_layouts(raw, clock, numeric, distinct)
+        if repeated and not declared_entity and not roles.get("variable_col")
+        else []
+    )
+    for layout in layouts:
+        for name in layout["key_columns"]:
+            if name not in declared_roles:
+                columns[name].update(role="entity_or_variable", reason="Two recurring keys jointly distinguish rows.")
+        for name in layout["value_columns"]:
+            if name not in declared_roles and columns[name]["role"] in ("feature_cols", "sample_id_col"):
+                columns[name].update(role="value_col", reason="Numeric value alongside two recurring keys.")
+
+    questions = []
+    if not declared_time and len(clocks) > 1:
+        questions.append(f"Which timestamp defines the analysis clock among {', '.join(clocks)}? Set --timestamp.")
+    if not timestamp and len({name.casefold() for name in date_parts} & {"year", "month", "day", "hour"}) == 4:
+        questions.append(
+            f"Which clock do the date parts represent? Use {COMPOSE_TIME_COMMAND} with --date-parts and --timezone."
+        )
+    if layouts:
+        alternatives = ", ".join("/".join(layout["key_columns"]) for layout in layouts)
+        questions.append(
+            f"Which recurring key is the entity and which is the variable among {alternatives}? "
+            "Use ai4ts-cli data reshape plan with --sample-id, --variable and --value."
+        )
+    elif not declared_entity and repeated and not candidates and not source_entity:
+        questions.append(
+            f"Timestamps in {timestamp!r} repeat. To keep observations on the right timeline, "
+            "supply an entity column with --sample-id or resolve repeated observations in the source."
+        )
+    if not declared_entity and not composition.get("single_series"):
+        if not layouts and (len(candidates) > 1 or candidates and (repeated or len(sources) > 1)):
+            questions.append(
+                f"Which column identifies the series among {', '.join(candidates)}? Set --sample-id to confirm entity boundaries."
+                + (" For nonoverlapping segments of one series, recompose with --single-series." if segments else "")
+            )
+        if source_entity:
+            files = ", ".join(Path(source["path"]).name for source in sources[:3])
+            if len(sources) > 3:
+                files += f" and {len(sources) - 3} more"
+            questions.append(
+                f"Do the sources ({files}) represent separate series"
+                + (
+                    " or time segments of one series? Recompose with --single-series for segments. "
+                    if segments
+                    else "? "
+                )
+                + "Recompose with --source-entity COLUMN to identify series by source file."
+            )
+    return {
+        "header": header,
+        "columns": columns,
+        "sample_rows": [
+            [_sample_value(value) for value in row]
+            for row in raw.head(MAX_SOURCE_SAMPLE_ROWS).itertuples(index=False, name=None)
+        ],
+        "timestamp_candidates": list(clocks),
+        "entity_candidates": candidates,
+        "source_identity_candidate": source_entity,
+        "nonoverlapping_source_ranges": segments,
+        "long_layouts": layouts,
+        "questions": questions,
+    }
+
+
+def profile_roles(account, supplied):
+    """Choose profile inputs from structural evidence and the labeled sample CSV convention."""
+    columns = account["columns"]
+    timestamp = supplied.get("timestamp_col")
+    if timestamp is None and len(account["timestamp_candidates"]) == 1:
+        timestamp = account["timestamp_candidates"][0]
+    labels = [name for name in columns if CLAF_TARGET_SYMBOL in name]
+    label = labels[0] if labels else None
+    entity = supplied.get("sample_id_col")
+    if entity is None and label and COL_NAME_SAMPLE_ID in columns:
+        evidence = columns[COL_NAME_SAMPLE_ID]["evidence"]
+        if evidence["distinct_values"] > 1 and evidence["empty_cells"] == 0:
+            entity = COL_NAME_SAMPLE_ID
+    reserved = RESERVED_COLUMNS | {entity, timestamp, label}
+    return {
+        "sample_id_col": entity,
+        "timestamp_col": timestamp,
+        "label_col": label,
+        "feature_cols": [
+            name for name, item in columns.items() if name not in reserved and item["role"] == "feature_cols"
+        ],
+    }
+
+
+def protocol_profile_roles(frame, hints, categorical):
+    """Preserve the declared CSV protocol conventions for existing Python profile callers."""
+    sample_id = hints.get("sample_id_col", COL_NAME_SAMPLE_ID if COL_NAME_SAMPLE_ID in frame else None)
+    timestamp = hints.get("timestamp_col", COL_NAME_TIMESTAMP if COL_NAME_TIMESTAMP in frame else None)
+    label = next((name for name in frame if CLAF_TARGET_SYMBOL in name), None)
+    reserved = RESERVED_COLUMNS | {sample_id, timestamp, label}
+    return {
+        "sample_id_col": sample_id,
+        "timestamp_col": timestamp,
+        "label_col": label,
+        "feature_cols": [
+            name
+            for name in frame
+            if name not in reserved and (name in categorical or pd.api.types.is_numeric_dtype(frame[name]))
+        ],
+    }

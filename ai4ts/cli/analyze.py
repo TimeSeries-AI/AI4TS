@@ -7,6 +7,7 @@ import click
 
 from .derived_input import input_notices, resolve_input
 from .json_output import JsonCommandGroup, detail_option, emit_json_result, json_option
+from .source_account import describe_csv
 
 
 @click.group(cls=JsonCommandGroup, help="Source-bound diagnostics, fixed-origin baselines, and saved evidence views")
@@ -123,7 +124,7 @@ def plan(**args):
         request.update({key: path for key, path in results.items() if path is not None})
         result = create_plan(input_path, **request)
         output = write_analysis_plan(result, args["output"])
-        return dict(
+        summary = dict(
             status=result["status"],
             plan=str(output / "plan.json"),
             preview=str(output / "preview.md"),
@@ -133,6 +134,9 @@ def plan(**args):
             **result["request"]["execution_identity"],
             **input_notices(input_path, result.get("source", {}).get("sha256"), **results),
         )
+        if "source" in result:
+            return describe_csv(summary, input_path, result.get("roles") or roles)
+        return summary
 
     emit_json_result(action)
 
@@ -165,8 +169,13 @@ def run(input_path, plan_path, output):
 @click.option("--output", type=click.Path())
 def inspect(analysis, view, feature, entity, method, output):
     def action():
-        from ai4ts.analysis import inspect_analysis
+        from pathlib import Path
 
-        return inspect_analysis(analysis, view, feature, entity, method, output)
+        from ai4ts.analysis import inspect_analysis
+        from ai4ts.analysis.artifacts import read_json
+
+        value = inspect_analysis(analysis, view, feature, entity, method, output)
+        root = Path(value["analysis"])
+        return describe_csv(value, root / "source.csv", read_json(root / "plan.json")["roles"])
 
     emit_json_result(action)

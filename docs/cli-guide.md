@@ -55,6 +55,22 @@ ai4ts-cli data time-basis --input source.csv --timestamp time --features tempera
 `inspect` reports columns, inferred types, and missing cells. `profile` adds
 sample lengths, per-feature missing rates, and sampling summaries.
 `task_type_source` indicates whether the task was supplied or inferred.
+
+JSON descriptions include a `column_account` with the ordered CSV header,
+up to three literal sample rows, and the candidate role, reason, and evidence
+for every column. A preview cell longer than 256 UTF-8 bytes ends in an
+ellipsis. For wide sources, read the complete account in the JSON
+detail artifact listed under `artifacts.detail`. Merge planning reports an
+account per source under `column_accounts`. Ingestion planning stores the
+account next to the signed plan in `column-account.json`, so `data
+plan-summary` can display it without reopening the CSV.
+
+If repeated timestamps leave entity boundaries unresolved, the response's
+`tsa-cli/1` status is `needs_input`. Its questions list the structural
+candidates and the relevant options. Use `--sample-id` to confirm which
+column identifies the series. For long tables, use `data reshape plan` to
+declare the entity, variable and reading columns.
+
 Use `data validate FILE` to check a file against the AI4TS CSV protocol.
 For multiple entities, pass their identifier with `--sample-id` to `time-basis`. See
 [time representation](time-basis.md) and [feature units](feature-units.md) for
@@ -148,7 +164,7 @@ minute. Set the source's IANA timezone.
 
 ```sh
 ai4ts-cli data temporal compose --input station-a.csv --input station-b.csv \
-  --date-parts year,month,day,hour --timezone Asia/Shanghai --output clock
+  --date-parts year,month,day,hour --timezone Asia/Shanghai --sample-id station --output clock
 ai4ts-cli data temporal inspect --result clock
 ai4ts-cli data time-basis --temporal-result clock \
   --sample-id station --features temperature,pressure --json
@@ -160,6 +176,12 @@ ai4ts-cli data plan --temporal-result clock --task forecasting \
 Composition copies each record's field values in input order and appends a UTC
 `timestamp` column. One time preview and one plan cover both stations.
 Use `--timestamp` on the compose command to choose another output column name.
+With several input files, use `--sample-id` to confirm an existing entity
+column, `--source-entity NAME` to add a column numbered in input order for
+separate series, or `--single-series` for segments of one timeline. If the
+result returns `needs_input`, the copied observations and row map are available
+for inspection. Recompose into a new directory with the confirmed option.
+
 Invalid calendar values, missing declared parts, and ambiguous or nonexistent
 local times fail. The result records each input's SHA-256, output start position,
 and row count. Subtract the output start from a derived row position to get that

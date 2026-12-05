@@ -4,10 +4,12 @@
 # SPDX-License-Identifier: Apache-2.0
 
 from itertools import islice
+from pathlib import Path
 from shlex import quote
 
 import click
 
+from .derived_input import resolve_temporal_handoff
 from .guidance import present_error
 from .json_output import (
     OptionalJsonCommand,
@@ -17,6 +19,7 @@ from .json_output import (
     json_option,
     summary_requested,
 )
+from .source_account import describe
 from .summaries import MAX_ITEMS
 
 
@@ -35,21 +38,47 @@ from .summaries import MAX_ITEMS
     ),
     help="Optional task hint. Without this option, the profile reports an inferred hint.",
 )
+@click.option("--sample-id", help="Confirmed entity column")
+@click.option("--timestamp", help="Confirmed timestamp column")
 @json_option
 @detail_option
-def data_profile(input_path, temporal_result, task):
+def data_profile(input_path, temporal_result, task, sample_id, timestamp):
     """Summarize a dataset's observed structure and sampling."""
 
     def action():
+        from ai4ts.data_protocols.preparation.ingestion_plans import inspect_csv
+        from ai4ts.data_protocols.profiling.column_account import profile_roles
         from ai4ts.data_protocols.profiling.dataset import analyze_dataset
+        from ai4ts.data_protocols.temporal.results import temporal_context
 
-        value = analyze_dataset(input_path, task_type=task, temporal_result=temporal_result).to_dict()
+        if (input_path is None) == (temporal_result is None):
+            raise ValueError("Supply exactly one of --input and --temporal-result to identify the profiled source")
+        supplied = {key: name for key, name in (("sample_id_col", sample_id), ("timestamp_col", timestamp)) if name}
+        context = None
+        source = input_path
+        reference = {"temporal_result": temporal_result}
+        resolve_temporal_handoff(input_path, reference)
+        if reference["temporal_result"] is not None:
+            source = Path(reference["temporal_result"]).absolute() / "data.csv"
+            context = temporal_context(reference["temporal_result"], source)
+            supplied = {**context.get("role_hints", {}), **supplied}
+        bound = (context or {}).get("roles")
+        facts = inspect_csv(source, _roles=bound or supplied, _composition=(context or {}).get("composition"))
+        account = facts["column_account"]
+        value = describe({"schema": "ai4ts-data-profile-v1", "status": "success"}, account)
+        if account["questions"]:
+            return value
+        roles = bound or profile_roles(account, supplied)
+        if roles["feature_cols"]:
+            value.update(analyze_dataset(source, task_type=task, schema_mapping=roles).to_dict())
+        if context:
+            value["temporal_result"] = context["reference"]
         value["task_type_source"] = "provided" if task is not None else "inferred"
         return value
 
     if summary_requested():
         return emit_json_result(
-            lambda: dict(schema="ai4ts-data-profile-v1", status="success", **action()),
+            action,
             project=_profile_summary,
         )
 
@@ -58,11 +87,17 @@ def data_profile(input_path, temporal_result, task):
             d = action()
     except (ValueError, OSError) as error:
         raise click.ClickException(present_error(str(error))) from error
+    for name, item in islice(d["column_account"]["columns"].items(), 4):
+        print(f"  {name}: {item['role']}. {item['reason']}")
+    for question in d.get("unresolved", ()):
+        print(f"  {question}")
+    if "dataset_stats" not in d:
+        return
     stats = d["dataset_stats"]
     schema = d["schema_mapping"]
     ts_info = d["timestamp_info"]
 
-    if temporal_result is None:
+    if "temporal_result" not in d:
         print(f"Data Profile: {input_path}")
         source_option = f"--input {quote(input_path)}"
     else:
@@ -111,7 +146,7 @@ def data_profile(input_path, temporal_result, task):
 
 def _profile_summary(value):
     # Recognized features are numeric in the CLI's automatic profile.
-    features = value["schema_mapping"]["feature_cols"]
+    features = value.get("schema_mapping", {}).get("feature_cols", ())
     return {
         **{key: item for key, item in value.items() if key != "sample_lengths"},
         "feature_types": {name: "numeric" for name in features},

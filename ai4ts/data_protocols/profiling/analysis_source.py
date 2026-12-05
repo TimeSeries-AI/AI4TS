@@ -32,7 +32,7 @@ def read_analysis_source(csv_path, roles, *, max_bytes=MAX_ANALYSIS_CSV_BYTES):
     tuple
         Source dataframe, normalized roles, and bounded source inspection.
     """
-    facts = inspect_csv(csv_path, max_bytes=max_bytes)
+    facts = inspect_csv(csv_path, max_bytes=max_bytes, _legacy=True)
     if not isinstance(roles, dict) or set(roles) - {"feature_cols", "sample_id_col", "timestamp_col", "label_col"}:
         raise ValueError("Explicit supported column roles are required")
     roles = {

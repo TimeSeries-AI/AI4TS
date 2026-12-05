@@ -15,12 +15,14 @@ from shlex import quote
 import click
 
 from .agent_contract import publish
+from .derived_input import resolve_temporal_handoff
 from .guidance import present_error
-from .json_output import JsonCommand, cli_diagnostics, emit_json_result, json_option
+from .json_output import JsonCommand, cli_diagnostics, detail_option, emit_json_result, json_option, summary_requested
 from .merge import merge
 from .plan import data_plan, data_plan_summary
 from .profile import data_profile
 from .reshape import reshape
+from .source_account import describe
 from .summaries import MAX_ITEMS
 from .temporal import temporal
 from .time_basis import time_basis
@@ -50,17 +52,26 @@ def validate(file):
 @data.command()
 @click.argument("file", type=click.Path(exists=True, dir_okay=False))
 @click.option("--all-columns", is_flag=True, help="Show every column instead of a preview.")
-def inspect(file, all_columns):
+@click.option("--sample-id", help="Confirmed entity column")
+@click.option("--timestamp", help="Confirmed timestamp column")
+@detail_option
+def inspect(file, all_columns, sample_id, timestamp):
     """Report columns, inferred types, and missing cells in the source CSV."""
     from ai4ts.data_protocols.contracts.constants import CLAF_TARGET_SYMBOL, COL_NAME_SAMPLE_ID, COL_NAME_TIMESTAMP
     from ai4ts.data_protocols.preparation.ingestion_plans import _inspect_csv
+    from ai4ts.data_protocols.temporal.results import temporal_context
 
     try:
         suffix = Path(file).suffix
         if suffix.lower() != ".csv":
             raise ValueError(f"Unsupported file extension: {suffix}")
         with cli_diagnostics():
-            facts, frame = _inspect_csv(file)
+            reference = {"temporal_result": None}
+            resolve_temporal_handoff(file, reference)
+            context = temporal_context(reference["temporal_result"], file) if reference["temporal_result"] else {}
+            roles = dict(context.get("roles") or {})
+            roles.update({key: val for key, val in (("sample_id_col", sample_id), ("timestamp_col", timestamp)) if val})
+            facts, frame = _inspect_csv(file, roles=roles, composition=context.get("composition"))
     except (OSError, UnicodeError, ValueError, csv.Error) as error:
         raise click.ClickException(f"Inspection failed: {present_error(str(error))}") from error
 
@@ -69,8 +80,9 @@ def inspect(file, all_columns):
     total = int(counts.sum())
     targets = [column for column in frame.columns if CLAF_TARGET_SYMBOL in column]
 
-    if publish(
-        {
+    if summary_requested():
+        value = {
+            "status": "success",
             "path": file,
             "rows": rows,
             "columns": columns,
@@ -83,8 +95,7 @@ def inspect(file, all_columns):
                 )
             ],
         }
-    ):
-        return
+        return emit_json_result(lambda: describe(value, facts["column_account"]))
     click.echo(f"Dataset: {file}")
     click.echo(f"  Rows          : {rows}")
     click.echo(f"  Columns       : {columns}")
@@ -100,9 +111,10 @@ def inspect(file, all_columns):
     display_columns = zip(frame.columns, frame.dtypes, counts)
     for name, dtype, missing in islice(display_columns, None if all_columns else MAX_ITEMS):
         click.echo(f"  {name:<30} {dtype!s:<15} {rows - missing:<10} {missing}/{rows} ({missing / rows:.2%})")
-    date_parts = ((name, item) for name, item in facts["candidates"].items() if item["role"] == "date_part")
-    for name, candidate in islice(date_parts, None if all_columns else 6):
-        click.echo(f"  {name}: {candidate['reason']}")
+    for name, candidate in islice(facts["candidates"].items(), None if all_columns else MAX_ITEMS):
+        click.echo(f"  {name}: {candidate['role']}. {candidate['reason']}")
+    for question in facts["column_account"]["questions"]:
+        click.echo(f"  {question}")
     if not all_columns and columns > MAX_ITEMS:
         click.echo(f"  All columns: ai4ts-cli data inspect {quote(file)} --all-columns")
 

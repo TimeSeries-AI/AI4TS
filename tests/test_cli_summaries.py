@@ -83,7 +83,7 @@ def test_profile_summary_is_capped_and_stdout_is_json_only(tmp_path, monkeypatch
         + "".join(f"{entity}," + "1," * 99 + "1\n" for entity in range(200))
     )
     path = tmp_path / "profile.json"
-    summary, result = invoke("data", "profile", "--input", source, "--detail-output", path)
+    summary, result = invoke("data", "profile", "--input", source, "--sample-id", "SAMPLE_ID", "--detail-output", path)
     assert summary["dataset_stats"]["n_features"] == 100
     assert summary["dataset_stats"]["n_samples"] == 200
     assert 0 < len(summary["feature_types"]) < 100

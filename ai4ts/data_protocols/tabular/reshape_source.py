@@ -22,7 +22,7 @@ def _read_long(path, roles, timezone):
     path = Path(path)
     if path.is_symlink():
         raise ValueError("Source symlinks are unsupported")
-    facts = inspect_csv(path)
+    facts = inspect_csv(path, _legacy=True)
     if not isinstance(roles, dict):
         raise Clarification("Confirm entity, timestamp, variable and value columns")
     if set(roles) - set(ROLES):

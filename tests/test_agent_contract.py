@@ -165,7 +165,14 @@ def test_group_successes(tmp_path, monkeypatch):
     )
     for path, options, field in cases:
         result = CliRunner().invoke(cli, [*path, *options, "--json"])
-        assert field in assert_response(result, path, "ok", 0)["data"]
+        data = assert_response(result, path, "ok", 0)["data"]
+        assert field in data
+        if path[0] == "data":
+            accounts = [data["column_account"]] if "column_account" in data else data["column_accounts"].values()
+            assert accounts
+            for account in accounts:
+                assert list(account["columns"]) == account["header"]
+                assert all(item["role"] and item["reason"] for item in account["columns"].values())
 
 
 def test_cause_and_remedy_survive_at_exit(monkeypatch):

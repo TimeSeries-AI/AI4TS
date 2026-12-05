@@ -19,8 +19,10 @@ def invoke(*args):
     return json.loads(result.output)
 
 
-def compose(out, *sources, timezone="UTC", parts="year,month,day,hour"):
+def compose(out, *sources, timezone="UTC", parts="year,month,day,hour", entity=None):
     args = [arg for source in sources for arg in ("--input", source)]
+    if entity is not None:
+        args.extend(("--sample-id", entity))
     return invoke("temporal", "compose", *args, "--date-parts", parts, "--timezone", timezone, "--output", out)
 
 
@@ -40,7 +42,9 @@ def test_date_parts_compose_keeps_row_identity_and_ingestion_roles(tmp_path):
     assert "data temporal compose" in raw["unresolved"][0]
 
     root = tmp_path / "composed"
-    result = compose(root, *inputs, timezone="Asia/Shanghai", parts="year,month,day,hour,minute,second")
+    result = compose(
+        root, *inputs, timezone="Asia/Shanghai", parts="year,month,day,hour,minute,second", entity="station"
+    )
     assert result["status"] == "success", result
     manifest = json.loads((root / "result.json").read_text())
     assert manifest["sources"] == [

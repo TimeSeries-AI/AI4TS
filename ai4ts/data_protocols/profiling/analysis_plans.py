@@ -145,7 +145,7 @@ def create_analysis_plan(
             if type(diagnostic_compute_seconds) is not int or diagnostic_compute_seconds not in (60, 120):
                 raise ValueError("Diagnostic compute budget must be 60 or 120 seconds")
             request["diagnostic_compute_seconds"] = diagnostic_compute_seconds
-        plan["source"] = inspect_csv(csv_path, max_bytes=MAX_ANALYSIS_CSV_BYTES)
+        plan["source"] = inspect_csv(csv_path, max_bytes=MAX_ANALYSIS_CSV_BYTES, _legacy=True)
         derived = None
         if sum(ref is not None for ref in (temporal_result, reshape_result, merge_result)) > 1:
             raise ValueError("Choose one top-level derived reference")

@@ -126,11 +126,14 @@ def publish(data, *, stage=None, error=None):
                 CommandError(f"The operation ended with status {stage}.", code="AI4TS_STATE"), fallback=help_fix
             )
         )
+    questions = (response.data.get("column_account") or {}).get("questions", ())
     for severity, key in (("warning", "unresolved"), ("info", "notices")):
         for message in response.data.get(key, ()):
             response.diagnostics.append(
                 _diagnostic(
-                    CommandError(str(message)), severity=severity, fallback=help_fix if key == "unresolved" else None
+                    CommandError(str(message)),
+                    severity=severity,
+                    fallback=help_fix if key == "unresolved" and message not in questions else None,
                 )
             )
     return True

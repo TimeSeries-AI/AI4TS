@@ -96,11 +96,24 @@ def summarize(result, command, project=None, detail_output=None, files=None, par
 
     reply = {"summary_schema": SUMMARY_SCHEMA, "status": result["status"], "artifacts": artifacts, "truncated": []}
     identity = (key for key in ("semantic_version", "producer") if key in value)
-    for key in ("errors", "notices", "next_steps", *identity, *value):
-        if key in reply:
+    for key in (
+        "errors",
+        "notices",
+        "next_steps",
+        "unresolved",
+        *identity,
+        "column_account",
+        "column_accounts",
+        *value,
+    ):
+        if key in reply or key not in value:
             continue
         # Signed selections and executable commands must be complete when included.
-        item, cut = (value[key], False) if key in ("time_selection", "next_steps") else _compact(value[key])
+        item, cut = (
+            (value[key], False)
+            if key in ("time_selection", "next_steps", "column_account", "column_accounts")
+            else _compact(value[key])
+        )
         reply[key] = item
         if len(encode(reply).encode("utf-8")) + 512 >= MAX_STDOUT_BYTES:
             reply.pop(key)
@@ -114,7 +127,11 @@ def summarize(result, command, project=None, detail_output=None, files=None, par
     if (
         reply["truncated"]
         and "detail" not in artifacts
-        and (not artifacts or (command and command[-1] == "inspect" and "view" not in artifacts))
+        and (
+            not artifacts
+            or {"column_account", "column_accounts"} & set(reply["truncated"])
+            or (command and command[-1] == "inspect" and "view" not in artifacts)
+        )
     ):
         artifacts["detail"] = _write_detail(result)
 

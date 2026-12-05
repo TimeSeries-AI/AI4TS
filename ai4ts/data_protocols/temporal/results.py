@@ -102,6 +102,7 @@ def temporal_context(result, csv_path, roles=None):
             "split": None,
             "feature_semantics": None,
             "role_hints": role_hints,
+            "composition": verified,
         }
 
     bound_roles = verified["roles"]

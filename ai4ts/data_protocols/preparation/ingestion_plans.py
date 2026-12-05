@@ -22,6 +22,8 @@ from ..contracts.limits import (
     enforce_limit,
     temporal_limit_remedy,
 )
+from ..profiling.column_account import COMPOSE_TIME_COMMAND as COMPOSE_TIME_COMMAND
+from ..profiling.column_account import account_columns
 from .forecast_windows import (
     validate_window_phase,
     validate_window_stride,
@@ -63,10 +65,16 @@ TASKS = ("imputation", "classification", "forecasting", "clustering", "anomaly_d
 DATE_PARTS = ("year", "month", "day", "hour", "minute", "second")
 
 
-COMPOSE_TIME_COMMAND = "ai4ts-cli data temporal compose"
-
-
-def inspect_csv(csv_path, *, date_parts=True, max_bytes=None, _cell_remedy=REDUCE_SOURCE):
+def inspect_csv(
+    csv_path,
+    *,
+    date_parts=True,
+    max_bytes=None,
+    _cell_remedy=REDUCE_SOURCE,
+    _legacy=False,
+    _roles=None,
+    _composition=None,
+):
     """Inspect a UTF-8 wide CSV and return bounded role evidence without confirming it.
 
     Parameters
@@ -83,11 +91,28 @@ def inspect_csv(csv_path, *, date_parts=True, max_bytes=None, _cell_remedy=REDUC
     dict
         Source identity, candidate roles, and evidence. Candidates are not consent.
     """
-    facts, _ = _inspect_csv(csv_path, date_parts=date_parts, max_bytes=max_bytes, cell_remedy=_cell_remedy)
+    facts, _ = _inspect_csv(
+        csv_path,
+        date_parts=date_parts,
+        max_bytes=max_bytes,
+        cell_remedy=_cell_remedy,
+        legacy=_legacy,
+        roles=_roles,
+        composition=_composition,
+    )
     return facts
 
 
-def _inspect_csv(csv_path, *, date_parts=True, max_bytes=None, cell_remedy=REDUCE_SOURCE):
+def _inspect_csv(
+    csv_path,
+    *,
+    date_parts=True,
+    max_bytes=None,
+    cell_remedy=REDUCE_SOURCE,
+    legacy=False,
+    roles=None,
+    composition=None,
+):
     path = Path(csv_path)
     size = path.stat().st_size
     byte_limit = MAX_CSV_BYTES if max_bytes is None else min(MAX_CSV_BYTES, max_bytes)
@@ -101,6 +126,20 @@ def _inspect_csv(csv_path, *, date_parts=True, max_bytes=None, cell_remedy=REDUC
     if not n:
         raise ValueError("CSV must contain data")
     frame = pd.read_csv(path)
+    facts = {"sha256": file_sha256(path), "bytes": size, "rows": n, "columns": columns}
+    if legacy:
+        facts["candidates"] = _legacy_candidates(frame, columns, date_parts)
+    else:
+        account = account_columns(path, frame, roles=roles, composition=composition)
+        facts["column_account"] = account
+        facts["candidates"] = {
+            name: {"role": item["role"], "reason": item["reason"]} for name, item in account["columns"].items()
+        }
+    return facts, frame
+
+
+def _legacy_candidates(frame, columns, date_parts):
+    """Reproduce the candidate snapshot in saved plans from earlier releases."""
     candidates = {}
     for column in columns:
         name = column.casefold()
@@ -125,13 +164,7 @@ def _inspect_csv(csv_path, *, date_parts=True, max_bytes=None, cell_remedy=REDUC
         else:
             role, reason = "passthrough", "not a numeric feature; preserve without encoding"
         candidates[column] = {"role": role, "reason": reason}
-    return {
-        "sha256": file_sha256(path),
-        "bytes": size,
-        "rows": n,
-        "columns": columns,
-        "candidates": candidates,
-    }, frame
+    return candidates
 
 
 def create_ingestion_plan(
@@ -156,6 +189,8 @@ def create_ingestion_plan(
     covariates=None,
     window_stride=None,
     window_phase=None,
+    *,
+    _description=None,
 ):
     """Create a content-bound CSV plan without fitting, masking or preparing tensors.
 
@@ -244,6 +279,7 @@ def create_ingestion_plan(
                 reshape_result=reshape_result,
                 **({"merge_result": merge_result} if merge_result is not None else {}),
             ),
+            _description=_description,
         )
     plan = {"version": 1, "status": "needs_clarification", "request": request, "unresolved": [], "errors": []}
     try:
@@ -253,8 +289,11 @@ def create_ingestion_plan(
         if window_phase is not None and task != "forecasting":
             raise ValueError("window_phase is only supported for forecasting")
         validate_window_phase(task, phase)
-        plan["source"] = inspect_csv(
-            csv_path, date_parts=False, _cell_remedy=temporal_limit_remedy(REDUCE_TIME_INPUT, temporal_result)
+        plan["source"], frame = _inspect_csv(
+            csv_path,
+            date_parts=False,
+            legacy=True,
+            cell_remedy=temporal_limit_remedy(REDUCE_TIME_INPUT, temporal_result),
         )
         derived = None
         if sum(ref is not None for ref in (temporal_result, reshape_result, merge_result)) > 1:
@@ -271,6 +310,14 @@ def create_ingestion_plan(
             )
             derived = _derived(csv_path, roles, temporal_result, reshape_result, merge_result)
             roles = derived["roles"]
+            if (
+                _description is not None
+                and roles
+                and not roles.get("sample_id_col")
+                and (entity := derived.get("role_hints", {}).get("sample_id_col"))
+            ):
+                roles = dict(roles, sample_id_col=entity)
+                request["roles"] = roles
             request[key] = derived["reference"]
             plan[key] = derived["reference"]
             if derived["feature_semantics"]:
@@ -279,13 +326,17 @@ def create_ingestion_plan(
                 if split_policy is not None and split_policy != derived["split"]["policy"]:
                     raise ValueError("Inherited split policy override conflict")
                 split_policy = derived["split"]["policy"]
+        if _description is not None:
+            account = account_columns(csv_path, frame, roles=roles, composition=(derived or {}).get("composition"))
+            _description["column_account"] = account
+            plan["unresolved"].extend(account["questions"])
         if task not in TASKS:
             raise ValueError("Unsupported task")
         if covariates is not None and task != "forecasting":
             raise ValueError("Covariate declarations require forecasting")
         if type(seed) is not int or type(allow_irregular) is not bool or not 0 <= missing_rate < 1:
             raise ValueError("Invalid seed, time interpretation or missing rate")
-        if roles is None:
+        if roles is None or not roles.get("feature_cols"):
             plan["unresolved"].append(
                 "Confirm sample/entity, time, ordered feature and label/target roles; see column candidates"
             )

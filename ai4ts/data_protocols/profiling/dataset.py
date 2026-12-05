@@ -19,7 +19,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from ..contracts.constants import CLAF_TARGET_SYMBOL, COL_NAME_SAMPLE_ID, COL_NAME_TIMESTAMP, RESERVED_COLUMNS
+from .column_account import protocol_profile_roles
 
 
 @dataclass
@@ -204,27 +204,13 @@ def analyze_dataset(
     if df.empty:
         raise ValueError("CSV must contain data")
 
-    # Detect column roles
-    hints = context.get("role_hints", {}) if context else {}
-    sample_id_col = hints.get("sample_id_col", COL_NAME_SAMPLE_ID if COL_NAME_SAMPLE_ID in df.columns else None)
-    timestamp_col = hints.get("timestamp_col", COL_NAME_TIMESTAMP if COL_NAME_TIMESTAMP in df.columns else None)
-
-    label_col = None
-    for col in df.columns:
-        if CLAF_TARGET_SYMBOL in col:
-            label_col = col
-            break
-
-    reserved = RESERVED_COLUMNS | {sample_id_col, timestamp_col, label_col}
-    feature_cols = [
-        c
-        for c in df.columns
-        if c not in reserved and (c in categorical_columns or pd.api.types.is_numeric_dtype(df[c]))
-    ]
-    if schema_mapping is not None:
-        schema = SchemaMapping(**schema_mapping) if isinstance(schema_mapping, dict) else schema_mapping
-        sample_id_col, timestamp_col, label_col = schema.sample_id_col, schema.timestamp_col, schema.label_col
-        feature_cols = list(schema.feature_cols)
+    if schema_mapping is None:
+        schema_mapping = protocol_profile_roles(
+            df, context.get("role_hints", {}) if context else {}, categorical_columns
+        )
+    schema = SchemaMapping(**schema_mapping) if isinstance(schema_mapping, dict) else schema_mapping
+    sample_id_col, timestamp_col, label_col = schema.sample_id_col, schema.timestamp_col, schema.label_col
+    feature_cols = list(schema.feature_cols)
     roles = [c for c in (sample_id_col, timestamp_col, label_col) if c is not None]
     selected = roles + feature_cols
     if len(set(selected)) != len(selected) or not set(selected).issubset(df.columns) or not feature_cols:

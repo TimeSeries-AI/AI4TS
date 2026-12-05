@@ -58,7 +58,7 @@ class TimePlanCommand(OptionalJsonCommand):
         ["imputation", "classification", "forecasting", "clustering", "anomaly_detection", "representation"]
     ),
 )
-@click.option("--sample_id", default=None)
+@click.option("--sample_id", "--sample-id", default=None)
 @click.option("--timestamp", default=None)
 @click.option("--features", default=None, help="Confirmed comma-separated ordered numeric features")
 @click.option("--label", default=None)
@@ -132,9 +132,9 @@ def data_plan(
             "sample_id_col": sample_id,
             "timestamp_col": timestamp,
             "label_col": label,
-            "feature_cols": [c.strip() for c in features.split(",")],
+            "feature_cols": [c.strip() for c in features.split(",")] if features is not None else None,
         }
-        if features is not None
+        if any(item is not None for item in (features, sample_id, timestamp, label))
         else None
     )
     if reshape_result is not None or merge_result is not None:
@@ -178,9 +178,11 @@ def data_plan(
             from ai4ts.data_protocols.temporal.sources import declaration
         except ImportError as error:
             raise click.ClickException("Installed AI4TS lacks ingestion plans; install matching packages") from error
+        description = {}
         plan = create_ingestion_plan(
             source,
             task,
+            _description=description,
             roles=roles,
             split_policy=split_policy,
             window_size=window_size,
@@ -196,11 +198,11 @@ def data_plan(
             covariates=declaration(covariates) if covariates is not None else None,
             **results,
         )
-        return plan, handoff or input_notices(source, plan.get("source", {}).get("sha256"), **results)
+        return plan, description, handoff or input_notices(source, plan.get("source", {}).get("sha256"), **results)
 
     def write_plan(selection=None):
-        plan, notices = make_plan(selection)
-        return dict(save_plan(plan, output_path), **notices)
+        plan, description, notices = make_plan(selection)
+        return dict(save_plan(plan, output_path, description), **notices)
 
     if time_requested or merge_result is not None:
 
@@ -229,7 +231,7 @@ def data_plan(
         return emit_json_result(write_plan, keep_plan_exit=True)
 
     try:
-        plan, notices = make_plan()
+        plan, description, notices = make_plan()
     except click.UsageError as error:
         if temporal_result is None and reshape_result is None:
             raise
@@ -239,25 +241,26 @@ def data_plan(
     def write_legacy_plan():
         from ai4ts.data_protocols.preparation.plan_files import write_ingestion_plan
 
-        output = write_ingestion_plan(plan, output_path, legacy=True)
+        output = write_ingestion_plan(plan, output_path, legacy=True, description=description)
         return dict(
             status=plan["status"],
             plan=str(output / "plan.json"),
             unresolved=plan["unresolved"],
             errors=plan["errors"],
+            **description,
             **notices,
         )
 
     return emit_json_result(write_legacy_plan, keep_plan_exit=True)
 
 
-def save_plan(plan, output_path):
+def save_plan(plan, output_path, description):
     """Create a new plan directory and return its bounded JSON summary."""
     from ai4ts.data_protocols.preparation.plan_files import write_ingestion_plan
 
-    output = write_ingestion_plan(plan, output_path)
+    output = write_ingestion_plan(plan, output_path, description=description)
     if summary_requested():
-        return dict(_plan_summary(plan, output / "plan.json"), preview=str(output / "preview.md"))
+        return dict(_plan_summary(plan, output / "plan.json"), preview=str(output / "preview.md"), **description)
     return {
         "status": plan["status"],
         "plan": str(output / "plan.json"),
@@ -266,6 +269,7 @@ def save_plan(plan, output_path):
         "errors": plan["errors"],
         "time_selection": plan.get("time_selection"),
         "next_step": plan.get("next_step"),
+        **description,
     }
 
 
@@ -307,7 +311,19 @@ def data_plan_summary(plan_path):
         from ai4ts.data_protocols.preparation.plan_files import read_ingestion_plan
 
         plan = read_ingestion_plan(plan_path)
-        return _plan_summary(plan, plan_path.absolute())
+        result = _plan_summary(plan, plan_path.absolute())
+        account_path = plan_path.with_name("column-account.json")
+        if account_path.is_file():
+            from ai4ts.data_protocols.temporal.sources import declaration
+
+            account = declaration(account_path)
+            if account.get("plan_sha256") != plan["sha256"]:
+                raise ValueError(
+                    "The column account belongs to a different plan. Restore the matching column-account.json "
+                    "to describe the source for this plan."
+                )
+            result["column_account"] = account["column_account"]
+        return result
 
     click.get_current_context().meta["json_summary"] = True
     emit_json_result(action, keep_plan_exit=True)

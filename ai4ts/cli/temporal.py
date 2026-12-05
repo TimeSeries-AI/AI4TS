@@ -7,6 +7,7 @@ import click
 
 from .derived_input import input_notices, resolve_input
 from .json_output import JsonCommandGroup, detail_option, emit_json_result, json_option
+from .source_account import describe_csv, describe_result
 
 
 @click.group(name="temporal", cls=JsonCommandGroup, help="Explicit physical-time preparation; no imputation or models")
@@ -16,21 +17,35 @@ def temporal():
 
 @temporal.command("compose", help="Compose UTC timestamps and preserve source rows")
 @json_option
+@detail_option
 @click.option("--input", "sources", multiple=True, required=True, type=click.Path(exists=True, dir_okay=False))
 @click.option("--date-parts", help="Column names in year,month,day,hour[,minute[,second]] order")
 @click.option("--timestamp-column", help="Existing timestamp column to normalize")
-@click.option("--sample-id", help="Entity column for duplicate checks with --timestamp-column")
+@click.option("--sample-id", help="Confirmed entity column for duplicate checks")
+@click.option("--source-entity", help="New column identifying each source as a separate series")
+@click.option("--single-series", is_flag=True, help="Confirm that all sources share one timeline")
 @click.option("--timezone", help="IANA timezone for naive timestamps and date parts")
 @click.option("--timestamp", help="Output column name (defaults to the existing timestamp column or 'timestamp')")
 @click.option("--output", required=True, type=click.Path())
-def compose(sources, date_parts, timestamp_column, sample_id, timezone, timestamp, output):
+def compose(
+    sources, date_parts, timestamp_column, sample_id, source_entity, single_series, timezone, timestamp, output
+):
     def action():
         from ai4ts.data_protocols.temporal.date_parts import compose_date_parts
 
         parts = [part.strip() for part in date_parts.split(",")] if date_parts is not None else None
-        return compose_date_parts(
-            sources, parts, timezone, timestamp, output, timestamp_column=timestamp_column, sample_id=sample_id
+        value = compose_date_parts(
+            sources,
+            parts,
+            timezone,
+            timestamp,
+            output,
+            timestamp_column=timestamp_column,
+            sample_id=sample_id,
+            source_entity=source_entity,
+            single_series=single_series,
         )
+        return describe_result(value)
 
     emit_json_result(action)
 
@@ -92,7 +107,7 @@ def plan(**args):
             **{key: path for key, path in results.items() if path is not None},
         )
         output = write_temporal_plan(value, args["output"])
-        return dict(
+        summary = dict(
             status=value["status"],
             plan=str(output / "plan.json"),
             preview=str(output / "preview.md"),
@@ -103,6 +118,9 @@ def plan(**args):
             producer=value["producer"],
             **input_notices(input_path, value.get("source", {}).get("sha256"), **results),
         )
+        if "source" in value:
+            return describe_csv(summary, input_path, value.get("roles") or roles)
+        return summary
 
     emit_json_result(action)
 
@@ -132,6 +150,6 @@ def inspect(result_path, seconds):
     def action():
         from ai4ts.data_protocols.temporal.results import inspect_temporal_result
 
-        return inspect_temporal_result(result_path, timeout=seconds)
+        return describe_result(inspect_temporal_result(result_path, timeout=seconds))
 
     emit_json_result(action)

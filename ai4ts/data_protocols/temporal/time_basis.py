@@ -13,8 +13,9 @@ import pandas as pd
 
 from ..contracts.fingerprints import content_sha256
 from ..contracts.limits import REDUCE_TIME_INPUT, temporal_limit_remedy
-from ..preparation.ingestion_plans import COMPOSE_TIME_COMMAND, inspect_csv
+from ..preparation.ingestion_plans import COMPOSE_TIME_COMMAND, _inspect_csv, inspect_csv
 from ..preparation.registry import file_sha256
+from ..profiling.column_account import account_columns
 from .plans import create_temporal_plan
 from .sources import Clarification, _source
 
@@ -90,6 +91,7 @@ def preview_time_basis(
     reshape_result=None,
     merge_result=None,
     _plan_snapshot=False,
+    _description=None,
 ):
     """Preview physical intervals and optional fixed-grid support without producing data.
 
@@ -132,10 +134,9 @@ def preview_time_basis(
         ],
     }
     try:
-        facts = inspect_csv(
-            csv_path,
-            date_parts=not _plan_snapshot,
-            _cell_remedy=temporal_limit_remedy(REDUCE_TIME_INPUT, temporal_result),
+        remedy = temporal_limit_remedy(REDUCE_TIME_INPUT, temporal_result)
+        facts, frame = _inspect_csv(
+            csv_path, date_parts=not _plan_snapshot, cell_remedy=remedy, legacy=_plan_snapshot, roles=roles
         )
         value["source"] = facts
         derived = _derived(csv_path, roles, temporal_result, reshape_result, merge_result)
@@ -143,6 +144,25 @@ def preview_time_basis(
             roles = derived["roles"]
             value["derived_reference"] = derived["reference"]
             value["inherited_split"] = derived["split"]
+        if not _plan_snapshot or _description is not None:
+            if derived and roles and not roles.get("sample_id_col"):
+                entity = derived.get("role_hints", {}).get("sample_id_col")
+                if entity is not None:
+                    roles = dict(roles, sample_id_col=entity)
+            if derived and not _plan_snapshot:
+                facts = inspect_csv(
+                    csv_path, _roles=roles, _composition=derived.get("composition"), _cell_remedy=remedy
+                )
+                value["source"] = facts
+            account = (
+                account_columns(csv_path, frame, roles=roles, composition=(derived or {}).get("composition"))
+                if _plan_snapshot
+                else facts["column_account"]
+            )
+            if _description is not None:
+                _description["column_account"] = account
+            if account["questions"]:
+                raise Clarification(" ".join(account["questions"]))
         if not roles or not roles.get("feature_cols"):
             raise Clarification(
                 f"Confirm entity, timestamp and ordered feature roles or use {COMPOSE_TIME_COMMAND} for date parts"

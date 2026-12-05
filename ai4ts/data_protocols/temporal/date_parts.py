@@ -66,7 +66,19 @@ def _normalize_timestamp(raw, zone):
     return stamp.tz_convert("UTC").as_unit("ns").isoformat().removesuffix("+00:00") + "Z"
 
 
-def _compose(sources, date_parts, zone_name, timestamp, emit, *, timestamp_column=None, sample_id=None):
+def _compose(
+    sources,
+    date_parts,
+    zone_name,
+    timestamp,
+    emit,
+    *,
+    timestamp_column=None,
+    sample_id=None,
+    source_entity=None,
+    single_series=False,
+    verifying=False,
+):
     if (date_parts is None) == (timestamp_column is None):
         raise ValueError("Provide exactly one of --date-parts and --timestamp-column")
     if date_parts is not None:
@@ -78,8 +90,6 @@ def _compose(sources, date_parts, zone_name, timestamp, emit, *, timestamp_colum
             or (len(date_parts) > 4 and not date_parts[-1])
         ):
             raise ValueError("Declare distinct year,month,day,hour[,minute[,second]] columns in that order")
-        if sample_id is not None:
-            raise ValueError("--sample-id requires --timestamp-column")
         if not zone_name:
             raise ValueError("Declare --timezone for naive date parts")
     if not isinstance(timestamp, str) or not timestamp.strip():
@@ -89,6 +99,11 @@ def _compose(sources, date_parts, zone_name, timestamp, emit, *, timestamp_colum
     except (ValueError, ZoneInfoNotFoundError) as error:
         raise ValueError(f"Unknown IANA timezone: {zone_name}") from error
 
+    if sum((sample_id is not None, source_entity is not None, bool(single_series))) > 1:
+        raise ValueError(
+            "Composition needs one entity interpretation to keep observations on their timeline. "
+            "Use only one of --sample-id, --source-entity or --single-series."
+        )
     bindings, header, seen = [], None, set()
     seen_times = set()
     total_rows = total_bytes = 0
@@ -119,12 +134,16 @@ def _compose(sources, date_parts, zone_name, timestamp, emit, *, timestamp_colum
                 else:
                     if timestamp_column not in header:
                         raise ValueError(f"Set --timestamp-column to a source header; {timestamp_column!r} is missing")
-                    if sample_id is not None and (sample_id not in header or sample_id == timestamp_column):
-                        raise ValueError("Set --sample-id to an entity column distinct from --timestamp-column")
                     time_index = header.index(timestamp_column)
-                    entity_index = header.index(sample_id) if sample_id is not None else None
                     output_header = header.copy()
                     output_header[time_index] = timestamp
+                if sample_id is not None and (sample_id not in header or sample_id == timestamp_column):
+                    raise ValueError("Set --sample-id to a source entity column distinct from the timestamp")
+                entity_index = header.index(sample_id) if sample_id is not None else None
+                if source_entity is not None:
+                    if not source_entity.strip() or source_entity in output_header:
+                        raise ValueError("Use --source-entity with a new nonempty column name to preserve source data")
+                    output_header.append(source_entity)
                 emit(output_header)
             elif current != header:
                 raise ValueError(f"Composition inputs must have exactly the same ordered columns: {path}")
@@ -140,18 +159,25 @@ def _compose(sources, date_parts, zone_name, timestamp, emit, *, timestamp_colum
                 )
                 try:
                     if timestamp_column is None:
-                        row.append(_utc_timestamp(((part, row[i]) for part, i in indices), zone))
+                        value = _utc_timestamp(((part, row[i]) for part, i in indices), zone)
+                        row.append(value)
                     else:
                         value = _normalize_timestamp(row[time_index], zone)
-                        entity = row[entity_index] if entity_index is not None else None
+                        row[time_index] = value
+                    entity = row[entity_index] if entity_index is not None else None
+                    if source_entity is not None:
+                        entity = str(len(bindings) + 1)
+                        row.append(entity)
+                    if sample_id is not None or source_entity is not None or single_series:
+                        if entity == "" and not verifying:
+                            raise ValueError("Entity value is empty. Restore it to keep the row on its source timeline")
                         key = (entity, value)
                         if key in seen_times:
                             raise ValueError(
-                                f"Duplicate composition timestamp {value} in entity {entity!r}; "
-                                "resolve the duplicate in the source CSVs or confirm the entity column with --sample-id"
+                                f"Duplicate composition timestamp {value} in entity {entity!r}. "
+                                "A timeline needs one row per instant. Resolve the listed observations in the source."
                             )
                         seen_times.add(key)
-                        row[time_index] = value
                 except (ValueError, OverflowError) as error:
                     raise ValueError(f"{path.name}, source row {total_rows - start - 1}: {error}") from error
                 emit(row)
@@ -167,6 +193,12 @@ def _compose(sources, date_parts, zone_name, timestamp, emit, *, timestamp_colum
         if timestamp_column is None
         else {"timestamp_column": timestamp_column, "sample_id_col": sample_id}
     )
+    if sample_id is not None:
+        clock["sample_id_col"] = sample_id
+    if source_entity is not None:
+        clock.update(source_entity=source_entity, sample_id_col=source_entity)
+    if single_series:
+        clock["single_series"] = True
     return dict(
         schema=SCHEMA,
         status="success",
@@ -179,7 +211,16 @@ def _compose(sources, date_parts, zone_name, timestamp, emit, *, timestamp_colum
 
 
 def compose_date_parts(
-    sources, date_parts=None, timezone=None, timestamp=None, output=None, *, timestamp_column=None, sample_id=None
+    sources,
+    date_parts=None,
+    timezone=None,
+    timestamp=None,
+    output=None,
+    *,
+    timestamp_column=None,
+    sample_id=None,
+    source_entity=None,
+    single_series=False,
 ):
     """Write a new time-composition result with a compact, lossless row map."""
     from .artifacts import write_json
@@ -203,6 +244,8 @@ def compose_date_parts(
                 csv.writer(stream).writerow,
                 timestamp_column=timestamp_column,
                 sample_id=sample_id,
+                source_entity=source_entity,
+                single_series=single_series,
             )
         enforce_limit(data.stat().st_size, MAX_CSV_BYTES, "Composed CSV", "bytes", REDUCE_SOURCE)
         result["derived_sha256"] = file_sha256(data)
@@ -230,10 +273,12 @@ def _response(result, root):
         for option, field in (
             ("--timezone", "timezone"),
             ("--timestamp", "timestamp_col"),
-            ("--sample-id", "sample_id_col"),
+            ("--source-entity" if result.get("source_entity") else "--sample-id", "sample_id_col"),
         ):
             if result[field] is not None:
                 args.extend((option, result[field]))
+        if result.get("single_series"):
+            args.append("--single-series")
         response["command"] = join([*args, "--output", str(root), "--json"])
     return response
 
@@ -258,7 +303,10 @@ def verify_date_parts(root, data, saved):
             saved["timestamp_col"],
             require_row,
             timestamp_column=saved.get("timestamp_column"),
-            sample_id=saved.get("sample_id_col"),
+            sample_id=None if saved.get("source_entity") else saved.get("sample_id_col"),
+            source_entity=saved.get("source_entity"),
+            single_series=saved.get("single_series", False),
+            verifying=True,
         )
         if next(reader, None) is not None:
             raise ValueError("Composition output has extra rows")

@@ -164,7 +164,12 @@ def time_basis(**args):
             drop_columns=(args["drop_columns"].split(",") if args["drop_columns"] else None),
             **results,
         )
+        account = value.get("source", {}).get("column_account")
         notices = handoff or input_notices(input_path, value.get("source", {}).get("sha256"), **results)
+        if account:
+            notices = dict(notices, column_account=account)
+            if value["status"] == "needs_clarification" and account["questions"]:
+                value["unresolved"] = account["questions"]
         if notices:
             value.pop("sha256")
             value.update(notices)

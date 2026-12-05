@@ -7,6 +7,7 @@ import click
 
 from .json_output import detail_option, emit_json_result, json_option
 from .reshape import ReshapeGroup
+from .source_account import describe_result
 
 
 @click.group(name="merge", cls=ReshapeGroup, help="Explicit exact-time joins of two to four wide sources; no models")
@@ -30,6 +31,7 @@ def merge():
 @click.option("--output", required=True, type=click.Path())
 def plan(sources, join, primary, entity_meaning, single_series, preserve_split, output):
     def action():
+        from ai4ts.data_protocols.preparation.ingestion_plans import inspect_csv
         from ai4ts.data_protocols.tabular.merge import create_merge_plan
         from ai4ts.data_protocols.tabular.plan_files import write_merge_plan
         from ai4ts.data_protocols.temporal.sources import declaration
@@ -39,7 +41,14 @@ def plan(sources, join, primary, entity_meaning, single_series, preserve_split, 
             raise ValueError('Sources JSON must contain only "sources"')
         value = create_merge_plan(declared["sources"], join, primary, entity_meaning, single_series, preserve_split)
         folder = write_merge_plan(value, output)
+        accounts = {}
+        if value["status"] == "ready":
+            for binding, source in zip(value["sources"], declared["sources"], strict=True):
+                roles = dict(binding["roles"], drop_columns=source.get("drop_columns"))
+                facts = inspect_csv(source["path"], _roles=roles)
+                accounts[binding["source_id"]] = facts["column_account"]
         return {
+            "column_accounts": accounts,
             "status": value["status"],
             "plan": str(folder / "plan.json"),
             "preview": str(folder / "preview.md"),
@@ -77,6 +86,6 @@ def inspect(result_path, seconds):
     def action():
         from ai4ts.data_protocols.tabular.merge import inspect_merge_result
 
-        return inspect_merge_result(result_path, timeout=seconds)
+        return describe_result(inspect_merge_result(result_path, timeout=seconds))
 
     emit_json_result(action)

@@ -10,21 +10,22 @@ from ..contracts.fingerprints import content_sha256
 from .ingestion_preview import render_ingestion_preview
 
 
-def write_ingestion_plan(plan, output_path, *, legacy=False):
+def write_ingestion_plan(plan, output_path, *, legacy=False, description=None):
+    from ..temporal.artifacts import write_json
+
     if legacy:
         output = Path(output_path)
         output.mkdir(parents=True, exist_ok=False)
         (output / "plan.json").write_text(json.dumps(plan, indent=2, ensure_ascii=False, allow_nan=False) + "\n")
         (output / "preview.md").write_text(render_ingestion_preview(plan))
-        return output
-
-    from ..temporal.artifacts import write_json
-
-    output = Path(output_path).absolute()
-    output.mkdir(parents=True, exist_ok=False)
-    write_json(output / "plan.json", plan)
-    with (output / "preview.md").open("x", encoding="utf-8") as stream:
-        stream.write(render_ingestion_preview(plan))
+    else:
+        output = Path(output_path).absolute()
+        output.mkdir(parents=True, exist_ok=False)
+        write_json(output / "plan.json", plan)
+        with (output / "preview.md").open("x", encoding="utf-8") as stream:
+            stream.write(render_ingestion_preview(plan))
+    if description:
+        write_json(output / "column-account.json", {"plan_sha256": plan["sha256"], **description})
     return output
 
 

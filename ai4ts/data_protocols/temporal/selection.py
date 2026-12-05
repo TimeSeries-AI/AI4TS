@@ -118,7 +118,7 @@ def _selection(csv_path, supplied, preview, arguments):
     return record
 
 
-def create_time_selection_plan(csv_path, supplied, legacy_arguments):
+def create_time_selection_plan(csv_path, supplied, legacy_arguments, *, _description=None):
     """Compose a v2 decision with the unchanged v1 split/window implementation."""
     from ..preparation.ingestion_plans import create_ingestion_plan
 
@@ -154,6 +154,7 @@ def create_time_selection_plan(csv_path, supplied, legacy_arguments):
             reshape_result=request.get("reshape_result"),
             merge_result=request.get("merge_result"),
             _plan_snapshot=True,
+            _description=_description,
             **candidate,
         )
         value["time_preview"] = preview
@@ -197,7 +198,7 @@ def create_time_selection_plan(csv_path, supplied, legacy_arguments):
         else:
             arguments = {key: item for key, item in request.items() if key != "time_selection"}
             arguments["allow_irregular"] = index
-            value = create_ingestion_plan(csv_path, **arguments)
+            value = create_ingestion_plan(csv_path, **arguments, _description=_description)
             value.update(version=2, time_selection=selected, time_preview=preview)
             value["request"]["time_selection"] = selected
     except Clarification as error:

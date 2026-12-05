@@ -128,7 +128,7 @@ def create_reshape_plan(
     try:
         if Path(csv_path).is_symlink():
             raise ValueError("Source symlinks are unsupported")
-        initial = inspect_csv(csv_path)
+        initial = inspect_csv(csv_path, _legacy=True)
         plan["source"] = initial
         prior = declaration(confirmed_plan) if confirmed_plan is not None else None
         if prior:
