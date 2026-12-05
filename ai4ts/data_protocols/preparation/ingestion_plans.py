@@ -74,6 +74,7 @@ def inspect_csv(
     _legacy=False,
     _roles=None,
     _composition=None,
+    _task=None,
 ):
     """Inspect a UTF-8 wide CSV and return bounded role evidence without confirming it.
 
@@ -99,6 +100,7 @@ def inspect_csv(
         legacy=_legacy,
         roles=_roles,
         composition=_composition,
+        task=_task,
     )
     return facts
 
@@ -112,6 +114,7 @@ def _inspect_csv(
     legacy=False,
     roles=None,
     composition=None,
+    task=None,
 ):
     path = Path(csv_path)
     size = path.stat().st_size
@@ -130,7 +133,7 @@ def _inspect_csv(
     if legacy:
         facts["candidates"] = _legacy_candidates(frame, columns, date_parts)
     else:
-        account = account_columns(path, frame, roles=roles, composition=composition)
+        account = account_columns(path, frame, roles=roles, composition=composition, task=task)
         facts["column_account"] = account
         facts["candidates"] = {
             name: {"role": item["role"], "reason": item["reason"]} for name, item in account["columns"].items()
@@ -327,7 +330,15 @@ def create_ingestion_plan(
                     raise ValueError("Inherited split policy override conflict")
                 split_policy = derived["split"]["policy"]
         if _description is not None:
-            account = account_columns(csv_path, frame, roles=roles, composition=(derived or {}).get("composition"))
+            account = account_columns(
+                csv_path,
+                frame,
+                roles=roles,
+                composition=(derived or {}).get("composition"),
+                task=task,
+                # An explicit split policy states how rows are ordered in time; only its absence is asked about.
+                row_order=split_policy is not None,
+            )
             _description["column_account"] = account
             plan["unresolved"].extend(account["questions"])
         if task not in TASKS:

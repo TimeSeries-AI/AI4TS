@@ -63,7 +63,9 @@ def data_profile(input_path, temporal_result, task, sample_id, timestamp):
             context = temporal_context(reference["temporal_result"], source)
             supplied = {**context.get("role_hints", {}), **supplied}
         bound = (context or {}).get("roles")
-        facts = inspect_csv(source, _roles=bound or supplied, _composition=(context or {}).get("composition"))
+        facts = inspect_csv(
+            source, _roles=bound or supplied, _composition=(context or {}).get("composition"), _task=task
+        )
         account = facts["column_account"]
         value = describe({"schema": "ai4ts-data-profile-v1", "status": "success"}, account)
         if account["questions"]:

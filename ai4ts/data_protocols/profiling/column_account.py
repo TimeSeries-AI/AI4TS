@@ -21,6 +21,20 @@ DATE_PARTS = {
     "second": (0, 59),
 }
 COMPOSE_TIME_COMMAND = "ai4ts-cli data temporal compose"
+TEMPORAL_TASKS = {"forecasting", "imputation", "anomaly_detection"}
+_MONTHS = r"(?i)\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b"
+
+
+def _time_like(values):
+    """Text that looks like a time value in an undeclared format: a hint, never a role."""
+    text = values[values.ne("")]
+    if text.empty or text.nunique() < max(2, len(text) // 2):
+        return False
+    # Two date separators, a clock time or a month name; a single separator is just a decimal number.
+    dated = text.str.contains(r"\d{1,4}-\d{1,2}-\d{1,4}|\d{1,4}/\d{1,2}/\d{1,4}|\d{1,4}\.\d{1,2}\.\d{1,4}")
+    dated |= text.str.contains(r"\b\d{1,2}:\d{2}\b")
+    shaped = text.str.contains(r"\d") & (dated | text.str.contains(_MONTHS))
+    return shaped.mean() >= 0.9
 
 
 def _clock(values):
@@ -70,7 +84,7 @@ def _long_layouts(raw, clock, numeric, distinct):
     ]
 
 
-def account_columns(csv_path, frame=None, *, roles=None, composition=None):
+def account_columns(csv_path, frame=None, *, roles=None, composition=None, task=None, row_order=False):
     """Describe literal CSV evidence, optional confirmed roles and verified composition row ranges."""
     raw = pd.read_csv(csv_path, dtype=str, keep_default_na=False, encoding="utf-8-sig")
     if frame is None:
@@ -179,6 +193,12 @@ def account_columns(csv_path, frame=None, *, roles=None, composition=None):
             reason = "One distinct value per source." if separates else "The column and timestamp together are unique."
         elif roles.get("feature_cols") is not None:
             role, reason = "excluded", "Outside the declared feature and special roles."
+        elif name not in numeric and _time_like(item):
+            role = "excluded"
+            reason = (
+                "Text that may be a clock in an undeclared format. If it is, declare its reading with "
+                f"{COMPOSE_TIME_COMMAND} --timestamp-column {name} --timestamp-format FORMAT."
+            )
         elif name in numeric:
             role, reason = "feature_cols", "Numeric values are eligible measurements."
         else:
@@ -224,6 +244,17 @@ def account_columns(csv_path, frame=None, *, roles=None, composition=None):
                 f"How should {name!r} be read as time? It fits {'; '.join(readings)}. "
                 f"Confirm one with `{command}`; if it is not a clock, declare it as a measurement."
             )
+    unclocked = clock is None and not declared_time and not timestamp_rules and not date_parts
+    if task in TEMPORAL_TASKS and unclocked and not row_order:
+        maybe = [name for name, item in columns.items() if "may be a clock" in item["reason"]]
+        questions.append(
+            f"No column was read as a clock for {task}. Name the time column and record its reading with "
+            f"`{COMPOSE_TIME_COMMAND} --timestamp-column COLUMN`"
+            + (f" (possible clocks: {', '.join(maybe)})" if maybe else "")
+            + ", or confirm that rows are in time order at a regular interval by planning with an explicit "
+            "`--split_policy` (row_order, chronological or entity_chronological). Positions then stand in for time, "
+            "and gaps, irregular sampling and calendar effects cannot be detected."
+        )
     if layouts:
         alternatives = ", ".join("/".join(layout["key_columns"]) for layout in layouts)
         questions.append(

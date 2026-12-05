@@ -111,3 +111,27 @@ def test_column_account_asks_for_a_non_iso_reading(tmp_path, rows, expected):
     assert envelope["status"] == "needs_input" and "clock" in account["timestamp_rules"]
     assert account["columns"]["clock"]["role"] == "timestamp_col"
     assert any(expected in question for question in account["questions"]), account["questions"]
+
+
+def test_temporal_tasks_ask_when_no_column_is_a_clock(tmp_path):
+    from ai4ts.data_protocols.profiling.column_account import account_columns
+
+    source = tmp_path / "steps.csv"
+    source.write_text("units,temp\n1,20\n2,21\n3,22\n")
+    asked = _run("data", "profile", "--input", source, "--task", "forecasting")
+    question = " ".join(asked["data"]["column_account"]["questions"])
+    assert asked["status"] == "needs_input" and "--split_policy" in question and "gaps" in question
+    assert _run("data", "profile", "--input", source)["status"] == "ok"
+    assert account_columns(source, task="imputation", row_order=True)["questions"] == []
+
+
+def test_month_names_are_read_and_unknown_time_like_text_is_flagged(tmp_path):
+    named = tmp_path / "named.csv"
+    named.write_text("when,units\n30-Dec-2026 17:00,1\n30-Dec-2026 18:00,2\n")
+    account = _run("data", "profile", "--input", named)["data"]["column_account"]
+    assert account["timestamp_rules"] == {"when": [{"format": "%d-%b-%Y %H:%M"}]}
+    odd = tmp_path / "odd.csv"
+    odd.write_text("when,units\n30.12.26 5pm,1\n30.12.26 6pm,2\n30.12.26 7pm,3\n")
+    account = _run("data", "profile", "--input", odd, "--task", "anomaly_detection")["data"]["column_account"]
+    assert "may be a clock" in account["columns"]["when"]["reason"]
+    assert any("possible clocks: when" in question for question in account["questions"])

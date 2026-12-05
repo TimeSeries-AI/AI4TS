@@ -17,6 +17,7 @@ _DATES = [
     *(f"%Y{sep}%m{sep}%d" for sep in "/."),
     *(f"%d{sep}%m{sep}%Y" for sep in "/.-"),
     *(f"%m{sep}%d{sep}%Y" for sep in "/.-"),
+    *("%d-%b-%Y", "%d %b %Y", "%b %d %Y", "%b %d, %Y", "%d %B %Y", "%B %d, %Y"),
 ]
 _TIMES = ("", " %H:%M", " %H:%M:%S", "T%H:%M:%S")
 FORMATS = [date + time for date, time in product(_DATES, _TIMES)]
