@@ -8,6 +8,7 @@ import json
 import numpy as np
 import pytest
 
+from ai4ts.data_protocols.preparation.registry import file_sha256
 from ai4ts.evaluation.samples import create_plan
 
 
@@ -48,10 +49,10 @@ def test_chronological_purge_keeps_test_and_is_seed_independent(tmp_path, task):
     assert plan["split_basis"] == "timeline chronological"
     assert plan["stratification"] == "none"
     assert plan["window_length"] == 4
-    assert plan["purged"] == [50, 51, 52, 80, 81, 82]
+    assert plan["purged"] == [*range(50, 57), *range(80, 87)]
     assert plan["roles"] == {
-        "train": list(range(83, 200)),
-        "val": list(range(53, 80)),
+        "train": list(range(87, 200)),
+        "val": list(range(57, 80)),
         "test": list(range(50)),
     }
     assert create_plan(path, task, seed=7, test_fraction=0.25)["roles"] == plan["roles"]
@@ -63,20 +64,35 @@ def test_supplied_split_refuses_overlap_and_carves_validation(tmp_path):
     with pytest.raises(ValueError, match="train and test windows overlap"):
         create_plan(path, "classification")
 
-    # A shuffled list may contain disjoint train/test windows, including test before train.
     path = window_source(
         tmp_path,
-        **{**columns, "starts": [i if i < 50 else i + 3 for i in range(200)]},
-        split=["test"] * 50 + ["train"] * 150,
+        **{**columns, "starts": [i if i < 150 else i + 3 for i in range(200)]},
+        split=["train"] * 150 + ["test"] * 50,
     )
     plan = create_plan(path, "classification")
     assert plan["split_basis"] == "provided train/test"
     assert plan["roles"] == {
-        "train": list(range(50, 167)),
-        "val": list(range(170, 200)),
-        "test": list(range(50)),
+        "train": list(range(113)),
+        "val": list(range(120, 146)),
+        "test": list(range(150, 200)),
     }
-    assert plan["purged"] == [167, 168, 169]
+    assert plan["purged"] == [*range(113, 120), *range(146, 150)]
+
+    # A round-five plan could hold out a disjoint historical test block.
+    from ai4ts.evaluation.samples import validate_source
+
+    reverse = window_source(
+        tmp_path,
+        **{**columns, "starts": [i if i < 50 else i + 3 for i in range(200)]},
+        split=["test"] * 50 + ["train"] * 150,
+    )
+    with pytest.raises(ValueError, match="test windows precede training"):
+        create_plan(reverse, "classification")
+    plan.pop("embargo")
+    plan["source_sha256"] = file_sha256(reverse)
+    plan["roles"] = {"train": list(range(50, 167)), "val": list(range(170, 200)), "test": list(range(50))}
+    plan["purged"] = [167, 168, 169]
+    validate_source(reverse, plan)
 
 
 @pytest.mark.parametrize("preset", [False, True])
@@ -95,6 +111,42 @@ def test_timeline_must_belong_to_one_entity(tmp_path, preset):
     assert not plan["purged"]
     roles = [{groups[i] for i in indices} for indices in plan["roles"].values()]
     assert len(set.union(*roles)) == sum(map(len, roles))
+
+
+@pytest.mark.parametrize("embargo", [None, 4, 11])
+def test_embargo_is_measured_from_the_previous_windows_end(tmp_path, embargo):
+    from ai4ts.evaluation.samples import validate_source
+
+    starts = [*range(100), *range(200, 300)]
+    source = window_source(tmp_path, timelines=["a"] * 100 + ["b"] * 100, starts=starts)
+    plan = create_plan(source, "classification", embargo=embargo)
+    gap = 4 if embargo is None else embargo
+    assert plan["embargo"] == gap
+    for timeline in (range(100), range(100, 200)):
+        for earlier, later in (("train", "val"), ("val", "test"), ("train", "test")):
+            first = min(starts[i] for i in plan["roles"][later] if i in timeline)
+            last = max(starts[i] for i in plan["roles"][earlier] if i in timeline)
+            assert first - (last + plan["window_length"]) >= gap
+    validate_source(source, plan)
+
+
+@pytest.mark.parametrize("embargo", [-1, 0, 3, 4.5, True])
+def test_embargo_refuses_a_gap_below_the_window_length(tmp_path, embargo):
+    source = window_source(tmp_path, timelines=["a"] * 200, starts=list(range(200)))
+    with pytest.raises(ValueError, match="serially correlated") as error:
+        create_plan(source, "classification", embargo=embargo)
+    assert "4" in error.value.fix
+
+
+def test_round_five_plan_with_no_embargo_still_verifies(tmp_path):
+    from ai4ts.evaluation.samples import validate_source
+
+    source = window_source(tmp_path, timelines=["a"] * 200, starts=list(reversed(range(200))))
+    plan = create_plan(source, "classification", validation_fraction=0.2, test_fraction=0.25)
+    plan.pop("embargo", None)
+    plan["purged"] = [50, 51, 52, 80, 81, 82]
+    plan["roles"] = {"train": list(range(83, 200)), "val": list(range(53, 80)), "test": list(range(50))}
+    validate_source(source, plan)
 
 
 def test_short_timelines_require_nonempty_roles_overall(tmp_path):
@@ -123,7 +175,7 @@ def test_overlapping_windows_plan_split_and_evaluate(tmp_path):
     plan = create_plan(path, "classification", test_fraction=0.25)
     validate_source(path, plan)
     train, validation, test = (plan["roles"][role] for role in ("train", "val", "test"))
-    assert (len(train), len(validation), len(test), len(plan["purged"])) == (117, 27, 50, 6)
+    assert (len(train), len(validation), len(test), len(plan["purged"])) == (113, 23, 50, 14)
     assert max(train) + 4 <= min(validation) and max(validation) + 4 <= min(test)
 
     unavailable, indices = plan_bootstrap(path, plan)

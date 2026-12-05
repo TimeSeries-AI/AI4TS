@@ -18,7 +18,9 @@ from ai4ts.data_protocols.preparation.registry import file_sha256
 
 from . import CLASSIFICATION_PROTOCOL_VERSION, CLUSTERING_PROTOCOL_VERSION
 from .receipts import read_json
-from .sample_provenance import chronological_roles, read_provenance, validate_timeline_entities
+from .sample_provenance import SampleInputError, chronological_roles, read_provenance, validate_timeline_entities
+
+_LEGACY_EMBARGO = object()
 
 VERSIONS = {
     "classification": CLASSIFICATION_PROTOCOL_VERSION,
@@ -131,8 +133,9 @@ def create_plan(
     validation_fraction=0.2,
     test_fraction=0.2,
     n_clusters=None,
+    embargo=None,
 ):
-    """Plan the sample split before fitting any candidate."""
+    """Plan evaluation roles with an embargo of at least one window length on shared timelines."""
     if task not in VERSIONS:
         raise ValueError(f"Unknown sample evaluation task: {task!r}.")
     if not 0 < validation_fraction < 1 or not 0 < test_fraction < 1:
@@ -143,6 +146,13 @@ def create_plan(
     count = shape[0]
     _, groups = _identifiers(metadata, count)
     provenance = read_provenance(metadata, count)
+    gap = 0 if embargo is _LEGACY_EMBARGO else shape[1] if embargo is None else embargo
+    if embargo is not _LEGACY_EMBARGO and (type(gap) is not int or gap < shape[1]):
+        raise SampleInputError(
+            f"The embargo must be at least one window length ({shape[1]} positions) "
+            "to separate serially correlated observations across roles.",
+            f"Set embargo to an integer of at least {shape[1]}, or omit it to use the window length.",
+        )
     labels = _labels(metadata, count)
     if task == "classification" and labels is None:
         raise ValueError("Classification requires one label per sample.")
@@ -152,7 +162,9 @@ def create_plan(
     split_basis = "provided train/test" if provided is not None else "entity"
     purged = []
     if provenance is not None and "entities" not in metadata:
-        roles, purged = chronological_roles(*provenance, shape[1], provided, validation_fraction, test_fraction)
+        roles, purged = chronological_roles(
+            *provenance, shape[1], provided, validation_fraction, test_fraction, embargo=gap
+        )
         stratification = "none"
         if provided is None:
             split_basis = "timeline chronological"
@@ -194,6 +206,7 @@ def create_plan(
         "cluster_count_basis": cluster_basis,
         "has_labels": labels is not None,
         **({"window_length": shape[1], "purged": purged} if provenance is not None else {}),
+        **({"embargo": gap} if provenance is not None and embargo is not _LEGACY_EMBARGO else {}),
     }
 
 
@@ -209,11 +222,15 @@ def validate_source(source, plan):
         validation_fraction=plan["validation_fraction"],
         test_fraction=plan["test_fraction"] or 0.2,
         n_clusters=plan["n_clusters"],
+        embargo=plan.get("embargo", _LEGACY_EMBARGO),
     )
     if actual["values_sha256"] != plan["values_sha256"]:
         raise ValueError("Sample values SHA-256 mismatch. Restore the bound NPY file.")
     if actual != plan:
-        raise ValueError("Sample split does not match the bound source and settings.")
+        raise ValueError(
+            "Sample split does not match the bound source and settings. "
+            "Restore the matching manifest and plan to verify role boundaries and existing receipts."
+        )
 
 
 def role_keys(source, plan, role):

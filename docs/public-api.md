@@ -44,6 +44,14 @@ and result contracts used by the corresponding CLI workflows.
 | `ai4ts.analysis` | `adjust_confirmatory`, `available_methods`, `compare_baselines`, `diagnose`, `inspect_analysis`, `run_test` |
 | `ai4ts.analysis.statistical_tests` | `TEST_RULES`, `adjust_confirmatory`, `check`, `evidence`, `run_test`, `stationarity_interpretation` |
 
+For sample manifests with window provenance, `create_plan(..., embargo=None)`
+keeps one window length between the end of an earlier role's last window and
+the start of a later role's first window on each timeline. Supply an integer
+`embargo` to increase that gap. New provenance plans record the gap. Saved
+provenance plans without the field still verify with their original purge-only
+split. With explicit entities, whole-entity splitting still keeps each timeline
+within one role.
+
 ## Compatibility
 
 Flat compatibility modules such as `ai4ts.data_protocols.ingestion` remain

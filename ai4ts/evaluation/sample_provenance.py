@@ -50,8 +50,8 @@ def validate_timeline_entities(timelines, entities):
             )
 
 
-def chronological_roles(timelines, starts, length, provided, validation_fraction, test_fraction):
-    """Round each held-out count up per timeline, then purge earlier windows at role boundaries."""
+def chronological_roles(timelines, starts, length, provided, validation_fraction, test_fraction, *, embargo=0):
+    """Round held-out counts up per timeline and purge earlier windows at role boundaries."""
     by_timeline = defaultdict(list)
     for index, timeline in enumerate(timelines):
         by_timeline[timeline].append(index)
@@ -61,7 +61,7 @@ def chronological_roles(timelines, starts, length, provided, validation_fraction
     def keep_before(windows, boundary):
         kept = []
         for index in windows:
-            if boundary - starts[index] < length:
+            if boundary - (starts[index] + length) < embargo:
                 purged.append(index)
             else:
                 kept.append(index)
@@ -76,16 +76,26 @@ def chronological_roles(timelines, starts, length, provided, validation_fraction
             for left, right in pairwise(windows):
                 if provided[left] != provided[right] and starts[right] - starts[left] < length:
                     raise SampleInputError(
-                        f"Supplied train and test windows overlap on timeline {timelines[left]!r}.",
-                        "Omit split for chronological planning, or supply disjoint train and test windows.",
+                        f"Supplied train and test windows overlap on timeline {timelines[left]!r}. "
+                        "A window's observations must belong to one role.",
+                        "Remove the supplied split for chronological planning, or supply disjoint windows.",
                     )
             pool = [index for index in windows if provided[index] == "train"]
             test = [index for index in windows if provided[index] == "test"]
+            if embargo and pool and test and starts[pool[-1]] >= starts[test[0]]:
+                raise SampleInputError(
+                    f"Supplied test windows precede training windows on timeline {timelines[windows[0]]!r}. "
+                    "Chronological evaluation holds out the future.",
+                    "Assign all supplied training windows before the first test window, or omit the supplied split.",
+                )
         cut = len(pool) - ceil(len(pool) * validation_fraction)
         train, val = pool[:cut], pool[cut:]
-        if val:
-            train = keep_before(train, starts[val[0]])
-        if provided is None:
+        if embargo and test:
+            val = keep_before(val, starts[test[0]])
+        boundary = val or (test if embargo else [])
+        if boundary:
+            train = keep_before(train, starts[boundary[0]])
+        if not embargo and provided is None:
             val = keep_before(val, starts[test[0]])
         roles["train"].extend(train)
         roles["val"].extend(val)
@@ -93,7 +103,9 @@ def chronological_roles(timelines, starts, length, provided, validation_fraction
 
     if not all(roles.values()):
         raise SampleInputError(
-            "Window provenance requires nonempty train, validation and test roles after purging.",
-            "Supply more windows, adjust split fractions, or provide disjoint train and test windows.",
+            "Window provenance requires nonempty train, validation and test roles after purging "
+            "so evaluation uses separate observations.",
+            f"Supply more windows or adjust split fractions so earlier window starts can stay "
+            f"at least {length + embargo} positions before the next role.",
         )
     return {role: sorted(indices) for role, indices in roles.items()}, sorted(purged)
