@@ -93,12 +93,30 @@ def block_steps(plan, value):
     return math.ceil(origins)
 
 
-def bootstrap_comparisons(predictions, selected, baselines, truth, mask, registry, count, block, seed):
-    """Pair all methods on sampled contiguous origin blocks within each entity."""
+def bootstrap_comparisons(predictions, selected, baselines, truth, mask, registry, count, block, seed, *, grid=None):
+    """Pair forecasts on shared origin blocks, or reproduce a legacy entity-specific draw."""
+    from .bootstrap import bootstrap_settings, paired_means
+
     errors = {name: np.abs(predictions[name] - truth) for name in {*baselines, selected}}
     groups = {}
     for entry in registry.entries:
         groups.setdefault(entry.original_sample_id, []).append(entry.window_id)
+
+    if grid is not None:
+        if not baselines:
+            return {}
+        indices, span = grid
+        settings = bootstrap_settings(span, block, count, seed, require_minimum=False)
+        sums = np.zeros((span, len(groups), len(baselines)))
+        counts = np.zeros(sums.shape[:2], dtype=int)
+        for group, windows in enumerate(groups.values()):
+            times = indices[windows]
+            valid = mask[windows]
+            np.add.at(counts[:, group], times, valid.sum(axis=(1, 2)))
+            for method, name in enumerate(baselines):
+                delta = np.where(valid, errors[selected][windows] - errors[name][windows], 0)
+                np.add.at(sums[:, group, method], times, delta.sum(axis=(1, 2)))
+        return dict(zip(baselines, paired_means(sums, counts, settings), strict=True))
 
     rng = np.random.default_rng(seed)
     total = {name: np.zeros(count) for name in baselines}
@@ -188,6 +206,8 @@ def test_report(
     bootstrap,
     failures,
     selected_candidate=None,
+    *,
+    grid=None,
 ):
     """Score the frozen forecasts and report paired comparisons to the registered baselines."""
     targets = positions.registry.target_features
@@ -216,6 +236,7 @@ def test_report(
         bootstrap["replicates"],
         bootstrap["block_origins"],
         bootstrap["seed"],
+        grid=grid,
     )
     comparison = {}
     for name in baselines:

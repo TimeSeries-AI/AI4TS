@@ -51,3 +51,13 @@ importable and emit a `DeprecationWarning` with the replacement path. The old
 names `_read_source`, `_prepare` and `_positions` also remain importable and
 warn. Use `read_source`, `prepare_imputation` and `build_registry_positions`
 respectively.
+## Paired bootstrap
+
+Use `ai4ts.evaluation.bootstrap.bootstrap_settings` to check a planned span and
+record its scheme, block length, complete block count, replicates and seed.
+`resampled_sums` and `resampled_indices` share the same moving-block draws for
+additive statistics and for metrics recomputed from individual positions.
+`paired_means` reduces sampled errors and counts to paired mean intervals, and
+`percentile_interval` summarizes finite replicates. The forecasting hook
+`ai4ts.evaluation.positions.forecast_bootstrap_grid` resolves shared origin
+coordinates from the ingestion plan and source ordering columns.

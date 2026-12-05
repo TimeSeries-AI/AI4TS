@@ -7,7 +7,8 @@ import numpy as np
 from ai4ts.data_protocols.preparation.registry import WindowRegistry
 
 from . import FORECAST_PROTOCOL_VERSION
-from .positions import positions_from_registry, read_forecast_source
+from .bootstrap import SHARED_TIME_BLOCKS, bootstrap_settings
+from .positions import forecast_bootstrap_grid, positions_from_registry, read_forecast_source
 from .receipts import NO_CONFIRMATORY, check_artifacts, confirmatory_evidence, read_json, read_run
 from .scoring import block_steps, forecast_selection_winner, score, test_report
 from .tables import check_table_receipt, read_tables
@@ -227,6 +228,15 @@ def _verify_test(
         "test.bootstrap.block_origins",
     )
     compare_values(bootstrap["seed"], manifest["seed"], "test.bootstrap.seed")
+    grid = None
+    if "scheme" in bootstrap:
+        if bootstrap["scheme"] != SHARED_TIME_BLOCKS:
+            raise ValueError(f"Unknown forecast bootstrap scheme {bootstrap['scheme']!r}.")
+        grid = forecast_bootstrap_grid(None, plan, raw=raw, registry=positions.registry)
+        expected = bootstrap_settings(
+            grid[1], bootstrap["block_origins"], bootstrap["replicates"], manifest["seed"], require_minimum=False
+        )
+        compare_values({key: bootstrap.get(key) for key in expected}, expected, "test.bootstrap.settings")
     compare_values(
         report,
         test_report(
@@ -239,6 +249,7 @@ def _verify_test(
             bootstrap,
             failures,
             winner,
+            grid=grid,
         ),
         "test",
     )

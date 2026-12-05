@@ -91,10 +91,7 @@ def build_positions(source, plan, role):
     return positions_from_registry(raw, plan, role)
 
 
-def positions_from_registry(raw, plan, role, registry=None):
-    """Build positions from loaded source rows and check alignment against the plan."""
-    if role not in ("val", "test") or plan["request"]["task"] != "forecasting":
-        raise ValueError("Forecast evaluation requires a forecasting plan and role 'val' or 'test'.")
+def _forecast_registry(raw, plan, role, registry=None):
     if registry is None:
         parameters, roles = plan["parameters"], plan["roles"]
         # The validation prefix contains all earlier rows needed by validation origins.
@@ -136,7 +133,39 @@ def positions_from_registry(raw, plan, role, registry=None):
         or registry_mapping_sha256(registry) != plan["preview"][role]["mapping_sha256"]
     ):
         raise ValueError(f"{role}_registry.json does not match the plan's forecast window mapping.")
+    return registry
+
+
+def positions_from_registry(raw, plan, role, registry=None):
+    """Build positions from loaded source rows and check alignment against the plan."""
+    if role not in ("val", "test") or plan["request"]["task"] != "forecasting":
+        raise ValueError("Forecast evaluation requires a forecasting plan and role 'val' or 'test'.")
+    registry = _forecast_registry(raw, plan, role, registry)
     return build_registry_positions(raw, registry)
+
+
+def forecast_bootstrap_grid(source, plan, *, raw=None, registry=None):
+    """Return the common test-origin indices and span using ordering metadata."""
+    from .bootstrap import read_time_metadata, time_grid
+
+    if raw is None:
+        raw = read_time_metadata(source, plan)
+        rows = plan["split"]["rows"]
+        raw = raw.loc[raw.index.isin(rows["train"] + rows["val"] + rows["test"])]
+    registry = _forecast_registry(raw, plan, "test", registry)
+    stride = plan["parameters"].get("window_stride", 1)
+    if time_column := plan["roles"]["timestamp_col"]:
+        step = None
+        if plan["time_basis"] == "regular_timestamp":
+            cadence = {entry["regular_step_seconds"] for entry in plan["sampling"]}
+            if len(cadence) == 1 and None not in cadence:
+                step = cadence.pop() * stride
+        return time_grid(raw.loc[[entry.row_indices[-1] for entry in registry.entries], time_column], step)
+    if len(registry.original_sample_ids) != 1:
+        raise ValueError("Shared forecast blocks require timestamps for multiple entities.")
+    indices = np.array([entry.forecast_origin for entry in registry.entries])
+    indices = (indices - indices.min()) // stride
+    return indices, int(indices.max()) + 1
 
 
 def build_registry_positions(raw, registry):

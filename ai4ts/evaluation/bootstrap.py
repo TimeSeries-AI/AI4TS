@@ -1,0 +1,103 @@
+"""Paired moving blocks and sufficient statistics on a common timeline."""
+
+# SPDX-License-Identifier: BSD-3-Clause
+
+from numbers import Integral
+
+import numpy as np
+import pandas as pd
+
+SHARED_TIME_BLOCKS = "shared_time_blocks"
+
+
+def bootstrap_settings(span, block, replicates, seed, *, require_minimum=True):
+    """Validate a planned time span and describe its block resampling."""
+    if any(
+        isinstance(value, bool) or not isinstance(value, Integral) or value < 1 for value in (span, block, replicates)
+    ):
+        raise ValueError("Use a positive evaluated span, --block length and --bootstrap replicate count.")
+    if isinstance(seed, bool) or not isinstance(seed, Integral) or seed < 0:
+        raise ValueError("Use a nonnegative integer bootstrap seed.")
+    count = span // block
+    if require_minimum and count < 20:
+        raise ValueError(
+            f"--block leaves {count} complete blocks in the evaluated span. Use a shorter block for at least 20 blocks."
+        )
+    return {
+        "scheme": SHARED_TIME_BLOCKS,
+        "block_length": int(block),
+        "block_count": int(count),
+        "replicates": int(replicates),
+        "seed": int(seed),
+    }
+
+
+def _block_edges(span, settings):
+    width = min(span, settings["block_length"])
+    sizes = np.minimum(width, span - np.arange(0, span, width))
+    rng = np.random.default_rng(settings["seed"])
+    for _ in range(settings["replicates"]):
+        starts = rng.integers(0, span - width + 1, size=len(sizes))
+        yield starts, starts + sizes
+
+
+def resampled_sums(statistics, settings):
+    """Yield paired sums of additive statistics whose first axis is the timeline."""
+    prefix = np.concatenate((np.zeros_like(statistics[:1]), np.cumsum(statistics, axis=0)), axis=0)
+    for starts, stops in _block_edges(len(statistics), settings):
+        yield (prefix[stops] - prefix[starts]).sum(axis=0)
+
+
+def resampled_indices(span, settings):
+    """Yield the same time-block draws for metrics that need score recomputation."""
+    for starts, stops in _block_edges(span, settings):
+        yield np.concatenate([np.arange(start, stop) for start, stop in zip(starts, stops, strict=True)])
+
+
+def percentile_interval(values):
+    """Summarize finite replicates with the paired percentile interval."""
+    valid = np.asarray(values)
+    valid = valid[np.isfinite(valid)]
+    return {
+        "interval_95": np.percentile(valid, [2.5, 97.5]).tolist() if len(valid) else None,
+        "valid_replicates": len(valid),
+    }
+
+
+def paired_means(sums, counts, settings):
+    """Resample error differences and counts by time, then average available group means."""
+    stats = np.concatenate((counts[..., None], sums), axis=-1)
+    results = []
+    for sampled in resampled_sums(stats, settings):
+        available = sampled[:, 0] > 0
+        if available.any():
+            results.append((sampled[available, 1:] / sampled[available, :1]).mean(axis=0))
+    values = np.asarray(results).reshape(-1, sums.shape[-1])
+    return [percentile_interval(values[:, column]) for column in range(values.shape[1])]
+
+
+def time_grid(timestamps, step_seconds=None):
+    """Map timestamps to a single ordered grid, keeping gaps on a declared regular cadence."""
+    values = pd.DatetimeIndex(pd.to_datetime(timestamps, format="mixed", utc=True)).as_unit("ns").asi8
+    if not len(values) or (values == pd.NaT.value).any():
+        raise ValueError("Block bootstrap requires a nonempty time grid without missing timestamps.")
+    if step_seconds is None:
+        ordered, indices = np.unique(values, return_inverse=True)
+        return indices, len(ordered)
+    step = round(step_seconds * 1_000_000_000)
+    indices, offset = np.divmod(values - values.min(), step)
+    if offset.any():
+        raise ValueError("Forecast origins do not align on one time grid. Use aligned origins or a shorter stride.")
+    return indices, int(indices.max()) + 1
+
+
+def read_time_metadata(source, plan):
+    """Read the source's ordering columns without retrieving measurement values."""
+    roles = plan["roles"]
+    time_column = roles["timestamp_col"]
+    columns = [column for column in (roles["sample_id_col"], time_column) if column]
+    frame = pd.read_csv(source, usecols=columns) if columns else pd.DataFrame(index=range(plan["source"]["rows"]))
+    if time_column:
+        order = pd.to_datetime(frame[time_column], format="mixed", utc=True).sort_values(kind="stable").index
+        frame = frame.loc[order]
+    return frame
