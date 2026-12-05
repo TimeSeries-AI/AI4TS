@@ -23,7 +23,7 @@ def compose(out, *sources, timezone="UTC", parts="year,month,day,hour", entity=N
     args = [arg for source in sources for arg in ("--input", source)]
     if entity is not None:
         args.extend(("--sample-id", entity))
-    return invoke("temporal", "compose", *args, "--date-parts", parts, "--timezone", timezone, "--output", out)
+    return invoke("compose", *args, "--date-parts", parts, "--timezone", timezone, "--output", out)
 
 
 def test_date_parts_compose_keeps_row_identity_and_ingestion_roles(tmp_path):
@@ -36,10 +36,10 @@ def test_date_parts_compose_keeps_row_identity_and_ingestion_roles(tmp_path):
     candidates = inspect_csv(inputs[0])["candidates"]
     for part in ("year", "month", "day", "hour", "minute", "second"):
         assert candidates[part]["role"] == "date_part"
-        assert "data temporal compose" in candidates[part]["reason"]
+        assert "data compose" in candidates[part]["reason"]
     raw = invoke("time-basis", "--input", inputs[0], "--sample-id", "station", "--features", "x")
     assert raw["status"] == "needs_clarification"
-    assert "data temporal compose" in raw["unresolved"][0]
+    assert "data compose" in raw["unresolved"][0]
 
     root = tmp_path / "composed"
     result = compose(
@@ -56,13 +56,13 @@ def test_date_parts_compose_keeps_row_identity_and_ingestion_roles(tmp_path):
         rows = list(csv.DictReader(stream))
     assert rows[0]["timestamp"] == "2024-02-29T16:30:42Z"
     assert rows[24]["station"] == "two" and rows[24]["code"] == "001"
-    assert invoke("temporal", "inspect", "--result", root)["status"] == "success"
+    assert invoke("inspect", "--result", root)["status"] == "success"
 
     preview = invoke(
         "time-basis",
         "--input",
         data,
-        "--temporal-result",
+        "--result",
         root,
         "--sample-id",
         "station",
@@ -76,7 +76,7 @@ def test_date_parts_compose_keeps_row_identity_and_ingestion_roles(tmp_path):
         "plan",
         "--input",
         data,
-        "--temporal-result",
+        "--result",
         root,
         "--sample_id",
         "station",
@@ -108,7 +108,7 @@ def test_date_parts_compose_keeps_row_identity_and_ingestion_roles(tmp_path):
     data.write_text(data.read_text().replace(",one,NA,001,", ",one,NA,002,"))
     manifest["derived_sha256"] = file_sha256(data)
     (root / "result.json").write_text(json.dumps(manifest))
-    assert invoke("temporal", "inspect", "--result", root)["status"] == "failed"
+    assert invoke("inspect", "--result", root)["status"] == "failed"
 
 
 @pytest.mark.parametrize(
@@ -134,7 +134,7 @@ def test_date_parts_requires_explicit_timezone_and_columns(tmp_path):
     source = tmp_path / "raw.csv"
     source.write_text("year,month,day,clock,x\n2024,2,1,0,1\n")
     root = tmp_path / "composed"
-    args = ("temporal", "compose", "--input", source, "--date-parts", "year,month,day,hour", "--output", root)
+    args = ("compose", "--input", source, "--date-parts", "year,month,day,hour", "--output", root)
     assert "--timezone" in invoke(*args)["error"]
     result = invoke(*args, "--timezone", "UTC")
     assert result["status"] == "failed" and "hour" in result["error"]
@@ -143,13 +143,13 @@ def test_date_parts_requires_explicit_timezone_and_columns(tmp_path):
 def test_timestamp_composition_preserves_sources_and_verifies(tmp_path):
     from shlex import split
 
-    from ai4ts.data_protocols.date_parts import compose_date_parts
+    from ai4ts.data_protocols.preparation.composition import compose_sources
 
     first, second = (tmp_path / name for name in ("source one.csv", "source two.csv"))
     first.write_text("time,station,x\n2024-01-01 01:00:00,one,001\n")
     second.write_text("time,station,x\n2024-01-01T06:00:00Z,two,002\n2024-01-01T07:00:00.123456789Z,two,003\n")
     root = tmp_path / "composed"
-    result = compose_date_parts(
+    result = compose_sources(
         [first, second], timezone="America/New_York", output=root, timestamp_column="time", sample_id="station"
     )
     assert result["sources"] == [
@@ -163,20 +163,18 @@ def test_timestamp_composition_preserves_sources_and_verifies(tmp_path):
         "2024-01-01T07:00:00.123456789Z,two,003",
     ]
     command = split(result["command"])
-    assert command[:3] == ["ai4ts-cli", "data", "temporal"]
+    assert command[:3] == ["ai4ts-cli", "data", "compose"]
     assert command[command.index("--output") + 1] == str(root)
     replay = tmp_path / "replay"
     command[command.index("--output") + 1] = str(replay)
     response = invoke(*command[2:])
     assert response["status"] == "ok" and response["data"]["status"] == "success"
     assert (replay / "data.csv").read_bytes() == (root / "data.csv").read_bytes()
-    assert invoke("temporal", "inspect", "--result", root)["status"] == "success"
-    preview = invoke(
-        "time-basis", "--temporal-result", root, "--timestamp", "time", "--sample-id", "station", "--features", "x"
-    )
+    assert invoke("inspect", "--result", root)["status"] == "success"
+    preview = invoke("time-basis", "--result", root, "--timestamp", "time", "--sample-id", "station", "--features", "x")
     assert preview["status"] == "ready", preview
     first.write_text(first.read_text().replace("001", "009"))
-    assert invoke("temporal", "inspect", "--result", root)["status"] == "failed"
+    assert invoke("inspect", "--result", root)["status"] == "failed"
 
 
 @pytest.mark.parametrize(
@@ -200,7 +198,6 @@ def test_timestamp_composition_rejects_invalid_times(tmp_path, first, second, ti
             sources.extend(("--input", path))
     output = tmp_path / "composed"
     result = invoke(
-        "temporal",
         "compose",
         *sources,
         "--timestamp-column",
@@ -220,7 +217,7 @@ def test_timestamp_composition_requires_matching_headers_and_one_clock(tmp_path)
     first, second = (tmp_path / f"{i}.csv" for i in range(2))
     first.write_text("time,x\n2024-01-01T00:00Z,1\n")
     second.write_text("time,y\n2024-01-01T00:00Z,2\n")
-    args = ("temporal", "compose", "--input", first, "--input", second, "--output", tmp_path / "composed")
+    args = ("compose", "--input", first, "--input", second, "--output", tmp_path / "composed")
     for clock in [(), ("--timestamp-column", "time", "--date-parts", "year,month,day,hour")]:
         result = invoke(*args, *clock)
         assert "exactly one of --date-parts and --timestamp-column" in result["error"]

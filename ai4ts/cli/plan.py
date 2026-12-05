@@ -8,7 +8,7 @@ from pathlib import Path
 import click
 
 from .agent_contract import machine_requested
-from .derived_input import input_notices, resolve_input, resolve_temporal_handoff
+from .derived_input import derived_result_option, input_notices, resolve_input, resolve_temporal_handoff
 from .json_output import (
     JsonCommand,
     OptionalJsonCommand,
@@ -34,7 +34,7 @@ class TimePlanCommand(OptionalJsonCommand):
             "--grid-mode",
             "--reducers",
             "--drop-columns",
-            "--merge-result",
+            "--result",
         }
         ctx.meta["time_plan"] = any(item.split("=", 1)[0] in flags for item in args)
         return super().parse_args(ctx, args)
@@ -75,9 +75,7 @@ class TimePlanCommand(OptionalJsonCommand):
 @click.option("--clustering_model", type=click.Choice(["VaDER", "CRLI"]), default="VaDER")
 @click.option("--anomaly_rate", type=float, default=None)
 @click.option("--allow_irregular", is_flag=True)
-@click.option("--temporal-result", type=click.Path(exists=True, file_okay=False))
-@click.option("--reshape-result", type=click.Path(exists=True, file_okay=False))
-@click.option("--merge-result", type=click.Path(exists=True, file_okay=False))
+@derived_result_option("temporal_result", "reshape_result", "merge_result")
 @click.option("--time-basis", type=click.Choice(["observation_index", "regular_grid"]))
 @click.option("--time-selection", type=click.Path(exists=True, dir_okay=False))
 @click.option("--time-confirmation", help="Brief confirmed choice and understood consequences")

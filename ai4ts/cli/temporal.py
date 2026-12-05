@@ -5,7 +5,7 @@
 
 import click
 
-from .derived_input import input_notices, resolve_input
+from .derived_input import derived_result_option, input_notices, resolve_input
 from .json_output import JsonCommandGroup, detail_option, emit_json_result, json_option
 from .source_account import describe_csv, describe_result
 
@@ -15,7 +15,11 @@ def temporal():
     """Plan, execute or inspect source-bound temporal preparation."""
 
 
-@temporal.command("compose", help="Compose UTC timestamps and preserve source rows")
+@click.command(
+    "compose",
+    cls=JsonCommandGroup.command_class,
+    help="Compose sources into one table, recording how to read time, entities and values",
+)
 @json_option
 @detail_option
 @click.option("--input", "sources", multiple=True, required=True, type=click.Path(exists=True, dir_okay=False))
@@ -43,10 +47,10 @@ def compose(
     output,
 ):
     def action():
-        from ai4ts.data_protocols.temporal.date_parts import compose_date_parts
+        from ai4ts.data_protocols.preparation.composition import compose_sources
 
         parts = [part.strip() for part in date_parts.split(",")] if date_parts is not None else None
-        value = compose_date_parts(
+        value = compose_sources(
             sources,
             parts,
             timezone,
@@ -85,8 +89,7 @@ def compose(
 @click.option("--units", type=click.Path(exists=True, dir_okay=False))
 @click.option("--confirmed-plan", type=click.Path(exists=True, dir_okay=False))
 @click.option("--split-plan", type=click.Path(exists=True, dir_okay=False))
-@click.option("--reshape-result", type=click.Path(exists=True, file_okay=False))
-@click.option("--merge-result", type=click.Path(exists=True, file_okay=False))
+@derived_result_option("reshape_result", "merge_result")
 def plan(**args):
     def action():
         from ai4ts.data_protocols.temporal.plan_files import write_temporal_plan
@@ -154,19 +157,5 @@ def run(input_path, plan_path, output, seconds):
         from ai4ts.data_protocols.temporal.sources import declaration
 
         return run_temporal_preprocessing(input_path, declaration(plan_path), output, timeout=seconds)
-
-    emit_json_result(action)
-
-
-@temporal.command("inspect")
-@json_option
-@detail_option
-@click.option("--result", "result_path", required=True, type=click.Path())
-@click.option("--seconds", default=30.0, type=float, show_default=True)
-def inspect(result_path, seconds):
-    def action():
-        from ai4ts.data_protocols.temporal.results import inspect_temporal_result
-
-        return describe_result(inspect_temporal_result(result_path, timeout=seconds))
 
     emit_json_result(action)

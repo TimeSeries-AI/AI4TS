@@ -15,9 +15,9 @@ import pandas as pd
 
 from ..contracts.csv_records import csv_header, csv_records
 from ..contracts.limits import MAX_CSV_BYTES, MAX_DECLARATION_BYTES, MAX_SOURCE_CELLS, REDUCE_SOURCE, enforce_limit
-from ..preparation.ingestion_plans import DATE_PARTS
-from ..preparation.registry import file_sha256
-from . import formats
+from ..temporal import formats
+from .ingestion_plans import DATE_PARTS
+from .registry import file_sha256
 
 SCHEMA = "timeseries-date-part-composition-v1"
 
@@ -234,7 +234,7 @@ def _compose(
     )
 
 
-def compose_date_parts(
+def compose_sources(
     sources,
     date_parts=None,
     timezone=None,
@@ -248,7 +248,7 @@ def compose_date_parts(
     timestamp_rule=None,
 ):
     """Write a new time-composition result with a compact, lossless row map."""
-    from .artifacts import write_json
+    from ..temporal.artifacts import write_json
 
     if timestamp is None:
         timestamp = "timestamp" if timestamp_column is None else timestamp_column
@@ -292,7 +292,7 @@ def compose_date_parts(
 def _response(result, root):
     response = dict(**result, data=str(root / "data.csv"), result=str(root))
     if "timestamp_column" in result:
-        args = ["ai4ts-cli", "data", "temporal", "compose"]
+        args = ["ai4ts-cli", "data", "compose"]
         for source in result["sources"]:
             args.extend(("--input", source["path"]))
         args.extend(("--timestamp-column", result["timestamp_column"]))
@@ -309,7 +309,7 @@ def _response(result, root):
     return response
 
 
-def verify_date_parts(root, data, saved):
+def verify_composition(root, data, saved):
     """Recompute the timestamp and row map against the original CSV files."""
     enforce_limit(data.stat().st_size, MAX_CSV_BYTES, "Composed CSV", "bytes", REDUCE_SOURCE)
     digest = file_sha256(data)

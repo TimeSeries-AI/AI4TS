@@ -118,8 +118,8 @@ Choose a transformation based on the input and the required output.
 | Input or goal | Command | Guide |
 | --- | --- | --- |
 | One measurement per row | `data reshape` | [Long-to-wide ingestion](long-format-ingestion.md) |
-| Separate date parts | `data temporal compose` | [Date-part columns](#compose-a-timestamp-from-date-parts) |
-| Timestamps that are not ISO 8601, or Unix time | `data temporal compose` | [Non-ISO timestamps](#read-non-iso-timestamps-by-a-declared-rule) |
+| Separate date parts | `data compose` | [Date-part columns](#compose-a-timestamp-from-date-parts) |
+| Timestamps that are not ISO 8601, or Unix time | `data compose` | [Non-ISO timestamps](#read-non-iso-timestamps-by-a-declared-rule) |
 | A normalized clock, fixed grid, or time buckets | `data temporal` | [Temporal preprocessing](temporal-preprocessing.md) |
 | Two to four wide sources with matching timestamps | `data merge` | [Exact-time merge](merge.md) |
 
@@ -159,17 +159,17 @@ minute. Set the source's IANA timezone.
 
 1. Compose once. Repeat `--input` for station files with the same ordered
    columns to keep all stations in one result.
-2. Inspect the result, then pass only `--temporal-result` as the source for
+2. Inspect the result, then pass only `--result` as the source for
    `data time-basis` and `data plan`. If the recorded timestamps already
    meet the required frequency, omit candidate grid and time selection options.
 
 ```sh
-ai4ts-cli data temporal compose --input station-a.csv --input station-b.csv \
+ai4ts-cli data compose --input station-a.csv --input station-b.csv \
   --date-parts year,month,day,hour --timezone Asia/Shanghai --sample-id station --output clock
-ai4ts-cli data temporal inspect --result clock
-ai4ts-cli data time-basis --temporal-result clock \
+ai4ts-cli data inspect --result clock
+ai4ts-cli data time-basis --result clock \
   --sample-id station --features temperature,pressure --json
-ai4ts-cli data plan --temporal-result clock --task forecasting \
+ai4ts-cli data plan --result clock --task forecasting \
   --sample_id station --features temperature,pressure --split_policy entity_chronological \
   --window_size 24h --n_pred_steps 6h --target_features temperature --output forecast-plan --json
 ```
@@ -190,12 +190,12 @@ within one column (`03/04/2026` and `13/04/2026` read as March and April), and
 can read Unix seconds as nanoseconds after 1970. The column account lists every
 reading that fits all values of a non-ISO column under `timestamp_rules`, with
 the time range each reading gives, and returns `needs_input` until one is
-recorded. Record it once with `data temporal compose`:
+recorded. Record it once with `data compose`:
 
 ```sh
-ai4ts-cli data temporal compose --input sales.csv --timestamp-column clock \
+ai4ts-cli data compose --input sales.csv --timestamp-column clock \
   --timestamp-format '%Y/%m/%d %H:%M:%S' --timezone Europe/Berlin --output clock
-ai4ts-cli data temporal compose --input meter.csv --timestamp-column clock \
+ai4ts-cli data compose --input meter.csv --timestamp-column clock \
   --epoch-unit s --output clock
 ```
 
@@ -209,7 +209,7 @@ Invalid calendar values, missing declared parts, and ambiguous or nonexistent
 local times fail. The result records each input's SHA-256, output start position,
 and row count. Subtract the output start from a derived row position to get that
 file's zero-based record position. Keep the original files at their recorded
-paths for independent verification. `--temporal-result clock` uses
+paths for independent verification. `--result clock` uses
 `clock/data.csv` as the input and binds its lineage.
 
 CSV inspection, time preview, ingestion planning, and per-file transform intake
@@ -236,11 +236,11 @@ ai4ts-cli data plan --input source.csv --task imputation \
 Read `intake/preview.md` and use `intake/plan.json` once the plan is ready.
 For multiple devices, declare `--sample_id` and choose a split that matches
 the evaluation goal. For transformed data, pass the matching
-`--reshape-result`, `--temporal-result`, or `--merge-result`. When both a
+`--result`, `--result`, or `--result`. When both a
 result option and `--input` are supplied, the input must point to that result's
 derived CSV. When `data time-basis` or `data plan` receives a temporal result's
 `data.csv` alone, it checks the adjacent manifest's hash, verifies the result
-as with `--temporal-result`, and reports the resolved directory in a notice.
+as with `--result`, and reports the resolved directory in a notice.
 For other recognized derived inputs, the notice gives the option to bind
 lineage explicitly.
 The [PyPOTS bridge](pypots-bridge.md) explains how to pass the plan to PyPOTS.

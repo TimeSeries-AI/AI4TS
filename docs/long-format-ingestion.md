@@ -12,7 +12,7 @@ ai4ts-cli data reshape plan --input sensors-long.csv --output reshape-plan \
   --sample-id device --timestamp time --variable metric --value reading \
   --feature temperature --feature pressure --timezone Asia/Singapore
 ai4ts-cli data reshape run --input sensors-long.csv --plan reshape-plan/plan.json --output reshape-result
-ai4ts-cli data reshape inspect --result reshape-result
+ai4ts-cli data inspect --result reshape-result
 ```
 
 ```python
@@ -170,8 +170,8 @@ assert train_profile["status"] == "ready", train_profile
 The declared `5min` schedule must actually contain the observed instants; planning
 blocks an off-grid source. These examples assume enough observations for the new
 partition/window declarations. Run local diagnostics with `ai4ts-cli analyze`.
-For model inputs, create a ready `ai4ts-cli data plan` with `--reshape-result`
-or the final `--temporal-result` and give PyPOTS the matching CSV and plan.
+For model inputs, create a ready `ai4ts-cli data plan` with `--result`
+or the final `--result` and give PyPOTS the matching CSV and plan.
 See [temporal preprocessing](temporal-preprocessing.md) for the time operations
 and the [PyPOTS CLI guide](https://docs.pypots.com/en/latest/pypots_cli.html#pypots-cli-preparation)
 for H5 output.

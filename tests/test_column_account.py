@@ -43,11 +43,11 @@ def test_composition_entity_evidence(tmp_path, case):
                 writer.writerow([clock, hour] + ([code] if case != "source" else []))
     root = tmp_path / "composed"
     options = ["--input", paths[0], "--input", paths[1], "--timestamp-column", "clock"]
-    composed = invoke("temporal", "compose", *options, "--output", root)
-    inspected = invoke("temporal", "inspect", "--result", root)
-    profile = invoke("profile", "--temporal-result", root)
-    basis = invoke("time-basis", "--temporal-result", root)
-    plan = invoke("plan", "--temporal-result", root, "--task", "imputation", "--output", tmp_path / "plan")
+    composed = invoke("compose", *options, "--output", root)
+    inspected = invoke("inspect", "--result", root)
+    profile = invoke("profile", "--result", root)
+    basis = invoke("time-basis", "--result", root)
+    plan = invoke("plan", "--result", root, "--task", "imputation", "--output", tmp_path / "plan")
     raw_inspection = invoke("inspect", root / "data.csv")
     plan_summary = invoke("plan-summary", "--plan", tmp_path / "plan" / "plan.json")
     for reply in (composed, inspected, profile, basis, plan, raw_inspection, plan_summary):
@@ -69,8 +69,8 @@ def test_composition_entity_evidence(tmp_path, case):
         else (["--single-series"] if case == "segments" else ["--source-entity", "shop"])
     )
     confirmed = tmp_path / "confirmed"
-    assert invoke("temporal", "compose", *options, *resolution, "--output", confirmed)["status"] == "ok"
-    profiled = invoke("profile", "--temporal-result", confirmed)
+    assert invoke("compose", *options, *resolution, "--output", confirmed)["status"] == "ok"
+    profiled = invoke("profile", "--result", confirmed)
     assert profiled["status"] == "ok"
     assert profiled["data"]["dataset_stats"]["n_samples"] == (1 if case == "segments" else 2)
     assert (
@@ -95,7 +95,6 @@ def test_date_parts_show_input_and_derived_columns(tmp_path):
     assert "--date-parts" in " ".join(account["questions"])
     root = tmp_path / "clock"
     composed = invoke(
-        "temporal",
         "compose",
         "--input",
         source,

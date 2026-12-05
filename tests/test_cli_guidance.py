@@ -35,7 +35,7 @@ def test_guidance_displays_exact_remedies(message, remedy):
             "--period-range LOWER,UPPER",
         ),
         (
-            ["data", "temporal", "compose", "--date-parts", "yr,yr,day,hour", "--timezone", "UTC"],
+            ["data", "compose", "--date-parts", "yr,yr,day,hour", "--timezone", "UTC"],
             "Declare distinct",
             "--date-parts YEAR,MONTH,DAY,HOUR",
         ),
@@ -171,8 +171,8 @@ def test_diagnostics_deduplicate_warnings_on_stderr(capsys):
         (["data", "convert", "source.npz", "--key", "unknown"], "Set --key to the intended array"),
         (["data", "convert", "source.npz", "--key", "x", "--mode", "samples"], "use --mode table"),
         (
-            ["data", "plan", "--task", "imputation", "--temporal-result", ".", "--reshape-result", "."],
-            "Keep only one of --temporal-result, --reshape-result",
+            ["data", "plan", "--task", "imputation", "--result", "."],
+            "Use a result from data compose or data temporal run or data reshape or data merge",
         ),
     ],
 )

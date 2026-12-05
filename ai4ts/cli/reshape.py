@@ -6,8 +6,8 @@
 import click
 
 from .agent_contract import machine_requested
-from .json_output import JsonCommandGroup, detail_option, emit_json_result, json_option
-from .source_account import describe_csv, describe_result
+from .json_output import JsonCommandGroup, emit_json_result, json_option
+from .source_account import describe_csv
 
 
 class ReshapeGroup(JsonCommandGroup):
@@ -110,19 +110,5 @@ def run(input_path, plan_path, output, seconds):
         from ai4ts.data_protocols.temporal.sources import declaration
 
         return run_reshape(input_path, declaration(plan_path), output, timeout=seconds)
-
-    emit_json_result(action)
-
-
-@reshape.command("inspect")
-@json_option
-@detail_option
-@click.option("--result", "result_path", required=True, type=click.Path())
-@click.option("--seconds", default=30.0, type=float, show_default=True)
-def inspect(result_path, seconds):
-    def action():
-        from ai4ts.data_protocols import inspect_reshape_result
-
-        return describe_result(inspect_reshape_result(result_path, timeout=seconds))
 
     emit_json_result(action)

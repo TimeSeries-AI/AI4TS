@@ -32,7 +32,6 @@ def composition(tmp_path):
     root = tmp_path / "composed clock"
     run_json(
         "data",
-        "temporal",
         "compose",
         "--input",
         path,
@@ -51,7 +50,7 @@ def test_result_only_binds_plan_and_preview_and_rejects_other_files(tmp_path, co
     reply = run_json(
         "data",
         "time-basis",
-        "--temporal-result",
+        "--result",
         composition,
         "--sample-id",
         "station",
@@ -63,7 +62,7 @@ def test_result_only_binds_plan_and_preview_and_rejects_other_files(tmp_path, co
     same = run_json(
         "data",
         "time-basis",
-        "--temporal-result",
+        "--result",
         composition,
         "--input",
         derived,
@@ -78,7 +77,7 @@ def test_result_only_binds_plan_and_preview_and_rejects_other_files(tmp_path, co
     plan = (
         "data",
         "plan",
-        "--temporal-result",
+        "--result",
         composition,
         "--sample_id",
         "station",
@@ -102,11 +101,11 @@ def test_result_only_binds_plan_and_preview_and_rejects_other_files(tmp_path, co
     other.write_bytes(derived.read_bytes())
     for cmd in (
         (*plan, "--output", tmp_path / "bad"),
-        ("data", "time-basis", "--temporal-result", composition),
-        ("analyze", "plan", "--temporal-result", composition, "--output", tmp_path / "bad-analysis"),
+        ("data", "time-basis", "--result", composition),
+        ("analyze", "plan", "--result", composition, "--output", tmp_path / "bad-analysis"),
     ):
         reply = run_json(*cmd, "--input", other, code=1)
-        assert "--input" in reply["error"] and "--temporal-result" in reply["error"]
+        assert "--input" in reply["error"] and "--result" in reply["error"]
         assert str(derived) in reply["error"]
     assert not (tmp_path / "bad").exists()
 
@@ -114,10 +113,10 @@ def test_result_only_binds_plan_and_preview_and_rejects_other_files(tmp_path, co
 @pytest.mark.parametrize(
     "schema,option",
     [
-        ("timeseries-date-part-composition-v1", "--temporal-result"),
-        ("timeseries-temporal-result-v1", "--temporal-result"),
-        ("timeseries-reshape-result-v1", "--reshape-result"),
-        ("timeseries-merge-result-v1", "--merge-result"),
+        ("timeseries-date-part-composition-v1", "--result"),
+        ("timeseries-temporal-result-v1", "--result"),
+        ("timeseries-reshape-result-v1", "--result"),
+        ("timeseries-merge-result-v1", "--result"),
         ("unrelated-v1", None),
     ],
 )
@@ -177,12 +176,12 @@ def test_temporal_csv_resolves_with_explicit_lineage(tmp_path, composition, kind
             root,
         )
     data = ("--input", root / "data.csv")
-    explicit = ("--temporal-result", root)
+    explicit = ("--result", root)
     preview = ("data", "time-basis", "--sample-id", "station", "--timestamp", "timestamp", "--features", "x")
     automatic = run_json(*preview, *data)
     digest = automatic.pop("sha256")
     assert digest == content_sha256(automatic)
-    assert f"--temporal-result {quote(str(root))}" in automatic.pop("notices")[0]
+    assert f"--result {quote(str(root))}" in automatic.pop("notices")[0]
     reference = run_json(*preview, *explicit)
     reference.pop("sha256")
     assert automatic == reference
@@ -205,7 +204,7 @@ def test_temporal_csv_resolves_with_explicit_lineage(tmp_path, composition, kind
     )
     summary = run_json(*plan, *data, "--output", tmp_path / "automatic")
     assert summary["status"] == "ready"
-    assert f"--temporal-result {quote(str(root))}" in summary["notices"][0]
+    assert f"--result {quote(str(root))}" in summary["notices"][0]
     explicit_plan = run_json(*plan, *explicit, "--output", tmp_path / "explicit")
     assert "notices" not in explicit_plan
     record = json.loads(Path(summary["plan"]).read_text())
@@ -222,7 +221,7 @@ def test_temporal_csv_hash_mismatch_fails(tmp_path, composition, command):
     args = ("--task", "imputation", "--output", output) if command == "plan" else ()
     reply = run_json("data", command, "--input", source, *args, code=1)
     assert "SHA-256" in reply["error"] and "mismatch" in reply["error"]
-    assert f"--temporal-result {quote(str(composition))}" in reply["error"]
+    assert f"--result {quote(str(composition))}" in reply["error"]
     assert "regenerate" in reply["error"]
     assert not output.exists()
 
@@ -284,13 +283,13 @@ def test_grid_limits_put_verified_handoff_first(tmp_path, composition, monkeypat
     assert result.exit_code == 1, result.output
     response = json.loads(result.stdout)
     assert [step["command"] for step in response["next_steps"]] == [
-        f"ai4ts-cli data time-basis --temporal-result {quote(str(composition))} --sample-id station --features x --json"
+        f"ai4ts-cli data time-basis --result {quote(str(composition))} --sample-id station --features x --json"
     ]
     for reply in (plan, response["data"]):
         error = reply["errors"][0]
         assert "limit exceeded" in error
-        assert f"--temporal-result {quote(str(composition))}" in error
-        assert error.index("--temporal-result") < error.index("Select fewer features") < error.index("entity groups")
+        assert f"--result {quote(str(composition))}" in error
+        assert error.index("--result") < error.index("Select fewer features") < error.index("entity groups")
         assert error.endswith("only if separate models per group are intended.")
 
 
@@ -322,8 +321,8 @@ def test_window_limit_keeps_smallest_stride_after_handoff(tmp_path, composition,
     )
     error = summary["errors"][0]
     assert summary["status"] == "blocked"
-    assert f"--temporal-result {quote(str(composition))}" in error
-    assert error.index("--temporal-result") < error.index("--window-stride 3")
+    assert f"--result {quote(str(composition))}" in error
+    assert error.index("--result") < error.index("--window-stride 3")
 
 
 @pytest.mark.parametrize(
@@ -334,16 +333,14 @@ def test_window_limit_keeps_smallest_stride_after_handoff(tmp_path, composition,
         "data plan-summary",
         "data time-basis",
         "data export-tsfm",
-        "data temporal compose",
+        "data compose",
+        "data inspect",
         "data temporal plan",
         "data temporal run",
-        "data temporal inspect",
         "data reshape plan",
         "data reshape run",
-        "data reshape inspect",
         "data merge plan",
         "data merge run",
-        "data merge inspect",
         "analyze capabilities",
         "analyze plan",
         "analyze run",
@@ -467,9 +464,9 @@ def test_other_plan_commands_take_the_result_as_input(tmp_path):
     run_json("data", "reshape", "run", "--input", source, "--plan", planned["plan"], "--output", root)
     for command in (("data", "temporal", "plan", "--mode", "normalize"), ("analyze", "plan")):
         out = tmp_path / command[0]
-        reply = run_json(*command, "--reshape-result", root, "--output", out, "--json")
+        reply = run_json(*command, "--result", root, "--output", out, "--json")
         assert not reply["notices"]
         plan = json.loads(Path(reply["plan"]).read_text())
         assert plan["reshape_result"]["derived_sha256"] == file_sha256(root / "data.csv")
-        reply = run_json(*command, "--reshape-result", root, "--input", source, "--output", out, code=1)
-        assert "--input" in reply["error"] and "--reshape-result" in reply["error"]
+        reply = run_json(*command, "--result", root, "--input", source, "--output", out, code=1)
+        assert "--input" in reply["error"] and "--result" in reply["error"]

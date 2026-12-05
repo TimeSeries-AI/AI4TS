@@ -5,7 +5,7 @@
 
 import click
 
-from .derived_input import input_notices, resolve_input
+from .derived_input import derived_result_option, input_notices, resolve_input
 from .json_output import JsonCommandGroup, detail_option, emit_json_result, json_option
 from .source_account import describe_csv
 
@@ -48,9 +48,7 @@ def capabilities():
 @click.option("--seasonal-period", type=int)
 @click.option("--candidates", help="last-value,seasonal-naive; a single declared reference is allowed")
 @click.option("--units", type=click.Path(exists=True, dir_okay=False), help="Optional explicitly confirmed unit JSON")
-@click.option("--temporal-result", type=click.Path(exists=True, file_okay=False))
-@click.option("--reshape-result", type=click.Path(exists=True, file_okay=False))
-@click.option("--merge-result", type=click.Path(exists=True, file_okay=False))
+@derived_result_option("temporal_result", "reshape_result", "merge_result")
 def plan(**args):
     def action():
         import pandas as pd

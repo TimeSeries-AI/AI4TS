@@ -7,7 +7,7 @@ from shlex import join
 
 import click
 
-from .derived_input import input_notices, resolve_input, resolve_temporal_handoff
+from .derived_input import derived_result_option, input_notices, resolve_input, resolve_temporal_handoff
 from .json_output import JsonCommand, detail_option, emit_json_result, json_option, summary_requested
 
 
@@ -131,9 +131,7 @@ def reducers_from_option(value):
 )
 @click.option("--reducers")
 @click.option("--drop-columns")
-@click.option("--temporal-result", type=click.Path(exists=True, file_okay=False))
-@click.option("--reshape-result", type=click.Path(exists=True, file_okay=False))
-@click.option("--merge-result", type=click.Path(exists=True, file_okay=False))
+@derived_result_option("temporal_result", "reshape_result", "merge_result")
 def time_basis(**args):
     """Show time structure and coverage for a candidate grid."""
 
@@ -176,7 +174,7 @@ def time_basis(**args):
             value["sha256"] = content_sha256(value)
         budget_blocked = value["status"] == "blocked" and any("limit exceeded" in err for err in value["errors"])
         if summary_requested() and results["temporal_result"] and args["frequency"] and budget_blocked:
-            retry = ["ai4ts-cli", "data", "time-basis", "--temporal-result", results["temporal_result"]]
+            retry = ["ai4ts-cli", "data", "time-basis", "--result", results["temporal_result"]]
             for flag in ("sample_id", "timestamp", "features", "label", "timezone"):
                 if args[flag] is not None:
                     retry.extend(["--" + flag.replace("_", "-"), args[flag]])

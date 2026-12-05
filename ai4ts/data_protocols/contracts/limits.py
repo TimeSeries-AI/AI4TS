@@ -69,7 +69,7 @@ def temporal_limit_remedy(remedy, temporal_result, *, grid=False):
     root = temporal_result.get("path") if isinstance(temporal_result, dict) else temporal_result
     if root is None:
         return remedy
-    handoff = f"--temporal-result {quote(str(Path(root).absolute()))}"
+    handoff = f"--result {quote(str(Path(root).absolute()))}"
     if grid:
         return (
             f"If the recorded timestamps already meet your needs, use {handoff} in place of --input "

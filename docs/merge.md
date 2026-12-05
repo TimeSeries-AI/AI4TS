@@ -45,7 +45,7 @@ from that directory.
 ai4ts-cli data merge plan --sources sources.json --join left \
   --primary temperature --single-series --output merge-plan
 ai4ts-cli data merge run --plan merge-plan/plan.json --output merged
-ai4ts-cli data merge inspect --result merged
+ai4ts-cli data inspect --result merged
 ```
 
 Read `merge-plan/preview.md` and proceed once the plan is ready. This left join

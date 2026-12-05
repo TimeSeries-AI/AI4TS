@@ -24,7 +24,7 @@ and result contracts used by the corresponding CLI workflows.
 | `ai4ts.data_protocols.preparation.task_state` | `validate_task_state` |
 | `ai4ts.data_protocols.metadata.feature_semantics` | `prepare_feature_semantics`, `validate_semantic_binding` |
 | `ai4ts.data_protocols.profiling.dataset` | `analyze_dataset` |
-| `ai4ts.data_protocols.temporal.date_parts` | `compose_date_parts` |
+| `ai4ts.data_protocols.preparation.composition` | `compose_sources` |
 | `ai4ts.data_protocols.temporal.time_basis` | `preview_time_basis` |
 
 ## Evaluation and analysis

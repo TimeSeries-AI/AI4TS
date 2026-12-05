@@ -21,12 +21,12 @@ from .sources import _role, _source, iso
 def _verify_data(root):
     if root.is_symlink() or not root.is_dir():
         raise ValueError("Invalid temporal result directory")
-    from .date_parts import SCHEMA as DATE_PARTS_SCHEMA
-    from .date_parts import verify_date_parts
+    from ..preparation.composition import SCHEMA as DATE_PARTS_SCHEMA
+    from ..preparation.composition import verify_composition
 
     saved = _json(root, "result.json")
     if saved.get("schema") == DATE_PARTS_SCHEMA:
-        return verify_date_parts(root, _read(root, "data.csv"), saved)
+        return verify_composition(root, _read(root, "data.csv"), saved)
     _require(saved.get("schema") == RESULT_SCHEMA and saved.get("status") == "success", "Incomplete/unsupported result")
     required = {"source.csv", "plan.json", "data.csv", "lineage.jsonl", "report.md", "execution.json"}
     _require(required.issubset(saved["files"]), "Incomplete artifact inventory")

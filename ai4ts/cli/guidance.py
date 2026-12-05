@@ -168,8 +168,8 @@ REMEDIES = {
     "Merge derived roles conflict": "Compare the declared role flags to result.json and use the verified merged roles.",
     "Time choice belongs to a different task": "Supply a --time-selection for the intended task or explicitly reconfirm with --time-basis and --time-confirmation.",
     "Time selection roles changed": "Restore the confirmed roles or reconfirm --time-selection for the new roles.",
-    "Changed input requires the verified temporal transition": "Pass the verified derived directory with --temporal-result.",
-    "Time selection input does not match this source": "Use the original --input for --time-selection or supply the verified --temporal-result transition.",
+    "Changed input requires the verified temporal transition": "Pass the verified derived directory with --result.",
+    "Time selection input does not match this source": "Use the original --input for --time-selection or supply the verified --result transition.",
     "Classification window cannot truncate samples": "Choose --window_size at least as long as the longest input sample.",
     "Window size must be a positive integer": "Use a positive integer --window_size.",
     "Preserving input evaluation splits is unsupported": "Keep the original evaluation split; merge only if a separate unsplit workflow is explicitly intended.",
@@ -184,12 +184,12 @@ REMEDIES = {
     "Unsupported time selection schema": "Supply the time_selection object written by ai4ts-cli data plan or redeclare with --time-basis and --time-confirmation.",
     "Time selection content changed": "Restore the exact saved --time-selection or reconfirm material changes with --time-basis and --time-confirmation.",
     "Time selection operation context changed": "Inspect --time-selection and reconfirm the operation and its consequences before using it.",
-    "Time selection origin/input does not match": "Check --time-selection against the original source and select its matching verified --temporal-result.",
-    "Verified transformation differs from the confirmed grid": "Compare --time-selection to the result.json grid and use the matching --temporal-result.",
+    "Time selection origin/input does not match": "Check --time-selection against the original source and select its matching verified --result.",
+    "Verified transformation differs from the confirmed grid": "Compare --time-selection to the result.json grid and use the matching --result.",
     "Verified transformation uses another grid origin": "Check the grid origin in --time-selection against result.json.",
     "Verified aggregation/exclusion differs from the confirmed choice": "Check reducers and excluded columns in --time-selection against result.json.",
     "Observation-index choice does not authorize": "Use the original --input with its saved --time-selection, or explicitly confirm the new grid.",
-    "Verified timezone differs from": "Use the verified --temporal-result matching the timezone in --time-selection.",
+    "Verified timezone differs from": "Use the verified --result matching the timezone in --time-selection.",
     "Grid declaration must be an object": "Correct the grid object inside --time-selection or redeclare with --time-basis and --time-confirmation.",
     "No space left on device": "Check available storage and use a writable --output on a volume with sufficient space.",
     "Unsupported array shape": "Use an array shaped [steps, features] or [samples, steps, features] for --format csv.",
@@ -291,8 +291,8 @@ def presentation(result, params, *, summary=False):
         if isinstance(step, str):
             shown["next_steps"] = [
                 step,
-                "ai4ts-cli data temporal run --input SOURCE_CSV --plan NEW_TEMPORAL_PLAN_DIR/plan.json --output NEW_TEMPORAL_RESULT_DIR --json",
-                "ai4ts-cli data temporal inspect --result NEW_TEMPORAL_RESULT_DIR --json",
-                "After verification, pass --temporal-result NEW_TEMPORAL_RESULT_DIR and the saved --time-selection to data plan.",
+                "ai4ts-cli data temporal run --input SOURCE_CSV --plan NEW_TEMPORAL_PLAN_DIR/plan.json --output NEW_RESULT_DIR --json",
+                "ai4ts-cli data inspect --result NEW_RESULT_DIR --json",
+                "After verification, pass --result NEW_RESULT_DIR and the saved --time-selection to data plan.",
             ]
     return shown

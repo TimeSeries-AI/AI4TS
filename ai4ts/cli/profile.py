@@ -9,7 +9,7 @@ from shlex import quote
 
 import click
 
-from .derived_input import resolve_temporal_handoff
+from .derived_input import derived_result_option, resolve_temporal_handoff
 from .guidance import present_error
 from .json_output import (
     OptionalJsonCommand,
@@ -27,9 +27,7 @@ from .summaries import MAX_ITEMS
     name="profile", cls=OptionalJsonCommand, help="Summarize CSV sample lengths, feature missingness, and sampling"
 )
 @click.option("--input", "input_path", type=click.Path(exists=True, dir_okay=False), help="Input CSV file path")
-@click.option(
-    "--temporal-result", type=click.Path(exists=True, file_okay=False), help="Verify and profile a temporal result"
-)
+@derived_result_option("temporal_result")
 @click.option(
     "--task",
     default=None,
@@ -52,7 +50,7 @@ def data_profile(input_path, temporal_result, task, sample_id, timestamp):
         from ai4ts.data_protocols.temporal.results import temporal_context
 
         if (input_path is None) == (temporal_result is None):
-            raise ValueError("Supply exactly one of --input and --temporal-result to identify the profiled source")
+            raise ValueError("Supply exactly one of --input and --result to identify the profiled source")
         supplied = {key: name for key, name in (("sample_id_col", sample_id), ("timestamp_col", timestamp)) if name}
         context = None
         source = input_path
@@ -74,7 +72,7 @@ def data_profile(input_path, temporal_result, task, sample_id, timestamp):
         if roles["feature_cols"]:
             value.update(analyze_dataset(source, task_type=task, schema_mapping=roles).to_dict())
         if context:
-            value["temporal_result"] = context["reference"]
+            value["derived_result"] = context["reference"]
         value["task_type_source"] = "provided" if task is not None else "inferred"
         return value
 
@@ -99,13 +97,13 @@ def data_profile(input_path, temporal_result, task, sample_id, timestamp):
     schema = d["schema_mapping"]
     ts_info = d["timestamp_info"]
 
-    if "temporal_result" not in d:
+    if "derived_result" not in d:
         print(f"Data Profile: {input_path}")
         source_option = f"--input {quote(input_path)}"
     else:
-        result_path = d["temporal_result"]["path"]
-        print(f"Temporal result: {result_path}")
-        source_option = f"--temporal-result {quote(result_path)}"
+        result_path = d["derived_result"]["path"]
+        print(f"Derived result: {result_path}")
+        source_option = f"--result {quote(result_path)}"
     print(f"  Samples:          {stats['n_samples']}")
     print(f"  Features:         {stats['n_features']}")
     print(f"  Total rows:       {stats['total_rows']}")

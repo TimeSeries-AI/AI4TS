@@ -20,7 +20,7 @@ DATE_PARTS = {
     "minute": (0, 59),
     "second": (0, 59),
 }
-COMPOSE_TIME_COMMAND = "ai4ts-cli data temporal compose"
+COMPOSE_TIME_COMMAND = "ai4ts-cli data compose"
 TEMPORAL_TASKS = {"forecasting", "imputation", "anomaly_detection"}
 _MONTHS = r"(?i)\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b"
 

@@ -61,7 +61,7 @@ def test_compose_records_and_replays_the_declared_reading(tmp_path):
     slash, epoch = tmp_path / "slash.csv", tmp_path / "epoch.csv"
     slash.write_text("clock,units\n2026/12/30 17:00:00,1\n2026/12/30 18:00:00,2\n")
     epoch.write_text("clock,units\n1703955600,1\n1703959200,2\n")
-    compose = ("data", "temporal", "compose", "--timestamp-column", "clock")
+    compose = ("data", "compose", "--timestamp-column", "clock")
     local = _run(
         *compose,
         "--input",
@@ -77,7 +77,7 @@ def test_compose_records_and_replays_the_declared_reading(tmp_path):
     assert "2026-12-30T08:00:00Z" in (tmp_path / "local" / "data.csv").read_text()
     unix = _run(*compose, "--input", epoch, "--epoch-unit", "s", "--output", tmp_path / "unix")
     assert unix["status"] == "ok" and "2023-12-30T17:00:00Z" in (tmp_path / "unix" / "data.csv").read_text()
-    assert _run("data", "temporal", "inspect", "--result", tmp_path / "unix")["status"] == "ok"
+    assert _run("data", "inspect", "--result", tmp_path / "unix")["status"] == "ok"
     wrong = _run(
         *compose,
         "--input",

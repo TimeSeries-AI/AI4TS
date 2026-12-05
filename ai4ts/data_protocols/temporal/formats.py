@@ -10,7 +10,7 @@ import pandas as pd
 
 ISO = re.compile(r"^\d{4}-\d{2}-\d{2}(?:[T ]|$)")
 EPOCH_UNITS = ("s", "ms", "us", "ns")
-COMPOSE = "ai4ts-cli data temporal compose"
+COMPOSE = "ai4ts-cli data compose"
 # Epoch candidates must land in this window in exactly one unit; the units' windows do not overlap.
 _WINDOW = (pd.Timestamp("2000-01-01", tz="UTC"), pd.Timestamp("2100-01-01", tz="UTC"))
 _DATES = [

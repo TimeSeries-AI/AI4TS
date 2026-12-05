@@ -12,7 +12,7 @@ ai4ts-cli data temporal plan --input sensors.csv --output clock-plan \
   --sample-id id --timestamp time --features temperature --mode regularize \
   --frequency 5min --timezone Asia/Singapore
 ai4ts-cli data temporal run --input sensors.csv --plan clock-plan/plan.json --output clock-result
-ai4ts-cli data temporal inspect --result clock-result
+ai4ts-cli data inspect --result clock-result
 ```
 
 ```python
@@ -62,7 +62,7 @@ Timezone-aware input is converted to UTC with original precision retained.
 Naive input requires `timezone`; no machine timezone is assumed. Mixed
 aware/naive, numeric epoch, invalid timestamps and ambiguous/nonexistent DST
 times are rejected. Record the reading of numeric epoch or other non-ISO timestamps first with
-`data temporal compose --timestamp-column COLUMN` and `--epoch-unit` or `--timestamp-format`.
+`data compose --timestamp-column COLUMN` and `--epoch-unit` or `--timestamp-format`.
 Monthly/business calendars, multi-file alignment, interpolation,
 imputation, signal reconstruction and anti-alias filtering are outside this API.
 
@@ -123,9 +123,9 @@ Hashes are integrity identifiers, not authenticated signatures.
 
 For source CSVs with separate calendar fields, see
 [date-part composition](cli-guide.md#compose-a-timestamp-from-date-parts).
-Repeat `--input` in one `data temporal compose` command to put entities from
+Repeat `--input` in one `data compose` command to put entities from
 files with identical headers in one result. Verification checks its row map
-against the original files. Use the result directory with `--temporal-result`
+against the original files. Use the result directory with `--result`
 as the source for both `data time-basis` and `data plan`.
 
 ## Evaluation partitions
@@ -145,7 +145,7 @@ source lineage and units. Bare CSV use carries no inherited split claim. Origina
 fitted scalers/models/thresholds are not inherited; any later train-only data
 transformation belongs to the derived training rows and a separate user request.
 
-For downstream data preparation, use `--temporal-result clock-result` in
+For downstream data preparation, use `--result clock-result` in
 `ai4ts-cli data plan`. This defaults to `clock-result/data.csv`. Pass the ready plan
 and that same CSV to PyPOTS for H5 packaging. See the
 [PyPOTS CLI guide](https://docs.pypots.com/en/latest/pypots_cli.html#pypots-cli-preparation).

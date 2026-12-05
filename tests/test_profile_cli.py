@@ -14,18 +14,18 @@ from ai4ts.data_protocols.profile import DataProfile, analyze_dataset
 
 
 def test_profile_accepts_verified_temporal_result(tmp_path):
-    from ai4ts.data_protocols.date_parts import compose_date_parts
+    from ai4ts.data_protocols.preparation.composition import compose_sources
 
     source = tmp_path / "source.csv"
     source.write_text("time,station,x\n2024-01-01T00:00:00Z,ONE,1\n2024-01-01T01:00:00Z,ONE,2\n")
     root = tmp_path / "composed"
-    compose_date_parts([source], output=root, timestamp_column="time", sample_id="station")
+    compose_sources([source], output=root, timestamp_column="time", sample_id="station")
     data = root / "data.csv"
     original = data.read_bytes()
-    args = ["data", "profile", "--temporal-result", str(root)]
+    args = ["data", "profile", "--result", str(root)]
     runner = CliRunner()
     human = runner.invoke(cli, args)
-    assert human.exit_code == 0 and f"Temporal result: {root}" in human.output, human.output
+    assert human.exit_code == 0 and f"Derived result: {root}" in human.output, human.output
     machine = runner.invoke(cli, [*args, "--json"])
     assert machine.exit_code == 0, machine.output
     profile = analyze_dataset(temporal_result=root)
@@ -34,8 +34,8 @@ def test_profile_accepts_verified_temporal_result(tmp_path):
     assert profile.timestamp_info.median_step_seconds == 3600
     assert DataProfile.from_dict(profile.to_dict()) == profile
     summary = json.loads(machine.stdout)["data"]
-    assert summary["temporal_result"] == profile.temporal_result
-    assert summary["temporal_result"]["path"] == str(root)
+    assert summary["derived_result"] == profile.temporal_result
+    assert summary["derived_result"]["path"] == str(root)
     assert data.read_bytes() == original
 
     both = runner.invoke(cli, [*args, "--input", str(data), "--json"])
@@ -46,12 +46,12 @@ def test_profile_accepts_verified_temporal_result(tmp_path):
 
 @pytest.mark.parametrize("damage", ["source", "manifest", "data"])
 def test_profile_rejects_missing_or_corrupt_temporal_parents(tmp_path, damage):
-    from ai4ts.data_protocols.date_parts import compose_date_parts
+    from ai4ts.data_protocols.preparation.composition import compose_sources
 
     source = tmp_path / "source.csv"
     source.write_text("time,x\n2024-01-01T00:00:00Z,1\n")
     root = tmp_path / "composed"
-    compose_date_parts([source], output=root, timestamp_column="time")
+    compose_sources([source], output=root, timestamp_column="time")
     if damage == "source":
         source.unlink()
     elif damage == "manifest":
@@ -60,7 +60,7 @@ def test_profile_rejects_missing_or_corrupt_temporal_parents(tmp_path, damage):
         (root / "data.csv").unlink()
     with pytest.raises((ValueError, OSError), match="(?i)temporal result"):
         analyze_dataset(temporal_result=root)
-    result = CliRunner().invoke(cli, ["data", "profile", "--temporal-result", str(root), "--json"])
+    result = CliRunner().invoke(cli, ["data", "profile", "--result", str(root), "--json"])
     assert result.exit_code != 0
     assert "temporal result" in json.loads(result.stdout)["data"]["error"].lower()
 

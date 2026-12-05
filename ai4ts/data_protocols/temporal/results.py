@@ -58,8 +58,8 @@ def inspect_temporal_result(result, timeout=30):
 
 def temporal_context(result, csv_path, roles=None):
     """Verify an explicit derived-source reference for downstream plan creation."""
+    from ..preparation.composition import SCHEMA as DATE_PARTS_SCHEMA
     from . import artifacts as temporal_artifacts
-    from .date_parts import SCHEMA as DATE_PARTS_SCHEMA
 
     supplied = declaration(result) if isinstance(result, dict) else None
     root = Path(supplied["path"] if supplied else result).absolute()

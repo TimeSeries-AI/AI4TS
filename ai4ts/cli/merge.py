@@ -5,9 +5,8 @@
 
 import click
 
-from .json_output import detail_option, emit_json_result, json_option
+from .json_output import emit_json_result, json_option
 from .reshape import ReshapeGroup
-from .source_account import describe_result
 
 
 @click.group(name="merge", cls=ReshapeGroup, help="Explicit exact-time joins of two to four wide sources; no models")
@@ -73,19 +72,5 @@ def run(plan_path, output, seconds):
         from ai4ts.data_protocols.temporal.sources import declaration
 
         return run_merge(declaration(plan_path), output, timeout=seconds)
-
-    emit_json_result(action)
-
-
-@merge.command("inspect")
-@json_option
-@detail_option
-@click.option("--result", "result_path", required=True, type=click.Path())
-@click.option("--seconds", default=30.0, type=float, show_default=True)
-def inspect(result_path, seconds):
-    def action():
-        from ai4ts.data_protocols.tabular.merge import inspect_merge_result
-
-        return describe_result(inspect_merge_result(result_path, timeout=seconds))
 
     emit_json_result(action)

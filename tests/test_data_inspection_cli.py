@@ -41,7 +41,7 @@ def test_inspect_shows_date_parts_and_enforces_the_csv_bound(tmp_path, monkeypat
     source.write_bytes(b"year,x\n2024,1\n")
     runner = CliRunner()
     args = ["data", "inspect", str(source)]
-    assert "ai4ts-cli data temporal compose" in runner.invoke(cli, args).stdout
+    assert "ai4ts-cli data compose" in runner.invoke(cli, args).stdout
     monkeypatch.setattr(ingestion, "MAX_CSV_BYTES", 10)
     output = runner.invoke(cli, args)
     assert output.exit_code == 1

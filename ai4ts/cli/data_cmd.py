@@ -22,9 +22,9 @@ from .merge import merge
 from .plan import data_plan, data_plan_summary
 from .profile import data_profile
 from .reshape import reshape
-from .source_account import describe
+from .source_account import describe, describe_result
 from .summaries import MAX_ITEMS
-from .temporal import temporal
+from .temporal import compose, temporal
 from .time_basis import time_basis
 
 
@@ -49,14 +49,40 @@ def validate(file):
         click.echo("Validation passed.")
 
 
+def _verify_result(result, seconds):
+    from ai4ts.data_protocols.tabular.merge import inspect_merge_result
+    from ai4ts.data_protocols.tabular.reshape_results import inspect_reshape_result
+    from ai4ts.data_protocols.temporal.results import inspect_temporal_result
+    from ai4ts.derived_sources import result_manifest, result_option
+
+    verify = {
+        "temporal_result": inspect_temporal_result,
+        "reshape_result": inspect_reshape_result,
+        "merge_result": inspect_merge_result,
+    }.get(result_option(result_manifest(Path(result).absolute())))
+    if verify is None:
+        raise click.UsageError(f"{result} has no result.json from data compose, temporal run, reshape or merge.")
+    return verify(result, timeout=seconds)
+
+
 @data.command()
-@click.argument("file", type=click.Path(exists=True, dir_okay=False))
+@click.argument("file", required=False, type=click.Path(exists=True, dir_okay=False))
+@click.option(
+    "--result", type=click.Path(file_okay=False), help="Verify a compose, temporal, reshape or merge result instead."
+)
+@click.option("--seconds", default=30.0, type=float, show_default=True, help="Time limit for verifying --result.")
 @click.option("--all-columns", is_flag=True, help="Show every column instead of a preview.")
 @click.option("--sample-id", help="Confirmed entity column")
 @click.option("--timestamp", help="Confirmed timestamp column")
 @detail_option
-def inspect(file, all_columns, sample_id, timestamp):
-    """Report columns, inferred types, and missing cells in the source CSV."""
+def inspect(file, result, seconds, all_columns, sample_id, timestamp):
+    """Report columns, inferred types, and missing cells in a CSV, or verify a derived result."""
+    if result is not None:
+        if file is not None:
+            raise click.UsageError("Inspect either a CSV FILE or a --result directory, not both.")
+        return emit_json_result(lambda: describe_result(_verify_result(result, seconds)))
+    if file is None:
+        raise click.UsageError("Supply a CSV FILE, or --result DIR to verify a derived result.")
     from ai4ts.data_protocols.contracts.constants import CLAF_TARGET_SYMBOL, COL_NAME_SAMPLE_ID, COL_NAME_TIMESTAMP
     from ai4ts.data_protocols.preparation.ingestion_plans import _inspect_csv
     from ai4ts.data_protocols.temporal.results import temporal_context
@@ -249,5 +275,6 @@ data.add_command(data_plan)
 data.add_command(data_plan_summary)
 data.add_command(time_basis)
 data.add_command(temporal)
+data.add_command(compose)
 data.add_command(reshape)
 data.add_command(merge)

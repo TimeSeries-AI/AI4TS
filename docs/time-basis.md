@@ -2,7 +2,7 @@
 
 `ai4ts.data_protocols.preview_time_basis(csv_path, roles, ...)` works on one raw
 wide CSV or a verified reshape, temporal, or merge result. Supply at most one
-of `--reshape-result`, `--temporal-result`, and `--merge-result` to use that
+of `--result`, `--result`, and `--result` to use that
 result's `data.csv` and bind its lineage. The preview reports physical
 timestamps, original row indices, per-entity positive interval min/median/max, duplicate and reversed
 rows, and finite measurement counts. Without a sampling declaration, missing

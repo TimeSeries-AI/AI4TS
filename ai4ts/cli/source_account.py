@@ -24,7 +24,7 @@ def describe_csv(value, path, roles=None, composition=None):
 def describe_result(value):
     from pathlib import Path
 
-    from ai4ts.data_protocols.temporal.date_parts import SCHEMA
+    from ai4ts.data_protocols.preparation.composition import SCHEMA
 
     if value["status"] != "success":
         return value

@@ -181,7 +181,7 @@ def analyze_dataset(
         Lightweight profile describing the dataset.
     """
     if (csv_path is None) == (temporal_result is None):
-        raise ValueError("Supply exactly one of --input and --temporal-result")
+        raise ValueError("Supply exactly one of --input and --result")
     context = None
     if temporal_result is not None:
         from ..temporal.results import temporal_context

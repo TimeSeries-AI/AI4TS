@@ -124,7 +124,7 @@ def test_group_successes(tmp_path, monkeypatch):
         (("analyze", "capabilities"), [], "methods"),
         (("data", "profile"), ["--input", str(source)], "dataset_stats"),
         (
-            ("data", "temporal", "compose"),
+            ("data", "compose"),
             ["--input", str(source), "--timestamp-column", "time", "--output", str(tmp_path / "composed")],
             "artifacts",
         ),
@@ -197,7 +197,7 @@ def test_cause_and_remedy_survive_at_exit(monkeypatch):
     }
 
 
-def test_conflicting_result_options_are_usage_error(tmp_path):
+def test_unreadable_result_is_usage_error(tmp_path):
     path = ("data", "plan")
     result = CliRunner().invoke(
         cli,
@@ -208,15 +208,13 @@ def test_conflicting_result_options_are_usage_error(tmp_path):
             "--output",
             str(tmp_path / "plan"),
             "--json",
-            "--temporal-result",
-            str(tmp_path),
-            "--reshape-result",
+            "--result",
             str(tmp_path),
         ],
     )
     response = assert_response(result, path, "error", 2)
     assert response["diagnostics"][0]["code"] == "AI4TS_USAGE"
-    assert "--reshape-result" in response["diagnostics"][0]["message"]
+    assert "--result" in response["diagnostics"][0]["message"]
 
 
 def test_command_uses_registered_name_with_module_launcher():
