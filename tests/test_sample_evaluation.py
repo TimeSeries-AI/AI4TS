@@ -153,3 +153,17 @@ def test_values_hash_is_bound(tmp_path):
 
     with pytest.raises(ValueError, match="values SHA-256"):
         validate_source(path, plan)
+
+
+def test_plan_without_provenance_verifies_byte_for_byte(tmp_path):
+    from pathlib import Path
+
+    from ai4ts.evaluation.receipts import read_json, write_json
+    from ai4ts.evaluation.samples import validate_source
+
+    path = source(tmp_path)
+    fixture = Path(__file__).parent / "fixtures" / "classification-plan-without-provenance.json"
+    validate_source(path, read_json(fixture))
+    actual = tmp_path / "plan.json"
+    write_json(actual, create_plan(path, "classification"))
+    assert actual.read_bytes() == fixture.read_bytes()

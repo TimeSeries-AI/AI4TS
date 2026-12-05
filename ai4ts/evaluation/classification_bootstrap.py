@@ -1,27 +1,70 @@
-"""Paired classification intervals from declared entity or sample groups."""
+"""Paired classification intervals from declared groups or window provenance."""
 
 # SPDX-License-Identifier: BSD-3-Clause
 
+from numbers import Integral
+
 import numpy as np
 
-from .bootstrap import bootstrap_settings, percentile_interval, resampled_groups
+from .bootstrap import SHARED_TIME_BLOCKS, bootstrap_settings, percentile_interval, resampled_groups, resampled_sums
 from .sample_data import _identifiers, _source
+from .sample_provenance import SampleInputError, read_provenance
 from .verification import compare_values
 
 UNDECLARED = "The sample dependence structure was not declared."
 
 
+def _time_settings(plan, starts, replicates, block):
+    if isinstance(block, str) and block.isdecimal():
+        block = int(block)
+    if block is not None and (isinstance(block, bool) or not isinstance(block, Integral) or block < 1):
+        raise SampleInputError("Window bootstrap needs a positive integer --block.", "Set --block in sampling steps.")
+    positions = [starts[index] for index in plan["roles"]["test"]]
+    first = min(positions)
+    span = max(positions) - first + 1
+    length = plan["window_length"] if block is None else int(block)
+    settings = bootstrap_settings(span, length, replicates, plan["seed"], require_minimum=False)
+    if (count := settings["block_count"]) < 20:
+        if block is not None:
+            try:
+                bootstrap_settings(span, length, replicates, plan["seed"])
+            except ValueError as error:
+                raise SampleInputError(str(error), "Use a shorter --block or a longer test span.") from error
+        return {
+            **settings,
+            "scheme": None,
+            "reason": f"The default window length leaves {count} complete blocks in the test span. At least 20 are required.",
+        }, None
+    return {**settings, "block": length}, (
+        np.asarray([pos - first for pos in positions]),
+        span,
+    )
+
+
 def plan_bootstrap(source, plan, *, independent_samples=False, replicates=None, block=None):
-    """Resolve the test resampling groups without interpreting sample IDs as provenance."""
+    """Resolve test resampling units from declared dependence or window provenance."""
     if plan["protocol"] != "classification":
         raise ValueError("Classification bootstrap settings apply only to classification.")
     if type(independent_samples) is not bool:
         raise TypeError("independent_samples must be an explicit boolean declaration.")
-    if isinstance(block, bool) or block not in (None, "1", 1):
-        raise ValueError("Classification uses one whole entity or independent sample per draw. Use --block 1.")
     metadata, _ = _source(source)
-    ids, entities = _identifiers(metadata, plan["shape"][0])
     declared = "entities" in metadata
+    provenance = read_provenance(metadata, plan["shape"][0])
+    replicates = 1000 if replicates is None else replicates
+    if provenance is not None:
+        if independent_samples:
+            raise SampleInputError(
+                "--independent-samples cannot be used with window provenance.",
+                "Remove --independent-samples to use timeline blocks or declared entities.",
+            )
+        if not declared:
+            return _time_settings(plan, provenance[1], replicates, block)
+    if isinstance(block, bool) or block not in (None, "1", 1):
+        raise SampleInputError(
+            "Classification uses one whole entity or independent sample per draw. Use --block 1.",
+            "Use --block 1 or omit --block.",
+        )
+    ids, entities = _identifiers(metadata, plan["shape"][0])
     if declared and independent_samples:
         raise ValueError("Use the source entities or --independent-samples when entities are omitted.")
     if not (declared or independent_samples):
@@ -29,37 +72,44 @@ def plan_bootstrap(source, plan, *, independent_samples=False, replicates=None, 
     heldout = plan["roles"]["test"]
     groups = entities if declared else np.asarray(ids)
     units, indices = np.unique(groups[heldout], return_inverse=True)
-    settings = bootstrap_settings(
-        len(units), 1, 1000 if replicates is None else replicates, plan["seed"], require_minimum=False
-    )
+    settings = bootstrap_settings(len(units), 1, replicates, plan["seed"], require_minimum=False)
     scheme = "entity_cluster_bootstrap" if declared else "independent_sample_bootstrap"
     return {**settings, "scheme": scheme, "independent_samples": independent_samples}, indices
 
 
 def paired_intervals(positions, tables, rows, selected, settings, groups):
-    """Compare accuracy and macro-F1 from confusion matrices added over shared group draws."""
+    """Compare accuracy and macro-F1 from confusion counts over paired draws."""
     baselines = [row["method"] for row in rows if row.get("baseline") and row["method"] in tables] or list(tables)
     baselines = [name for name in baselines if name != selected]
     if not baselines:
         return {}
     methods = [selected, *baselines]
-    count = settings["block_count"]
+    time_blocks = settings["scheme"] == SHARED_TIME_BLOCKS
+    indices, count = groups if time_blocks else (groups, settings["block_count"])
     shape = (count, positions.prediction_count, positions.prediction_count, len(methods))
     counts = np.zeros(shape, dtype=int)
     for i, name in enumerate(methods):
-        np.add.at(counts[..., i], (groups, positions.truth, tables[name].predictions), 1)
+        np.add.at(counts[..., i], (indices, positions.truth, tables[name].predictions), 1)
     accuracy, macro_f1 = [], []
-    for draw in resampled_groups(count, settings):
-        confusion = counts[draw].sum(axis=0)
+    draws = (
+        resampled_sums(counts, settings)
+        if time_blocks
+        else (counts[draw].sum(axis=0) for draw in resampled_groups(count, settings))
+    )
+    for confusion in draws:
+        totals = confusion.sum(axis=(0, 1))
+        if not totals[0]:
+            continue
         true_positives = np.diagonal(confusion, axis1=0, axis2=1).T
-        acc = true_positives.sum(axis=0) / confusion.sum(axis=(0, 1))
+        acc = true_positives.sum(axis=0) / totals
         denominator = confusion.sum(axis=0) + confusion.sum(axis=1)
         f1 = np.divide(
             2 * true_positives, denominator, out=np.zeros_like(denominator, dtype=float), where=denominator > 0
         ).mean(axis=0)
         accuracy.append(acc[0] - acc[1:])
         macro_f1.append(f1[0] - f1[1:])
-    accuracy, macro_f1 = np.asarray(accuracy), np.asarray(macro_f1)
+    accuracy = np.asarray(accuracy).reshape(-1, len(baselines))
+    macro_f1 = np.asarray(macro_f1).reshape(-1, len(baselines))
     return {
         name: {"accuracy": percentile_interval(accuracy[:, i]), "macro_f1": percentile_interval(macro_f1[:, i])}
         for i, name in enumerate(baselines)
@@ -75,6 +125,7 @@ def verify_intervals(source, plan, state, selection, result, attempt, tables, po
         plan,
         independent_samples=settings.get("independent_samples", False),
         replicates=settings.get("replicates"),
+        block=settings.get("block"),
     )
     for label, actual in (
         ("run", settings),

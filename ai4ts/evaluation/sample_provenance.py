@@ -1,0 +1,99 @@
+"""Read window provenance and separate overlapping samples by role."""
+
+# Created by Wenjie Du <wdu@time-series.ai>
+# SPDX-License-Identifier: Apache-2.0
+
+from collections import defaultdict
+from itertools import pairwise
+from math import ceil
+
+
+class SampleInputError(ValueError):
+    """Sample evaluation input with a concrete fix for CLI callers."""
+
+    def __init__(self, message, fix):
+        super().__init__(message)
+        self.fix = fix
+
+
+def read_provenance(metadata, count):
+    """Read and validate the paired timeline and start columns."""
+    if "timelines" not in metadata and "starts" not in metadata:
+        return None
+    if "timelines" not in metadata or "starts" not in metadata:
+        raise SampleInputError(
+            "Window provenance requires both timelines and starts.",
+            "Add both manifest columns with one entry per sample.",
+        )
+    timelines, starts = metadata["timelines"], metadata["starts"]
+    for name, column in (("timelines", timelines), ("starts", starts)):
+        if column is not None and (not isinstance(column, list) or len(column) != count):
+            raise SampleInputError(f"{name} must have one entry per sample.", f"Supply {count} entries in {name}.")
+    if timelines is None or any(type(value) is not str or not value for value in timelines):
+        raise SampleInputError("timelines must contain nonempty strings.", "Name the source timeline for each sample.")
+    if starts is None or any(type(value) is not int or value < 0 for value in starts):
+        raise SampleInputError(
+            "starts must contain nonnegative integer positions.",
+            "Supply each window's start as a nonnegative integer in timeline sampling steps.",
+        )
+    return timelines, starts
+
+
+def validate_timeline_entities(timelines, entities):
+    """Keep each timeline inside a single entity to protect group splits."""
+    owners = {}
+    for timeline, entity in zip(timelines, entities, strict=True):
+        if owners.setdefault(timeline, entity) != entity:
+            raise SampleInputError(
+                "Each timeline must belong to one entity.",
+                "Give every window of a timeline the same entity, or omit entities for a chronological split.",
+            )
+
+
+def chronological_roles(timelines, starts, length, provided, validation_fraction, test_fraction):
+    """Round each held-out count up per timeline, then purge earlier windows at role boundaries."""
+    by_timeline = defaultdict(list)
+    for index, timeline in enumerate(timelines):
+        by_timeline[timeline].append(index)
+    roles = {"train": [], "val": [], "test": []}
+    purged = []
+
+    def keep_before(windows, boundary):
+        kept = []
+        for index in windows:
+            if boundary - starts[index] < length:
+                purged.append(index)
+            else:
+                kept.append(index)
+        return kept
+
+    for windows in by_timeline.values():
+        windows.sort(key=lambda index: (starts[index], index))
+        if provided is None:
+            cut = len(windows) - ceil(len(windows) * test_fraction)
+            pool, test = windows[:cut], windows[cut:]
+        else:
+            for left, right in pairwise(windows):
+                if provided[left] != provided[right] and starts[right] - starts[left] < length:
+                    raise SampleInputError(
+                        f"Supplied train and test windows overlap on timeline {timelines[left]!r}.",
+                        "Omit split for chronological planning, or supply disjoint train and test windows.",
+                    )
+            pool = [index for index in windows if provided[index] == "train"]
+            test = [index for index in windows if provided[index] == "test"]
+        cut = len(pool) - ceil(len(pool) * validation_fraction)
+        train, val = pool[:cut], pool[cut:]
+        if val:
+            train = keep_before(train, starts[val[0]])
+        if provided is None:
+            val = keep_before(val, starts[test[0]])
+        roles["train"].extend(train)
+        roles["val"].extend(val)
+        roles["test"].extend(test)
+
+    if not all(roles.values()):
+        raise SampleInputError(
+            "Window provenance requires nonempty train, validation and test roles after purging.",
+            "Supply more windows, adjust split fractions, or provide disjoint train and test windows.",
+        )
+    return {role: sorted(indices) for role, indices in roles.items()}, sorted(purged)

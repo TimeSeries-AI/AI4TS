@@ -1,0 +1,55 @@
+{
+  "protocol": "classification",
+  "version": 1,
+  "source_sha256": "ed1bf9e4d07b2be4d5f71bae39567d1ad2f5e949e84c363a5b66ed200de37172",
+  "values_sha256": "546c1868da8d086a200693f5703dfd71cb94154f11f0bf5534178b834d037b54",
+  "shape": [
+    24,
+    2,
+    1
+  ],
+  "seed": 2024,
+  "split_basis": "provided train/test",
+  "stratification": "stratified_entity",
+  "validation_fraction": 0.2,
+  "test_fraction": null,
+  "roles": {
+    "train": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      14,
+      16,
+      17,
+      18,
+      19
+    ],
+    "val": [
+      0,
+      6,
+      13,
+      15
+    ],
+    "test": [
+      20,
+      21,
+      22,
+      23
+    ]
+  },
+  "classes": [
+    "a",
+    "b"
+  ],
+  "n_clusters": null,
+  "cluster_count_basis": null,
+  "has_labels": true
+}

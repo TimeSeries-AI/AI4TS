@@ -18,6 +18,7 @@ from ai4ts.data_protocols.preparation.registry import file_sha256
 
 from . import CLASSIFICATION_PROTOCOL_VERSION, CLUSTERING_PROTOCOL_VERSION
 from .receipts import read_json
+from .sample_provenance import chronological_roles, read_provenance, validate_timeline_entities
 
 VERSIONS = {
     "classification": CLASSIFICATION_PROTOCOL_VERSION,
@@ -106,6 +107,22 @@ def _divide(indices, groups, fraction, seed, labels=None):
     )
 
 
+def _entity_roles(groups, provided, validation_fraction, test_fraction, seed, labels):
+    if provided is None:
+        pool, test, _ = _divide(np.arange(len(groups)), groups, test_fraction, seed)
+    else:
+        roles = np.asarray(provided)
+        pool, test = np.flatnonzero(roles == "train"), np.flatnonzero(roles == "test")
+        if set(groups[pool]) & set(groups[test]):
+            raise ValueError("The supplied train/test split has entities in both roles.")
+    train, val, stratification = _divide(pool, groups, validation_fraction, seed, labels)
+    return {
+        "train": sorted(train.tolist()),
+        "val": sorted(val.tolist()),
+        "test": sorted(test.tolist()),
+    }, stratification
+
+
 def create_plan(
     source,
     task,
@@ -125,26 +142,27 @@ def create_plan(
     shape = _array(path).shape
     count = shape[0]
     _, groups = _identifiers(metadata, count)
+    provenance = read_provenance(metadata, count)
     labels = _labels(metadata, count)
     if task == "classification" and labels is None:
         raise ValueError("Classification requires one label per sample.")
     provided = _column(metadata, "split", count)
-    if provided is None:
-        pool, test, _ = _divide(np.arange(count), groups, test_fraction, seed)
+    if provided is not None and set(provided) != {"train", "test"}:
+        raise ValueError("The supplied split must contain train and test roles.")
+    split_basis = "provided train/test" if provided is not None else "entity"
+    purged = []
+    if provenance is not None and "entities" not in metadata:
+        roles, purged = chronological_roles(*provenance, shape[1], provided, validation_fraction, test_fraction)
+        stratification = "none"
+        if provided is None:
+            split_basis = "timeline chronological"
     else:
-        if set(provided) != {"train", "test"}:
-            raise ValueError("The supplied split must contain train and test roles.")
-        roles = np.asarray(provided)
-        pool, test = np.flatnonzero(roles == "train"), np.flatnonzero(roles == "test")
-        if set(groups[pool]) & set(groups[test]):
-            raise ValueError("The supplied train/test split has entities in both roles.")
-    train, val, stratification = _divide(
-        pool,
-        groups,
-        validation_fraction,
-        seed,
-        labels if task == "classification" else None,
-    )
+        if provenance is not None:
+            validate_timeline_entities(provenance[0], groups)
+        roles, stratification = _entity_roles(
+            groups, provided, validation_fraction, test_fraction, seed, labels if task == "classification" else None
+        )
+    train, val = roles["train"], roles["val"]
     classes = sorted({labels[i] for i in train}) if labels is not None else []
     if task == "classification" and (len(classes) < 2 or any(labels[i] not in classes for i in val)):
         raise ValueError("Training must include at least two classes and every validation class.")
@@ -166,19 +184,16 @@ def create_plan(
         "values_sha256": file_sha256(path),
         "shape": list(shape),
         "seed": seed,
-        "split_basis": "provided train/test" if provided is not None else "entity",
+        "split_basis": split_basis,
         "stratification": stratification,
         "validation_fraction": validation_fraction,
         "test_fraction": test_fraction if provided is None else None,
-        "roles": {
-            "train": sorted(train.tolist()),
-            "val": sorted(val.tolist()),
-            "test": sorted(test.tolist()),
-        },
+        "roles": roles,
         "classes": classes if task == "classification" else [],
         "n_clusters": n_clusters,
         "cluster_count_basis": cluster_basis,
         "has_labels": labels is not None,
+        **({"window_length": shape[1], "purged": purged} if provenance is not None else {}),
     }
 
 
