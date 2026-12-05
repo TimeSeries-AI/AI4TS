@@ -48,7 +48,7 @@ def test_real_commands_surface_guidance_without_editing_saved_plans(tmp_path, co
     args = [*command, "--input", str(source), "--output", str(output), "--json"]
     result = CliRunner().invoke(cli, args)
     assert result.exit_code in (0, 1, 2), result.output
-    payload = json.loads(result.stdout)
+    payload = json.loads(result.stdout)["data"]
     assert any(check in message and remedy in message for message in payload.get("unresolved") or payload["errors"])
     plan = output / "plan.json"
     if plan.exists():
@@ -121,15 +121,16 @@ def test_temporal_preparation_suggests_an_executable_plan_command(tmp_path):
             "--json",
         ],
     )
-    assert result.exit_code == 2, result.output
-    summary = json.loads(result.stdout)
-    assert summary["status"] == "needs_preparation"
-    command = split(summary["next_steps"][0])[1:]
+    assert result.exit_code == 0, result.output
+    response = json.loads(result.stdout)
+    assert response["status"] == "needs_input"
+    assert response["data"]["status"] == "needs_preparation"
+    command = split(response["next_steps"][0]["command"])[1:]
     assert command[:3] == ["data", "temporal", "plan"]
     command[command.index("NEW_TEMPORAL_PLAN_DIR")] = str(tmp_path / "temporal")
     retry = runner.invoke(cli, command)
     assert retry.exit_code == 0, retry.output
-    assert json.loads(retry.stdout)["status"] == "ready"
+    assert json.loads(retry.stdout)["data"]["status"] == "ready"
 
 
 class TerminalOutput:

@@ -575,7 +575,7 @@ def test_cli_plan_covariates_match_api_and_validate_declaration(tmp_path, error)
             str(output),
         ],
     )
-    summary = json.loads(result.stdout)
+    summary = json.loads(result.stdout)["data"]
     if error:
         assert error in " ".join(summary["errors"]), summary
         return

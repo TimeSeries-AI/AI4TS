@@ -33,7 +33,7 @@ assert CliRunner().invoke(cli, ['--help']).exit_code == 0
 result = CliRunner().invoke(cli, ['analyze', 'capabilities', '--json'])
 assert result.exit_code == 0, result.output
 import json
-facts = json.loads(result.stdout)
+facts = json.loads(result.stdout)["data"]
 assert facts['methods']['acf']['dependency_status'] == 'not_installed'
 assert facts['methods']['seasonal-naive']['backend'] == 'numpy'
 assert facts['methods']['seasonal-naive']['dependency_status'] == 'installed_not_probed'

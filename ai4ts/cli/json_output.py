@@ -4,12 +4,14 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import contextlib
+import json
 import sys
 import warnings
 from pathlib import Path
 
 import click
 
+from .agent_contract import machine_requested, publish
 from .guidance import presentation
 from .summaries import encode, next_steps, summarize
 
@@ -40,7 +42,7 @@ detail_option = click.option(
 
 
 def summary_requested():
-    return click.get_current_context().meta.get("json_summary", False)
+    return machine_requested() or click.get_current_context().meta.get("json_summary", False)
 
 
 @contextlib.contextmanager
@@ -100,6 +102,7 @@ def emit_json_result(action, *, project=None, files=None, keep_plan_exit=False):
     log_run = not bounded and command[-1:] == ["run"]
     if log_run:
         click.echo(f"Running {' '.join(command[:-1])} worker…", err=True)
+    failure = None
     try:
         with cli_diagnostics(redirect_stdout=True):
             result = action()
@@ -116,12 +119,16 @@ def emit_json_result(action, *, project=None, files=None, keep_plan_exit=False):
             else 1
         )
     except Exception as error:  # noqa: BLE001 - report unexpected command failures as a failed JSON summary
+        failure = error
         result = {"status": "failed", "error": f"{type(error).__name__}: {error}"}
         code = 1
         if bounded:
             payload = summarize(result, command, params=ctx.params)
         else:
             payload = render_legacy(presentation(result, ctx.params), human, command)
+    if machine_requested():
+        publish(json.loads(payload), stage=result["status"], error=failure)
+        return
     click.echo(payload)
     if log_run:
         config = (
@@ -146,7 +153,7 @@ class JsonCommand(click.Command):
         try:
             return super().parse_args(ctx, args)
         except click.UsageError as error:
-            if not self.json_errors(ctx):
+            if machine_requested() or not self.json_errors(ctx):
                 raise
             message = error.format_message()
             emit_json_result(lambda: {"status": "failed", "error": message})
@@ -158,7 +165,7 @@ class JsonCommand(click.Command):
         try:
             return super().invoke(ctx)
         except click.ClickException as error:
-            if not summary_requested():
+            if machine_requested() or not summary_requested():
                 raise
             message = error.format_message()
             emit_json_result(lambda: {"status": "failed", "error": message})
@@ -180,5 +187,7 @@ class JsonCommandGroup(click.Group):
         try:
             return super().invoke(ctx)
         except click.ClickException as error:
+            if machine_requested():
+                raise
             message = error.format_message()
             emit_json_result(lambda: {"status": "failed", "error": message})

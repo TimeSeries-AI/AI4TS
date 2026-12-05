@@ -15,21 +15,22 @@ To run the full test suite from the repository root, install the analysis extra
 for the statistical reference tests.
 
 ```sh
-python -m pip install '.[analysis]' pytest
+python -m pip install '.[analysis]' pytest jsonschema
 python -m pytest tests -q
 ```
 
 Use `data` for source inspection and preparation, `analyze` for local
 statistics and forecast baselines, and `service` for TimeSeries.AI requests.
-Each command accepts `--help`. Where supported, `--json` emits one JSON
-document of at most 8 KiB on stdout. The `ai4ts-cli-summary-v1` contract
-includes `status`, `errors`, `notices`, `next_steps`, and `artifacts`.
+Each command accepts `--help` and `--json`. Explicit JSON output uses the
+[tsa-cli/1 contract](agent-contract.md) and is bounded at 8 KiB. The envelope
+has `status`, `diagnostics` and `next_steps`. Command stages, preview fields
+and artifact references are under `data`.
 Each artifact entry gives an absolute `path` and a file `sha256`.
 Lists and maps preview up to 12 entries. The `truncated` field identifies
 sections shortened or omitted to fit. Diagnostics go to stderr.
 
 `data profile` and `data time-basis` save a full record under
-`artifacts.detail`. Use `--detail-output FILE` to choose its path. Without
+`data.artifacts.detail`. Use `--detail-output FILE` to choose its path. Without
 this option, they use a new file in the system temporary directory. Other
 commands link to their existing artifacts. Inspection commands and
 `analyze capabilities` also accept `--detail-output` for a full view.

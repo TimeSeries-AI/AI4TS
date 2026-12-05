@@ -5,6 +5,7 @@
 
 import click
 
+from .agent_contract import machine_requested
 from .json_output import JsonCommandGroup, detail_option, emit_json_result, json_option
 
 
@@ -15,6 +16,8 @@ class ReshapeGroup(JsonCommandGroup):
         try:
             return super().parse_args(ctx, args)
         except click.ClickException as error:
+            if machine_requested():
+                raise
             message = error.format_message()
             emit_json_result(lambda: {"status": "failed", "error": message})
 

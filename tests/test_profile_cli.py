@@ -33,13 +33,13 @@ def test_profile_accepts_verified_temporal_result(tmp_path):
     assert profile.schema_mapping.sample_id_col == "station"
     assert profile.timestamp_info.median_step_seconds == 3600
     assert DataProfile.from_dict(profile.to_dict()) == profile
-    summary = json.loads(machine.stdout)
+    summary = json.loads(machine.stdout)["data"]
     assert summary["temporal_result"] == profile.temporal_result
     assert summary["temporal_result"]["path"] == str(root)
     assert data.read_bytes() == original
 
     both = runner.invoke(cli, [*args, "--input", str(data), "--json"])
-    assert both.exit_code != 0 and "exactly one" in json.loads(both.stdout)["error"]
+    assert both.exit_code != 0 and "exactly one" in json.loads(both.stdout)["data"]["error"]
     with pytest.raises(ValueError, match="exactly one"):
         analyze_dataset(data, temporal_result=root)
 
@@ -62,7 +62,7 @@ def test_profile_rejects_missing_or_corrupt_temporal_parents(tmp_path, damage):
         analyze_dataset(temporal_result=root)
     result = CliRunner().invoke(cli, ["data", "profile", "--temporal-result", str(root), "--json"])
     assert result.exit_code != 0
-    assert "temporal result" in json.loads(result.stdout)["error"].lower()
+    assert "temporal result" in json.loads(result.stdout)["data"]["error"].lower()
 
 
 def test_profile_prints_summary_and_json(tmp_path):
@@ -79,7 +79,7 @@ def test_profile_prints_summary_and_json(tmp_path):
     assert "y: 40.00%" in human.stdout
     machine = runner.invoke(cli, [*args, "--json"])
     assert machine.exit_code == 0, machine.output
-    value = json.loads(machine.stdout)
+    value = json.loads(machine.stdout)["data"]
     assert (value["task_type"], value["task_type_source"]) == ("classification", "inferred")
     stats = value["dataset_stats"]
     assert (stats["n_samples"], stats["n_features"], stats["total_rows"]) == (2, 2, 5)
@@ -112,7 +112,7 @@ def test_profile_reports_sampling_and_an_explicit_task_hint(tmp_path):
     assert "Sampling: regular, median interval 300s" in human.stdout
     machine = runner.invoke(cli, [*args, "--json"])
     assert machine.exit_code == 0, machine.output
-    value = json.loads(machine.stdout)
+    value = json.loads(machine.stdout)["data"]
     assert (value["task_type"], value["task_type_source"]) == ("forecasting", "provided")
 
 
@@ -137,7 +137,7 @@ def test_profile_json_reports_finite_value_domains_and_gaps_by_entity(tmp_path):
     source.write_text(csv)
     result = CliRunner().invoke(cli, ["data", "profile", "--input", str(source), "--json"])
     assert result.exit_code == 0, result.output
-    payload = json.loads(result.stdout)
+    payload = json.loads(result.stdout)["data"]
     domains = payload["dataset_stats"]["per_feature_value_domain"]
     assert set(domains) == {"x", "negative", "mixed", "empty", "nonfinite"}
     assert domains["x"] == {

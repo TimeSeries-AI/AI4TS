@@ -11,6 +11,7 @@ from tempfile import mkdtemp
 
 import click
 
+from .agent_contract import publish
 from .guidance import present_error
 from .json_output import cli_diagnostics
 
@@ -102,7 +103,8 @@ def _run_task(operation, label, file, **kwargs):
         raise click.ClickException(
             f"The service returned no {label.lower()} result. Inspect the supplied --session-id and the service status."
         )
-    _display_result(result, label)
+    if not publish({"operation": operation, "preview": short_repr(result)}):
+        _display_result(result, label)
 
 
 @service.command()
@@ -123,6 +125,8 @@ def learn(file, output):
         raise click.ClickException(
             f"Could not write the training log. Choose a writable --output without training.log. {error}"
         ) from error
+    if publish({"session_id": client.chat_session_id, "training_log": str(log)}):
+        return
     if result is not None:
         _display_result(result, "Learning result")
     click.echo(f"Session ID: {client.chat_session_id}")
@@ -180,7 +184,8 @@ def persist(alias):
     """Persist a service session for later restoration."""
     client = _get_client(require_session=True)
     _call(client.persist, alias=alias)
-    click.echo(f"Session persisted: {client.chat_session_id}")
+    if not publish({"session_id": client.chat_session_id, "persisted": True}):
+        click.echo(f"Session persisted: {client.chat_session_id}")
 
 
 @service.command()
@@ -189,4 +194,5 @@ def restore(session_id):
     """Restore a persisted service session and print its session ID."""
     client = _get_client()
     _call(client.restore, session_id=session_id)
-    click.echo(f"Session ID: {client.chat_session_id}")
+    if not publish({"session_id": client.chat_session_id}):
+        click.echo(f"Session ID: {client.chat_session_id}")

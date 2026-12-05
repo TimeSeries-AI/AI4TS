@@ -13,6 +13,7 @@ from ..home_config import (
     set_base_url,
     timeseries_home,
 )
+from .agent_contract import publish
 from .config_utils import get_api_key, get_base_url
 
 
@@ -35,6 +36,16 @@ def config_show():
     except (OSError, ValueError, RuntimeError) as error:
         raise click.ClickException(str(error)) from error
 
+    if publish(
+        {
+            "home": str(home),
+            "ai4ts_home": str(product),
+            "api_key_configured": bool(key),
+            "base_url": url,
+            "account_base_url": account_url,
+        }
+    ):
+        return
     click.echo(f"Time-Series.AI home: {home}")
     click.echo(f"  Shared config: {home / 'config.toml'}")
     click.echo(f"  Credentials:   {home / 'credentials'}")
@@ -58,6 +69,7 @@ def _set_account_value(setting, value):
             click.echo(f"Base URL saved to {timeseries_home() / 'config.toml'}")
     except (OSError, ValueError, RuntimeError) as error:
         raise click.ClickException(str(error)) from error
+    publish({"setting": setting, "saved": True})
 
 
 @config.command("set")

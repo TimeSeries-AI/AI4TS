@@ -163,7 +163,8 @@ def test_timestamp_composition_preserves_sources_and_verifies(tmp_path):
     assert command[command.index("--output") + 1] == str(root)
     replay = tmp_path / "replay"
     command[command.index("--output") + 1] = str(replay)
-    assert invoke(*command[2:])["status"] == "success"
+    response = invoke(*command[2:])
+    assert response["status"] == "ok" and response["data"]["status"] == "success"
     assert (replay / "data.csv").read_bytes() == (root / "data.csv").read_bytes()
     assert invoke("temporal", "inspect", "--result", root)["status"] == "success"
     preview = invoke(

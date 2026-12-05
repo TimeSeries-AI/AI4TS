@@ -8,6 +8,7 @@ Main CLI group for the AI4TS package.
 import click
 
 from .account import login, logout, whoami
+from .agent_contract import add_json_options
 from .analyze import analyze
 from .config_cmd import config
 from .data_cmd import data
@@ -33,3 +34,5 @@ cli.add_command(logout)
 cli.add_command(service)
 cli.add_command(version)
 cli.add_command(whoami)
+
+add_json_options(cli)

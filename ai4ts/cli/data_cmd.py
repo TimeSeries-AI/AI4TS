@@ -14,6 +14,7 @@ from shlex import quote
 
 import click
 
+from .agent_contract import publish
 from .guidance import present_error
 from .json_output import JsonCommand, cli_diagnostics, emit_json_result, json_option
 from .merge import merge
@@ -42,7 +43,8 @@ def validate(file):
     except ValidationError as error:
         raise click.ClickException(f"Validation failed: {present_error(str(error))}") from error
 
-    click.echo("Validation passed.")
+    if not publish({"valid": True}):
+        click.echo("Validation passed.")
 
 
 @data.command()
@@ -67,6 +69,22 @@ def inspect(file, all_columns):
     total = int(counts.sum())
     targets = [column for column in frame.columns if CLAF_TARGET_SYMBOL in column]
 
+    if publish(
+        {
+            "path": file,
+            "rows": rows,
+            "columns": columns,
+            "missing_cells": total,
+            "targets": targets,
+            "column_details": [
+                {"name": name, "dtype": str(dtype), "missing": int(missing)}
+                for name, dtype, missing in islice(
+                    zip(frame.columns, frame.dtypes, counts), None if all_columns else MAX_ITEMS
+                )
+            ],
+        }
+    ):
+        return
     click.echo(f"Dataset: {file}")
     click.echo(f"  Rows          : {rows}")
     click.echo(f"  Columns       : {columns}")
@@ -167,6 +185,8 @@ def convert(file, output, fmt, mode, key, context_len, scaler, missing_value_str
     except Exception as error:
         raise click.ClickException(f"Conversion failed: {present_error(str(error))}") from error
 
+    if publish({"path": str(out_path), "format": fmt, "shape": shape}):
+        return
     click.echo(f"Converted to {out_path}")
     if fmt == "npy":
         click.echo(f"  Shape: {shape}")

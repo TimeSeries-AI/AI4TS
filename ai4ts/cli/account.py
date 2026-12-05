@@ -9,6 +9,7 @@ from contextlib import contextmanager
 import click
 
 from ..home_config import parse_web_url, set_account_token
+from .agent_contract import CommandError, publish
 from .json_output import OptionalJsonCommand, emit_json_result, json_option, summary_requested
 
 
@@ -20,7 +21,7 @@ def _account_errors(command):
         message = str(error)
         if "ai4ts-cli " not in message:
             message = f"{message} Check the shared settings with ai4ts-cli config show, then retry ai4ts-cli {command}."
-        raise click.ClickException(message) from None
+        raise CommandError(message) from error
 
 
 @click.command()
@@ -45,7 +46,8 @@ def login(no_browser):
     except KeyboardInterrupt:
         click.echo("Sign-in cancelled.", err=True)
         raise click.exceptions.Exit(130) from None
-    click.echo("Signed in to Time-Series.AI.")
+    if not publish({"signed_in": True}):
+        click.echo("Signed in to Time-Series.AI.")
 
 
 @click.command()
@@ -56,6 +58,8 @@ def logout():
     with _account_errors("logout"):
         revoked = revoke_account_token()
         set_account_token(None)
+    if publish({"signed_out": True, "token_revoked": revoked}):
+        return
     if revoked:
         click.echo("Signed out. The token is revoked.")
     else:

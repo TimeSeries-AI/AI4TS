@@ -18,7 +18,11 @@ from ai4ts.data_protocols.registry import file_sha256
 def run_json(*args, code=0):
     reply = CliRunner().invoke(cli, list(map(str, args)))
     assert reply.exit_code == code, reply.output
-    return json.loads(reply.stdout)
+    response = json.loads(reply.stdout)
+    if "--json" in args:
+        assert response["schema"] == "tsa-cli/1"
+        return response["data"]
+    return response
 
 
 @pytest.fixture
@@ -261,24 +265,28 @@ def test_grid_limits_put_verified_handoff_first(tmp_path, composition, monkeypat
         tmp_path / "blocked",
         code=1,
     )
-    preview = run_json(
-        "data",
-        "time-basis",
-        "--input",
-        source,
-        "--sample-id",
-        "station",
-        "--features",
-        "x",
-        "--frequency",
-        "1h",
-        "--json",
-        code=1,
+    result = CliRunner().invoke(
+        cli,
+        [
+            "data",
+            "time-basis",
+            "--input",
+            str(source),
+            "--sample-id",
+            "station",
+            "--features",
+            "x",
+            "--frequency",
+            "1h",
+            "--json",
+        ],
     )
-    assert preview["next_steps"] == [
+    assert result.exit_code == 1, result.output
+    response = json.loads(result.stdout)
+    assert [step["command"] for step in response["next_steps"]] == [
         f"ai4ts-cli data time-basis --temporal-result {quote(str(composition))} --sample-id station --features x --json"
     ]
-    for reply in (plan, preview):
+    for reply in (plan, response["data"]):
         error = reply["errors"][0]
         assert "limit exceeded" in error
         assert f"--temporal-result {quote(str(composition))}" in error
@@ -344,7 +352,8 @@ def test_window_limit_keeps_smallest_stride_after_handoff(tmp_path, composition,
 )
 def test_all_json_commands_accept_the_json_flag(command):
     reply = CliRunner().invoke(cli, [*command.split(), "--json", "--help"])
-    assert reply.exit_code == 0 and "--json" in reply.stdout, reply.output
+    assert reply.exit_code == 0 and "--json" in reply.stderr, reply.output
+    assert json.loads(reply.stdout)["status"] == "ok"
 
 
 def test_saved_time_selection_schema_precedes_conflicts(tmp_path, composition):

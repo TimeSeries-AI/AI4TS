@@ -15,9 +15,10 @@ def invoke(*args, code=0):
     result = CliRunner().invoke(cli, [*map(str, args), "--json"])
     assert result.exit_code == code, result.output[-2000:]
     assert len(result.stdout_bytes) <= 8192
-    reply = json.loads(result.stdout)
-    assert reply["summary_schema"] == "ai4ts-cli-summary-v1"
-    assert {"status", "errors", "notices", "next_steps", "artifacts"} <= reply.keys()
+    response = json.loads(result.stdout)
+    assert response["schema"] == "tsa-cli/1"
+    reply = response["data"]
+    assert {"status", "errors", "notices", "artifacts"} <= reply.keys()
     for artifact in reply["artifacts"].values():
         assert file_sha256(artifact["path"]) == artifact["sha256"]
     return reply, result
@@ -115,12 +116,12 @@ def test_plan_summary_agrees_with_fresh_plan(tmp_path):
         "--output",
         folder,
     )
-    summary, _ = invoke(*args)
+    summary, result = invoke(*args)
     path = folder / "plan.json"
     plan = json.loads(path.read_bytes())
     assert summary["windows"] == {role: facts["windows"] for role, facts in plan["preview"].items()}
     assert summary["plan_sha256"] == plan["sha256"]
-    assert f"'{path}'" in summary["next_steps"][0]
+    assert f"'{path}'" in json.loads(result.stdout)["next_steps"][0]["command"]
     source.unlink()
     inspected, _ = invoke("data", "plan-summary", "--plan", path)
     assert inspected["windows"] == summary["windows"]
@@ -131,12 +132,15 @@ def test_plan_summary_agrees_with_fresh_plan(tmp_path):
 
 def test_json_usage_errors_are_bounded():
     unknown = "--" + "é" * 6000
-    reply, _ = invoke("data", "time-basis", unknown, code=1)
-    assert reply["status"] == "failed"
-    assert reply["errors"]
-    assert "errors" in reply["truncated"]
-    full = json.loads(Path(reply["artifacts"]["detail"]["path"]).read_bytes())
-    assert unknown in full["error"]
+    result = CliRunner().invoke(cli, ["data", "time-basis", unknown, "--json"])
+    assert result.exit_code == 2
+    assert len(result.stdout_bytes) <= 8192
+    response = json.loads(result.stdout)
+    assert response["status"] == "error"
+    assert response["diagnostics"][0]["code"] == "AI4TS_USAGE"
+    assert response["data"]["truncated"] == ["summary"]
+    full = json.loads(Path(response["data"]["artifacts"]["detail"]["path"]).read_bytes())
+    assert unknown in full["diagnostics"][0]["message"]
 
 
 def test_capabilities_detail_available(tmp_path):

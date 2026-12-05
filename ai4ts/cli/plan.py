@@ -7,6 +7,7 @@ from pathlib import Path
 
 import click
 
+from .agent_contract import machine_requested
 from .derived_input import input_notices, resolve_input, resolve_temporal_handoff
 from .json_output import (
     JsonCommand,
@@ -165,6 +166,8 @@ def data_plan(
     try:
         handoff = resolve_temporal_handoff(input_path, results)
     except click.UsageError as error:
+        if machine_requested():
+            raise
         message = error.format_message()
         return emit_json_result(lambda: {"status": "failed", "error": message})
 

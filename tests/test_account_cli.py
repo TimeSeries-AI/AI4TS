@@ -156,8 +156,9 @@ def test_login_pending_slow_down_and_whoami(account_api, clock, shared_home, mon
     assert result.exit_code == 0 and EMAIL in result.output and "enabled" in result.output
     result = run("whoami", "--json")
     assert result.exit_code == 0 and not result.stderr
-    record = loads(result.stdout)
-    assert record["summary_schema"] == "ai4ts-cli-summary-v1" and record["status"] == "success"
+    response = loads(result.stdout)
+    assert response["schema"] == "tsa-cli/1" and response["status"] == "ok"
+    record = response["data"]
     assert record["email"] == EMAIL and record["mfa_enabled"] is True
     assert seen[-2:] == [("GET", "/v1/me", None, f"Bearer {TOKEN}")] * 2
 
@@ -249,8 +250,8 @@ def test_whoami_json_bad_token(account_api):
     result = run("whoami", "--json")
     assert result.exit_code == 1 and not result.stderr
     record = loads(result.stdout)
-    assert record["summary_schema"] == "ai4ts-cli-summary-v1" and record["status"] == "failed"
-    assert "ai4ts-cli login" in record["errors"][0] and "bad-token" not in result.output
+    assert record["schema"] == "tsa-cli/1" and record["status"] == "error"
+    assert "ai4ts-cli login" in record["diagnostics"][0]["message"] and "bad-token" not in result.output
     assert seen == [("GET", "/v1/me", None, "Bearer bad-token")]
 
 
