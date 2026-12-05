@@ -47,6 +47,54 @@ def test_entity_split_keeps_groups_together(tmp_path):
     assert len(set.union(*groups)) == sum(map(len, groups))
 
 
+def test_classification_bootstrap_requires_declared_dependence(tmp_path):
+    from sklearn.metrics import accuracy_score, f1_score
+
+    from ai4ts.evaluation.classification_bootstrap import paired_intervals, plan_bootstrap
+
+    path = source(tmp_path)
+    plan = create_plan(path, "classification")
+    settings, _ = plan_bootstrap(path, plan)
+    assert settings["scheme"] is None
+    settings, groups = plan_bootstrap(path, plan, independent_samples=True, replicates=15)
+    assert settings["scheme"] == "independent_sample_bootstrap" and settings["block_count"] == 4
+    np.testing.assert_array_equal(groups, np.arange(4))
+
+    manifest = json.loads(path.read_text())
+    manifest["entities"] = [str(i) for i in range(20)] + ["first"] * 3 + ["second"]
+    path.write_text(json.dumps(manifest))
+    plan = create_plan(path, "classification")
+    settings, groups = plan_bootstrap(path, plan, replicates=15)
+    assert settings["scheme"] == "entity_cluster_bootstrap" and settings["block_count"] == 2
+    np.testing.assert_array_equal(groups, [0, 0, 0, 1])
+    with pytest.raises(ValueError, match="entities"):
+        plan_bootstrap(path, plan, independent_samples=True)
+    positions = build_positions(path, plan, "test")
+    tables = {
+        "selected": prediction_table(positions, np.array([0, 1, 0, 0])),
+        "baseline": prediction_table(positions, np.array([1, 0, 1, 1])),
+    }
+    result = paired_intervals(
+        positions, tables, [{"method": "baseline", "baseline": True}], "selected", settings, groups
+    )
+    draws = np.random.default_rng(settings["seed"]).integers(2, size=(15, 2))
+    for metric, calculate in (
+        ("accuracy", accuracy_score),
+        (
+            "macro_f1",
+            lambda truth, prediction: f1_score(truth, prediction, labels=[0, 1], average="macro", zero_division=0),
+        ),
+    ):
+        observed = []
+        for a, b in draws:
+            indices = np.concatenate((np.flatnonzero(groups == a), np.flatnonzero(groups == b)))
+            observed.append(
+                calculate(positions.truth[indices], tables["selected"].predictions[indices])
+                - calculate(positions.truth[indices], tables["baseline"].predictions[indices])
+            )
+        assert result["baseline"][metric]["interval_95"] == pytest.approx(np.percentile(observed, [2.5, 97.5]))
+
+
 def test_keyed_classification_macro_f1_and_tampered_table(tmp_path):
     path = source(tmp_path)
     plan = create_plan(path, "classification")

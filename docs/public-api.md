@@ -70,3 +70,7 @@ recomputes those comparisons on the caller's replayed held-out positions.
 `ai4ts.evaluation.anomaly_bootstrap.plan_bootstrap` binds the anomaly
 resampling unit without reading test labels. `interval_evidence` compares
 point-label metrics at the frozen thresholds or whole-series top-1 hit rates.
+
+`ai4ts.evaluation.classification_bootstrap.plan_bootstrap` binds entity
+clusters or explicitly independent samples. `paired_intervals` sums their
+confusion matrices to compute accuracy and macro-F1 for each paired resample.

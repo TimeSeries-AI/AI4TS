@@ -215,6 +215,9 @@ def score(table, positions):
 
 def verify_run(output, *, task=None):
     """Verify the shared ledger, sample plans and predictions without executing candidates."""
+    from .classification_bootstrap import verify_intervals
+    from .receipts import read_json
+
     output = Path(output)
     manifest, source, plan = read_run(output)
     protocol = plan["protocol"]
@@ -222,6 +225,7 @@ def verify_run(output, *, task=None):
         raise ValueError(f"Expected a {task} run, received {protocol}.")
     check_artifacts(output, manifest)
     validate_source(source, plan)
+    state = read_json(output / "run.json")
     selection, tested, _ = read_receipts(output, selection=True, test=True)
     access = manifest["test_access"]
     evaluated = {row["method"] for row in selection["candidates"] if row["status"] == "evaluated"}
@@ -241,6 +245,8 @@ def verify_run(output, *, task=None):
         tables = read_tables(directory / f"{role}_predictions.csv", positions, scores, receipt=receipt)
         for name, table in tables.items():
             compare_values(scores[name], score(table, positions), f"{role}.{name}")
+        if protocol == "classification" and role == "test":
+            verify_intervals(source, plan, state, selection, result, access[manifest["active_test"]], tables, positions)
     return {
         "status": "verified",
         "artifacts_checked": len(manifest["artifacts"]),

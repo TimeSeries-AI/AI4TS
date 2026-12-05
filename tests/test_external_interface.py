@@ -137,6 +137,8 @@ EXTERNAL_IMPORTS = (
     ("ai4ts.evaluation.bootstrap", "percentile_interval"),
     ("ai4ts.evaluation.anomaly_bootstrap", "plan_bootstrap"),
     ("ai4ts.evaluation.anomaly_bootstrap", "interval_evidence"),
+    ("ai4ts.evaluation.classification_bootstrap", "plan_bootstrap"),
+    ("ai4ts.evaluation.classification_bootstrap", "paired_intervals"),
     ("ai4ts.evaluation.imputation_bootstrap", "plan_bootstrap"),
     ("ai4ts.evaluation.imputation_bootstrap", "paired_intervals"),
     ("ai4ts.evaluation.imputation_bootstrap", "verify_intervals"),
