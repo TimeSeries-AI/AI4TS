@@ -102,9 +102,12 @@ def _build_plan(
     ):
         raise ValueError("An expected anomaly rate in (0, 1] requires unlabelled data.")
     for entity, refs in entities.items():
-        if set(refs) != set(SOURCE_ROLES[mode]):
+        optional = {"train_truth", "time_grid"} if mode == "point" else set()
+        if set(refs) - optional != set(SOURCE_ROLES[mode]):
             raise ValueError(f"Source roles do not match {mode} for {entity}.")
-        for ref in refs.values():
+        for name, ref in refs.items():
+            if name == "time_grid":
+                continue
             digest = ref["sha256"]
             if (
                 type(ref["rows"]) is not int
@@ -114,9 +117,13 @@ def _build_plan(
                 or any(c not in "0123456789abcdef" for c in digest)
             ):
                 raise ValueError(f"Invalid array reference for {entity}.")
-        for role in ("val", "test"):
+        for role in ("train", "val", "test"):
             if role + "_truth" in refs and refs[role]["rows"] != refs[role + "_truth"]["rows"]:
                 raise ValueError(f"Observations and truth have different lengths for {entity}/{role}.")
+    if any("time_grid" in refs for refs in entities.values()):
+        from .anomaly_bootstrap import declared_grid
+
+        declared_grid(entities)
     names = sorted(entities)
     roles = {"val": names, "test": names if mode == "point" else []}
     if mode == "single":
@@ -304,6 +311,10 @@ def score(table, positions, *, threshold=None):
             "series": len(hits),
         }
 
+    return _point_metrics(scores, truth, groups, positions.version, threshold, positions.role, positions.quantile)
+
+
+def _point_metrics(scores, truth, groups, version, threshold, role="test", quantile=None):
     order = np.argsort(-scores, kind="stable")
     sorted_scores = scores[order]
     boundaries = np.r_[np.flatnonzero(sorted_scores[1:] != sorted_scores[:-1]), len(scores) - 1]
@@ -313,11 +324,11 @@ def score(table, positions, *, threshold=None):
     point_f1 = _f1(tp, totals, positives)
     event_tp, event_fp, event_total = _event_curve(truth, groups, order, boundaries)
     if threshold is None:
-        if positions.role == "test":
+        if role == "test":
             raise ValueError("Point test scoring requires a frozen validation threshold.")
         threshold = (
-            float(np.quantile(scores, positions.quantile))
-            if positions.quantile is not None
+            float(np.quantile(scores, quantile))
+            if quantile is not None
             else float(sorted_scores[boundaries[np.argmax(point_f1)]])
         )
     if not np.isfinite(threshold):
@@ -331,12 +342,12 @@ def score(table, positions, *, threshold=None):
         "positive_points": positives,
         "events": event_total,
     }
-    event_prefix = "" if positions.version == 1 else "legacy_"
+    event_prefix = "" if version == 1 else "legacy_"
     result[f"{event_prefix}event_pr_auc"] = _pr_auc(event_tp, event_tp + event_fp, event_total)
     result[f"{event_prefix}event_f1"] = (
         float(_f1(event_tp, event_tp + event_fp, event_total)[chosen]) if chosen >= 0 else 0.0
     )
-    if positions.version != 1:
+    if version != 1:
         precision = float(tp[chosen] / totals[chosen]) if chosen >= 0 else 0.0
         recall = float(event_tp[chosen] / event_total) if chosen >= 0 and event_total else 0.0
         result["composite_f1"] = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
@@ -371,8 +382,12 @@ def rank_csv(path, positions, tables, rate):
 
 def verify_run(output):
     """Verify shared receipts, score tables, validation thresholds and held-out access."""
+    from .anomaly_bootstrap import verify_intervals
+    from .receipts import read_json
+
     output = Path(output)
     manifest, source, plan = read_run(output)
+    state = read_json(output / "run.json")
     check_artifacts(output, manifest)
     selection, tested, _ = read_receipts(output, selection=True, test=True)
     access = manifest["test_access"]
@@ -394,6 +409,8 @@ def verify_run(output):
             compare_values(methods[method]["metrics"], metrics, f"{role}.{method}")
             if role == "val" and "threshold" in metrics:
                 thresholds[method] = metrics["threshold"]
+        if role == "test":
+            verify_intervals(source, plan, state, selection, result, access[manifest["active_test"]], tables, positions)
         if plan["mode"] == "unlabelled":
             from tempfile import TemporaryDirectory
 

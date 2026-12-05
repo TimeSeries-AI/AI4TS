@@ -1,0 +1,241 @@
+"""Paired uncertainty for anomaly runs with a declared resampling unit."""
+
+# SPDX-License-Identifier: BSD-3-Clause
+
+import math
+from numbers import Real
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from .anomaly import _event_bounds, _load, _point_metrics
+from .bootstrap import block_edges, bootstrap_settings, percentile_interval, resampled_groups, time_grid
+from .receipts import read_json
+from .verification import compare_values
+
+INDEPENDENT_BLOCKS = "independent_entity_blocks"
+SERIES = "series_bootstrap"
+UNDECLARED = "The time grid and entity independence were not declared."
+
+
+def declared_grid(entities):
+    """Resolve an optional chronology for each entity's concatenated train, val and test rows."""
+    if not any("time_grid" in refs for refs in entities.values()):
+        return None, None
+    stamps, steps = {}, []
+    for name, refs in entities.items():
+        total = sum(refs[role]["rows"] for role in ("train", "val", "test"))
+        grid = refs.get("time_grid")
+        if not isinstance(grid, dict):
+            raise TypeError("Declare a time_grid object for every anomaly entity.")
+        if set(grid) == {"timestamps"} and isinstance(grid["timestamps"], list):
+            times = pd.DatetimeIndex(pd.to_datetime(grid["timestamps"], format="mixed", utc=True)).as_unit("ns")
+        elif set(grid) == {"cadence_seconds", "start"} and isinstance(grid["start"], str):
+            cadence = grid["cadence_seconds"]
+            if (
+                isinstance(cadence, bool)
+                or not isinstance(cadence, Real)
+                or not math.isfinite(cadence)
+                or cadence < 1e-9
+            ):
+                raise ValueError("Use a positive cadence_seconds of at least one nanosecond.")
+            times = pd.date_range(
+                pd.to_datetime(grid["start"], utc=True), periods=total, freq=pd.Timedelta(seconds=cadence)
+            ).as_unit("ns")
+        else:
+            raise ValueError("Set time_grid timestamps, or cadence_seconds and start, for every anomaly entity.")
+        if len(times) != total or times.hasnans or not times.is_monotonic_increasing or not times.is_unique:
+            raise ValueError(f"Anomaly time_grid for {name} must have {total} strictly increasing timestamps.")
+        intervals = np.unique(np.diff(times.asi8))
+        steps.append(int(intervals[0]) if len(intervals) == 1 else None)
+        stamps[name] = times
+    step = steps[0] / 1e9 if steps[0] and len(set(steps)) == 1 else None
+    indices, _ = time_grid([item for times in stamps.values() for item in times], step)
+    by_entity = dict(
+        zip(stamps, np.split(indices, np.cumsum([len(times) for times in stamps.values()])[:-1]), strict=True)
+    )
+    return by_entity, step
+
+
+def _event_length(truth, coordinates):
+    starts, stops = _event_bounds(truth)
+    return int(np.max(coordinates[stops] - coordinates[starts] + 1, initial=0))
+
+
+def _pretest_length(root, entities, coordinates):
+    lengths = []
+    for name, refs in entities.items():
+        parts = ("train", "val") if "train_truth" in refs else ("val",)
+        truth = np.concatenate([_load(root, refs[role + "_truth"]) for role in parts])
+        if truth.ndim != 1 or not np.isin(truth, [0, 1]).all():
+            raise ValueError(f"Expected binary training and validation labels for {name}.")
+        end = refs["train"]["rows"] + refs["val"]["rows"]
+        lengths.append(_event_length(truth.astype(bool), coordinates[name][end - len(truth) : end]))
+    return max(lengths)
+
+
+def _block_length(block, step):
+    value = str(block)
+    if value.isdecimal() and int(value) > 0:
+        return int(value)
+    if step:
+        try:
+            length = math.ceil(pd.Timedelta(value).total_seconds() / step)
+            if length > 0:
+                return length
+        except (ValueError, OverflowError):
+            pass
+    raise ValueError("Use --block with a positive observation count or a duration on a regular clock.")
+
+
+def plan_bootstrap(source, plan, *, replicates=None, block=None, independent_entities=False):
+    """Bind the resampling scheme, checking only source ordering and pretest label arrays."""
+    mode = plan["mode"]
+    if mode == "unlabelled":
+        return None
+    if replicates is None:
+        replicates = 1000
+    seed = plan["seed"]
+    if mode == "single":
+        if block is not None or independent_entities:
+            raise ValueError(
+                "Single-anomaly intervals resample series. --block and --independent-entities apply to point labels."
+            )
+        count = len(plan["roles"]["test"])
+        result = bootstrap_settings(count, 1, replicates, seed, require_minimum=False)
+        return {**result, "scheme": SERIES}
+
+    source = Path(source)
+    entities = read_json(source)["entities"]
+    coordinates, step = declared_grid(entities)
+    if coordinates is not None and independent_entities:
+        raise ValueError("Use the declared common time grid or --independent-entities.")
+    if coordinates is None and not independent_entities:
+        return {"scheme": None, "reason": UNDECLARED}
+    if coordinates is None:
+        coordinates = {
+            name: np.arange(sum(refs[role]["rows"] for role in ("train", "val", "test")))
+            for name, refs in entities.items()
+        }
+    if block is None:
+        if step != 3600:
+            raise ValueError("Set --block for point-labelled anomalies without a regular hourly clock.")
+        block = "7d"
+    length = _block_length(block, step)
+    longest = _pretest_length(source.parent, entities, coordinates)
+    if length < longest:
+        raise ValueError(
+            f"--block has {length} observations, below the longest labelled event ({longest}) before test."
+        )
+    test = [coordinates[name][-refs["test"]["rows"] :] for name, refs in entities.items()]
+    span = (
+        min(map(len, test))
+        if independent_entities
+        else max(part[-1] for part in test) - min(part[0] for part in test) + 1
+    )
+    result = bootstrap_settings(span, length, replicates, seed)
+    return {
+        **result,
+        "scheme": INDEPENDENT_BLOCKS if independent_entities else result["scheme"],
+        "block": str(block),
+        "longest_pretest_event": longest,
+    }
+
+
+def _fragments(groups, settings):
+    """Draw paired timeline fragments while keeping entity and block boundaries separate."""
+    if settings["scheme"] == INDEPENDENT_BLOCKS:
+        rng = np.random.default_rng(settings["seed"])
+        edges = [block_edges(len(rows), settings, rng=rng) for rows, _ in groups]
+        for draw in zip(*edges, strict=True):
+            yield [
+                rows[start:stop]
+                for (rows, _), (starts, stops) in zip(groups, draw, strict=True)
+                for start, stop in zip(starts, stops, strict=True)
+            ]
+    else:
+        offset = min(ticks[0] for _, ticks in groups)
+        span = int(max(ticks[-1] for _, ticks in groups) - offset + 1)
+        for starts, stops in block_edges(span, settings):
+            parts = []
+            for rows, ticks in groups:
+                edges = np.searchsorted(ticks, np.column_stack((starts, stops)) + offset)
+                parts.extend(rows[start:stop] for start, stop in edges if stop > start)
+            yield parts
+
+
+def interval_evidence(source, plan, positions, tables, rows, selected, settings):
+    """Return percentile intervals from the frozen thresholds or single-series hits."""
+    names = [row["method"] for row in rows if row["method"] in tables and row["kind"] == "fit_free"] or list(tables)
+    baselines = [name for name in names if name != selected]
+    results = {name: {} for name in baselines}
+    metrics = {row["method"]: row["metrics"] for row in rows if row["method"] in tables}
+    if settings["scheme"] == SERIES:
+        hits = metrics[selected]["hits"]
+        for name in baselines:
+            difference = np.array([int(hit) - int(metrics[name]["hits"][entity]) for entity, hit in hits.items()])
+            draws = resampled_groups(len(hits), settings)
+            results[name]["top1_accuracy"] = percentile_interval([difference[draw].mean() for draw in draws])
+        return {"comparison": results}
+
+    entities = read_json(source)["entities"]
+    coordinates, _ = declared_grid(entities)
+    groups = [
+        (indices, coordinates[entity][-len(indices) :] if coordinates is not None else np.arange(len(indices)))
+        for entity, indices in positions.frame.groupby("entity", sort=False).indices.items()
+    ]
+    truth = positions.truth.astype(bool)
+    longest = max(_event_length(truth[indices], ticks) for indices, ticks in groups)
+    metric_names = [name for name in metrics[selected] if name.endswith(("f1", "pr_auc"))]
+    replicates = {name: {metric: [] for metric in metric_names} for name in baselines}
+    if baselines:
+        for parts in _fragments(groups, settings):
+            if not parts:
+                continue
+            indices = np.concatenate(parts)
+            slices = np.split(np.arange(len(indices)), np.cumsum([len(part) for part in parts])[:-1])
+            paired = {
+                name: _point_metrics(
+                    tables[name].values[indices], truth[indices], slices, positions.version, metrics[name]["threshold"]
+                )
+                for name in (selected, *baselines)
+            }
+            for name in baselines:
+                for metric in metric_names:
+                    left, right = paired[selected][metric], paired[name][metric]
+                    if left is not None and right is not None:
+                        replicates[name][metric].append(left - right)
+    return {
+        "longest_test_event": longest,
+        "comparison": {
+            name: {metric: percentile_interval(values) for metric, values in by_metric.items()}
+            for name, by_metric in replicates.items()
+        },
+    }
+
+
+def verify_intervals(source, plan, state, selection, result, attempt, tables, positions):
+    """Authenticate the declared resampling settings and reproduce saved intervals."""
+    if (settings := state.get("bootstrap")) is None:
+        return
+    expected = plan_bootstrap(
+        source,
+        plan,
+        replicates=settings.get("replicates"),
+        block=settings.get("block"),
+        independent_entities=settings["scheme"] == INDEPENDENT_BLOCKS,
+    )
+    for label, actual in (
+        ("run", settings),
+        ("selection", selection.get("bootstrap")),
+        ("test", result.get("bootstrap")),
+        ("attempt", attempt.get("bootstrap")),
+    ):
+        compare_values(actual, expected, f"{label}.bootstrap")
+    if settings["scheme"] is not None:
+        fields = interval_evidence(
+            source, plan, positions, tables, result["candidates"], selection["selected_method"], settings
+        )
+        for key, value in fields.items():
+            compare_values(result.get(key), value, f"test.{key}")

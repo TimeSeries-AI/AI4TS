@@ -32,10 +32,12 @@ def bootstrap_settings(span, block, replicates, seed, *, require_minimum=True):
     }
 
 
-def _block_edges(span, settings):
+def block_edges(span, settings, *, rng=None):
+    """Yield sampled contiguous half-open blocks for each replicate."""
     width = min(span, settings["block_length"])
     sizes = np.minimum(width, span - np.arange(0, span, width))
-    rng = np.random.default_rng(settings["seed"])
+    if rng is None:
+        rng = np.random.default_rng(settings["seed"])
     for _ in range(settings["replicates"]):
         starts = rng.integers(0, span - width + 1, size=len(sizes))
         yield starts, starts + sizes
@@ -44,14 +46,21 @@ def _block_edges(span, settings):
 def resampled_sums(statistics, settings):
     """Yield paired sums of additive statistics whose first axis is the timeline."""
     prefix = np.concatenate((np.zeros_like(statistics[:1]), np.cumsum(statistics, axis=0)), axis=0)
-    for starts, stops in _block_edges(len(statistics), settings):
+    for starts, stops in block_edges(len(statistics), settings):
         yield (prefix[stops] - prefix[starts]).sum(axis=0)
 
 
 def resampled_indices(span, settings):
     """Yield the same time-block draws for metrics that need score recomputation."""
-    for starts, stops in _block_edges(span, settings):
+    for starts, stops in block_edges(span, settings):
         yield np.concatenate([np.arange(start, stop) for start, stop in zip(starts, stops, strict=True)])
+
+
+def resampled_groups(count, settings):
+    """Draw a full cohort of independent groups with replacement, paired across methods."""
+    rng = np.random.default_rng(settings["seed"])
+    for _ in range(settings["replicates"]):
+        yield rng.integers(count, size=count)
 
 
 def percentile_interval(values):
@@ -87,7 +96,7 @@ def time_grid(timestamps, step_seconds=None):
     step = round(step_seconds * 1_000_000_000)
     indices, offset = np.divmod(values - values.min(), step)
     if offset.any():
-        raise ValueError("Forecast origins do not align on one time grid. Use aligned origins or a shorter stride.")
+        raise ValueError("Timestamps do not align on one time grid. Use aligned timestamps or a shorter stride.")
     return indices, int(indices.max()) + 1
 
 

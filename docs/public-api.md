@@ -66,3 +66,7 @@ coordinates from the ingestion plan and source ordering columns.
 test grid from ordering columns. `paired_intervals` compares normalized MAE
 per feature and across features using the training scale. `verify_intervals`
 recomputes those comparisons on the caller's replayed held-out positions.
+
+`ai4ts.evaluation.anomaly_bootstrap.plan_bootstrap` binds the anomaly
+resampling unit without reading test labels. `interval_evidence` compares
+point-label metrics at the frozen thresholds or whole-series top-1 hit rates.
