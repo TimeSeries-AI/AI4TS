@@ -99,7 +99,7 @@ def test_preview_preserves_clock_rows_ids_and_unknown_sampling(tmp_path):
     "case,status",
     [
         ("naive", "needs_clarification"),
-        ("epoch", "blocked"),
+        ("epoch", "needs_clarification"),
         ("mixed", "blocked"),
         ("dst", "blocked"),
         ("roles", "needs_clarification"),
@@ -119,6 +119,9 @@ def test_no_clock_or_role_guessing(tmp_path, case, status):
         timezone="America/New_York" if case == "dst" else None,
     )
     assert value["status"] == status, value
+    if case == "epoch":
+        # Unix time is never read by guess; the question names the unit that records its reading.
+        assert any("--epoch-unit s" in question for question in value["unresolved"]), value["unresolved"]
 
 
 def test_offsets_literal_ids_and_unsorted_facts(tmp_path):

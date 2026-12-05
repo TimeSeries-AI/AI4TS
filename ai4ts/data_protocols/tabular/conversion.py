@@ -121,7 +121,7 @@ class TimeSeriesConverter:
         # Sort by SAMPLE_ID then TIMESTAMP
         if COL_NAME_TIMESTAMP in df.columns:
             try:
-                df[COL_NAME_TIMESTAMP] = pd.to_datetime(df[COL_NAME_TIMESTAMP])
+                df[COL_NAME_TIMESTAMP] = pd.to_datetime(df[COL_NAME_TIMESTAMP], format="ISO8601")
             except Exception:  # noqa: BLE001, S110 - keep timestamps as they are when they do not parse
                 pass  # keep as-is if not parseable
         df = df.sort_values([COL_NAME_SAMPLE_ID, COL_NAME_TIMESTAMP]).reset_index(drop=True)

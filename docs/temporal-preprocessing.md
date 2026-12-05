@@ -61,7 +61,9 @@ The declared grid does not prove the original acquisition schedule.
 Timezone-aware input is converted to UTC with original precision retained.
 Naive input requires `timezone`; no machine timezone is assumed. Mixed
 aware/naive, numeric epoch, invalid timestamps and ambiguous/nonexistent DST
-times are rejected. Monthly/business calendars, multi-file alignment, interpolation,
+times are rejected. Record the reading of numeric epoch or other non-ISO timestamps first with
+`data temporal compose --timestamp-column COLUMN` and `--epoch-unit` or `--timestamp-format`.
+Monthly/business calendars, multi-file alignment, interpolation,
 imputation, signal reconstruction and anti-alias filtering are outside this API.
 
 For aggregate, declare e.g. `reducers={"temperature": "mean", "energy": "sum"}`.

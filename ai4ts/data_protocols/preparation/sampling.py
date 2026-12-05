@@ -10,6 +10,7 @@ import re
 
 import pandas as pd
 
+from ..temporal import formats
 from .ingestion_preview import _groups
 
 
@@ -22,7 +23,7 @@ def _sampling(source, roles):
             raw = group[column]
             if pd.to_numeric(raw, errors="coerce").notna().all():
                 raise ValueError("Numeric timestamps need explicit upstream date/unit conversion")
-            times = pd.to_datetime(raw, format="mixed", utc=True)
+            times = formats.strict(raw, column)
             differences = times.diff().dropna().dt.total_seconds()
             if len(differences) and differences.nunique() == 1 and differences.iloc[0] > 0:
                 step = float(differences.iloc[0])

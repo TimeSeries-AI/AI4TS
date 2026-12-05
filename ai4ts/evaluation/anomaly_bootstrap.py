@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from ..data_protocols.temporal import formats
 from .anomaly import _event_bounds, _load, _point_metrics
 from .bootstrap import block_edges, bootstrap_settings, percentile_interval, resampled_groups, time_grid
 from .receipts import read_json
@@ -30,7 +31,9 @@ def declared_grid(entities):
         if not isinstance(grid, dict):
             raise TypeError("Declare a time_grid object for every anomaly entity.")
         if set(grid) == {"timestamps"} and isinstance(grid["timestamps"], list):
-            times = pd.DatetimeIndex(pd.to_datetime(grid["timestamps"], format="mixed", utc=True)).as_unit("ns")
+            times = pd.DatetimeIndex(formats.strict(pd.Series(grid["timestamps"]), "time_grid.timestamps")).as_unit(
+                "ns"
+            )
         elif set(grid) == {"cadence_seconds", "start"} and isinstance(grid["start"], str):
             cadence = grid["cadence_seconds"]
             if (

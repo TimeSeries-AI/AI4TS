@@ -10,6 +10,7 @@ import pandas as pd
 
 from ..contracts.constants import CLAF_TARGET_SYMBOL, COL_NAME_SAMPLE_ID, COL_NAME_TIMESTAMP, RESERVED_COLUMNS
 from ..contracts.limits import MAX_SOURCE_SAMPLE_CELL_BYTES, MAX_SOURCE_SAMPLE_ROWS
+from ..temporal import formats
 
 DATE_PARTS = {
     "year": (1, 9999),
@@ -125,6 +126,16 @@ def account_columns(csv_path, frame=None, *, roles=None, composition=None):
             if name is not None
         },
     }
+    # Non-ISO clocks are never read by guess: each gets its candidate readings and a question that records one.
+    timestamp_rules = {
+        name: rules
+        for name in header
+        if name not in clocks
+        and name not in date_parts
+        and (name == declared_time or name not in declared_roles)
+        and (rules := formats.candidate_rules(raw[name]))
+        and rules != [{"format": "ISO8601"}]
+    }
     columns, candidates = {}, []
     segments = _segments(clock, sources)
     for name in header:
@@ -158,6 +169,9 @@ def account_columns(csv_path, frame=None, *, roles=None, composition=None):
             role, reason = declared_roles[name], "Role supplied by the caller or verified result."
         elif name in clocks:
             role, reason = "timestamp_col", "Every row contains a parseable timestamp."
+        elif name in timestamp_rules:
+            readings = ", ".join(formats.describe(rule) for rule in timestamp_rules[name])
+            role, reason = "timestamp_col", f"Values fit a time reading ({readings}) that must be declared."
         elif name in date_parts:
             role, reason = "date_part", f"Integer values fit the date-part range. Use {COMPOSE_TIME_COMMAND}."
         elif name in candidates:
@@ -194,6 +208,22 @@ def account_columns(csv_path, frame=None, *, roles=None, composition=None):
         questions.append(
             f"Which clock do the date parts represent? Use {COMPOSE_TIME_COMMAND} with --date-parts and --timezone."
         )
+    for name, rules in timestamp_rules.items():
+        command = f"{COMPOSE_TIME_COMMAND} --timestamp-column {name}"
+        if len(rules) == 1 and "format" in rules[0]:
+            questions.append(
+                f"Timestamps in {name!r} are not ISO 8601. Record their reading with `{command} "
+                f"{formats.describe(rules[0])}`, adding --timezone for local times."
+            )
+        else:
+            readings = []
+            for rule in rules:
+                stamps = formats.parse(raw[name][raw[name].ne("")], rule)
+                readings.append(f"{formats.describe(rule)} ({stamps.min()} to {stamps.max()})")
+            questions.append(
+                f"How should {name!r} be read as time? It fits {'; '.join(readings)}. "
+                f"Confirm one with `{command}`; if it is not a clock, declare it as a measurement."
+            )
     if layouts:
         alternatives = ", ".join("/".join(layout["key_columns"]) for layout in layouts)
         questions.append(
@@ -232,6 +262,7 @@ def account_columns(csv_path, frame=None, *, roles=None, composition=None):
             for row in raw.head(MAX_SOURCE_SAMPLE_ROWS).itertuples(index=False, name=None)
         ],
         "timestamp_candidates": list(clocks),
+        "timestamp_rules": timestamp_rules,
         "entity_candidates": candidates,
         "source_identity_candidate": source_entity,
         "nonoverlapping_source_ranges": segments,

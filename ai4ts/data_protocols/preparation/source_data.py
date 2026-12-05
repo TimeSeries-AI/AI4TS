@@ -11,6 +11,7 @@ import pandas as pd
 from ai4ts._deprecations import warn_deprecated_import
 
 from ..profiling.dataset import analyze_dataset
+from ..temporal import formats
 
 
 def read_source(csv_path, task, schema_mapping, allow_irregular, categorical_columns=()):
@@ -33,9 +34,10 @@ def read_source(csv_path, task, schema_mapping, allow_irregular, categorical_col
     if sample_id_col and (df[sample_id_col].isna().any() or df[sample_id_col].eq("").any()):
         raise ValueError("Sample identifiers cannot be missing")
     if schema.timestamp_col:
-        ts = pd.to_datetime(df[schema.timestamp_col], format="mixed", utc=True, errors="raise")
-        if ts.isna().any():
+        raw = df[schema.timestamp_col]
+        if raw.isna().any() or raw.astype(str).str.strip().eq("").any():
             raise ValueError("Timestamps cannot be missing")
+        ts = formats.strict(raw, schema.timestamp_col)
         keys = [df[sample_id_col], ts] if sample_id_col else [ts]
         if pd.MultiIndex.from_arrays(keys).duplicated().any():
             raise ValueError("Duplicate timestamps within a sample")

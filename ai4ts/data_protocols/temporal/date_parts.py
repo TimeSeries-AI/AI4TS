@@ -17,6 +17,7 @@ from ..contracts.csv_records import csv_header, csv_records
 from ..contracts.limits import MAX_CSV_BYTES, MAX_DECLARATION_BYTES, MAX_SOURCE_CELLS, REDUCE_SOURCE, enforce_limit
 from ..preparation.ingestion_plans import DATE_PARTS
 from ..preparation.registry import file_sha256
+from . import formats
 
 SCHEMA = "timeseries-date-part-composition-v1"
 
@@ -48,14 +49,27 @@ def _utc_timestamp(values, zone):
     return instant.isoformat(timespec="seconds").removesuffix("+00:00") + "Z"
 
 
-def _normalize_timestamp(raw, zone):
+def _normalize_timestamp(raw, zone, rule=None):
+    if rule is not None:
+        try:
+            stamp = formats.parse([raw], rule).iloc[0]
+        except (ValueError, TypeError, OverflowError) as error:
+            raise ValueError(f"Timestamp {raw!r} does not fit {formats.describe(rule)}") from error
+        return _to_utc(stamp, raw, zone)
     try:
         value = raw.strip()
         if not re.match(r"[0-9]{4}-[0-9]{2}-[0-9]{2}(?:[T ]|$)", value):
             raise ValueError
         stamp = pd.to_datetime(value, format="ISO8601")
     except ValueError as error:
-        raise ValueError(f"Invalid timestamp {raw!r}; use an ISO 8601 date and time") from error
+        raise ValueError(
+            f"Invalid timestamp {raw!r}; use an ISO 8601 date and time, or declare how to read it with "
+            "--timestamp-format or --epoch-unit"
+        ) from error
+    return _to_utc(stamp, raw, zone)
+
+
+def _to_utc(stamp, raw, zone):
     if stamp.tzinfo is None:
         if zone is None:
             raise ValueError("Declare --timezone for naive timestamps")
@@ -77,10 +91,18 @@ def _compose(
     sample_id=None,
     source_entity=None,
     single_series=False,
+    timestamp_rule=None,
     verifying=False,
 ):
     if (date_parts is None) == (timestamp_column is None):
         raise ValueError("Provide exactly one of --date-parts and --timestamp-column")
+    if timestamp_rule is not None and (
+        timestamp_column is None
+        or len(timestamp_rule) != 1
+        or timestamp_rule.get("epoch_unit", "s") not in formats.EPOCH_UNITS
+        or not str(timestamp_rule.get("format", "x")).strip()
+    ):
+        raise ValueError("Declare one of --timestamp-format or --epoch-unit (s, ms, us, ns) with --timestamp-column")
     if date_parts is not None:
         columns = [c for c in date_parts if c]
         if (
@@ -162,7 +184,7 @@ def _compose(
                         value = _utc_timestamp(((part, row[i]) for part, i in indices), zone)
                         row.append(value)
                     else:
-                        value = _normalize_timestamp(row[time_index], zone)
+                        value = _normalize_timestamp(row[time_index], zone, timestamp_rule)
                         row[time_index] = value
                     entity = row[entity_index] if entity_index is not None else None
                     if source_entity is not None:
@@ -199,6 +221,8 @@ def _compose(
         clock.update(source_entity=source_entity, sample_id_col=source_entity)
     if single_series:
         clock["single_series"] = True
+    if timestamp_rule is not None:
+        clock["timestamp_rule"] = timestamp_rule
     return dict(
         schema=SCHEMA,
         status="success",
@@ -221,6 +245,7 @@ def compose_date_parts(
     sample_id=None,
     source_entity=None,
     single_series=False,
+    timestamp_rule=None,
 ):
     """Write a new time-composition result with a compact, lossless row map."""
     from .artifacts import write_json
@@ -246,6 +271,7 @@ def compose_date_parts(
                 sample_id=sample_id,
                 source_entity=source_entity,
                 single_series=single_series,
+                timestamp_rule=timestamp_rule,
             )
         enforce_limit(data.stat().st_size, MAX_CSV_BYTES, "Composed CSV", "bytes", REDUCE_SOURCE)
         result["derived_sha256"] = file_sha256(data)
@@ -306,6 +332,7 @@ def verify_date_parts(root, data, saved):
             sample_id=None if saved.get("source_entity") else saved.get("sample_id_col"),
             source_entity=saved.get("source_entity"),
             single_series=saved.get("single_series", False),
+            timestamp_rule=saved.get("timestamp_rule"),
             verifying=True,
         )
         if next(reader, None) is not None:

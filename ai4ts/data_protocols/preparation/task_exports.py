@@ -8,6 +8,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from ..temporal import formats
 from .forecast_inputs import (
     categorical_columns,
 )
@@ -108,7 +109,7 @@ def export_forecasts(predictions, registry, source_csv, binding, task_state):
         origin_time = source.at[e.row_indices[-1], ts_col] if ts_col else None
         if ts_col and registry.split_info.get("time_basis") == "regular_timestamp":
             group = source[source[id_col] == e.original_sample_id] if id_col else source
-            times = pd.to_datetime(group[ts_col], format="mixed", utc=True)
+            times = formats.strict(group[ts_col], ts_col)
             differences = times.diff().dropna()
             if len(differences) and differences.nunique() == 1:
                 frequency = differences.iloc[0]

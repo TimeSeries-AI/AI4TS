@@ -24,11 +24,23 @@ def temporal():
 @click.option("--sample-id", help="Confirmed entity column for duplicate checks")
 @click.option("--source-entity", help="New column identifying each source as a separate series")
 @click.option("--single-series", is_flag=True, help="Confirm that all sources share one timeline")
+@click.option("--timestamp-format", help="strftime format of --timestamp-column, for non-ISO timestamps")
+@click.option("--epoch-unit", type=click.Choice(["s", "ms", "us", "ns"]), help="Unit of Unix timestamps")
 @click.option("--timezone", help="IANA timezone for naive timestamps and date parts")
 @click.option("--timestamp", help="Output column name (defaults to the existing timestamp column or 'timestamp')")
 @click.option("--output", required=True, type=click.Path())
 def compose(
-    sources, date_parts, timestamp_column, sample_id, source_entity, single_series, timezone, timestamp, output
+    sources,
+    date_parts,
+    timestamp_column,
+    sample_id,
+    source_entity,
+    single_series,
+    timestamp_format,
+    epoch_unit,
+    timezone,
+    timestamp,
+    output,
 ):
     def action():
         from ai4ts.data_protocols.temporal.date_parts import compose_date_parts
@@ -44,6 +56,11 @@ def compose(
             sample_id=sample_id,
             source_entity=source_entity,
             single_series=single_series,
+            timestamp_rule={
+                **({"format": timestamp_format} if timestamp_format is not None else {}),
+                **({"epoch_unit": epoch_unit} if epoch_unit is not None else {}),
+            }
+            or None,
         )
         return describe_result(value)
 

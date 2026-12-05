@@ -18,6 +18,7 @@ from ..contracts.limits import (
     enforce_limit,
 )
 from ..preparation.ingestion_plans import COMPOSE_TIME_COMMAND, validate_ingestion_plan
+from . import formats
 
 ROLES = ("feature_cols", "sample_id_col", "timestamp_col", "label_col")
 
@@ -71,7 +72,14 @@ def _duration(value):
 
 def _timestamps(values, timezone):
     if pd.to_numeric(values.replace("", np.nan), errors="coerce").notna().any():
-        raise ValueError("Numeric epoch timestamps are not supported; declare an upstream conversion")
+        raise ValueError(
+            "Numeric epoch timestamps are read only after normalization. "
+            + formats.normalising_hint(values, values.name or "TIME")
+        )
+    if not values.astype(str).str.strip().str.match(formats.ISO).all():
+        raise ValueError(
+            "Physical timestamps must be ISO 8601. " + formats.normalising_hint(values, values.name or "TIME")
+        )
     stamps = [pd.Timestamp(value) for value in values]
     if any(pd.isna(stamp) for stamp in stamps):
         raise ValueError("Invalid or empty physical timestamp")

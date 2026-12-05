@@ -15,6 +15,7 @@ from pathlib import Path
 from ai4ts.data_protocols.contracts.fingerprints import content_sha256
 from ai4ts.data_protocols.metadata.semantic_identity import is_sha256, producer_provenance, require_version
 
+from ..data_protocols.temporal import formats
 from .capabilities import available_methods, backend_packages, legacy_code_files
 
 SCHEMA = "timeseries-analysis-v1"
@@ -108,7 +109,6 @@ def _plots(root, source, plan, result, arrays):
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     import numpy as np
-    import pandas as pd
 
     (root / "figures").mkdir()
     temporal = {g["entity"]: g["time"] for g in plan["groups"]}
@@ -125,7 +125,7 @@ def _plots(root, source, plan, result, arrays):
             rows = record["row_indices"]
             time_column = plan["roles"]["timestamp_col"]
             x = (
-                pd.to_datetime(source.loc[rows, time_column], format="mixed", utc=True)
+                formats.strict(source.loc[rows, time_column], time_column)
                 if temporal[record["entity"]]["valid"]
                 else rows
             )

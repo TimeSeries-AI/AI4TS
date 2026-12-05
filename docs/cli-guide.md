@@ -119,6 +119,7 @@ Choose a transformation based on the input and the required output.
 | --- | --- | --- |
 | One measurement per row | `data reshape` | [Long-to-wide ingestion](long-format-ingestion.md) |
 | Separate date parts | `data temporal compose` | [Date-part columns](#compose-a-timestamp-from-date-parts) |
+| Timestamps that are not ISO 8601, or Unix time | `data temporal compose` | [Non-ISO timestamps](#read-non-iso-timestamps-by-a-declared-rule) |
 | A normalized clock, fixed grid, or time buckets | `data temporal` | [Temporal preprocessing](temporal-preprocessing.md) |
 | Two to four wide sources with matching timestamps | `data merge` | [Exact-time merge](merge.md) |
 
@@ -181,6 +182,28 @@ column, `--source-entity NAME` to add a column numbered in input order for
 separate series, or `--single-series` for segments of one timeline. If the
 result returns `needs_input`, the copied observations and row map are available
 for inspection. Recompose into a new directory with the confirmed option.
+
+### Read non-ISO timestamps by a declared rule
+
+AI4TS never guesses how to read a timestamp. A guess can swap day and month
+within one column (`03/04/2026` and `13/04/2026` read as March and April), and
+can read Unix seconds as nanoseconds after 1970. The column account lists every
+reading that fits all values of a non-ISO column under `timestamp_rules`, with
+the time range each reading gives, and returns `needs_input` until one is
+recorded. Record it once with `data temporal compose`:
+
+```sh
+ai4ts-cli data temporal compose --input sales.csv --timestamp-column clock \
+  --timestamp-format '%Y/%m/%d %H:%M:%S' --timezone Europe/Berlin --output clock
+ai4ts-cli data temporal compose --input meter.csv --timestamp-column clock \
+  --epoch-unit s --output clock
+```
+
+The result stores the rule and replays it on inspection. Its data carry ISO
+8601 UTC timestamps, so every later command reads them without a rule. A value
+that does not fit the declared rule is refused. Commands that read a source
+timestamp column directly accept only ISO 8601 and name the compose command
+otherwise.
 
 Invalid calendar values, missing declared parts, and ambiguous or nonexistent
 local times fail. The result records each input's SHA-256, output start position,

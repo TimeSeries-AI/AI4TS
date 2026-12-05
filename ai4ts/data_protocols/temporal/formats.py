@@ -1,0 +1,98 @@
+"""Read a timestamp column by one recorded rule, and infer candidate rules from its values."""
+
+# Created by Wenjie Du <wdu@time-series.ai>
+# SPDX-License-Identifier: Apache-2.0
+
+import re
+from itertools import product
+
+import pandas as pd
+
+ISO = re.compile(r"^\d{4}-\d{2}-\d{2}(?:[T ]|$)")
+EPOCH_UNITS = ("s", "ms", "us", "ns")
+COMPOSE = "ai4ts-cli data temporal compose"
+# Epoch candidates must land in this window in exactly one unit; the units' windows do not overlap.
+_WINDOW = (pd.Timestamp("2000-01-01", tz="UTC"), pd.Timestamp("2100-01-01", tz="UTC"))
+_DATES = [
+    *(f"%Y{sep}%m{sep}%d" for sep in "/."),
+    *(f"%d{sep}%m{sep}%Y" for sep in "/.-"),
+    *(f"%m{sep}%d{sep}%Y" for sep in "/.-"),
+]
+_TIMES = ("", " %H:%M", " %H:%M:%S", "T%H:%M:%S")
+FORMATS = [date + time for date, time in product(_DATES, _TIMES)]
+COMPACT = {"%Y%m%d%H%M%S": 14, "%Y%m%d%H%M": 12, "%Y%m%d": 8}  # digits each compact format needs
+
+
+def _fits(values, fmt):
+    return pd.to_datetime(values, format=fmt, errors="coerce", utc=True).notna().all()
+
+
+def _epoch_units(values):
+    numbers = pd.to_numeric(values, errors="coerce")
+    if numbers.isna().any() or not (numbers == numbers.round()).all():
+        return []
+    low, high = (stamp.value for stamp in _WINDOW)
+    scale = {"s": 10**9, "ms": 10**6, "us": 10**3, "ns": 1}
+    first, last = float(numbers.min()), float(numbers.max())  # float: ms * 1e9 overflows int64 silently
+    return [unit for unit in EPOCH_UNITS if low <= first * scale[unit] and last * scale[unit] < high]
+
+
+def candidate_rules(raw):
+    """Rules every non-empty value fits: ISO, explicit formats, or Unix epoch units. Ambiguity returns several."""
+    values = raw[raw.ne("")].astype(str).str.strip()
+    if values.empty:
+        return []
+    if values.str.match(ISO).all() and _fits(values, "ISO8601"):
+        return [{"format": "ISO8601"}]
+    if values.str.fullmatch(r"\d+").all():
+        rules = [
+            {"format": fmt}
+            for fmt, digits in COMPACT.items()
+            if values.str.len().eq(digits).all() and _fits(values, fmt)
+        ]
+        return rules + [{"epoch_unit": unit} for unit in _epoch_units(values)]
+    return [{"format": fmt} for fmt in FORMATS if _fits(values, fmt)]
+
+
+def describe(rule):
+    return f"--epoch-unit {rule['epoch_unit']}" if "epoch_unit" in rule else f"--timestamp-format '{rule['format']}'"
+
+
+def parse(raw, rule):
+    """Parse every value with one rule. A value that does not fit raises instead of being guessed."""
+    values = pd.Series(raw, dtype=str).str.strip()
+    if "epoch_unit" in rule:
+        numbers = pd.to_numeric(values, errors="raise")
+        if not (numbers == numbers.round()).all():
+            raise ValueError(f"Unix timestamps in {rule['epoch_unit']} must be whole numbers.")
+        return pd.to_datetime(numbers.astype("int64"), unit=rule["epoch_unit"], utc=True)
+    fmt = rule.get("format", "ISO8601")
+    if fmt == "ISO8601" and not values.str.match(ISO).all():
+        raise ValueError("Timestamps are not ISO 8601 dates and times.")
+    return pd.to_datetime(values, format=fmt, errors="raise")
+
+
+def normalising_hint(raw, column):
+    """Name the command that records how to read a non-ISO timestamp column."""
+    rules = candidate_rules(pd.Series(raw).astype(str))
+    command = f"`{COMPOSE} --timestamp-column {column}"
+    if len(rules) == 1:
+        return f"Normalize it with {command} {describe(rules[0])}`."
+    if rules:
+        return f"Confirm its reading with {command}` and one of: {', '.join(describe(rule) for rule in rules)}."
+    return f"Normalize it with {command} --timestamp-format FORMAT`."
+
+
+def strict(raw, column):
+    """Read a source timestamp column that must already be ISO 8601, as UTC; otherwise name the normalising command."""
+    values = pd.Series(raw)
+    readable = not pd.api.types.is_numeric_dtype(values) and values.astype(str).str.strip().str.match(ISO).all()
+    try:
+        if not readable:
+            raise ValueError
+        return pd.to_datetime(values.astype(str).str.strip(), format="ISO8601", utc=True)
+    except ValueError as error:
+        raise ValueError(
+            f"Timestamps in {column!r} are not ISO 8601, and reading them by guess can swap days and months or "
+            f"misread Unix time. {normalising_hint(values, column)}"
+        ) from error
