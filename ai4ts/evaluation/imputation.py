@@ -326,6 +326,7 @@ def score(table, positions, scaler):
 
 def verify_run(output):
     """Verify hashes, plan-derived truth, train-only scaling and stored scores without models."""
+    from .imputation_bootstrap import verify_intervals
     from .receipts import (
         check_artifacts,
         confirmatory_evidence,
@@ -361,6 +362,10 @@ def verify_run(output):
         tables = read_tables(directory / f"{role}_imputations.csv", positions, methods, receipt=receipt)
         for name, table in tables.items():
             compare_values(methods[name], score(table, positions, scaler), f"{role}.{name}")
+        if role == "test":
+            verify_intervals(
+                source, plan, state, selection, result, access[manifest["active_test"]], tables, positions, scaler
+            )
     return {
         "status": "verified",
         "artifacts_checked": len(manifest["artifacts"]),

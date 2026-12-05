@@ -61,3 +61,8 @@ additive statistics and for metrics recomputed from individual positions.
 `percentile_interval` summarizes finite replicates. The forecasting hook
 `ai4ts.evaluation.positions.forecast_bootstrap_grid` resolves shared origin
 coordinates from the ingestion plan and source ordering columns.
+
+`ai4ts.evaluation.imputation_bootstrap.plan_bootstrap` checks the imputation
+test grid from ordering columns. `paired_intervals` compares normalized MAE
+per feature and across features using the training scale. `verify_intervals`
+recomputes those comparisons on the caller's replayed held-out positions.
