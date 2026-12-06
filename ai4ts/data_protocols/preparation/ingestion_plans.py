@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from ...refusals import stated
 from ..contracts import entries
 from ..contracts.csv_records import csv_header as csv_header
 from ..contracts.csv_records import csv_records as csv_records
@@ -129,7 +130,9 @@ def _inspect_csv(
         for n, _ in enumerate(csv_records(reader, len(columns)), 1):
             enforce_limit(n * len(columns), MAX_SOURCE_CELLS, "CSV source", "cells", cell_remedy, budget="source_cells")
     if not n:
-        raise ValueError("CSV must contain data")
+        raise stated(
+            ValueError("CSV must contain data"), "Check that the --input CSV has observations after the header."
+        )
     frame = pd.read_csv(path)
     facts = {"sha256": file_sha256(path), "bytes": size, "rows": n, "columns": columns}
     if legacy:
@@ -329,7 +332,10 @@ def create_ingestion_plan(
                 plan["feature_semantics"] = derived["feature_semantics"]
             if derived["split"]:
                 if split_policy is not None and split_policy != derived["split"]["policy"]:
-                    raise ValueError("Inherited split policy override conflict")
+                    raise stated(
+                        ValueError("Inherited split policy override conflict"),
+                        "Remove --split_policy to inherit the verified policy.",
+                    )
                 split_policy = derived["split"]["policy"]
         if _description is not None:
             account = account_columns(
@@ -435,20 +441,32 @@ def create_ingestion_plan(
             for k in ("sample_id_col", "timestamp_col", "label_col", "feature_cols")
         }
         if task in INDEPENDENT and not roles["sample_id_col"]:
-            raise ValueError("Independent samples require confirmed sample identifiers, not continuous stream windows")
+            raise stated(
+                ValueError("Independent samples require confirmed sample identifiers, not continuous stream windows"),
+                "Pass the real independent sample column to --sample_id.",
+            )
         if task == "classification" and not roles["label_col"]:
-            raise ValueError("Classification requires a confirmed sample label")
+            raise stated(
+                ValueError("Classification requires a confirmed sample label"),
+                "Set --label to the source column containing one label per sample.",
+            )
         if task == "forecasting" and (
             roles["label_col"]
             or not targets
             or len(set(targets)) != len(targets)
             or not set(targets).issubset(roles["feature_cols"])
         ):
-            raise ValueError("Forecast targets must be an ordered numeric feature subset, not a label")
+            raise stated(
+                ValueError("Forecast targets must be an ordered numeric feature subset, not a label"),
+                "Use --target_features with unique numeric columns from --features and omit --label.",
+            )
         if clustering_model not in ("VaDER", "CRLI"):
             raise ValueError("Unsupported clustering model")
         if task == "anomaly_detection" and (not np.isfinite(anomaly_rate) or not 0 < anomaly_rate < 1):
-            raise ValueError("anomaly_rate must be in (0,1)")
+            raise stated(
+                ValueError("anomaly_rate must be in (0,1)"),
+                "Use --anomaly_rate with a confirmed rate strictly between 0 and 1.",
+            )
         sampling = _sampling(source, roles)
         split = (
             derived["split"]
@@ -477,7 +495,10 @@ def create_ingestion_plan(
                 train_ids = {sid for sid, _ in _groups(training, roles)}
                 known = {labels[sid] for sid in train_ids}
                 if set(labels.values()) - known:
-                    raise ValueError("Unknown training class in validation/test")
+                    raise stated(
+                        ValueError("Unknown training class in validation/test"),
+                        "Inspect the --label values and the original training split for the unseen class. Keep evaluation rows isolated.",
+                    )
         if task == "anomaly_detection" and roles["label_col"]:
             truth = pd.to_numeric(source[roles["label_col"]].replace("", np.nan), errors="raise")
             if not truth.dropna().isin([0, 1]).all():
@@ -538,7 +559,10 @@ def validate_ingestion_plan(plan, csv_path):
         raise PlanNotReady(plan, "preparation")
     data = {k: v for k, v in plan.items() if k not in ("sha256", "execution_identity")}
     if plan.get("sha256") != content_sha256(data):
-        raise ValueError("Plan content fingerprint mismatch")
+        raise stated(
+            ValueError("Plan content fingerprint mismatch"),
+            "Restore the original plan.json or regenerate it with ai4ts-cli data plan.",
+        )
     actual = create_ingestion_plan(csv_path, **plan["request"])
     if actual != {k: v for k, v in plan.items() if k != "execution_identity"}:
         raise ValueError("Plan/source/roles/split/window preview mismatch; generate a new plan")

@@ -8,6 +8,7 @@ from __future__ import annotations
 import copy
 from pathlib import Path
 
+from ...refusals import stated
 from ..preparation.registry import file_sha256
 from ..temporal.sources import declaration
 
@@ -96,7 +97,10 @@ def reshape_context(result, csv_path, roles=None):
             or not set(features).issubset(bound["feature_cols"])
             or any(requested[k] != bound[k] for k in bound if k != "feature_cols")
         ):
-            raise ValueError("Derived roles conflict with reshape semantics")
+            raise stated(
+                ValueError("Derived roles conflict with reshape semantics"),
+                "Compare the declared role flags to result.json and use the verified reshaped roles.",
+            )
         bound = requested
     semantics = verified["feature_semantics"]
     if semantics and semantics["feature_columns"] != bound["feature_cols"]:

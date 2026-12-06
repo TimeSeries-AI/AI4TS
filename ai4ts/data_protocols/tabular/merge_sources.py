@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from ...refusals import stated
 from ..contracts.limits import (
     MAX_CSV_BYTES,
     MAX_DECLARATION_BYTES,
@@ -64,7 +65,10 @@ def _parents(sources):
     for source in sources:
         refs = [key for key in ("reshape_result", "temporal_result") if source.get(key) is not None]
         if len(refs) > 1:
-            raise ValueError("Choose one derived parent per source")
+            raise stated(
+                ValueError("Choose one derived parent per source"),
+                "Keep one of temporal_result or reshape_result in the source entry in --sources.",
+            )
         if not refs:
             continue
         kind = refs[0]
@@ -105,10 +109,16 @@ def _inputs(sources, snapshots=None):
     total_bytes = total_cells = 0
     for item in sources:
         if not isinstance(item, dict) or set(item) - FIELDS:
-            raise ValueError("Unsupported source declaration fields")
+            raise stated(
+                ValueError("Unsupported source declaration fields"),
+                "Check each --sources entry for unsupported keys against ai4ts-cli data merge plan --help and the merge source schema.",
+            )
         source_id = item.get("source_id")
         if not isinstance(source_id, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,63}", source_id):
-            raise ValueError("source_id must be a safe unique identifier")
+            raise stated(
+                ValueError("source_id must be a safe unique identifier"),
+                "Use a distinct source_id in --sources that starts with a letter and contains at most 64 letters, digits, underscores or hyphens.",
+            )
         path = safe_path(snapshots[source_id] if snapshots is not None else item["path"])
         roles = item.get("roles")
         derived = _derived(path, roles, item.get("temporal_result"), item.get("reshape_result"))

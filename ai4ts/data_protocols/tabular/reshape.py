@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from ...refusals import stated
 from ..contracts.entries import PlanNotReady, asked, blocked, entry
 from ..contracts.fingerprints import content_sha256
 from ..contracts.limits import (
@@ -135,9 +136,15 @@ def create_reshape_plan(
         if prior:
             expected = content_sha256({k: v for k, v in prior.items() if k != "sha256"})
             if prior.get("schema") != PLAN_SCHEMA or expected != prior.get("sha256"):
-                raise ValueError("Invalid confirmed reshape plan")
+                raise stated(
+                    ValueError("Invalid confirmed reshape plan"),
+                    "Pass a verified reshape plan.json from this source to --confirmed-plan.",
+                )
             if prior.get("source", {}).get("sha256") != file_sha256(csv_path):
-                raise ValueError("Confirmed reshape plan belongs to another source")
+                raise stated(
+                    ValueError("Confirmed reshape plan belongs to another source"),
+                    "Use the --input bound to --confirmed-plan or declare the confirmed roles for this source anew.",
+                )
             previous = prior["request"]
             roles = previous["roles"] if roles is None else roles
             variables = previous["variables"] if variables is None else variables
@@ -160,7 +167,10 @@ def create_reshape_plan(
             }
         )
         if policy not in ("error", "keep-first", "keep-last"):
-            raise ValueError("Unsupported duplicate policy")
+            raise stated(
+                ValueError("Unsupported duplicate policy"),
+                "Use --duplicate-policy error, keep-first or keep-last according to the confirmed duplicate policy.",
+            )
         source, roles, facts, times = _read_long(csv_path, roles, timezone)
         if initial != facts:
             raise ValueError("Source changed while planning")
@@ -178,15 +188,27 @@ def create_reshape_plan(
             or any(not isinstance(v, str) or not v.strip() for v in variables)
             or len(set(variables)) != len(variables)
         ):
-            raise ValueError("Select distinct nonempty variable names")
+            raise stated(
+                ValueError("Select distinct nonempty variable names"),
+                "Use one --feature for each distinct nonempty variable.",
+            )
         if not set(variables).issubset(set(source[roles["variable_col"]])):
-            raise ValueError("Selected variables are absent from the source")
+            raise stated(
+                ValueError("Selected variables are absent from the source"),
+                "Use --feature values from the source's --variable column.",
+            )
         if not isinstance(drops, list) or len(set(drops)) != len(drops):
-            raise ValueError("drop_columns must be a list of unique source columns")
+            raise stated(
+                ValueError("drop_columns must be a list of unique source columns"),
+                "Repeat --drop-column once per unique source column to be excluded.",
+            )
         structural = {roles[k] for k in ("variable_col", "value_col", "unit_col") if roles[k]}
         special = {value for value in roles.values() if value}
         if not set(drops).issubset(set(facts["columns"]) - special):
-            raise ValueError("Only non-role metadata columns can be explicitly dropped")
+            raise stated(
+                ValueError("Only non-role metadata columns can be explicitly dropped"),
+                "Remove role names from --drop-column.",
+            )
         metadata = [
             c
             for c in facts["columns"]
@@ -242,7 +264,10 @@ def create_reshape_plan(
             measurements, retained = {}, []
             for variable, indexes in keys[key].items():
                 if len(indexes) > 1 and policy == "error":
-                    raise ValueError(f"Duplicate measurement key: {entity}/{variable}")
+                    raise stated(
+                        ValueError(f"Duplicate measurement key: {entity}/{variable}"),
+                        "Check the cited entity and variable. Use --duplicate-policy keep-first or keep-last only if the retained reading is confirmed.",
+                    )
                 chosen = indexes[-1] if policy == "keep-last" else indexes[0]
                 measurements[variable] = {"source_rows": indexes, "selected_row": chosen}
                 retained.append(chosen)
@@ -256,7 +281,10 @@ def create_reshape_plan(
             for column in metadata:
                 labels = {source.at[i, column] for i in retained}
                 if len(labels) != 1:
-                    raise ValueError(f"Conflicting metadata or label {column}; explicitly drop non-role metadata")
+                    raise stated(
+                        ValueError(f"Conflicting metadata or label {column}; explicitly drop non-role metadata"),
+                        "Resolve conflicting source values. Use --drop-column only if the cited column is confirmed non-role metadata.",
+                    )
                 values[column] = next(iter(labels))
             rows.append({"entity": entity, "time_ns": key[1], "measurements": measurements, "metadata": values})
         semantics, evidence = _units(source, roles, rows, variables, feature_units, facts["sha256"])
@@ -359,11 +387,17 @@ def validate_reshape_plan(plan, csv_path, *, verify=False):
         The validated plan, unchanged.
     """
     if plan.get("schema") != PLAN_SCHEMA:
-        raise ValueError("A ready supported reshape plan is required")
+        raise stated(
+            ValueError("A ready supported reshape plan is required"),
+            "Resolve the reshape plan's errors and unresolved fields and pass the ready file to --plan.",
+        )
     if plan.get("status") != "ready":
         raise PlanNotReady(plan, "reshape")
     remedy = "Run ai4ts-cli data reshape plan with the current source and confirmed settings."
     identity = preparation_plan_identity(plan, RESHAPE_SEMANTICS, RESHAPE_RESULT_VERSIONS, remedy, verify)
     if create_reshape_plan(csv_path, **plan["request"], _identity=identity) != plan:
-        raise ValueError(f"Reshape plan/source/implementation changed. {remedy}")
+        raise stated(
+            ValueError(f"Reshape plan/source/implementation changed. {remedy}"),
+            "Run ai4ts-cli data reshape plan with the current source and confirmed settings.",
+        )
     return plan

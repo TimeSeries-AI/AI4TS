@@ -5,19 +5,25 @@
 
 from itertools import chain
 
+from ...refusals import stated
 from ..contracts.limits import MAX_FORECAST_WINDOW_CELLS, enforce_limit, temporal_limit_remedy
 
 
 def validate_window_stride(task, stride):
     if type(stride) is not int or stride < 1:
-        raise ValueError("window_stride must be a positive integer")
+        raise stated(
+            ValueError("window_stride must be a positive integer"), "Set --window-stride to an integer of at least 1."
+        )
     if stride != 1 and task != "forecasting":
         raise ValueError("window_stride is only supported for forecasting")
 
 
 def validate_window_phase(task, phase):
     if not isinstance(phase, str) or phase not in ("split", "aligned"):
-        raise ValueError("window_phase must be 'split' or 'aligned'")
+        raise stated(
+            ValueError("window_phase must be 'split' or 'aligned'"),
+            "Set --window-phase split or --window-phase aligned.",
+        )
     if phase == "aligned" and task != "forecasting":
         raise ValueError("window_phase is only supported for forecasting")
 

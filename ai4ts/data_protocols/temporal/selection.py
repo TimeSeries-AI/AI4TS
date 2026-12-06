@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from ...refusals import stated
 from ..contracts.entries import asked, blocked
 from ..contracts.fingerprints import content_sha256
 from ..preparation.registry import file_sha256
@@ -24,10 +25,16 @@ def _selection(csv_path, supplied, preview, arguments):
     temporal_result = arguments.get("temporal_result")
     record = declaration(supplied)
     if record.get("schema", "timeseries-time-selection-v1") != "timeseries-time-selection-v1":
-        raise ValueError("Unsupported time selection schema")
+        raise stated(
+            ValueError("Unsupported time selection schema"),
+            "Supply the time_selection object written by ai4ts-cli data plan or redeclare with --time-basis and --time-confirmation.",
+        )
     digest = record.pop("sha256", None)
     if digest is not None and digest != content_sha256(record):
-        raise ValueError("Time selection content changed; confirm material differences")
+        raise stated(
+            ValueError("Time selection content changed; confirm material differences"),
+            "Restore the exact saved --time-selection or reconfirm material changes with --time-basis and --time-confirmation.",
+        )
     if record.get("kind") not in ("observation_index", "regular_grid"):
         raise Clarification(
             "Choose observation_index or regular_grid",
@@ -47,10 +54,16 @@ def _selection(csv_path, supplied, preview, arguments):
             target="--time-confirmation",
         )
     if len(record["reason"]) > 2000:
-        raise ValueError("Time confirmation exceeds bounded text length")
+        raise stated(
+            ValueError("Time confirmation exceeds bounded text length"),
+            "Shorten --time-confirmation or the reason in --time-selection.",
+        )
     context = record.get("context", {})
     if not isinstance(context, dict) or context.get("task", task) != task:
-        raise ValueError("Time choice belongs to a different task context")
+        raise stated(
+            ValueError("Time choice belongs to a different task context"),
+            "Supply a --time-selection for the intended task or explicitly reconfirm with --time-basis and --time-confirmation.",
+        )
     context = dict(context, task=task)
     index = record["kind"] == "observation_index"
     frequency = (record.get("grid") or {}).get("frequency")
@@ -76,21 +89,33 @@ def _selection(csv_path, supplied, preview, arguments):
         "anomaly_rate": arguments["anomaly_rate"] if task == "anomaly_detection" else None,
     }
     if context.get("operation", operation) != operation:
-        raise ValueError("Time selection operation context changed; confirm material differences")
+        raise stated(
+            ValueError("Time selection operation context changed; confirm material differences"),
+            "Inspect --time-selection and reconfirm the operation and its consequences before using it.",
+        )
     context["operation"] = operation
     current = preview["source"]["sha256"]
     role_hash = preview["roles_sha256"]
     if record.get("roles_sha256", role_hash) != role_hash:
-        raise ValueError("Time selection roles changed")
+        raise stated(
+            ValueError("Time selection roles changed"),
+            "Restore the confirmed roles or reconfirm --time-selection for the new roles.",
+        )
     origin = record.get("origin_source_sha256", current)
     previous = record.get("input_sha256", current)
     if origin != current:
         if temporal_result is None:
-            raise ValueError("Changed input requires the verified temporal transition from the original decision")
+            raise stated(
+                ValueError("Changed input requires the verified temporal transition from the original decision"),
+                "Pass the verified derived directory with --result.",
+            )
         reference = preview["derived_reference"]
         temporal = declaration(Path(reference["path"]) / "plan.json")
         if temporal["source"]["sha256"] != origin or previous not in {origin, current}:
-            raise ValueError("Time selection origin/input does not match the verified temporal transition")
+            raise stated(
+                ValueError("Time selection origin/input does not match the verified temporal transition"),
+                "Check --time-selection against the original source and select its matching verified --result.",
+            )
         expected = record.get("grid")
         actual = temporal["request"]
         if record["kind"] == "regular_grid":
@@ -99,7 +124,10 @@ def _selection(csv_path, supplied, preview, arguments):
                 or actual["mode"] != expected["mode"]
                 or _duration(actual["frequency"]) != _duration(expected["frequency"])
             ):
-                raise ValueError("Verified transformation differs from the confirmed grid")
+                raise stated(
+                    ValueError("Verified transformation differs from the confirmed grid"),
+                    "Compare --time-selection to the result.json grid and use the matching --result.",
+                )
             expected_anchor = (
                 pd.Timestamp("1970-01-01T00:00:00Z")
                 if expected.get("origin", "epoch") == "epoch"
@@ -109,17 +137,32 @@ def _selection(csv_path, supplied, preview, arguments):
                 expected_anchor.tzinfo is None
                 or int(expected_anchor.tz_convert("UTC").as_unit("ns").value) != temporal["origin_ns"]
             ):
-                raise ValueError("Verified transformation uses another grid origin")
+                raise stated(
+                    ValueError("Verified transformation uses another grid origin"),
+                    "Check the grid origin in --time-selection against result.json.",
+                )
             if (actual.get("reducers") or None) != (expected.get("reducers") or None) or (
                 actual.get("drop_columns") or None
             ) != (expected.get("drop_columns") or None):
-                raise ValueError("Verified aggregation/exclusion differs from the confirmed choice")
+                raise stated(
+                    ValueError("Verified aggregation/exclusion differs from the confirmed choice"),
+                    "Check reducers and excluded columns in --time-selection against result.json.",
+                )
         elif actual["mode"] != "normalize":
-            raise ValueError("Observation-index choice does not authorize a grid transformation")
+            raise stated(
+                ValueError("Observation-index choice does not authorize a grid transformation"),
+                "Use the original --input with its saved --time-selection, or explicitly confirm the new grid.",
+            )
         if actual.get("timezone") != record.get("timezone"):
-            raise ValueError("Verified timezone differs from the confirmed interpretation")
+            raise stated(
+                ValueError("Verified timezone differs from the confirmed interpretation"),
+                "Use the verified --result matching the timezone in --time-selection.",
+            )
     elif previous != current:
-        raise ValueError("Time selection input does not match this source")
+        raise stated(
+            ValueError("Time selection input does not match this source"),
+            "Use the original --input for --time-selection or supply the verified --result transition.",
+        )
     record.update(
         schema="timeseries-time-selection-v1",
         origin_source_sha256=origin,
@@ -152,7 +195,10 @@ def create_time_selection_plan(csv_path, supplied, legacy_arguments, *, _descrip
         declared = request["time_selection"]
         grid = declared.get("grid") or {}
         if not isinstance(grid, dict):
-            raise ValueError("Grid declaration must be an object")  # noqa: TRY004 - preserve the public exception type
+            raise stated(
+                ValueError("Grid declaration must be an object"),
+                "Correct the grid object inside --time-selection or redeclare with --time-basis and --time-confirmation.",
+            )
         # After verified aggregation the output is already labelled on the grid;
         # do not propose aggregation for a second time just to inspect its clock.
         transitioned = declared.get("origin_source_sha256") not in (
@@ -191,9 +237,15 @@ def create_time_selection_plan(csv_path, supplied, legacy_arguments, *, _descrip
         value["roles"] = preview["roles"]
         index = selected["kind"] == "observation_index"
         if not index and request["allow_irregular"]:
-            raise ValueError("allow_irregular=True conflicts with regular_grid")
+            raise stated(
+                ValueError("allow_irregular=True conflicts with regular_grid"),
+                "Remove --allow_irregular to use the confirmed --time-basis regular_grid.",
+            )
         if any(group["duplicate_rows"] for group in preview["entities"]):
-            raise ValueError("Duplicate instants require a separately confirmed temporal duplicate policy")
+            raise stated(
+                ValueError("Duplicate instants require a separately confirmed temporal duplicate policy"),
+                "Use ai4ts-cli data temporal plan --duplicate-policy with an explicitly confirmed policy.",
+            )
         if not index and not grid.get("frequency"):
             raise Clarification(
                 "Declare the regular-grid frequency and origin",

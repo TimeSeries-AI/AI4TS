@@ -8,6 +8,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from ...refusals import stated
 from .registry import WindowEntry, WindowRegistry
 
 # Samples with uniform length at or below this threshold skip sliding windows
@@ -84,12 +85,15 @@ def _determine_strategy(
     if is_classification:
         # Classification: pad to max_len, never window
         if requested_window_size is not None and requested_window_size < max_len:
-            raise ValueError("Classification window cannot truncate samples")
+            raise stated(
+                ValueError("Classification window cannot truncate samples"),
+                "Choose --window_size at least as long as the longest input sample.",
+            )
         return "pad_only", requested_window_size or max_len
 
     if requested_window_size is not None:
         if not isinstance(requested_window_size, int) or requested_window_size < 1:
-            raise ValueError("Window size must be a positive integer")
+            raise stated(ValueError("Window size must be a positive integer"), "Use a positive integer --window_size.")
         return ("direct" if max_len <= requested_window_size else "sliding_window"), requested_window_size
 
     # Auto-determine

@@ -1,0 +1,18 @@
+"""State a refusal's recovery where it is raised (tsa-cli/1 fix), keeping the exception's type (standard library only)."""
+
+# Created by Wenjie Du <wdu@time-series.ai>
+# SPDX-License-Identifier: Apache-2.0
+
+
+def stated(error, fix, *, requires_approval=True):
+    """ERROR with its fix; approval is required until the fix is reviewed for its reason (round 7b)."""
+    error.fix = fix
+    error.requires_approval = requires_approval
+    return error
+
+
+def shown(error):
+    """An error with its fix, for display."""
+    text = str(error).rstrip()
+    fix = getattr(error, "fix", None)
+    return f"{text.rstrip('. ')}. {fix}" if fix else text

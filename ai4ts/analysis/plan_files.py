@@ -9,6 +9,7 @@ from pathlib import Path
 from ai4ts.data_protocols.contracts.fingerprints import content_sha256
 from ai4ts.data_protocols.preparation.registry import file_sha256
 
+from ..refusals import stated
 from .artifacts import read_json, write_json
 
 
@@ -18,14 +19,17 @@ def read_confirmed_plan(input_path, plan_path):
         declared = dict(prior)
         digest = declared.pop("sha256", None)
         if content_sha256(declared) != digest or prior.get("source", {}).get("sha256") != file_sha256(input_path):
-            raise ValueError("Confirmed fields do not match this source/plan")
+            raise stated(
+                ValueError("Confirmed fields do not match this source/plan"),
+                "Provide a source-matching --confirmed-plan or declare the confirmed roles directly.",
+            )
     return prior
 
 
 def write_analysis_plan(result, output):
     output = Path(output).absolute()
     if output.exists() or output.is_symlink():
-        raise FileExistsError("Choose a new plan directory")
+        raise stated(FileExistsError("Choose a new plan directory"), "Pass an unused directory to --output.")
     output.mkdir(parents=True, exist_ok=False)
     write_json(output / "plan.json", result)
     text = [

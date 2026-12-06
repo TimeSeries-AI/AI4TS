@@ -9,6 +9,8 @@ from shlex import quote
 
 import click
 
+from ..refusals import stated
+
 RESULTS = ("temporal_result", "reshape_result", "merge_result")
 LABELS = {
     "temporal_result": "data compose or data temporal run",
@@ -69,7 +71,10 @@ def resolve_input(input_path, **results):
     if input_path is not None and Path(input_path).resolve() != derived.resolve():
         raise click.UsageError(f"--input must point to {derived} when using {option}, or omit --input")
     if not derived.is_file():
-        raise click.UsageError(f"{option} has no derived CSV at {derived}. Supply a completed result directory")
+        raise stated(
+            click.UsageError(f"{option} has no derived CSV at {derived}. Supply a completed result directory"),
+            "Pass the directory containing both result.json and data.csv to the same result flag.",
+        )
     return str(derived)
 
 

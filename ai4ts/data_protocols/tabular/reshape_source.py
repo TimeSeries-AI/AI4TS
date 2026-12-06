@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from ...refusals import stated
 from ..metadata.feature_semantics import prepare_feature_semantics
 from ..preparation.ingestion_plans import inspect_csv
 from ..preparation.registry import file_sha256
@@ -42,9 +43,15 @@ def _read_long(path, roles, timezone):
         )
     columns = [value for value in roles.values() if value is not None]
     if any(not isinstance(c, str) for c in columns) or len(set(columns)) != len(columns):
-        raise ValueError("Role columns must be distinct strings")
+        raise stated(
+            ValueError("Role columns must be distinct strings"),
+            "Use different source columns for --timestamp, --variable, --value and any other role flags.",
+        )
     if not set(columns).issubset(facts["columns"]):
-        raise ValueError("Role names must be source columns")
+        raise stated(
+            ValueError("Role names must be source columns"),
+            "Check --timestamp, --variable, --value and any other declared role against the CSV header.",
+        )
     source = pd.read_csv(path, dtype=str, keep_default_na=False, encoding="utf-8-sig")
     if roles["sample_id_col"] and source[roles["sample_id_col"]].str.strip().eq("").any():
         raise ValueError("Entity identifiers cannot be empty")

@@ -11,13 +11,14 @@ import numpy as np
 
 from ai4ts.data_protocols.metadata.semantic_identity import verified_result_identity
 
+from ..refusals import stated
 from .artifacts import ANALYSIS_RESULT_VERSIONS, SCHEMA, _validate, read_json, sha, write_json
 from .capabilities import CATALOG
 
 
-def _require(condition, message):
+def _require(condition, message, fix=None):
     if not condition:
-        raise ValueError(message)
+        raise stated(ValueError(message), fix) if fix else ValueError(message)
 
 
 def _same(actual, expected, message):
@@ -463,7 +464,11 @@ def inspect_analysis(bundle, view="summary", feature=None, entity=None, method=N
     _require(view in ("summary", "feature", "entity", "method"), "Unsupported analysis view")
     selector = {"feature": feature, "entity": entity, "method": method}
     if view != "summary":
-        _require(isinstance(selector[view], str) and bool(selector[view]), "An exact view selector is required")
+        _require(
+            isinstance(selector[view], str) and bool(selector[view]),
+            "An exact view selector is required",
+            "Pair --view feature, entity or method with the matching --feature, --entity or --method argument.",
+        )
     root = Path(bundle).absolute()
     meta, _plan, result, verified = verify_analysis(root)
     identity = {key: verified.pop(key) for key in ("semantic_version", "producer", "notices") if key in verified}
@@ -489,6 +494,7 @@ def inspect_analysis(bundle, view="summary", feature=None, entity=None, method=N
         _require(
             root.resolve() not in output.resolve().parents and not output.exists() and not output.is_symlink(),
             "Choose a new view directory outside the original analysis",
+            "Pass an unused --output directory outside the saved analysis.",
         )
         output.mkdir(parents=True, exist_ok=False)
         write_json(output / "view.json", facts)

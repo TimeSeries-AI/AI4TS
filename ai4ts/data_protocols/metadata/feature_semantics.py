@@ -8,6 +8,7 @@ from __future__ import annotations
 import copy
 import unicodedata
 
+from ...refusals import stated
 from ..preparation.scaling import state_sha256
 
 
@@ -124,7 +125,10 @@ def prepare_feature_semantics(feature_units, features, source_sha256, unit_state
         declared = feature_units
         declaration = {"origin": "user-confirmed", "source_sha256": source_sha256}
     if set(declared) - set(features):
-        raise ValueError("Unit declaration names an unselected feature")
+        raise stated(
+            ValueError("Unit declaration names an unselected feature"),
+            "Match the --units declaration keys to the selected measurements.",
+        )
     for feature, label in declared.items():
         _label(label)
         if unit_state is not None and unit_state["units"][feature] not in ("unknown", label):
@@ -172,9 +176,14 @@ def resolve_covariates(declaration, features, targets, *, saved=False):
     if declaration is None and not saved:
         declaration = {}
     if not isinstance(declaration, dict):
-        raise ValueError("Covariates must be a mapping")  # noqa: TRY004 - preserve the public exception type
+        raise stated(
+            ValueError("Covariates must be a mapping"), "Use a --covariates JSON object keyed by covariate name."
+        )
     if set(declaration).difference(columns) or (saved and set(declaration) != set(columns)):
-        raise ValueError("Covariates must name selected non-target features")
+        raise stated(
+            ValueError("Covariates must name selected non-target features"),
+            "Match --covariates keys to confirmed --features outside --targets.",
+        )
 
     resolved = {}
     for column in columns:

@@ -84,6 +84,7 @@ def plan(**args):
             "unresolved": value["unresolved"],
             "errors": value["errors"],
             "questions": value.get("questions", []),
+            "diagnostics": value.get("diagnostics", []),
             "impact": value.get("preview"),
             "semantic_version": value["semantic_version"],
             "producer": value["producer"],

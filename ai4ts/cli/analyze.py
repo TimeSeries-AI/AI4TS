@@ -5,6 +5,7 @@
 
 import click
 
+from ..refusals import stated
 from .derived_input import derived_result_option, input_notices, resolve_input
 from .json_output import JsonCommandGroup, emit_json_result, json_option, record_option
 from .source_account import describe_csv
@@ -87,7 +88,10 @@ def plan(**args):
             except ValueError as error:
                 raise ValueError("Use --rows START:STOP with integer offsets and an exclusive stop.") from error
             if not 0 <= start < stop or stop - start > 32768:
-                raise ValueError("Explicit row range exceeds its bounded limit")
+                raise stated(
+                    ValueError("Explicit row range exceeds its bounded limit"),
+                    "Use --rows START:STOP with nonnegative START and a span from 1 to 32768 rows.",
+                )
             selected = list(range(start, stop))
         period_range = args["period_range"]
         if period_range:
@@ -129,6 +133,7 @@ def plan(**args):
             unresolved=result["unresolved"],
             errors=result["errors"],
             questions=result.get("questions", []),
+            diagnostics=result.get("diagnostics", []),
             budget=result.get("budget"),
             **result["request"]["execution_identity"],
             **input_notices(input_path, result.get("source", {}).get("sha256"), **results),

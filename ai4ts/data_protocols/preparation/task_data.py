@@ -10,6 +10,7 @@ import copy
 import numpy as np
 import pandas as pd
 
+from ...refusals import stated
 from ..metadata.feature_semantics import (
     prepare_feature_semantics,
     resolve_covariates,
@@ -147,7 +148,10 @@ def prepare_task(
     if task in ("classification", "clustering", "representation"):
         window_size = max(map(len, samples)) if window_size is None else window_size
         if any(len(s) > window_size for s in samples):
-            raise ValueError("Sample exceeds training window; truncation is forbidden")
+            raise stated(
+                ValueError("Sample exceeds training window; truncation is forbidden"),
+                "If the window size was explicit, increase --window_size to cover the entire longest sample without truncation.",
+            )
     if type(window_size) is not int or window_size < 1:
         raise ValueError("Task requires a positive history/window size")
     if task == "forecasting":
@@ -349,7 +353,10 @@ def prepare_task(
                 target[: len(target_rows)] = sample[end : end + len(target_rows), indices]
                 future.append(target)
         if window_phase == "aligned" and not history:
-            raise ValueError(f"No aligned forecast windows in {set_type}; use a shorter window or smaller stride")
+            raise stated(
+                ValueError(f"No aligned forecast windows in {set_type}; use a shorter window or smaller stride"),
+                "Keep the split and alignment. Review --window_size or --window-stride if the task permits a change.",
+            )
         original, targets = np.stack(history), np.stack(future)
         registry.target_features, registry.n_pred_steps = list(target_features), n_pred_steps
         registry.covariates = copy.deepcopy(resolved_covariates)

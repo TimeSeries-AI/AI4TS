@@ -15,7 +15,6 @@ import click
 from .. import decisions
 from .. import tsa_cli_core as core
 from . import answers
-from .guidance import REMEDIES
 from .summaries import MAX_STDOUT_BYTES
 
 TOOL = "ai4ts-cli"
@@ -89,12 +88,7 @@ def diagnostic(error, *, severity="error"):
         if isinstance(target, (list, tuple)):
             target = ", ".join(target)
         target = target.strip("'") if target else None
-    result = core.from_error(error, TOOL, message=message, target=target, category=category, severity=severity)
-    if "fix" not in result and result["category"] != "INTERNAL":
-        text = result["message"]
-        if fix := next((value for key, value in REMEDIES.items() if key in text), None):
-            result = {**result, "fix": fix, "requires_approval": True}
-    return result
+    return core.from_error(error, TOOL, message=message, target=target, category=category, severity=severity)
 
 
 def _step(text):
@@ -149,8 +143,12 @@ def publish(data, *, stage=None, error=None):
     if notes:
         response.data["notes"] = notes
 
+    # A plan or result that is not ready stores its structured entries; its texts are display only.
+    stored = response.data.pop("diagnostics", None)
     if error is not None:
         response.diagnostics.append(diagnostic(error))
+    elif stored:
+        response.diagnostics.extend(stored)
     else:
         for message in response.data.get("errors", ()):
             response.diagnostics.append(diagnostic(CommandError(message)))
@@ -180,8 +178,8 @@ def _settle(response):
     if not response.next_steps or not any(item["severity"] == "error" for item in response.diagnostics):
         return
     primary = core.primary_error(response.diagnostics)
-    # A diagnostic that states its own recovery keeps it; recovered steps never replace or extend it.
-    owned = "fix" in primary or "fix_commands" in primary
+    # Steps never replace or extend a diagnostic's own fix_commands; attached steps need approval (prose-derived).
+    owned = "fix_commands" in primary
     if primary["category"] != "INTERNAL" and not owned and primary["origin"] == TOOL:
         primary["fix_commands"] = [
             {key: step[key] for key in ("command", "argv", "requires_approval")} for step in response.next_steps

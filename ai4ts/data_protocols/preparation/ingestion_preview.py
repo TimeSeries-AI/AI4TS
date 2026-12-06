@@ -9,6 +9,7 @@ import hashlib
 import json
 import math
 
+from ...refusals import stated
 from ..contracts.limits import (
     MAX_WINDOW_CELLS,
     SEPARATE_ENTITIES,
@@ -114,7 +115,10 @@ def _preview(source, roles, task, parameters, split, temporal_result=None):
             if len(group) < minimum:
                 raise ValueError(f"Entity {sid!r} {role} too short: need at least {minimum} rows")
             if task in INDEPENDENT and len(group) > length:
-                raise ValueError("Sample exceeds training window; truncation is forbidden")
+                raise stated(
+                    ValueError("Sample exceeds training window; truncation is forbidden"),
+                    "If the window size was explicit, increase --window_size to cover the entire longest sample without truncation.",
+                )
             position = original.index.get_loc(group.index[0]) if phase == "aligned" else 0
             spans.append((len(group), position))
         lengths = [n for n, _ in spans]
@@ -131,7 +135,10 @@ def _preview(source, roles, task, parameters, split, temporal_result=None):
             for n, position in spans
         )
         if task == "forecasting" and phase == "aligned" and not windows:
-            raise ValueError(f"No aligned forecast windows in {role}; use a shorter window or smaller stride")
+            raise stated(
+                ValueError(f"No aligned forecast windows in {role}; use a shorter window or smaller stride"),
+                "Keep the split and alignment. Review --window_size or --window-stride if the task permits a change.",
+            )
         input_cells = windows * length * features
         target_cells = windows * horizon * targets
         if task != "forecasting":

@@ -8,6 +8,7 @@ from __future__ import annotations
 import copy
 from pathlib import Path
 
+from ...refusals import stated
 from ..preparation.registry import file_sha256
 from .sources import ROLES, declaration
 
@@ -91,7 +92,10 @@ def temporal_context(result, csv_path, roles=None):
                 raise ValueError("Unsupported derived roles")
             timestamp = verified["timestamp_col"]
             if roles.get("timestamp_col") not in (None, timestamp):
-                raise ValueError("Timestamp role conflicts with verified date-part composition")
+                raise stated(
+                    ValueError("Timestamp role conflicts with verified date-part composition"),
+                    "Omit --timestamp to inherit the verified timestamp or pass the timestamp_col from result.json.",
+                )
             roles = dict(roles, timestamp_col=timestamp)
         role_hints = {"timestamp_col": verified["timestamp_col"]}
         if verified.get("sample_id_col") is not None:
@@ -118,7 +122,10 @@ def temporal_context(result, csv_path, roles=None):
             or not set(features).issubset(bound_roles["feature_cols"])
             or any(requested[k] != bound_roles[k] for k in ROLES if k != "feature_cols")
         ):
-            raise ValueError("Derived roles conflict with verified temporal semantics")
+            raise stated(
+                ValueError("Derived roles conflict with verified temporal semantics"),
+                "Compare the declared role flags to the result.json roles; omit redundant overrides.",
+            )
         bound_roles = requested
     semantics = verified["feature_semantics"]
     if semantics and bound_roles["feature_cols"] != semantics["feature_columns"]:

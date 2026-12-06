@@ -15,7 +15,9 @@ from pathlib import Path
 from ai4ts.data_protocols.contracts.fingerprints import content_sha256
 from ai4ts.data_protocols.metadata.semantic_identity import is_sha256, producer_provenance, require_version
 
+from ..data_protocols.contracts.entries import entry
 from ..data_protocols.temporal import formats
+from ..refusals import stated
 from .capabilities import available_methods, backend_packages, legacy_code_files
 
 SCHEMA = "timeseries-analysis-v1"
@@ -31,7 +33,10 @@ def write_json(path, value):
 def read_json(path, limit=8 * 1024 * 1024):
     path = Path(path)
     if path.is_symlink() or not path.is_file() or path.stat().st_size > limit:
-        raise ValueError("Missing, linked or oversized analysis JSON")
+        raise stated(
+            ValueError("Missing, linked or oversized analysis JSON"),
+            "Inspect the selected JSON path, its size and whether it is a symlink.",
+        )
     return json.loads(path.read_text(encoding="utf-8"), parse_constant=lambda value: _bad_constant(value))
 
 
@@ -66,8 +71,14 @@ def create_plan(csv_path, **request):
     catalog = available_methods()["methods"]
     missing = [name for name in methods if name in catalog and catalog[name]["dependency_status"] == "not_installed"]
     if missing:
+        error = stated(
+            ImportError("Optional backend missing for: " + ", ".join(missing)),
+            "Run ai4ts-cli analyze capabilities --json and use an environment where the requested backend is available.",
+        )
+        error.details = {"methods": missing}
         result["status"] = "blocked"
-        result["errors"].append("Optional backend missing for: " + ", ".join(missing))
+        result["errors"].append(str(error))
+        result["diagnostics"] = [*result.get("diagnostics", ()), *entry(error)["diagnostics"]]
         result.pop("sha256")
         result["sha256"] = content_sha256(result)
     return result
@@ -274,10 +285,13 @@ def _report(root, plan, result, meta):
 def _execute(csv_path, plan, output_dir, expected_kind):
     _validate(plan, csv_path)
     if plan["request"]["kind"] != expected_kind:
-        raise ValueError("Plan kind does not match the selected analysis operation")
+        raise stated(
+            ValueError("Plan kind does not match the selected analysis operation"),
+            "Supply the matching ready plan.json to --plan.",
+        )
     output = Path(output_dir).absolute()
     if output.exists() or output.is_symlink():
-        raise FileExistsError("Choose a new analysis output directory")
+        raise stated(FileExistsError("Choose a new analysis output directory"), "Pass an unused directory to --output.")
     output.mkdir(parents=True, exist_ok=False)
     started = time.monotonic()
     meta = {
@@ -333,7 +347,10 @@ def _execute(csv_path, plan, output_dir, expected_kind):
                 timeout=plan["budget"]["compute_seconds"],
             )
         if process.returncode:
-            raise RuntimeError("Analysis worker failed; inspect saved compute.stderr.log; no automatic retry")
+            raise stated(
+                RuntimeError("Analysis worker failed; inspect saved compute.stderr.log; no automatic retry"),
+                "Inspect the worker log and the recorded analysis stage before planning any new run.",
+            )
         meta = read_json(output / "analysis.json")
         meta.update(stage="complete", elapsed_seconds=time.monotonic() - started)
         write_json(output / "analysis.json", meta)

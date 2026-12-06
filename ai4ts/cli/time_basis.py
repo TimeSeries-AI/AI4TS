@@ -7,6 +7,7 @@ from shlex import join
 
 import click
 
+from ..refusals import stated
 from .derived_input import derived_result_option, input_notices, resolve_input, resolve_temporal_handoff
 from .json_output import JsonCommand, emit_json_result, json_option, record_option, summary_requested
 
@@ -87,7 +88,10 @@ def selection_from_options(
         or origin != "epoch"
         or mode != "regularize"
     ):
-        raise ValueError("Grid options require an explicit regular_grid choice")
+        raise stated(
+            ValueError("Grid options require an explicit regular_grid choice"),
+            "If a grid was confirmed, supply --time-basis regular_grid and --time-confirmation REASON.",
+        )
     return {
         "kind": kind,
         "reason": reason,
@@ -104,7 +108,10 @@ def reducers_from_option(value):
         return None
     pairs = [pair.split("=") for pair in value.split(",")]
     if any(len(pair) != 2 for pair in pairs) or len({pair[0] for pair in pairs}) != len(pairs):
-        raise ValueError("reducers must be unique feature=method pairs")
+        raise stated(
+            ValueError("reducers must be unique feature=method pairs"),
+            "Use --reducers FEATURE=mean,OTHER_FEATURE=last with distinct column names.",
+        )
     return dict(pairs)
 
 

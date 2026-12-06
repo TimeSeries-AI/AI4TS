@@ -9,32 +9,53 @@ import pytest
 from click.testing import CliRunner
 
 from ai4ts.cli import cli
-from ai4ts.cli.guidance import REMEDIES, present_error
 from ai4ts.cli.json_output import cli_diagnostics
 
 
-@pytest.mark.parametrize(("message", "remedy"), REMEDIES.items())
-def test_guidance_displays_exact_remedies(message, remedy):
-    assert present_error(message) == f"{message.rstrip('. ')}. {remedy}"
+def test_recoveries_are_stated_where_refusals_are_raised():
+    from ai4ts.cli import guidance
+    from ai4ts.refusals import shown, stated
+
+    assert not hasattr(guidance, "REMEDIES")  # no table matches message text
+    error = stated(ValueError("Rows must be integer offsets."), "Use --rows START:STOP.")
+    assert (error.fix, error.requires_approval) == ("Use --rows START:STOP.", True)
+    assert shown(error) == "Rows must be integer offsets. Use --rows START:STOP."
+    assert shown(ValueError("Plain.")) == "Plain."
+
+
+@pytest.mark.parametrize(
+    ("command", "reason", "expected"),
+    [
+        (["data", "plan", "--task", "forecasting"], "HORIZON_UNDECLARED", "--n_pred_steps"),
+        (["data", "plan", "--task", "forecasting"], "TARGETS_UNDECLARED", "--target_features"),
+        (["data", "temporal", "plan", "--mode", "regularize"], "ROLES_UNDECLARED", "--features"),
+        (["data", "reshape", "plan"], "ROLES_UNDECLARED", None),
+        (["analyze", "plan"], "ROLES_UNDECLARED", "--features"),
+    ],
+)
+def test_open_declarations_are_questions_without_editing_saved_plans(tmp_path, command, reason, expected):
+    source = tmp_path / "some source.csv"
+    source.write_text("TIMESTAMP,x\n2024-01-01T00:00:00Z,1\n")
+    output = tmp_path / "plan"
+    detail = tmp_path / "response.json"
+    args = [*command, "--input", str(source), "--output", str(output), "--json", "--detail-output", str(detail)]
+    result = CliRunner().invoke(cli, args)
+    assert result.exit_code == 0, result.output
+    response = json.loads(detail.read_text())
+    question = next(item for item in response["questions"] if item["reason"] == reason)
+    if expected is None:
+        assert "answer" not in question  # user-guided: the long-table roles need several declarations
+    else:
+        assert question["answer"]["option"] == expected
+    saved = json.loads((output / "plan.json").read_text())
+    assert reason in {item["reason"] for item in saved["questions"]} and saved["unresolved"]
 
 
 @pytest.mark.parametrize(
     ("command", "check", "remedy"),
     [
-        (["data", "plan", "--task", "forecasting"], "Confirm horizon", "--n_pred_steps and --target_features"),
-        (["data", "temporal", "plan", "--mode", "regularize"], "Confirm entity", "--timestamp and --features"),
-        (["data", "reshape", "plan"], "Confirm entity", "--timestamp, --variable and --value"),
-        (["analyze", "plan"], "Confirm entity", "--features and --timestamp"),
-        (
-            ["analyze", "plan", "--rows", "bad"],
-            "integer offsets",
-            "--rows START:STOP",
-        ),
-        (
-            ["analyze", "plan", "--period-range", "bad"],
-            "confirmed physical durations",
-            "--period-range LOWER,UPPER",
-        ),
+        (["analyze", "plan", "--rows", "bad"], "integer offsets", "--rows START:STOP"),
+        (["analyze", "plan", "--period-range", "bad"], "confirmed physical durations", "--period-range LOWER,UPPER"),
         (
             ["data", "compose", "--date-parts", "yr,yr,day,hour", "--timezone", "UTC"],
             "Declare distinct",
@@ -42,22 +63,21 @@ def test_guidance_displays_exact_remedies(message, remedy):
         ),
     ],
 )
-def test_real_commands_surface_guidance_without_editing_saved_plans(tmp_path, command, check, remedy):
+def test_refusals_carry_their_fix_without_editing_saved_plans(tmp_path, command, check, remedy):
     source = tmp_path / "some source.csv"
     source.write_text("TIMESTAMP,x\n2024-01-01T00:00:00Z,1\n")
     output = tmp_path / "plan"
     detail = tmp_path / "response.json"
     args = [*command, "--input", str(source), "--output", str(output), "--json", "--detail-output", str(detail)]
     result = CliRunner().invoke(cli, args)
-    assert result.exit_code in (0, 1, 2), result.output
-    payload = json.loads(detail.read_text())["data"]
-    assert any(check in message and remedy in message for message in payload.get("unresolved") or payload["errors"])
+    assert result.exit_code in (1, 2), result.output
+    response = json.loads(detail.read_text())
+    primary = response["diagnostics"][0]
+    # The recovery is the fix, or, for an option whose message already shows its form, the message itself.
+    assert check in primary["message"] and remedy in primary.get("fix", primary["message"])
     plan = output / "plan.json"
     if plan.exists():
-        saved = json.loads(plan.read_bytes())
-        assert any(check in message for message in saved["unresolved"])
-        assert remedy not in plan.read_text()
-        assert remedy not in (output / "preview.md").read_text()
+        assert remedy not in plan.read_text() and remedy not in (output / "preview.md").read_text()
 
 
 def test_text_line_budget_for_wide_data(tmp_path):

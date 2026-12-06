@@ -11,6 +11,7 @@ from collections import Counter
 import numpy as np
 import pandas as pd
 
+from ...refusals import stated
 from ..contracts.entries import PlanBlocked, asked, blocked
 from ..contracts.fingerprints import content_sha256
 from ..contracts.limits import REDUCE_TIME_INPUT, temporal_limit_remedy
@@ -227,7 +228,10 @@ def preview_time_basis(
         }
         if frequency is not None:
             if mode not in ("regularize", "aggregate"):
-                raise ValueError("A grid requires regularize or aggregate semantics")
+                raise stated(
+                    ValueError("A grid requires regularize or aggregate semantics"),
+                    "Use --grid-mode regularize or --grid-mode aggregate according to the confirmed operation.",
+                )
             grid_plan = create_temporal_plan(
                 csv_path,
                 mode=mode,

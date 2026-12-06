@@ -9,6 +9,7 @@ import copy
 
 import pandas as pd
 
+from ...refusals import stated
 from ..contracts import entries
 from ..contracts.entries import PlanNotReady, blocked
 from ..contracts.fingerprints import content_sha256
@@ -184,7 +185,10 @@ def create_temporal_plan(
         if mode not in ("normalize", "regularize", "aggregate"):
             raise ValueError("Unsupported temporal mode")
         if duplicate_policy not in ("error", "keep-first", "keep-last"):
-            raise ValueError("Unsupported duplicate policy")
+            raise stated(
+                ValueError("Unsupported duplicate policy"),
+                "Use --duplicate-policy error, keep-first or keep-last according to the confirmed duplicate policy.",
+            )
         source, roles, observed, times = _source(csv_path, roles, timezone)
         if observed["sha256"] != facts["sha256"]:
             raise ValueError("Source changed while planning")
@@ -199,10 +203,16 @@ def create_temporal_plan(
             )
         step = _duration(frequency) if mode != "normalize" else None
         if mode == "normalize" and (frequency is not None or reducers):
-            raise ValueError("normalize does not accept frequency or reducers")
+            raise stated(
+                ValueError("normalize does not accept frequency or reducers"),
+                "Remove --frequency and --reducers for --mode normalize.",
+            )
         anchor = pd.Timestamp("1970-01-01T00:00:00Z") if origin == "epoch" else pd.Timestamp(origin)
         if anchor.tzinfo is None or pd.isna(anchor):
-            raise ValueError("origin must be epoch or an explicit timezone-aware instant")
+            raise stated(
+                ValueError("origin must be epoch or an explicit timezone-aware instant"),
+                "Set --origin to epoch or an explicit offset-aware timestamp.",
+            )
         anchor = int(anchor.tz_convert("UTC").as_unit("ns").value)
         if mode == "aggregate" and reducers is None:
             raise Clarification(
@@ -216,9 +226,15 @@ def create_temporal_plan(
             or set(reducers) != set(roles["feature_cols"])
             or any(v not in ("mean", "sum", "last") for v in reducers.values())
         ):
-            raise ValueError("reducers must name every selected feature with mean, sum or last")
+            raise stated(
+                ValueError("reducers must name every selected feature with mean, sum or last"),
+                "Correct --reducers to include one mean, sum or last entry for every --features column.",
+            )
         if mode != "aggregate" and reducers:
-            raise ValueError("reducers require aggregate mode")
+            raise stated(
+                ValueError("reducers require aggregate mode"),
+                "Remove --reducers for regularization or choose the aggregate mode only if aggregation is intended.",
+            )
         dropped = drop_columns or []
         special = [roles[k] for k in ROLES if k != "feature_cols" and roles[k] is not None]
         if (
@@ -227,7 +243,10 @@ def create_temporal_plan(
             or not set(dropped).issubset(source.columns)
             or set(dropped) & set(special + roles["feature_cols"])
         ):
-            raise ValueError("drop_columns may only explicitly exclude non-role metadata")
+            raise stated(
+                ValueError("drop_columns may only explicitly exclude non-role metadata"),
+                "Use --drop-columns only for explicitly excluded non-role metadata, or remove the flag.",
+            )
         output_columns = [c for c in source.columns if c not in dropped]
         metadata = [c for c in source.columns if c not in special + roles["feature_cols"] + dropped]
         if roles["label_col"]:
@@ -246,7 +265,10 @@ def create_temporal_plan(
             for row in ordered:
                 by_time.setdefault(times[row], []).append(row)
             if duplicate_policy == "error" and any(len(rows) > 1 for rows in by_time.values()):
-                raise ValueError(f"Duplicate physical timestamps in entity {entity!r}; declare a duplicate policy")
+                raise stated(
+                    ValueError(f"Duplicate physical timestamps in entity {entity!r}; declare a duplicate policy"),
+                    "Inspect this entity's rows and use --duplicate-policy keep-first or keep-last only after confirming which reading to keep.",
+                )
             retained = [rows[-1] if duplicate_policy == "keep-last" else rows[0] for rows in by_time.values()]
             discarded = [
                 {"row": row, "retained": keep, "reason": "unselected-duplicate"}
@@ -263,7 +285,10 @@ def create_temporal_plan(
                 )
             low, high = times[retained[0]], times[retained[-1]]
             if mode == "regularize" and any((times[i] - anchor) % step for i in retained):
-                raise ValueError("Observation is off the declared grid; no rounding or snapping performed")
+                raise stated(
+                    ValueError("Observation is off the declared grid; no rounding or snapping performed"),
+                    "Check --frequency and --origin against the original timestamp values before confirming the grid.",
+                )
             first = low if mode == "regularize" else anchor + ((low - anchor) // step) * step if step else low
             last = high if mode == "regularize" else anchor + ((high - anchor) // step) * step if step else high
             count = len(retained) if mode == "normalize" else (last - first) // step + 1
@@ -322,7 +347,10 @@ def create_temporal_plan(
                 and "entity_role" not in boundary
                 and any((cut - anchor) % step for cut in boundary.values())
             ):
-                raise ValueError("Existing split boundary falls inside an aggregation bucket")
+                raise stated(
+                    ValueError("Existing split boundary falls inside an aggregation bucket"),
+                    "Inspect --split-plan and choose --frequency and --origin so every split boundary is also a bucket boundary.",
+                )
             group = {
                 "entity": str(entity),
                 "rows": frame.index.tolist(),
@@ -356,7 +384,10 @@ def create_temporal_plan(
                 for feature in roles["feature_cols"]:
                     old, new = unit_state["units"][feature], inherited["units"][feature]
                     if old != "unknown" and new not in ("unknown", old):
-                        raise ValueError("Confirmed units conflict with reshape source units")
+                        raise stated(
+                            ValueError("Confirmed units conflict with reshape source units"),
+                            "Correct --units to match the verified reshape source's units.",
+                        )
                     if new == "unknown" and old != "unknown":
                         supplements[feature] = old
             unit_state = inherited
@@ -420,11 +451,17 @@ def validate_temporal_plan(plan, csv_path, *, verify=False):
         The validated plan.
     """
     if plan.get("schema") != PLAN_SCHEMA:
-        raise ValueError("A ready supported temporal plan is required")
+        raise stated(
+            ValueError("A ready supported temporal plan is required"),
+            "Resolve the temporal plan's errors and unresolved fields and pass the ready file to --plan.",
+        )
     if plan.get("status") != "ready":
         raise PlanNotReady(plan, "temporal")
     remedy = "Run ai4ts-cli data temporal plan with the current source and confirmed settings."
     identity = preparation_plan_identity(plan, TEMPORAL_SEMANTICS, TEMPORAL_RESULT_VERSIONS, remedy, verify)
     if create_temporal_plan(csv_path, **plan["request"], _identity=identity) != plan:
-        raise ValueError(f"Temporal plan/source/implementation changed. {remedy}")
+        raise stated(
+            ValueError(f"Temporal plan/source/implementation changed. {remedy}"),
+            "Run ai4ts-cli data temporal plan with the current source and confirmed settings before running it.",
+        )
     return plan

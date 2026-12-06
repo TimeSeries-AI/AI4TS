@@ -19,6 +19,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from ...refusals import stated
 from ..temporal import formats
 from .column_account import protocol_profile_roles
 
@@ -200,10 +201,15 @@ def analyze_dataset(
     with open(csv_path, encoding="utf-8-sig", newline="") as source:
         columns = next(csv.reader(source), [])
     if not columns or len(set(columns)) != len(columns) or any(not name.strip() for name in columns):
-        raise ValueError("CSV must have unique nonempty columns")
+        raise stated(
+            ValueError("CSV must have unique nonempty columns"),
+            "Inspect the CSV header for empty or repeated column names.",
+        )
     df = pd.read_csv(csv_path)
     if df.empty:
-        raise ValueError("CSV must contain data")
+        raise stated(
+            ValueError("CSV must contain data"), "Check that the --input CSV has observations after the header."
+        )
 
     if schema_mapping is None:
         schema_mapping = protocol_profile_roles(
@@ -215,7 +221,10 @@ def analyze_dataset(
     roles = [c for c in (sample_id_col, timestamp_col, label_col) if c is not None]
     selected = roles + feature_cols
     if len(set(selected)) != len(selected) or not set(selected).issubset(df.columns) or not feature_cols:
-        raise ValueError("Column roles must be distinct, present, and include numeric features")
+        raise stated(
+            ValueError("Column roles must be distinct, present, and include numeric features"),
+            "Check the declared role names against the CSV header and use distinct numeric measurement features.",
+        )
     numeric_cols = _parse_feature_values(df, csv_path, roles, feature_cols, categorical_columns)
 
     # Compute per-sample lengths

@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from ...refusals import stated
 from ..contracts.constants import COL_NAME_SAMPLE_ID
 from ..profiling.dataset import SchemaMapping
 from .source_data import read_source
@@ -147,7 +148,10 @@ def split_source_rows(
         }
         policy = "chronological" if profile.schema_mapping.timestamp_col else "row_order"
     else:
-        raise ValueError("Two entities cannot form three independent splits")
+        raise stated(
+            ValueError("Two entities cannot form three independent splits"),
+            "For --split_policy entity, include enough independent source entities for train, validation and test.",
+        )
     return {"policy": policy, "seed": seed, "rows": rows}
 
 
@@ -165,7 +169,10 @@ def validate_source_split(source, roles, split_info, task, row_indices=None, set
     if (strict or temporal) and (
         set(assigned) != set(source.index) or any(not rows.get(r) for r in ("train", "val", "test"))
     ):
-        raise ValueError("Split must cover source rows exactly once with three nonempty roles")
+        raise stated(
+            ValueError("Split must cover source rows exactly once with three nonempty roles"),
+            "Inspect the source-bound split for missing, repeated or empty row partitions.",
+        )
     if set_type != "full" and set(row_indices if row_indices is not None else source.index) != set(
         rows.get(set_type, [])
     ):
@@ -173,7 +180,10 @@ def validate_source_split(source, roles, split_info, task, row_indices=None, set
     id_col = roles.get("sample_id_col")
     independent = task in ("classification", "clustering", "representation")
     if temporal and independent:
-        raise ValueError("Independent samples cannot use entity_chronological")
+        raise stated(
+            ValueError("Independent samples cannot use entity_chronological"),
+            "Use --split_policy entity for independent samples.",
+        )
     groups = [source.loc[source.index.isin(rows.get(r, []))] for r in ("train", "val", "test")]
     multi = bool(id_col and source[id_col].nunique() > 1)
     if not temporal and (independent or multi):

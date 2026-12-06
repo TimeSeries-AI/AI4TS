@@ -10,6 +10,7 @@ import pandas as pd
 
 from ai4ts._deprecations import warn_deprecated_import
 
+from ...refusals import stated
 from ..profiling.dataset import analyze_dataset
 from ..temporal import formats
 
@@ -40,13 +41,22 @@ def read_source(csv_path, task, schema_mapping, allow_irregular, categorical_col
         ts = formats.strict(raw, schema.timestamp_col)
         keys = [df[sample_id_col], ts] if sample_id_col else [ts]
         if pd.MultiIndex.from_arrays(keys).duplicated().any():
-            raise ValueError("Duplicate timestamps within a sample")
+            raise stated(
+                ValueError("Duplicate timestamps within a sample"),
+                "Inspect the named time role with ai4ts-cli data time-basis. Confirm which reading to keep before using ai4ts-cli data temporal plan --duplicate-policy.",
+            )
         if not profile.timestamp_info.is_regular and not allow_irregular:
-            raise ValueError("Irregular sampling requires explicit record-index analysis")
+            raise stated(
+                ValueError("Irregular sampling requires explicit record-index analysis"),
+                "Use --time-basis observation_index with --time-confirmation only if observation steps are intended. For physical time, inspect with ai4ts-cli data time-basis.",
+            )
         df = df.loc[ts.sort_values(kind="stable").index]
 
     if not feature_cols:
-        raise ValueError(f"No numeric feature columns found in {csv_path}")
+        raise stated(
+            ValueError(f"No numeric feature columns found in {csv_path}"),
+            "Check the CSV values and include at least one numeric measurement column.",
+        )
 
     return df, profile
 

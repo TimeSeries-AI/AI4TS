@@ -14,9 +14,9 @@ from shlex import quote
 
 import click
 
+from ..refusals import shown, stated
 from .agent_contract import publish
 from .derived_input import resolve_temporal_handoff
-from .guidance import present_error
 from .json_output import JsonCommand, cli_diagnostics, emit_json_result, json_option, record_option, summary_requested
 from .merge import merge
 from .plan import data_plan, data_plan_summary
@@ -43,7 +43,7 @@ def validate(file):
         with cli_diagnostics():
             validate_dataframe(validate_csv_file(file))
     except ValidationError as error:
-        raise click.ClickException(f"Validation failed: {present_error(str(error))}") from error
+        raise click.ClickException(f"Validation failed: {shown(error)}") from error
 
     if not publish({"valid": True}):
         click.echo("Validation passed.")
@@ -90,7 +90,7 @@ def inspect(file, result, seconds, all_columns, sample_id, timestamp):
     try:
         suffix = Path(file).suffix
         if suffix.lower() != ".csv":
-            raise ValueError(f"Unsupported file extension: {suffix}")
+            raise stated(ValueError(f"Unsupported file extension: {suffix}"), "Pass a .csv file.")
         with cli_diagnostics():
             reference = {"temporal_result": None}
             resolve_temporal_handoff(file, reference)
@@ -99,7 +99,7 @@ def inspect(file, result, seconds, all_columns, sample_id, timestamp):
             roles.update({key: val for key, val in (("sample_id_col", sample_id), ("timestamp_col", timestamp)) if val})
             facts, frame = _inspect_csv(file, roles=roles, composition=context.get("composition"))
     except (OSError, UnicodeError, ValueError, csv.Error) as error:
-        raise click.ClickException(f"Inspection failed: {present_error(str(error))}") from error
+        raise click.ClickException(f"Inspection failed: {shown(error)}") from error
 
     rows, columns = frame.shape
     counts = frame.isna().sum()
@@ -221,7 +221,7 @@ def convert(file, output, fmt, mode, key, context_len, scaler, missing_value_str
             f"Conversion dependencies unavailable: {error}. Use the AI4TS environment with NumPy and pandas."
         ) from error
     except Exception as error:
-        raise click.ClickException(f"Conversion failed: {present_error(str(error))}") from error
+        raise click.ClickException(f"Conversion failed: {shown(error)}") from error
 
     if publish({"path": str(out_path), "format": fmt, "shape": shape}):
         return

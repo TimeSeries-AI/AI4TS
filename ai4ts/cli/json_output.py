@@ -11,6 +11,7 @@ from pathlib import Path
 
 import click
 
+from ..refusals import shown
 from .agent_contract import machine_options, machine_requested, publish
 from .guidance import presentation
 from .summaries import encode, next_steps, summarize
@@ -120,7 +121,7 @@ def emit_json_result(action, *, project=None, files=None, keep_plan_exit=False):
         )
     except Exception as error:  # noqa: BLE001 - report unexpected command failures as a failed JSON summary
         failure = error
-        result = {"status": "failed", "error": f"{type(error).__name__}: {error}"}
+        result = {"status": "failed", "error": f"{type(error).__name__}: {shown(error)}"}
         code = 1
         if bounded:
             payload = summarize(result, command, params=ctx.params)

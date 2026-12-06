@@ -8,6 +8,8 @@ from importlib import metadata
 from importlib.util import find_spec
 from pathlib import Path
 
+from ..refusals import stated
+
 CATALOG = {
     "profile": ("numpy", "original rows", "empty cells retained", "descriptive", "https://numpy.org/doc/"),
     "acf": (
@@ -116,7 +118,10 @@ def implementation_identity():
 def legacy_code_files():
     spec = find_spec("ai4ts")
     if spec is None or spec.origin is None or not spec.submodule_search_locations:
-        raise ModuleNotFoundError("Cannot locate the active ai4ts package")
+        raise stated(
+            ModuleNotFoundError("Cannot locate the active ai4ts package"),
+            "Run ai4ts-cli version in the environment that runs analyze plan.",
+        )
     protocol_root = Path(spec.origin).parent / "data_protocols"
 
     files = {}

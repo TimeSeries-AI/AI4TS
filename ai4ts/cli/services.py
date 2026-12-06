@@ -11,8 +11,8 @@ from tempfile import mkdtemp
 
 import click
 
+from ..refusals import shown
 from .agent_contract import publish
-from .guidance import present_error
 from .json_output import cli_diagnostics
 
 
@@ -74,7 +74,7 @@ def _call(method, **kwargs):
             )
         raise click.ClickException(f"Service returned HTTP {status}. {remedy}") from error
     except (OSError, RuntimeError, ValueError) as error:
-        raise click.ClickException(present_error(str(error))) from error
+        raise click.ClickException(shown(error)) from error
 
 
 def _display_result(result, label):

@@ -9,8 +9,8 @@ from shlex import quote
 
 import click
 
+from ..refusals import shown
 from .derived_input import derived_result_option, resolve_temporal_handoff
-from .guidance import present_error
 from .json_output import (
     OptionalJsonCommand,
     cli_diagnostics,
@@ -86,7 +86,7 @@ def data_profile(input_path, temporal_result, task, sample_id, timestamp):
         with cli_diagnostics():
             d = action()
     except (ValueError, OSError) as error:
-        raise click.ClickException(present_error(str(error))) from error
+        raise click.ClickException(shown(error)) from error
     for name, item in islice(d["column_account"]["columns"].items(), 4):
         print(f"  {name}: {item['role']}. {item['reason']}")
     for question in d.get("unresolved", ()):

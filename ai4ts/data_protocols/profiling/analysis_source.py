@@ -10,6 +10,7 @@ import copy
 import numpy as np
 import pandas as pd
 
+from ...refusals import stated
 from ..contracts.limits import MAX_ANALYSIS_CSV_BYTES
 from ..preparation.ingestion_plans import inspect_csv
 from ..preparation.registry import file_sha256
@@ -34,7 +35,10 @@ def read_analysis_source(csv_path, roles, *, max_bytes=MAX_ANALYSIS_CSV_BYTES):
     """
     facts = inspect_csv(csv_path, max_bytes=max_bytes, _legacy=True)
     if not isinstance(roles, dict) or set(roles) - {"feature_cols", "sample_id_col", "timestamp_col", "label_col"}:
-        raise ValueError("Explicit supported column roles are required")
+        raise stated(
+            ValueError("Explicit supported column roles are required"),
+            "Use --features and the confirmed --timestamp and --sample-id roles where applicable.",
+        )
     roles = {
         key: copy.deepcopy(roles.get(key)) for key in ("feature_cols", "sample_id_col", "timestamp_col", "label_col")
     }
@@ -47,7 +51,10 @@ def read_analysis_source(csv_path, roles, *, max_bytes=MAX_ANALYSIS_CSV_BYTES):
         or len(set(features + special)) != len(features + special)
         or not set(features + special).issubset(facts["columns"])
     ):
-        raise ValueError("Feature and special roles must be unique source columns")
+        raise stated(
+            ValueError("Feature and special roles must be unique source columns"),
+            "Check --features, --timestamp and --sample-id against the CSV header and use each role column once.",
+        )
     source = pd.read_csv(csv_path, dtype=str, keep_default_na=False, encoding="utf-8-sig")
     for column in features:
         values = source[column].str.strip().replace({"": np.nan, "NaN": np.nan, "nan": np.nan, "NA": np.nan})
@@ -109,7 +116,10 @@ def time_profile(group, roles, expected_frequency=None):
     if expected_frequency is not None:
         cadence = float(pd.Timedelta(expected_frequency).total_seconds())
         if not np.isfinite(cadence) or cadence <= 0:
-            raise ValueError("Expected frequency must be a positive fixed duration")
+            raise stated(
+                ValueError("Expected frequency must be a positive fixed duration"),
+                "Pass --expected-frequency with the confirmed positive fixed duration.",
+            )
         positions = seconds / cadence
         aligned = bool(np.allclose(positions, np.rint(positions), rtol=0, atol=1e-6))
         result["declared_grid"] = {

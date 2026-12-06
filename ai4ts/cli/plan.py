@@ -7,6 +7,7 @@ from pathlib import Path
 
 import click
 
+from ..refusals import stated
 from .agent_contract import machine_requested
 from .derived_input import derived_result_option, input_notices, resolve_input, resolve_temporal_handoff
 from .json_output import (
@@ -175,7 +176,10 @@ def data_plan(
             from ai4ts.data_protocols.preparation.ingestion_plans import create_ingestion_plan
             from ai4ts.data_protocols.temporal.sources import declaration
         except ImportError as error:
-            raise click.ClickException("Installed AI4TS lacks ingestion plans; install matching packages") from error
+            raise stated(
+                click.ClickException("Installed AI4TS lacks ingestion plans; install matching packages"),
+                "Run ai4ts-cli version and use the AI4TS environment that provides data plan.",
+            ) from error
         description = {}
         plan = create_ingestion_plan(
             source,
@@ -246,6 +250,7 @@ def data_plan(
             unresolved=plan["unresolved"],
             errors=plan["errors"],
             questions=plan.get("questions", []),
+            diagnostics=plan.get("diagnostics", []),
             **description,
             **notices,
         )
@@ -263,6 +268,7 @@ def save_plan(plan, output_path, description):
             _plan_summary(plan, output / "plan.json"),
             preview=str(output / "preview.md"),
             questions=plan.get("questions", []),
+            diagnostics=plan.get("diagnostics", []),
             **description,
         )
     return {
@@ -272,6 +278,7 @@ def save_plan(plan, output_path, description):
         "unresolved": plan["unresolved"],
         "errors": plan["errors"],
         "questions": plan.get("questions", []),
+        "diagnostics": plan.get("diagnostics", []),
         "time_selection": plan.get("time_selection"),
         "next_step": plan.get("next_step"),
         **description,

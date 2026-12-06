@@ -17,6 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ...refusals import stated
 from ..contracts.entries import PlanNotReady
 from ..metadata.feature_semantics import prepare_feature_semantics
 from ..metadata.semantic_identity import producer_provenance
@@ -268,18 +269,26 @@ def supervise(operation, source, plan, output, timeout, *, kind="temporal"):
     if kind not in ("temporal", "reshape", "merge"):
         raise ValueError("Unsupported preparation worker")
     if not math.isfinite(timeout) or not 0 < timeout <= maximum:
-        raise ValueError(f"Budget must be in (0,{maximum}] seconds")
+        raise stated(
+            ValueError(f"Budget must be in (0,{maximum}] seconds"),
+            "Set --seconds to a positive value no greater than the stated maximum.",
+        )
     root = None
     if operation == "run":
         if kind == "temporal" and not plan.get("reshape_result") and not plan.get("merge_result"):
             validate_temporal_plan(plan, source)
         elif plan.get("schema") != f"timeseries-{kind}-plan-v1":
-            raise ValueError("A ready supported preparation plan is required")
+            raise stated(
+                ValueError("A ready supported preparation plan is required"),
+                "Resolve the saved plan's errors and unresolved fields, then pass its replacement to --plan.",
+            )
         elif plan.get("status") != "ready":
             raise PlanNotReady(plan, kind)
         root = Path(output).absolute()
         if root.exists() or root.is_symlink():
-            raise FileExistsError("Output exists; choose a new directory")
+            raise stated(
+                FileExistsError("Output exists; choose a new directory"), "Pass an unused directory to --output."
+            )
         root.mkdir(parents=True, exist_ok=False)
     request = {
         "operation": operation,

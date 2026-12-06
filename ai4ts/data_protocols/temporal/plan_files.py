@@ -6,13 +6,14 @@
 import json
 from pathlib import Path
 
+from ...refusals import stated
 from .artifacts import write_json
 
 
 def write_temporal_plan(value, output):
     output = Path(output).absolute()
     if output.exists() or output.is_symlink():
-        raise FileExistsError("Choose a new temporal plan directory")
+        raise stated(FileExistsError("Choose a new temporal plan directory"), "Pass an unused directory to --output.")
     output.mkdir(parents=True, exist_ok=False)
     write_json(output / "plan.json", value)
     preview = {

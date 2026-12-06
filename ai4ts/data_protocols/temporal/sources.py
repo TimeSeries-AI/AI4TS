@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from ...refusals import stated
 from ..contracts.entries import Clarification
 from ..contracts.fingerprints import content_sha256
 from ..contracts.limits import (
@@ -29,7 +30,10 @@ def declaration(value):
     if isinstance(value, (str, Path)):
         path = Path(value)
         if path.is_symlink() or not path.is_file():
-            raise ValueError("Invalid declaration file")
+            raise stated(
+                ValueError("Invalid declaration file"),
+                "Check the selected JSON declaration's path, size and file type.",
+            )
         enforce_limit(
             path.stat().st_size,
             MAX_DECLARATION_BYTES,
@@ -40,7 +44,10 @@ def declaration(value):
         )
         value = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(value, dict):
-        raise ValueError("A JSON object declaration is required")  # noqa: TRY004 - preserve the public exception type
+        raise stated(
+            ValueError("A JSON object declaration is required"),
+            "Supply a JSON object in the selected declaration file.",
+        )
     return json.loads(json.dumps(value, allow_nan=False))
 
 
@@ -51,20 +58,32 @@ def _confirmed(value, source):
     if value.get("schema") == "timeseries-analysis-plan-v1":
         body = {k: v for k, v in value.items() if k != "sha256"}
     if value.get("sha256") != content_sha256(body) or value.get("source", {}).get("sha256") != source["sha256"]:
-        raise ValueError("Confirmed plan does not match its content/source")
+        raise stated(
+            ValueError("Confirmed plan does not match its content/source"),
+            "Supply a verified --confirmed-plan from this source or declare the confirmed roles explicitly.",
+        )
     if not value.get("roles"):
-        raise ValueError("Prior plan has no confirmed roles")
+        raise stated(
+            ValueError("Prior plan has no confirmed roles"),
+            "Supply a source-matching --confirmed-plan with roles or declare the confirmed roles explicitly.",
+        )
     return value
 
 
 def _duration(value):
     match = re.fullmatch(r"([1-9][0-9]*)\s*(s|sec|seconds?|min|minutes?|h|hours?)", str(value))
     if not match:
-        raise ValueError("frequency must be a positive integer duration in seconds, minutes or hours")
+        raise stated(
+            ValueError("frequency must be a positive integer duration in seconds, minutes or hours"),
+            "Set --frequency to a positive fixed duration such as 5min.",
+        )
     factor = 3600 if match[2].startswith("h") else 60 if match[2].startswith("min") else 1
     nanos = int(match[1]) * factor * 1_000_000_000
     if nanos > np.iinfo(np.int64).max:
-        raise ValueError("frequency overflows supported physical time")
+        raise stated(
+            ValueError("frequency overflows supported physical time"),
+            "Correct --frequency to a fixed duration representable within the source time span.",
+        )
     return nanos
 
 
@@ -80,7 +99,10 @@ def _timestamps(values, timezone):
         )
     stamps = [pd.Timestamp(value) for value in values]
     if any(pd.isna(stamp) for stamp in stamps):
-        raise ValueError("Invalid or empty physical timestamp")
+        raise stated(
+            ValueError("Invalid or empty physical timestamp"),
+            "Inspect the declared timestamp column for missing or unparseable clock values.",
+        )
     naive = [stamp.tzinfo is None for stamp in stamps]
     if any(naive) and not all(naive):
         raise ValueError("Mixed timezone-aware and naive timestamps are unsupported")
@@ -96,7 +118,10 @@ def _timestamps(values, timezone):
         try:
             stamps = [stamp.tz_localize(timezone, ambiguous="raise", nonexistent="raise") for stamp in stamps]
         except Exception as error:
-            raise ValueError(f"Invalid/ambiguous/nonexistent timezone interpretation: {error}") from error
+            raise stated(
+                ValueError(f"Invalid/ambiguous/nonexistent timezone interpretation: {error}"),
+                "Inspect --timezone and the affected timestamps for invalid zones or daylight-saving gaps and folds.",
+            ) from error
     return [int(stamp.tz_convert("UTC").as_unit("ns").value) for stamp in stamps]
 
 
@@ -130,7 +155,10 @@ def _partition(source, roles, times, split_plan, csv_path):
     donor = declaration(split_plan)
     validate_ingestion_plan(donor, csv_path)
     if donor["roles"] != roles or donor["split"]["policy"] not in ("entity", "chronological", "entity_chronological"):
-        raise ValueError("Prior split roles/policy conflict with physical-time preprocessing")
+        raise stated(
+            ValueError("Prior split roles/policy conflict with physical-time preprocessing"),
+            "Match --sample-id, --timestamp and --features to the verified --split-plan.",
+        )
     assignment = {row: role for role, rows in donor["split"]["rows"].items() for row in rows}
     if set(assignment) != set(source.index):
         raise ValueError("Prior split must cover every original row")

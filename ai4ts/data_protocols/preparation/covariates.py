@@ -16,6 +16,7 @@ import pandas as pd
 from pandas.tseries.frequencies import to_offset
 from pandas.tseries.offsets import Tick
 
+from ...refusals import stated
 from ..contracts.limits import MAX_SOURCE_CELLS, enforce_limit
 from ..metadata.feature_semantics import resolve_covariates
 from ..temporal.artifacts import write_json
@@ -116,9 +117,15 @@ def _cadence(context, id_col, time_col, frequency):
         try:
             offset = _parse_offset(frequency)
         except (TypeError, ValueError, OverflowError) as error:
-            raise ValueError("Invalid frequency. Supply a positive pandas offset alias or fixed duration") from error
+            raise stated(
+                ValueError("Invalid frequency. Supply a positive pandas offset alias or fixed duration"),
+                "Set --frequency to the confirmed cadence as an offset or duration, for example 1h for hourly data.",
+            ) from error
         if offset is None or offset.n < 1:
-            raise ValueError("Frequency must be positive")
+            raise stated(
+                ValueError("Frequency must be positive"),
+                "Pass --frequency with a positive offset or duration that matches the source.",
+            )
     else:
         with warnings.catch_warnings():
             warnings.filterwarnings("ignore", message="A future version of pandas will return a BaseOffset object")
@@ -130,7 +137,10 @@ def _cadence(context, id_col, time_col, frequency):
         else:
             intervals = groups.diff().dropna()
             if intervals.empty:
-                raise ValueError("Supply a frequency when history has no within-entity intervals")
+                raise stated(
+                    ValueError("Supply a frequency when history has no within-entity intervals"),
+                    "Pass --frequency with the confirmed sampling cadence.",
+                )
             # Two observations establish an interval, but cannot identify a calendar rule.
             offset = to_offset(intervals.iloc[0])
     if isinstance(offset, Tick):
@@ -168,22 +178,34 @@ def _prepare_frames(
     single_series = sample_id_col is None
     source_keys = [timestamp_col] if single_series else [sample_id_col, timestamp_col]
     if not _names(source_keys):
-        raise ValueError("Specify distinct entity and timestamp columns")
+        raise stated(
+            ValueError("Specify distinct entity and timestamp columns"),
+            "Set --sample-id and --timestamp to distinct CSV headers.",
+        )
     if (
         not isinstance(feature_columns, list)
         or not _names(feature_columns)
         or set(source_keys).intersection(feature_columns)
     ):
-        raise ValueError("Selected features must be unique and exclude the identifier and timestamp")
+        raise stated(
+            ValueError("Selected features must be unique and exclude the identifier and timestamp"),
+            "Use distinct --features and exclude the --sample-id and --timestamp columns.",
+        )
     if (
         not isinstance(target_features, list)
         or not target_features
         or not _names(target_features)
         or not set(target_features).issubset(feature_columns)
     ):
-        raise ValueError("Select a nonempty ordered target subset of the features")
+        raise stated(
+            ValueError("Select a nonempty ordered target subset of the features"),
+            "Pass --targets as a nonempty ordered subset of --features.",
+        )
     if type(n_pred_steps) is not int or n_pred_steps < 1:
-        raise ValueError("n_pred_steps must be a positive integer")
+        raise stated(
+            ValueError("n_pred_steps must be a positive integer"),
+            "Pass --n-pred-steps with a positive observation count.",
+        )
     history_columns = _frame_columns(history, "History")
     if history.empty:
         raise ValueError("History must be nonempty")
@@ -206,25 +228,46 @@ def _prepare_frames(
     origins = context.groupby(sample_id_col, sort=False)[timestamp_col].last()
     future_columns = source_keys + known
     if future is None and known:
-        raise ValueError("A future table is required for declared known covariates")
+        raise stated(
+            ValueError("A future table is required for declared known covariates"),
+            "Supply --future with the timestamps and declared forecast-time known covariates.",
+        )
     supplied_future = future is not None
     if supplied_future:
         actual = _frame_columns(future, "Future")
         if actual.intersection(target_features):
-            raise ValueError("Future cannot contain target columns")
+            raise stated(
+                ValueError("Future cannot contain target columns"),
+                "Remove the --targets columns from the --future CSV.",
+            )
         if actual - history_columns:
-            raise ValueError(f"Future contains columns absent from history: {sorted(actual - history_columns)}")
+            raise stated(
+                ValueError(f"Future contains columns absent from history: {sorted(actual - history_columns)}"),
+                "Supply a --future CSV containing only columns declared in the history.",
+            )
         missing = [column for column in future_columns if column not in actual]
         if missing:
-            raise ValueError(f"Missing future columns: {missing}")
+            raise stated(
+                ValueError(f"Missing future columns: {missing}"),
+                "Include the named columns in --future using data available at forecast time.",
+            )
         if actual.difference(future_columns):
-            raise ValueError("Future may contain only the timestamp, any declared identifier and known covariates")
+            raise stated(
+                ValueError("Future may contain only the timestamp, any declared identifier and known covariates"),
+                "Keep only the timestamp, entity identifier if declared, and known covariates in --future.",
+            )
         future = _normalize(future[future_columns], keys, numeric, "Future", single_series)
         sizes = future.groupby(sample_id_col, sort=False).size()
         if set(sizes.index) != set(origins.index):
-            raise ValueError("Future must cover the same entities as history")
+            raise stated(
+                ValueError("Future must cover the same entities as history"),
+                "Match the --sample-id values in --future to the history.",
+            )
         if not sizes.eq(n_pred_steps).all():
-            raise ValueError(f"Future must have exactly {n_pred_steps} rows per entity")
+            raise stated(
+                ValueError(f"Future must have exactly {n_pred_steps} rows per entity"),
+                "Supply --future with the stated number of rows per entity to match --n-pred-steps.",
+            )
     else:
         enforce_limit(
             len(origins) * n_pred_steps * len(keys),
@@ -253,7 +296,10 @@ def _prepare_frames(
     if not supplied_future:
         future[timestamp_col] = expected
     elif not future[timestamp_col].eq(expected).all():
-        raise ValueError("Future timestamps must continue each entity's history grid")
+        raise stated(
+            ValueError("Future timestamps must continue each entity's history grid"),
+            "Set --future timestamps to the next grid points after each entity's history at the confirmed --frequency.",
+        )
     return context, future, roles, offset
 
 

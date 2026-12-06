@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from ...refusals import stated
 from ..tabular.array_operations import ensure_sample_id, ensure_timestamp, get_feature_type, separate_features
 from .constants import COL_NAME_SAMPLE_ID, COL_NAME_TIMESTAMP, RESERVED_COLUMNS
 from .enums import ColumnRole
@@ -45,17 +46,22 @@ def validate_csv_file(path: str | Path) -> pd.DataFrame:
     if not path.exists():
         raise ValidationError(f"File not found: {path}")
     if path.suffix.lower() not in (".csv",):
-        raise ValidationError(f"Unsupported file extension: {path.suffix}")
+        raise stated(ValidationError(f"Unsupported file extension: {path.suffix}"), "Pass a .csv file.")
 
     try:
         df = pd.read_csv(path)
     except Exception as e:  # noqa: BLE001 - report any CSV parse failure as a validation error
-        raise ValidationError(f"Failed to parse CSV file: {e}")
+        raise stated(
+            ValidationError(f"Failed to parse CSV file: {e}"),
+            "Check the reported CSV location, delimiter, quoting and encoding.",
+        )
 
     if df.empty:
-        raise ValidationError("CSV file contains no data rows.")
+        raise stated(
+            ValidationError("CSV file contains no data rows."), "Check that the CSV has observations after the header."
+        )
     if len(df.columns) < 1:
-        raise ValidationError("CSV file must have at least one column.")
+        raise stated(ValidationError("CSV file must have at least one column."), "Check the CSV header and delimiter.")
 
     return df
 
@@ -176,7 +182,10 @@ def validate_dataframe(
     numeric_feats, string_feats, int_feats, claf_targets = separate_features(df)
 
     if len(numeric_feats) == 0:
-        raise ValidationError("No numeric feature columns found. At least one is required.")
+        raise stated(
+            ValidationError("No numeric feature columns found. At least one is required."),
+            "Check the CSV values and include at least one numeric measurement column.",
+        )
 
     # Build column descriptors
     columns = []
@@ -232,9 +241,12 @@ def validate_dataframe(
         if n_samples > 1:
             max_len = max(n_timesteps_per_sample)
             if max_len > config.ts_context_len:
-                raise ValidationError(
-                    f"Sample with {max_len} timesteps exceeds ts_context_len={config.ts_context_len}. "
-                    "For multi-sample datasets, each sample must fit within the context window."
+                raise stated(
+                    ValidationError(
+                        f"Sample with {max_len} timesteps exceeds ts_context_len={config.ts_context_len}. "
+                        "For multi-sample datasets, each sample must fit within the context window."
+                    ),
+                    "Set --context-len to at least the stated sample length for --mode samples.",
                 )
 
     return TimeSeriesMetadata(
@@ -281,7 +293,7 @@ def validate_processing_config(
         If config is incompatible with the data.
     """
     if config.ts_context_len < 2:
-        raise ValidationError("ts_context_len must be >= 2.")
+        raise stated(ValidationError("ts_context_len must be >= 2."), "Set --context-len to an integer of at least 2.")
 
     if config.forecasting_horizon < 1:
         raise ValidationError("forecasting_horizon must be >= 1.")

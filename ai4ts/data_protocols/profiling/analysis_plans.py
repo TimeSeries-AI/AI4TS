@@ -9,6 +9,7 @@ import copy
 
 import numpy as np
 
+from ...refusals import stated
 from ..contracts import entries
 from ..contracts.entries import PlanNotReady, blocked, require
 from ..contracts.fingerprints import content_sha256
@@ -167,7 +168,10 @@ def create_analysis_plan(
             plan[key] = derived["reference"]
             if derived["split"]:
                 if split_policy is not None and split_policy != derived["split"]["policy"]:
-                    raise ValueError("Inherited analysis split policy override conflict")
+                    raise stated(
+                        ValueError("Inherited analysis split policy override conflict"),
+                        "Remove --split-policy to inherit the verified policy.",
+                    )
                 split_policy = derived["split"]["policy"]
         if kind not in ("diagnostics", "forecast-baselines"):
             raise ValueError("Unsupported analysis kind")
@@ -208,33 +212,57 @@ def create_analysis_plan(
             or selected != sorted(set(selected))
             or not set(selected).issubset(source.index)
         ):
-            raise ValueError("Selected source rows must be unique, ordered and in bounds")
+            raise stated(
+                ValueError("Selected source rows must be unique, ordered and in bounds"),
+                "Use bounds within the source row count for --rows START:STOP.",
+            )
         if scope != "descriptive_all":
             if scope not in ("train", "val", "test"):
-                raise ValueError("A source-bound existing split plan is required")
+                raise stated(
+                    ValueError("A source-bound existing split plan is required"),
+                    "Set --scope-plan to the original source-matching ingestion plan for the requested --scope.",
+                )
             inherited = derived["split"] if derived else None
             if scope_plan is not None:
                 validate_ingestion_plan(scope_plan, csv_path)
                 if roles != scope_plan["roles"]:
-                    raise ValueError("Analysis roles differ from the existing split plan")
+                    raise stated(
+                        ValueError("Analysis roles differ from the existing split plan"),
+                        "Match --features, --timestamp and --sample-id to the original --scope-plan.",
+                    )
                 if inherited and scope_plan["split"] != inherited:
-                    raise ValueError("Explicit analysis scope conflicts with inherited partitions")
+                    raise stated(
+                        ValueError("Explicit analysis scope conflicts with inherited partitions"),
+                        "Preserve inherited partitions and pick the intended --scope.",
+                    )
                 inherited = scope_plan["split"]
             if inherited is None:
-                raise ValueError("A source-bound existing split plan is required")
+                raise stated(
+                    ValueError("A source-bound existing split plan is required"),
+                    "Set --scope-plan to the original source-matching ingestion plan for the requested --scope.",
+                )
             allowed = set(inherited["rows"][scope])
             selected = [i for i in selected if i in allowed]
         if not selected:
-            raise ValueError("Selected analysis scope is empty")
+            raise stated(
+                ValueError("Selected analysis scope is empty"),
+                "Inspect the source and --scope-plan for rows in the requested --scope. Adjust --rows only within that same authorized scope.",
+            )
         if period is not None and (type(period) is not int or period < 2):
-            raise ValueError("Period must be an integer >= 2")
+            raise stated(
+                ValueError("Period must be an integer >= 2"),
+                "Set --period to a confirmed integer of at least 2 observations.",
+            )
         if period_range is not None and (
             len(period_range) != 2
             or any(type(v) not in (int, float) for v in period_range)
             or not np.isfinite(period_range).all()
             or not 0 < period_range[0] < period_range[1]
         ):
-            raise ValueError("Period range must be two increasing positive seconds")
+            raise stated(
+                ValueError("Period range must be two increasing positive seconds"),
+                "Pass --period-range with two increasing positive durations, for example 30min,2h if supported by the data.",
+            )
         units = prepare_feature_semantics(
             feature_units,
             roles["feature_cols"],
@@ -244,7 +272,10 @@ def create_analysis_plan(
         subset = source.loc[selected]
         groups = analysis_groups(subset, roles)
         if len(groups) * len(roles["feature_cols"]) > 8 or any(len(g) > 4096 for _, g in groups):
-            raise ValueError("Analysis exceeds 8 series or 4096 rows per entity; explicitly reduce scope")
+            raise stated(
+                ValueError("Analysis exceeds 8 series or 4096 rows per entity; explicitly reduce scope"),
+                "Use --features to select at most 8 entity-feature series. For diagnostics, use --rows START:STOP or the authorized --scope to select at most 4096 rows per entity.",
+            )
         plan.update(
             selected_rows=selected,
             feature_semantics=units,
@@ -263,7 +294,10 @@ def create_analysis_plan(
                 or len(set(requested)) != len(requested)
                 or not set(requested).issubset(METHODS)
             ):
-                raise ValueError("Unknown or duplicate diagnostic method")
+                raise stated(
+                    ValueError("Unknown or duplicate diagnostic method"),
+                    "Run ai4ts-cli analyze capabilities --json and pass distinct supported names to --methods.",
+                )
             if "stl" in requested and period is None:
                 require(
                     plan,
@@ -309,7 +343,10 @@ def create_analysis_plan(
             }
         else:
             if scope != "descriptive_all" or rows is not None:
-                raise ValueError("Baseline comparison requires the full explicitly supplied source")
+                raise stated(
+                    ValueError("Baseline comparison requires the full explicitly supplied source"),
+                    "Omit --rows and use the source-bound evaluation partitions.",
+                )
             if split_policy not in ("chronological", "entity_chronological"):
                 require(
                     plan,
@@ -336,14 +373,20 @@ def create_analysis_plan(
                 or len(set(targets)) != len(targets)
                 or not set(targets).issubset(roles["feature_cols"])
             ):
-                raise ValueError("Targets must be an ordered unique subset of selected features")
+                raise stated(
+                    ValueError("Targets must be an ordered unique subset of selected features"),
+                    "Pass --targets as a unique ordered subset of --features.",
+                )
             requested = candidates if candidates is not None else ["last-value", "seasonal-naive"]
             if (
                 not requested
                 or len(set(requested)) != len(requested)
                 or not set(requested).issubset({"last-value", "seasonal-naive"})
             ):
-                raise ValueError("Unsupported baseline candidates")
+                raise stated(
+                    ValueError("Unsupported baseline candidates"),
+                    "Use --candidates last-value,seasonal-naive for the supported comparison.",
+                )
             if "seasonal-naive" in requested and seasonal_period is None:
                 require(
                     plan,
@@ -354,9 +397,15 @@ def create_analysis_plan(
                     answer={"supply": "seasonal_period", "value_type": "integer"},
                 )
             if seasonal_period is not None and (type(seasonal_period) is not int or seasonal_period < 2):
-                raise ValueError("Seasonal period must be an integer >= 2")
+                raise stated(
+                    ValueError("Seasonal period must be an integer >= 2"),
+                    "Use a confirmed --seasonal-period of at least 2 observations.",
+                )
             if any(not g["time"]["valid"] or g["time"]["regular_step_seconds"] is None for g in plan["groups"]):
-                raise ValueError("Baselines require valid, ordered, regular timestamps per entity")
+                raise stated(
+                    ValueError("Baselines require valid, ordered, regular timestamps per entity"),
+                    "Check the --timestamp column per entity with ai4ts-cli data time-basis and verify the result before using it.",
+                )
             if not plan["unresolved"]:
                 split = (
                     derived["split"]
@@ -431,10 +480,16 @@ def validate_analysis_plan(plan, csv_path):
         Original validated plan.
     """
     if not isinstance(plan, dict) or plan.get("schema") != SCHEMA:
-        raise ValueError("A ready supported analysis plan is required")
+        raise stated(
+            ValueError("A ready supported analysis plan is required"),
+            "Resolve the analysis plan's errors and unresolved fields and pass the ready file to --plan.",
+        )
     if plan.get("status") != "ready":
         raise PlanNotReady(plan, "analysis")
     rebuilt = create_analysis_plan(csv_path, **plan["request"])
     if rebuilt != plan:
-        raise ValueError("Analysis source, roles, scope, parameters or identity changed; generate a new plan")
+        raise stated(
+            ValueError("Analysis source, roles, scope, parameters or identity changed; generate a new plan"),
+            "Run ai4ts-cli analyze plan with the current source and confirmed scope.",
+        )
     return plan

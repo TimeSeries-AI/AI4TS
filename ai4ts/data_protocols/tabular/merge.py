@@ -10,6 +10,7 @@ import json
 
 import numpy as np
 
+from ...refusals import stated
 from ..contracts import entries
 from ..contracts.entries import PlanNotReady, blocked, entry
 from ..contracts.fingerprints import content_sha256
@@ -75,7 +76,9 @@ def _create(
     )
     try:
         if not isinstance(sources, list) or len(sources) < 2:
-            raise ValueError("Declare at least two wide sources")
+            raise stated(
+                ValueError("Declare at least two wide sources"), "Supply 2 to 4 wide source entries in --sources."
+            )
         enforce_limit(
             len(sources),
             MAX_MERGE_SOURCES,
@@ -93,7 +96,10 @@ def _create(
             budget="declaration_bytes",
         )
         if preserve_split is not False:
-            raise ValueError("Preserving input evaluation splits is unsupported; merge is unsplit")
+            raise stated(
+                ValueError("Preserving input evaluation splits is unsupported; merge is unsplit"),
+                "Keep the original evaluation split; merge only if a separate unsplit workflow is explicitly intended.",
+            )
         if join is None:
             raise Clarification(
                 "Choose left or outer join",
@@ -105,16 +111,24 @@ def _create(
         if join not in ("left", "outer") or type(single_series) is not bool:
             raise ValueError("Unsupported join or single-series declaration")
         if any(not isinstance(s, dict) for s in sources):
-            raise ValueError("Each source must be an object")
+            raise stated(
+                ValueError("Each source must be an object"),
+                "In --sources, supply an array of JSON objects under the sources key.",
+            )
         for source in request["sources"]:
             source["path"] = str(safe_path(source["path"]))
         sources = request["sources"]
         ids = [s.get("source_id") for s in sources]
         if len(set(ids)) != len(ids):
-            raise ValueError("source_id values must be unique")
+            raise stated(
+                ValueError("source_id values must be unique"), "Assign a distinct source_id to each entry in --sources."
+            )
         primary = primary if primary is not None else ids[0]
         if primary not in ids:
-            raise ValueError("Primary source must be declared")
+            raise stated(
+                ValueError("Primary source must be declared"),
+                "Set --primary to a source_id in the --sources declaration.",
+            )
         items = _inputs(sources, snapshots)
         main = next(s for s in items if s["source_id"] == primary)
         identified = [bool(s["roles"]["sample_id_col"]) for s in items]
@@ -167,12 +181,18 @@ def _create(
                 or set(keep + drop) != metadata
                 or (sid != primary and keep)
             ):
-                raise ValueError(f"Explicit metadata projection conflict in {sid}")
+                raise stated(
+                    ValueError(f"Explicit metadata projection conflict in {sid}"),
+                    "Correct retain_columns and drop_columns in the named --sources entry so every metadata column has one decision.",
+                )
             if sid == primary:
                 retained = keep
             for feature in roles["feature_cols"]:
                 if feature in feature_sources:
-                    raise ValueError("Output feature names conflict; explicitly project variables")
+                    raise stated(
+                        ValueError("Output feature names conflict; explicitly project variables"),
+                        "Select distinct source columns in roles.feature_cols in the --sources entries.",
+                    )
                 feature_sources[feature] = sid
                 units[feature] = item["semantics"]["units"][feature] if item["semantics"] else "unknown"
             binding = {
@@ -379,12 +399,18 @@ def validate_merge_plan(plan, *, snapshots=None, verify=False):
     """
     remedy = "Run ai4ts-cli data merge plan with the verified sources and confirmed settings."
     if plan.get("schema") != PLAN_SCHEMA:
-        raise ValueError(f"Merge plan/source/parent/implementation changed. {remedy}")
+        raise stated(
+            ValueError(f"Merge plan/source/parent/implementation changed. {remedy}"),
+            "Run ai4ts-cli data merge plan with the verified sources and confirmed settings.",
+        )
     if plan.get("status") != "ready":
         raise PlanNotReady(plan, "merge")
     identity = preparation_plan_identity(plan, MERGE_SEMANTICS, MERGE_RESULT_VERSIONS, remedy, verify)
     if _create(**plan["request"], snapshots=snapshots, _identity=identity) != plan:
-        raise ValueError(f"Merge plan/source/parent/implementation changed. {remedy}")
+        raise stated(
+            ValueError(f"Merge plan/source/parent/implementation changed. {remedy}"),
+            "Run ai4ts-cli data merge plan with the verified sources and confirmed settings.",
+        )
     return plan
 
 
@@ -431,7 +457,10 @@ def merge_context(result, csv_path, roles=None):
             or not set(requested["feature_cols"]).issubset(bound["feature_cols"])
             or any(requested[k] != bound[k] for k in bound if k != "feature_cols")
         ):
-            raise ValueError("Merge derived roles conflict")
+            raise stated(
+                ValueError("Merge derived roles conflict"),
+                "Compare the declared role flags to result.json and use the verified merged roles.",
+            )
         bound = requested
     semantics = verified["feature_semantics"]
     if bound["feature_cols"] != semantics["feature_columns"]:

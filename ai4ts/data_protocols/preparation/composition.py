@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import pandas as pd
 
+from ...refusals import stated
 from ..contracts.csv_records import csv_header, csv_records
 from ..contracts.limits import MAX_CSV_BYTES, MAX_DECLARATION_BYTES, MAX_SOURCE_CELLS, REDUCE_SOURCE, enforce_limit
 from ..temporal import formats
@@ -114,15 +115,23 @@ def _compose(
             or len(set(columns)) != len(columns)
             or (len(date_parts) > 4 and not date_parts[-1])
         ):
-            raise ValueError("Declare distinct year,month,day,hour[,minute[,second]] columns in that order")
+            raise stated(
+                ValueError("Declare distinct year,month,day,hour[,minute[,second]] columns in that order"),
+                "Set --date-parts YEAR,MONTH,DAY,HOUR[,MINUTE[,SECOND]] using actual, distinct header names.",
+            )
         if not zone_name:
             raise ValueError("Declare --timezone for naive date parts")
     if not isinstance(timestamp, str) or not timestamp.strip():
-        raise ValueError("Choose a nonempty output timestamp column")
+        raise stated(
+            ValueError("Choose a nonempty output timestamp column"), "Supply a nonempty name with --timestamp."
+        )
     try:
         zone = ZoneInfo(zone_name) if zone_name else None
     except (ValueError, ZoneInfoNotFoundError) as error:
-        raise ValueError(f"Unknown IANA timezone: {zone_name}") from error
+        raise stated(
+            ValueError(f"Unknown IANA timezone: {zone_name}"),
+            "Set --timezone to the CSV's actual IANA zone, for example Asia/Shanghai for local Shanghai time.",
+        ) from error
 
     if sum((sample_id is not None, source_entity is not None, bool(single_series))) > 1:
         raise ValueError(
@@ -138,7 +147,7 @@ def _compose(
             raise ValueError(f"Missing or unsafe source CSV: {path}")
         path = path.resolve()
         if path in seen:
-            raise ValueError(f"Duplicate source CSV: {path}")
+            raise stated(ValueError(f"Duplicate source CSV: {path}"), "Remove the repeated --input for this path.")
         seen.add(path)
         total_bytes += path.stat().st_size
         enforce_limit(
@@ -155,7 +164,10 @@ def _compose(
                 if timestamp_column is None:
                     missing = [c for c in columns if c not in header]
                     if missing:
-                        raise ValueError(f"Missing date-part columns: {missing}")
+                        raise stated(
+                            ValueError(f"Missing date-part columns: {missing}"),
+                            "Correct --date-parts to match the CSV headers.",
+                        )
                     indices = [(part, header.index(col)) for part, col in zip(DATE_PARTS, date_parts) if col]
                     output_header = [*header, timestamp]
                 else:
@@ -180,7 +192,10 @@ def _compose(
                     output_header.append(source_entity)
                 emit(output_header)
             elif current != header:
-                raise ValueError(f"Composition inputs must have exactly the same ordered columns: {path}")
+                raise stated(
+                    ValueError(f"Composition inputs must have exactly the same ordered columns: {path}"),
+                    "Align the CSV headers and their order before supplying the inputs together.",
+                )
             start = total_rows
             for row in csv_records(reader, len(header)):
                 total_rows += 1
@@ -222,7 +237,10 @@ def _compose(
                     raise ValueError(f"{path.name}, source row {total_rows - start - 1}: {error}") from error
                 emit(row)
         if total_rows == start:
-            raise ValueError(f"CSV must contain data: {path}")
+            raise stated(
+                ValueError(f"CSV must contain data: {path}"),
+                "Check that the --input CSV has observations after the header.",
+            )
         if file_sha256(path) != digest:
             raise ValueError(f"Source changed during composition: {path}")
         bindings.append({"path": str(path), "sha256": digest, "rows": total_rows - start, "output_start": start})

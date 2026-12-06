@@ -22,6 +22,7 @@ from .home_config import (
     parse_web_url,
     set_account_token,
 )
+from .refusals import stated
 from .utils import (
     check_file_size,
     determine_api_key,
@@ -221,7 +222,10 @@ class TimeSeriesAI:
 
     def _require_session(self):
         if self.chat_session_id is None:
-            raise ValueError("Chat session is not initialized. Call learn or restore first.")
+            raise stated(
+                ValueError("Chat session is not initialized. Call learn or restore first."),
+                "Use the ID from ai4ts-cli service learn or ai4ts-cli service restore with --session-id.",
+            )
 
     def _post_to_endpoint(self, route, data, **options):
         self._require_session()
@@ -234,7 +238,10 @@ class TimeSeriesAI:
 
         # A resumed session may not carry a local copy of the service's upload limit.
         if self.max_file_size_in_mb is not None and not check_file_size(data, self.max_file_size_in_mb):
-            raise ValueError(f"File exceeds the maximum size limit of {self.max_file_size_in_mb} MB")
+            raise stated(
+                ValueError(f"File exceeds the maximum size limit of {self.max_file_size_in_mb} MB"),
+                "Check FILE's size and supply an upload under the reported limit without changing evaluation partitions.",
+            )
         with open(data, "rb") as stream:
             return self._post(route, headers=headers, files={"file": (os.path.basename(data), stream, "text/csv")})
 
@@ -258,7 +265,10 @@ class TimeSeriesAI:
         result = self._post("init_chat", headers={"Accept": "application/json"}, json=session_config)
         session_id = result.get("chat_session_id") if isinstance(result, dict) else None
         if not isinstance(session_id, str) or not session_id.strip():
-            raise RuntimeError("Service did not return a session ID")
+            raise stated(
+                RuntimeError("Service did not return a session ID"),
+                "Inspect the service endpoint with ai4ts-cli config show and check the service status.",
+            )
         self.chat_session_id = session_id
         self.max_file_size_in_mb = result.get("max_file_size_in_mb")
         return self._post_to_endpoint("learn", data)

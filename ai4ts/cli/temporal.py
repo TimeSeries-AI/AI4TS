@@ -5,6 +5,7 @@
 
 import click
 
+from ..refusals import stated
 from .derived_input import derived_result_option, input_notices, resolve_input
 from .json_output import JsonCommandGroup, emit_json_result, json_option, record_option
 from .source_account import describe_csv, describe_result
@@ -151,7 +152,10 @@ def plan(**args):
         if args["reducers"]:
             pairs = [pair.split("=") for pair in args["reducers"].split(",")]
             if any(len(pair) != 2 for pair in pairs) or len({pair[0] for pair in pairs}) != len(pairs):
-                raise ValueError("reducers must be unique feature=method pairs")
+                raise stated(
+                    ValueError("reducers must be unique feature=method pairs"),
+                    "Use --reducers FEATURE=mean,OTHER_FEATURE=last with distinct column names.",
+                )
             reducers = dict(pairs)
         value = create_temporal_plan(
             input_path,
@@ -176,6 +180,7 @@ def plan(**args):
             unresolved=value["unresolved"],
             errors=value["errors"],
             questions=value.get("questions", []),
+            diagnostics=value.get("diagnostics", []),
             impact=value.get("preview"),
             semantic_version=value["semantic_version"],
             producer=value["producer"],

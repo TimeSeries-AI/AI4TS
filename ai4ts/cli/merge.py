@@ -5,6 +5,7 @@
 
 import click
 
+from ..refusals import stated
 from .json_output import emit_json_result, json_option
 from .reshape import ReshapeGroup
 
@@ -37,7 +38,10 @@ def plan(sources, join, primary, entity_meaning, single_series, preserve_split, 
 
         declared = declaration(sources)
         if set(declared) != {"sources"}:
-            raise ValueError('Sources JSON must contain only "sources"')
+            raise stated(
+                ValueError('Sources JSON must contain only "sources"'),
+                'Set --sources to a JSON object whose only key is "sources".',
+            )
         value = create_merge_plan(declared["sources"], join, primary, entity_meaning, single_series, preserve_split)
         folder = write_merge_plan(value, output)
         accounts = {}
@@ -54,6 +58,7 @@ def plan(sources, join, primary, entity_meaning, single_series, preserve_split, 
             "unresolved": value["unresolved"],
             "errors": value["errors"],
             "questions": value.get("questions", []),
+            "diagnostics": value.get("diagnostics", []),
             "impact": value.get("preview"),
             "semantic_version": value["semantic_version"],
             "producer": value["producer"],
