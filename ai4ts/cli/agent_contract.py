@@ -19,7 +19,7 @@ from .summaries import MAX_STDOUT_BYTES
 
 TOOL = "ai4ts-cli"
 # Payload keys that a compact response keeps until round 8 declares summary fields.
-SUMMARY_KEYS = ("summary_schema", "status", "artifacts", "truncated")
+SUMMARY_KEYS = ("summary_schema", "stage", "status", "artifacts", "truncated")
 COMMAND = re.compile(r"`((?:ai4ts-cli|pypots-cli|agentictsa) [^`]+)`")
 # A token such as NEW_RESULT_DIR or USER stands for a value only the user knows: such text is a note, not a step.
 PLACEHOLDER = re.compile(r"[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+|USER")
@@ -133,6 +133,9 @@ def publish(data, *, stage=None, error=None):
         return False
     note_command(click.get_current_context())
     response.data = dict(data)
+    # data.stage: the command's own lifecycle position (an open enum), independent of the response status.
+    if isinstance(stage, str):
+        response.data.setdefault("stage", stage)
     notes = []
     for text in response.data.pop("next_steps", ()):
         step = _step(text) if isinstance(text, str) else None

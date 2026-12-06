@@ -36,6 +36,7 @@ def test_plan_questions_are_saved_without_actions_and_answered_with_fresh_output
         "--features", "load", "--output", output,
     )  # fmt: skip
     assert code == 0 and response["status"] == "needs_input"
+    assert response["data"]["stage"] == "needs_clarification"  # the plan's own position, beside the status
     asked = {item["reason"]: item for item in response["questions"]}
     assert {"SPLIT_POLICY_UNDECLARED", "WINDOW_UNDECLARED", "HORIZON_UNDECLARED", "TARGETS_UNDECLARED"} <= set(asked)
     window = asked["WINDOW_UNDECLARED"]["answer"]
