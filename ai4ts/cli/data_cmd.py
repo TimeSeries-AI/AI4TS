@@ -17,7 +17,7 @@ import click
 from .agent_contract import publish
 from .derived_input import resolve_temporal_handoff
 from .guidance import present_error
-from .json_output import JsonCommand, cli_diagnostics, detail_option, emit_json_result, json_option, summary_requested
+from .json_output import JsonCommand, cli_diagnostics, emit_json_result, json_option, record_option, summary_requested
 from .merge import merge
 from .plan import data_plan, data_plan_summary
 from .profile import data_profile
@@ -74,7 +74,7 @@ def _verify_result(result, seconds):
 @click.option("--all-columns", is_flag=True, help="Show every column instead of a preview.")
 @click.option("--sample-id", help="Confirmed entity column")
 @click.option("--timestamp", help="Confirmed timestamp column")
-@detail_option
+@record_option
 def inspect(file, result, seconds, all_columns, sample_id, timestamp):
     """Report columns, inferred types, and missing cells in a CSV, or verify a derived result."""
     if result is not None:

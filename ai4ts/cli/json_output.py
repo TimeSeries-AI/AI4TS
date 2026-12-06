@@ -11,7 +11,7 @@ from pathlib import Path
 
 import click
 
-from .agent_contract import machine_requested, publish
+from .agent_contract import machine_options, machine_requested, publish
 from .guidance import presentation
 from .summaries import encode, next_steps, summarize
 
@@ -26,18 +26,18 @@ json_option = click.option(
 )
 
 
-def _set_detail(ctx, param, value):
+def _set_record(ctx, param, value):
     if value:
-        ctx.meta["detail_output"] = value
+        ctx.meta["record_output"] = value
         ctx.meta["json_summary"] = True
 
 
-detail_option = click.option(
-    "--detail-output",
+record_option = click.option(
+    "--record-output",
     type=click.Path(dir_okay=False),
     expose_value=False,
-    callback=_set_detail,
-    help="Write full JSON detail to a new file and emit a JSON summary",
+    callback=_set_record,
+    help="Write the command's full result record to this new file",
 )
 
 
@@ -107,7 +107,7 @@ def emit_json_result(action, *, project=None, files=None, keep_plan_exit=False):
         with cli_diagnostics(redirect_stdout=True):
             result = action()
             if bounded:
-                payload = summarize(result, command, project, ctx.meta.get("detail_output"), files, ctx.params)
+                payload = summarize(result, command, project, ctx.meta.get("record_output"), files, ctx.params)
             else:
                 payload = render_legacy(presentation(result, ctx.params, summary=human), human, command)
         status = result["status"]
@@ -148,7 +148,7 @@ class JsonCommand(click.Command):
 
     def parse_args(self, ctx, args):
         options = args[: args.index("--")] if "--" in args else args
-        if "--json" in options or any(arg.split("=", 1)[0] == "--detail-output" for arg in options):
+        if machine_options(options):
             ctx.meta["json_summary"] = True
         try:
             return super().parse_args(ctx, args)

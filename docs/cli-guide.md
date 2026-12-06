@@ -30,10 +30,12 @@ Lists and maps preview up to 12 entries. The `truncated` field identifies
 sections shortened or omitted to fit. Diagnostics go to stderr.
 
 `data profile` and `data time-basis` save a full record under
-`data.artifacts.detail`. Use `--detail-output FILE` to choose its path. Without
+`data.artifacts.detail`. Use `--record-output FILE` to choose its path. Without
 this option, they use a new file in the system temporary directory. Other
 commands link to their existing artifacts. Inspection commands and
-`analyze capabilities` also accept `--detail-output` for a full view.
+`analyze capabilities` also accept `--record-output` for a full view.
+Every command accepts `--detail-output FILE`, which writes the full JSON
+response to that new file whatever its size.
 
 For source changes, command registration and option handling live in `ai4ts/cli/`.
 The analysis and data protocol libraries own plan validation and artifact

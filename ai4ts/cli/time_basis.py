@@ -8,7 +8,7 @@ from shlex import join
 import click
 
 from .derived_input import derived_result_option, input_notices, resolve_input, resolve_temporal_handoff
-from .json_output import JsonCommand, detail_option, emit_json_result, json_option, summary_requested
+from .json_output import JsonCommand, emit_json_result, json_option, record_option, summary_requested
 
 
 def selection_from_options(
@@ -114,7 +114,7 @@ def reducers_from_option(value):
     help="Preview one source's time facts and candidate grid; no data production",
 )
 @json_option
-@detail_option
+@record_option
 @click.option("--input", "input_path", type=click.Path(exists=True, dir_okay=False))
 @click.option("--sample-id")
 @click.option("--timestamp")

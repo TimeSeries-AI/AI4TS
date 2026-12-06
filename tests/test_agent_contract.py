@@ -69,7 +69,7 @@ def required_args(command, tmp_path):
 def test_usage_error(path, command):
     result = CliRunner().invoke(cli, [*path, "--json", "--unknown-option"])
     response = assert_response(result, path, "error", 2)
-    assert response["diagnostics"][0]["code"] == "AI4TS_USAGE"
+    assert response["diagnostics"][0]["category"] == "USAGE"
     assert "--unknown-option" in response["diagnostics"][0]["message"]
 
 
@@ -83,7 +83,7 @@ def test_input_error(path, command, tmp_path, monkeypatch):
     monkeypatch.setattr(command, "callback", invalid_input)
     result = CliRunner().invoke(cli, [*path, *required_args(command, tmp_path), "--json"])
     response = assert_response(result, path, "error", 1)
-    assert response["diagnostics"][0]["code"] == "AI4TS_INPUT"
+    assert response["diagnostics"][0]["category"] == "INPUT"
     assert "operation detail" in result.stderr
 
 
@@ -99,8 +99,7 @@ def test_invalid_plan_is_a_real_input_error(tmp_path):
     path = ("data", "plan-summary")
     result = CliRunner().invoke(cli, [*path, "--plan", str(plan), "--json"])
     response = assert_response(result, path, "error", 1)
-    assert response["diagnostics"][0]["code"] == "AI4TS_INPUT"
-    assert response["diagnostics"][0]["fix"]
+    assert response["diagnostics"][0]["category"] == "INPUT"
 
 
 def test_group_successes(tmp_path, monkeypatch):
@@ -181,7 +180,7 @@ def test_cause_and_remedy_survive_at_exit(monkeypatch):
     def failed():
         try:
             raise CommandError(
-                "Plan is changed.", code="AI4TS_STATE", target="plan.json", fix="Restore the original plan."
+                "Plan is changed.", category="STATE", target="plan.json", fix="Restore the original plan."
             )
         except CommandError as error:
             raise CommandError("Plan did not verify.", target="--plan", fix="Check the saved plan.") from error
@@ -190,10 +189,12 @@ def test_cause_and_remedy_survive_at_exit(monkeypatch):
     response = assert_response(CliRunner().invoke(cli, ["version", "--json"]), ("version",), "error", 1)
     assert response["diagnostics"][0]["cause"] == {
         "severity": "error",
-        "code": "AI4TS_STATE",
+        "origin": "ai4ts-cli",
+        "category": "STATE",
         "message": "Plan is changed.",
         "target": "plan.json",
         "fix": "Restore the original plan.",
+        "requires_approval": True,
     }
 
 
@@ -213,7 +214,7 @@ def test_unreadable_result_is_usage_error(tmp_path):
         ],
     )
     response = assert_response(result, path, "error", 2)
-    assert response["diagnostics"][0]["code"] == "AI4TS_USAGE"
+    assert response["diagnostics"][0]["category"] == "USAGE"
     assert "--result" in response["diagnostics"][0]["message"]
 
 

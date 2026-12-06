@@ -282,7 +282,8 @@ def test_grid_limits_put_verified_handoff_first(tmp_path, composition, monkeypat
     )
     assert result.exit_code == 1, result.output
     response = json.loads(result.stdout)
-    assert [step["command"] for step in response["next_steps"]] == [
+    assert response["next_steps"] == []
+    assert [step["command"] for step in response["diagnostics"][0]["fix_commands"]] == [
         f"ai4ts-cli data time-basis --result {quote(str(composition))} --sample-id station --features x --json"
     ]
     for reply in (plan, response["data"]):

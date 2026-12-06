@@ -46,7 +46,7 @@ def test_time_preview_summary_preserves_full_detail(tmp_path, entities, steps):
         "x",
         "--frequency",
         "1min",
-        "--detail-output",
+        "--record-output",
         path,
     )
     assert summary["entity_count"] == entities
@@ -83,7 +83,7 @@ def test_profile_summary_is_capped_and_stdout_is_json_only(tmp_path, monkeypatch
         + "".join(f"{entity}," + "1," * 99 + "1\n" for entity in range(200))
     )
     path = tmp_path / "profile.json"
-    summary, result = invoke("data", "profile", "--input", source, "--sample-id", "SAMPLE_ID", "--detail-output", path)
+    summary, result = invoke("data", "profile", "--input", source, "--sample-id", "SAMPLE_ID", "--record-output", path)
     assert summary["dataset_stats"]["n_features"] == 100
     assert summary["dataset_stats"]["n_samples"] == 200
     assert 0 < len(summary["feature_types"]) < 100
@@ -93,7 +93,7 @@ def test_profile_summary_is_capped_and_stdout_is_json_only(tmp_path, monkeypatch
     assert json.loads(path.read_bytes())["dataset_stats"]["per_feature_missing_rate"]["x99"] == 0
     assert "this diagnostic belongs on stderr" in result.stderr
     assert result.stderr.count("UserWarning: repeated diagnostic") == 1
-    assert invoke("data", "profile", "--input", source, "--detail-output", path, code=1)[0]["errors"]
+    assert invoke("data", "profile", "--input", source, "--record-output", path, code=1)[0]["errors"]
 
 
 def test_plan_summary_agrees_with_fresh_plan(tmp_path):
@@ -137,15 +137,30 @@ def test_json_usage_errors_are_bounded():
     assert len(result.stdout_bytes) <= 8192
     response = json.loads(result.stdout)
     assert response["status"] == "error"
-    assert response["diagnostics"][0]["code"] == "AI4TS_USAGE"
-    assert response["data"]["truncated"] == ["summary"]
-    full = json.loads(Path(response["data"]["artifacts"]["detail"]["path"]).read_bytes())
+    assert response["complete"] is False
+    full = json.loads(Path(response["detail"]["path"]).read_bytes())
+    assert full["diagnostics"][0]["category"] == "USAGE"
     assert unknown in full["diagnostics"][0]["message"]
 
 
 def test_capabilities_detail_available(tmp_path):
     path = tmp_path / "methods.json"
-    reply, _ = invoke("analyze", "capabilities", "--detail-output", path)
+    reply, _ = invoke("analyze", "capabilities", "--record-output", path)
     assert reply["methods"]
     assert reply["artifacts"]["detail"]["path"] == str(path)
     assert json.loads(Path(path).read_bytes())["methods"]
+
+
+def test_detail_output_is_the_full_response(tmp_path):
+    path = tmp_path / "response.json"
+    result = CliRunner().invoke(cli, ["analyze", "capabilities", "--detail-output", str(path)])
+    printed = json.loads(result.stdout)
+    full = json.loads(path.read_bytes())
+    assert result.exit_code == 0
+    assert full["schema"] == "tsa-cli/1" and full["complete"] is True
+    assert printed["detail"]["path"] == str(path)
+    assert printed["detail"]["sha256"] == file_sha256(path)
+    again = CliRunner().invoke(cli, ["analyze", "capabilities", "--detail-output", str(path)])
+    refusal = json.loads(again.stdout)["diagnostics"][0]
+    assert again.exit_code == 1
+    assert (refusal["category"], refusal["reason"]) == ("STATE", "DETAIL_OUTPUT_OCCUPIED")

@@ -13,5 +13,5 @@ class CLIGroup(ContractGroup):
         try:
             remove_legacy_home()
         except (OSError, ValueError, RuntimeError) as error:
-            raise CommandError(str(error), code="AI4TS_STATE", fix="Check the AI4TS home settings.") from error
+            raise CommandError(str(error), category="ENVIRONMENT", fix="Check the AI4TS home settings.") from error
         return super().parse_args(ctx, args)

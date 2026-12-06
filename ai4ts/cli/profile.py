@@ -14,9 +14,9 @@ from .guidance import present_error
 from .json_output import (
     OptionalJsonCommand,
     cli_diagnostics,
-    detail_option,
     emit_json_result,
     json_option,
+    record_option,
     summary_requested,
 )
 from .source_account import describe
@@ -39,7 +39,7 @@ from .summaries import MAX_ITEMS
 @click.option("--sample-id", help="Confirmed entity column")
 @click.option("--timestamp", help="Confirmed timestamp column")
 @json_option
-@detail_option
+@record_option
 def data_profile(input_path, temporal_result, task, sample_id, timestamp):
     """Summarize a dataset's observed structure and sampling."""
 
@@ -118,7 +118,7 @@ def data_profile(input_path, temporal_result, task, sample_id, timestamp):
     for feature, rate in islice(stats["per_feature_missing_rate"].items(), MAX_ITEMS):
         print(f"    {feature}: {rate:.2%}")
     if len(stats["per_feature_missing_rate"]) > MAX_ITEMS:
-        print(f"    Full profile: ai4ts-cli data profile {source_option} --detail-output PROFILE.json")
+        print(f"    Full profile: ai4ts-cli data profile {source_option} --json --record-output PROFILE.json")
 
     print("\n  Schema:")
     print(f"    SAMPLE_ID:      {schema['sample_id_col'] or '(not present)'}")

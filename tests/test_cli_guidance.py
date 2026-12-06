@@ -69,7 +69,7 @@ def test_text_line_budget_for_wide_data(tmp_path):
         assert result.exit_code == 0, result.output
         assert len(result.stdout.splitlines()) <= 35
         assert "x139" not in result.stdout
-    assert "--detail-output PROFILE.json" in profile.stdout
+    assert "--record-output PROFILE.json" in profile.stdout
     assert "--all-columns" in inspect.stdout
     assert "x139" in runner.invoke(cli, ["data", "inspect", str(source), "--all-columns"]).stdout
 
@@ -121,11 +121,12 @@ def test_temporal_preparation_suggests_an_executable_plan_command(tmp_path):
             "--json",
         ],
     )
-    assert result.exit_code == 0, result.output
+    assert result.exit_code == 1, result.output
     response = json.loads(result.stdout)
-    assert response["status"] == "needs_input"
+    assert response["status"] == "error"
+    assert response["diagnostics"][0]["reason"] == "TIME_GRID_PREPARATION_REQUIRED"
     assert response["data"]["status"] == "needs_preparation"
-    command = split(response["next_steps"][0]["command"])[1:]
+    command = split(response["data"]["notes"][0]["text"])[1:]
     assert command[:3] == ["data", "temporal", "plan"]
     command[command.index("NEW_TEMPORAL_PLAN_DIR")] = str(tmp_path / "temporal")
     retry = runner.invoke(cli, command)

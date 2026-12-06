@@ -6,7 +6,7 @@ from shlex import join, quote
 # The library messages remain stable so saved plans and verification digests are unchanged.
 REMEDIES = {
     "has no derived CSV at": "Pass the directory containing both result.json and data.csv to the same result flag.",
-    "FileExistsError:": "Choose an unused path for --output (or --detail-output if that path already exists).",
+    "FileExistsError:": "Choose an unused path for --output (or --record-output if that path already exists).",
     "Choose a new plan directory": "Pass an unused directory to --output.",
     "Choose a new temporal plan directory": "Pass an unused directory to --output.",
     "Choose a new reshape plan directory": "Pass an unused directory to --output.",

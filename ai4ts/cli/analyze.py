@@ -6,7 +6,7 @@
 import click
 
 from .derived_input import derived_result_option, input_notices, resolve_input
-from .json_output import JsonCommandGroup, detail_option, emit_json_result, json_option
+from .json_output import JsonCommandGroup, emit_json_result, json_option, record_option
 from .source_account import describe_csv
 
 
@@ -17,7 +17,7 @@ def analyze():
 
 @analyze.command("capabilities")
 @json_option
-@detail_option
+@record_option
 def capabilities():
     from ai4ts.analysis import available_methods
 
@@ -158,7 +158,7 @@ def run(input_path, plan_path, output):
 
 @analyze.command("inspect")
 @json_option
-@detail_option
+@record_option
 @click.option("--analysis", required=True, type=click.Path(exists=True, file_okay=False))
 @click.option("--view", type=click.Choice(["summary", "feature", "entity", "method"]), default="summary")
 @click.option("--feature")

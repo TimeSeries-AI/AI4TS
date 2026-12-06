@@ -6,7 +6,7 @@
 import click
 
 from .derived_input import derived_result_option, input_notices, resolve_input
-from .json_output import JsonCommandGroup, detail_option, emit_json_result, json_option
+from .json_output import JsonCommandGroup, emit_json_result, json_option, record_option
 from .source_account import describe_csv, describe_result
 
 
@@ -33,7 +33,7 @@ def temporal():
     help="Compose sources into one table, recording how to read time, entities and values",
 )
 @json_option
-@detail_option
+@record_option
 @click.option("--input", "sources", multiple=True, required=True, type=click.Path(exists=True, dir_okay=False))
 @click.option("--date-parts", help="Column names in year,month,day,hour[,minute[,second]] order")
 @click.option("--timestamp-column", help="Existing timestamp column to normalize")
