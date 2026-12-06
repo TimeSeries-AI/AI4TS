@@ -10,6 +10,18 @@ from .json_output import JsonCommandGroup, detail_option, emit_json_result, json
 from .source_account import describe_csv, describe_result
 
 
+def _read_readings(path):
+    if path is None:
+        return None
+    import json
+
+    with open(path, encoding="utf-8") as stream:
+        value = json.load(stream)
+    if not isinstance(value, dict):
+        raise TypeError("--readings must be a JSON object mapping each column to its reading")
+    return value
+
+
 @click.group(name="temporal", cls=JsonCommandGroup, help="Explicit physical-time preparation; no imputation or models")
 def temporal():
     """Plan, execute or inspect source-bound temporal preparation."""
@@ -30,6 +42,11 @@ def temporal():
 @click.option("--single-series", is_flag=True, help="Confirm that all sources share one timeline")
 @click.option("--timestamp-format", help="strftime format of --timestamp-column, for non-ISO timestamps")
 @click.option("--epoch-unit", type=click.Choice(["s", "ms", "us", "ns"]), help="Unit of Unix timestamps")
+@click.option(
+    "--readings",
+    type=click.Path(exists=True, dir_okay=False),
+    help="JSON mapping of column to value reading: missing, thousands, decimal or boolean",
+)
 @click.option("--timezone", help="IANA timezone for naive timestamps and date parts")
 @click.option("--timestamp", help="Output column name (defaults to the existing timestamp column or 'timestamp')")
 @click.option("--output", required=True, type=click.Path())
@@ -42,6 +59,7 @@ def compose(
     single_series,
     timestamp_format,
     epoch_unit,
+    readings,
     timezone,
     timestamp,
     output,
@@ -65,6 +83,7 @@ def compose(
                 **({"epoch_unit": epoch_unit} if epoch_unit is not None else {}),
             }
             or None,
+            value_readings_by_column=_read_readings(readings),
         )
         return describe_result(value)
 

@@ -183,6 +183,33 @@ separate series, or `--single-series` for segments of one timeline. If the
 result returns `needs_input`, the copied observations and row map are available
 for inspection. Recompose into a new directory with the confirmed option.
 
+### Read values by a declared rule
+
+Numbers are not always written as plain numbers. A column can hide a missing-value
+code (`-999`, `-`), use thousands separators (`1,234`) or a decimal comma (`20,5`),
+or write booleans as text (`yes`/`no`). AI4TS never applies a dtype default to such
+a column. The column account lists every reading that fits all its cells under
+`value_rules`, with how many cells become missing and the value range each reading
+gives, and returns `needs_input` until one is recorded. `1,234` fits two readings
+(one thousand two hundred thirty-four, or 1.234), and the question names both.
+
+Record the readings once, in a JSON file that maps each column to its reading, and
+pass it to `data compose`:
+
+```json
+{"load": {"thousands": ".", "decimal": ",", "missing": ["-"]}, "holiday": {"boolean": {"true": ["yes"], "false": ["no"]}}}
+```
+
+```sh
+ai4ts-cli data compose --input sales.csv --timestamp-column clock --readings readings.json --output composed
+```
+
+The result stores the readings and replays them on `data inspect --result`. A cell
+that fits neither its column's reading nor a declared missing value is refused.
+Each column in the account also states the `origin` of its role: `declared`,
+`structural` (from evidence such as consecutive row numbers or a 0/1 flag) or
+`default` (from the dtype alone). A default is a candidate, not a decision.
+
 ### Read non-ISO timestamps by a declared rule
 
 AI4TS never guesses how to read a timestamp. A guess can swap day and month

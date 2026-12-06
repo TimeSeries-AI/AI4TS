@@ -16,6 +16,7 @@ import pandas as pd
 from ..contracts.csv_records import csv_header, csv_records
 from ..contracts.limits import MAX_CSV_BYTES, MAX_DECLARATION_BYTES, MAX_SOURCE_CELLS, REDUCE_SOURCE, enforce_limit
 from ..temporal import formats
+from . import values as value_readings
 from .ingestion_plans import DATE_PARTS
 from .registry import file_sha256
 
@@ -92,8 +93,10 @@ def _compose(
     source_entity=None,
     single_series=False,
     timestamp_rule=None,
+    value_readings_by_column=None,
     verifying=False,
 ):
+    readings = {name: value_readings.validate(rule) for name, rule in (value_readings_by_column or {}).items()}
     if (date_parts is None) == (timestamp_column is None):
         raise ValueError("Provide exactly one of --date-parts and --timestamp-column")
     if timestamp_rule is not None and (
@@ -162,6 +165,13 @@ def _compose(
                 if sample_id is not None and (sample_id not in header or sample_id == timestamp_column):
                     raise ValueError("Set --sample-id to a source entity column distinct from the timestamp")
                 entity_index = header.index(sample_id) if sample_id is not None else None
+                if unknown := sorted(set(readings) - set(header)):
+                    raise ValueError(f"Value readings name columns that are not in the source header: {unknown}")
+                if reserved := sorted(set(readings) & {timestamp_column, sample_id, *(date_parts or ())} - {None}):
+                    raise ValueError(
+                        f"Value readings apply to measurements, not to clock or entity columns: {reserved}"
+                    )
+                read_at = {header.index(name): rule for name, rule in readings.items()}
                 if source_entity is not None:
                     if not source_entity.strip() or source_entity in output_header:
                         raise ValueError("Use --source-entity with a new nonempty column name to preserve source data")
@@ -180,6 +190,11 @@ def _compose(
                     REDUCE_SOURCE,
                 )
                 try:
+                    for index, rule in read_at.items():
+                        try:
+                            row[index] = value_readings.apply(row[index], rule)
+                        except ValueError as error:
+                            raise ValueError(f"Column {header[index]!r}: {error}") from error
                     if timestamp_column is None:
                         value = _utc_timestamp(((part, row[i]) for part, i in indices), zone)
                         row.append(value)
@@ -223,6 +238,8 @@ def _compose(
         clock["single_series"] = True
     if timestamp_rule is not None:
         clock["timestamp_rule"] = timestamp_rule
+    if readings:
+        clock["value_readings"] = readings
     return dict(
         schema=SCHEMA,
         status="success",
@@ -246,8 +263,9 @@ def compose_sources(
     source_entity=None,
     single_series=False,
     timestamp_rule=None,
+    value_readings_by_column=None,
 ):
-    """Write a new time-composition result with a compact, lossless row map."""
+    """Write a new composition result with a compact, lossless row map and its recorded readings."""
     from ..temporal.artifacts import write_json
 
     if timestamp is None:
@@ -272,6 +290,7 @@ def compose_sources(
                 source_entity=source_entity,
                 single_series=single_series,
                 timestamp_rule=timestamp_rule,
+                value_readings_by_column=value_readings_by_column,
             )
         enforce_limit(data.stat().st_size, MAX_CSV_BYTES, "Composed CSV", "bytes", REDUCE_SOURCE)
         result["derived_sha256"] = file_sha256(data)
@@ -333,6 +352,7 @@ def verify_composition(root, data, saved):
             source_entity=saved.get("source_entity"),
             single_series=saved.get("single_series", False),
             timestamp_rule=saved.get("timestamp_rule"),
+            value_readings_by_column=saved.get("value_readings"),
             verifying=True,
         )
         if next(reader, None) is not None:

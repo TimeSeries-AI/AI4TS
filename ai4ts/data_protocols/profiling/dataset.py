@@ -19,6 +19,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from ..temporal import formats
 from .column_account import protocol_profile_roles
 
 
@@ -286,7 +287,7 @@ def _profile_timestamps(
     info = TimestampInfo(has_timestamp=True)
 
     try:
-        ts = pd.to_datetime(df[timestamp_col], format="mixed", utc=True)
+        ts = formats.strict(df[timestamp_col], timestamp_col)
     except Exception:  # noqa: BLE001 - an unparseable timestamp becomes a profile warning
         info.warning = f"Could not parse '{timestamp_col}' as datetime."
         return info, entity_rows

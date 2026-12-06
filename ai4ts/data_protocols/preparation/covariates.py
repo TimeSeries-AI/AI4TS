@@ -62,7 +62,7 @@ def _normalize(frame, keys, numeric, name, single_series):
         raise ValueError(invalid)
     # pandas < 3 reads offset-free values with the first value's UTC offset under format="ISO8601";
     # "mixed" parses each validated value on its own, so offset-free values are UTC in every pandas version.
-    times = pd.to_datetime(raw, format="mixed", utc=True)
+    times = pd.to_datetime(raw, format="ISO8601", utc=True)
     frame[id_col], frame[time_col] = ids.astype("string").array, times.array
     if frame.duplicated(keys).any():
         raise ValueError(f"Duplicate {name.lower()} timestamps within an entity")

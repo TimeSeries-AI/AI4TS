@@ -207,8 +207,8 @@ def build_registry_positions(raw, registry):
     if frame.duplicated(POSITION_KEYS).any():
         raise ValueError("Duplicate forecast evaluation positions.")
     if time_col:
-        origin = pd.to_datetime(frame["origin_time"], format="mixed", utc=True)
-        target = pd.to_datetime(frame["target_time"], format="mixed", utc=True)
+        origin = pd.to_datetime(frame["origin_time"], format="ISO8601", utc=True)
+        target = pd.to_datetime(frame["target_time"], format="ISO8601", utc=True)
         frame["horizon_seconds"] = (target - origin).dt.total_seconds()
     frame["truth"] = np.where(mask, truth, np.nan).ravel()
     digest = sha256(frame.to_csv(index=False).encode("utf-8")).hexdigest()

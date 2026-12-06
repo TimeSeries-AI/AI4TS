@@ -3,6 +3,7 @@
 # Created by Wenjie Du <wdu@time-series.ai>
 # SPDX-License-Identifier: Apache-2.0
 
+import re
 from itertools import combinations, pairwise
 from pathlib import Path
 
@@ -10,6 +11,7 @@ import pandas as pd
 
 from ..contracts.constants import CLAF_TARGET_SYMBOL, COL_NAME_SAMPLE_ID, COL_NAME_TIMESTAMP, RESERVED_COLUMNS
 from ..contracts.limits import MAX_SOURCE_SAMPLE_CELL_BYTES, MAX_SOURCE_SAMPLE_ROWS
+from ..preparation import values as value_readings
 from ..temporal import formats
 
 DATE_PARTS = {
@@ -23,6 +25,31 @@ DATE_PARTS = {
 COMPOSE_TIME_COMMAND = "ai4ts-cli data compose"
 TEMPORAL_TASKS = {"forecasting", "imputation", "anomaly_detection"}
 _MONTHS = r"(?i)\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b"
+
+
+LABEL_TASKS = {"classification", "anomaly_detection"}
+# A name hint that, with consecutive row numbers as structure, marks a record index. The name alone decides nothing.
+_INDEX_NAMES = re.compile(r"(?i)^(no|nr|num|number|idx|index|id|row|rownum|row_?id|record|seq|#|unnamed: ?0)$")
+DEFAULT_REASONS = {
+    "Numeric values are eligible measurements.",
+    "Consecutive integers from 0 or 1. If they number the records, this is not a measurement.",
+    "Two values, 0 and 1: a label or event flag, or an input.",
+    "Constant text.",
+    "Text requires a structural or declared role.",
+}
+
+
+def _row_index(values, sources):
+    """Consecutive integers from 0 or 1 in row order, restarting in each composed source: a record index."""
+    numbers = pd.to_numeric(values, errors="coerce")
+    if numbers.isna().any() or len(numbers) < 3 or not (numbers == numbers.round()).all():
+        return False
+    spans = [(s["output_start"], s["rows"]) for s in sources] if len(sources) > 1 else [(0, len(numbers))]
+    for start, rows in spans:
+        part = numbers.iloc[start : start + rows].to_numpy()
+        if len(part) and not (part[0] in (0, 1) and (part[1:] - part[:-1] == 1).all()):
+            return False
+    return True
 
 
 def _time_like(values):
@@ -40,7 +67,7 @@ def _time_like(values):
 def _clock(values):
     if not values.str.match(r"^\d{4}-\d{2}-\d{2}(?:[T ]|$)").all():
         return None
-    clock = pd.to_datetime(values, format="mixed", utc=True, errors="coerce")
+    clock = pd.to_datetime(values, format="ISO8601", utc=True, errors="coerce")
     return clock if clock.notna().all() else None
 
 
@@ -109,7 +136,7 @@ def account_columns(csv_path, frame=None, *, roles=None, composition=None, task=
     numeric = [name for name in header if pd.api.types.is_numeric_dtype(frame[name])]
     clocks = {name: value for name in header if (value := _clock(raw[name])) is not None}
     if declared_time in raw and declared_time not in clocks:
-        parsed = pd.to_datetime(raw[declared_time], format="mixed", utc=True, errors="coerce")
+        parsed = pd.to_datetime(raw[declared_time], format="ISO8601", utc=True, errors="coerce")
         if parsed.notna().all():
             clocks[declared_time] = parsed
     timestamp = declared_time or (next(iter(clocks)) if len(clocks) == 1 else None)
@@ -149,6 +176,26 @@ def account_columns(csv_path, frame=None, *, roles=None, composition=None, task=
         and (name == declared_time or name not in declared_roles)
         and (rules := formats.candidate_rules(raw[name]))
         and rules != [{"format": "ISO8601"}]
+    }
+    # Cells are read by a declared rule when they are not plain numbers, or when a missing-value code hides among them.
+    value_rules = {
+        name: rules
+        for name in header
+        if name not in clocks
+        and name not in timestamp_rules
+        and name not in date_parts
+        and (name not in declared_roles or declared_roles[name] == "feature_cols")
+        and (rules := value_readings.candidate_rules(raw[name]))
+    }
+    consecutive = {name for name in header if name in numeric and _row_index(raw[name], sources)}
+    row_indices = {name for name in consecutive if _INDEX_NAMES.match(name.strip())}
+    flags = {
+        name
+        for name in header
+        if name in numeric
+        and name not in row_indices
+        and set(raw[name].str.strip()) <= {"0", "1"}
+        and distinct[name] == 2
     }
     columns, candidates = {}, []
     segments = _segments(clock, sources)
@@ -191,6 +238,11 @@ def account_columns(csv_path, frame=None, *, roles=None, composition=None, task=
         elif name in candidates:
             role = "sample_id_col"
             reason = "One distinct value per source." if separates else "The column and timestamp together are unique."
+        elif name in value_rules:
+            options = "; or ".join(value_readings.describe(rule) for rule in value_rules[name])
+            role, reason = "feature_cols", f"Values need a declared reading ({options})."
+        elif name in row_indices:
+            role, reason = "excluded", "Consecutive row numbers: a record index, not a measurement."
         elif roles.get("feature_cols") is not None:
             role, reason = "excluded", "Outside the declared feature and special roles."
         elif name not in numeric and _time_like(item):
@@ -199,12 +251,18 @@ def account_columns(csv_path, frame=None, *, roles=None, composition=None, task=
                 "Text that may be a clock in an undeclared format. If it is, declare its reading with "
                 f"{COMPOSE_TIME_COMMAND} --timestamp-column {name} --timestamp-format FORMAT."
             )
+        elif name in consecutive:
+            role = "feature_cols"
+            reason = "Consecutive integers from 0 or 1. If they number the records, this is not a measurement."
+        elif name in flags:
+            role, reason = "feature_cols", "Two values, 0 and 1: a label or event flag, or an input."
         elif name in numeric:
             role, reason = "feature_cols", "Numeric values are eligible measurements."
         else:
             reason = "Constant text." if distinct[name] == 1 else "Text requires a structural or declared role."
             role = "excluded"
-        columns[name] = {"role": role, "reason": reason, "evidence": evidence}
+        origin = "declared" if name in declared_roles else "default" if reason in DEFAULT_REASONS else "structural"
+        columns[name] = {"role": role, "reason": reason, "origin": origin, "evidence": evidence}
     source_entity = len(sources) > 1 and not any(
         item["evidence"]["constant_and_distinct_by_source"] for item in columns.values()
     )
@@ -255,6 +313,24 @@ def account_columns(csv_path, frame=None, *, roles=None, composition=None, task=
             "`--split_policy` (row_order, chronological or entity_chronological). Positions then stand in for time, "
             "and gaps, irregular sampling and calendar effects cannot be detected."
         )
+    for name, rules in value_rules.items():
+        readings = [f"{value_readings.describe(rule)} ({value_readings.evidence(raw[name], rule)})" for rule in rules]
+        lead = (
+            f"Values in {name!r} need a declared reading: "
+            if len(rules) == 1
+            else f"How should {name!r} be read? It fits "
+        )
+        questions.append(
+            lead
+            + "; or ".join(readings)
+            + ". Record it in a readings file (JSON: column to reading) for `ai4ts-cli data compose --readings FILE`."
+        )
+    if task in LABEL_TASKS and not roles.get("label_col"):
+        for name in sorted(flags):
+            questions.append(
+                f"Is {name!r} the label or event flag, or an input? Using a label as an input leaks it into the "
+                "model. Declare it as the label, or confirm it as an input feature."
+            )
     if layouts:
         alternatives = ", ".join("/".join(layout["key_columns"]) for layout in layouts)
         questions.append(
@@ -294,6 +370,7 @@ def account_columns(csv_path, frame=None, *, roles=None, composition=None, task=
         ],
         "timestamp_candidates": list(clocks),
         "timestamp_rules": timestamp_rules,
+        "value_rules": value_rules,
         "entity_candidates": candidates,
         "source_identity_candidate": source_entity,
         "nonoverlapping_source_ranges": segments,

@@ -88,7 +88,7 @@ def time_profile(group, roles, expected_frequency=None):
     if pd.to_numeric(raw.replace("", np.nan), errors="coerce").notna().any():
         result["reason"] = "Numeric timestamps require explicit upstream epoch/unit conversion"
         return result
-    times = pd.to_datetime(raw, format="mixed", errors="coerce", utc=True)
+    times = pd.to_datetime(raw, format="ISO8601", errors="coerce", utc=True)
     result["unparseable_rows"] = group.index[times.isna()].tolist()
     result["duplicate_rows"] = group.index[times.duplicated(keep=False) & times.notna()].tolist()
     differences = times.diff().dt.total_seconds()

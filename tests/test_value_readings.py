@@ -1,0 +1,89 @@
+"""Cell values are read by one recorded rule per column, never by a dtype default."""
+
+# Created by Wenjie Du <wdu@time-series.ai>
+# SPDX-License-Identifier: Apache-2.0
+
+import json
+
+import pandas as pd
+import pytest
+from click.testing import CliRunner
+
+from ai4ts.cli import cli
+from ai4ts.data_protocols.preparation import values
+
+
+@pytest.mark.parametrize(
+    ("cells", "rules"),
+    [
+        (["50.1", "-999", "48", "-999", "51", "-999", "49"], [{"missing": ["-999"]}]),
+        (["50.1", "-", "48", "?", "51"], [{"missing": ["-", "?"]}]),
+        (["1,234", "5,678", "9,012"], [{"thousands": ",", "decimal": "."}, {"decimal": ","}]),
+        (["1,234", "5,678.5", "9,012"], [{"thousands": ",", "decimal": "."}]),
+        (["20,5", "21,0", "19,8"], [{"decimal": ","}]),
+        (["1.234,5", "2.345,0"], [{"thousands": ".", "decimal": ","}]),
+        (["yes", "no", "yes"], [{"boolean": {"true": ["yes"], "false": ["no"]}}]),
+        (["1", "2", "3"], []),
+        (["N", "NE", "S"], []),
+    ],
+    ids=["sentinel", "tokens", "ambiguous-comma", "thousands", "decimal-comma", "european", "boolean", "plain", "text"],
+)
+def test_candidate_readings_come_from_every_cell(cells, rules):
+    assert values.candidate_rules(pd.Series(cells)) == rules
+
+
+def test_a_cell_outside_the_declared_reading_is_refused():
+    assert values.apply("1.234,5", {"thousands": ".", "decimal": ","}) == "1234.5"
+    assert values.apply("-", {"missing": ["-"]}) == ""
+    with pytest.raises(ValueError, match="neither a number nor a declared missing value"):
+        values.apply("?", {"missing": ["-"]})
+    with pytest.raises(ValueError, match="separators"):
+        values.apply("1,2,3", {"decimal": ","})
+
+
+def _run(*args):
+    return json.loads(CliRunner().invoke(cli, [*map(str, args), "--json"]).stdout)
+
+
+def test_compose_records_value_readings_and_replays_them(tmp_path):
+    source = tmp_path / "source.csv"
+    cells = ["-" if hour % 5 == 0 else f'"1.2{hour:02d},5"' for hour in range(12)]
+    source.write_text(
+        "time,load\n" + "".join(f"2024-01-01T{hour:02d}:00:00Z,{cell}\n" for hour, cell in enumerate(cells))
+    )
+    readings = tmp_path / "readings.json"
+    readings.write_text(json.dumps({"load": {"thousands": ".", "decimal": ",", "missing": ["-"]}}))
+    composed = _run(
+        "data",
+        "compose",
+        "--input",
+        source,
+        "--timestamp-column",
+        "time",
+        "--readings",
+        readings,
+        "--output",
+        tmp_path / "out",
+    )
+    assert composed["status"] == "ok" and composed["data"]["value_readings"]["load"]["decimal"] == ","
+    rows = (tmp_path / "out" / "data.csv").read_text().splitlines()
+    assert rows[1].endswith(",") and rows[2].endswith(",1201.5")
+    assert _run("data", "inspect", "--result", tmp_path / "out")["status"] == "ok"
+    assert _run("data", "profile", "--result", tmp_path / "out")["data"]["column_account"]["questions"] == []
+
+
+def test_row_index_and_label_flags_are_structural_hints(tmp_path):
+    source = tmp_path / "source.csv"
+    source.write_text(
+        "No,time,y,is_fault,level\n"
+        + "".join(f"{i + 1},2024-01-01T{i:02d}:00:00Z,{i % 7},{int(i == 5)},{i}\n" for i in range(12))
+    )
+    account = _run("data", "profile", "--input", source, "--task", "anomaly_detection")["data"]["column_account"]
+    assert account["columns"]["No"]["role"] == "excluded" and account["columns"]["No"]["origin"] == "structural"
+    assert account["columns"]["y"]["origin"] == "default"
+    # Consecutive integers without an index-like name stay a measurement with a hint: structure alone decides nothing.
+    level = account["columns"]["level"]
+    assert level["role"] == "feature_cols" and level["origin"] == "default" and "number the records" in level["reason"]
+    assert any("'is_fault' the label or event flag" in question for question in account["questions"])
+    forecast = _run("data", "profile", "--input", source, "--task", "forecasting")["data"]["column_account"]
+    assert not any("is_fault" in question for question in forecast["questions"])
