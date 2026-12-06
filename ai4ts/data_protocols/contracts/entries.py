@@ -59,3 +59,30 @@ def entry(error):
 def blocked(value, error):
     """Mark a new plan or preview blocked by ``error``, with its text and its structured entry."""
     value.update(status="blocked", errors=[str(error)], **entry(error))
+
+
+class PlanNotReady(ValueError):
+    """A saved plan that is not ready was given to a command that consumes plans (PLAN_NOT_READY, STATE)."""
+
+    def __init__(self, plan, kind):
+        super().__init__(f"The {kind} plan is {plan.get('status')}, not ready: it cannot be used.")
+        self.origin, self.category, self.reason = ORIGIN, "STATE", "PLAN_NOT_READY"
+        self.protects = "Only a plan whose declarations are all resolved, and which has no errors, runs."
+        self.fix = "Plan again with the same declarations into a new destination, and answer its questions."
+        self.requires_approval = False
+        self.details = open_entries(plan)
+
+
+def open_entries(plan, limit=20):
+    """The open entries of a plan that is not ready; a legacy plan's texts are display only and never parsed."""
+    entries = [*(plan.get("diagnostics") or ()), *(plan.get("questions") or ())]
+    shown = [
+        {"form": "question" if "question" in item else "diagnostic"}
+        | {key: item[key] for key in ("origin", "category", "reason", "target") if key in item}
+        for item in entries[:limit]
+    ]
+    details = {"status": plan.get("status"), "open": shown, "open_total": len(entries)}
+    if not entries:
+        texts = [str(text) for text in (*(plan.get("errors") or ()), *(plan.get("unresolved") or ()))]
+        details.update(texts=[text[:300] for text in texts[:10]], texts_total=len(texts))
+    return details

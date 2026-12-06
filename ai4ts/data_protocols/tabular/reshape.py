@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from ..contracts.entries import asked, blocked, entry
+from ..contracts.entries import PlanNotReady, asked, blocked, entry
 from ..contracts.fingerprints import content_sha256
 from ..contracts.limits import (
     MAX_CONTRIBUTION_REFERENCES,
@@ -358,8 +358,10 @@ def validate_reshape_plan(plan, csv_path, *, verify=False):
     dict
         The validated plan, unchanged.
     """
-    if plan.get("schema") != PLAN_SCHEMA or plan.get("status") != "ready":
+    if plan.get("schema") != PLAN_SCHEMA:
         raise ValueError("A ready supported reshape plan is required")
+    if plan.get("status") != "ready":
+        raise PlanNotReady(plan, "reshape")
     remedy = "Run ai4ts-cli data reshape plan with the current source and confirmed settings."
     identity = preparation_plan_identity(plan, RESHAPE_SEMANTICS, RESHAPE_RESULT_VERSIONS, remedy, verify)
     if create_reshape_plan(csv_path, **plan["request"], _identity=identity) != plan:

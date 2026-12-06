@@ -128,3 +128,74 @@ def test_fresh_destinations(tmp_path):
     assert fresh(tmp_path / "record.json") == str(tmp_path / "record-2.json")
     assert fresh(tmp_path / "new") == str(tmp_path / "new")
     assert Path(fresh(tmp_path / "record.json")).suffix == ".json"
+
+
+def test_a_reading_question_is_answered_with_the_reading_option(tmp_path):
+    source = tmp_path / "sales.csv"
+    source.write_text(
+        "clock,units\n" + "".join(f"2024-01-02T{hour:02}:00Z,{'-' if hour == 3 else hour}\n" for hour in range(8))
+    )
+    output = tmp_path / "composed"
+    code, response = invoke(
+        tmp_path, "data", "compose", "--input", source, "--timestamp-column", "clock", "--output", output
+    )
+    assert code == 0 and response["status"] == "needs_input"
+    (question,) = (item for item in response["questions"] if item["reason"] == "VALUE_READING_UNDECLARED")
+    choice = question["choices"][0]
+    assert choice["argv"][:3] == ["ai4ts-cli", "data", "compose"] and "--reading" in choice["argv"]
+    column, rule = choice["argv"][choice["argv"].index("--reading") + 1 :][:2]
+    assert column == "units" and json.loads(rule)["missing"] == ["-"]
+    assert choice["argv"][choice["argv"].index("--output") + 1] == f"{output}-2"
+    code, answered = invoke(tmp_path, *choice["argv"][1:-1])
+    assert code == 0 and answered["status"] == "ok", answered
+
+    readings = tmp_path / "readings.json"
+    readings.write_text(json.dumps({"units": {"missing": ["-"]}}))
+    code, refused = invoke(
+        tmp_path, "data", "compose", "--input", source, "--timestamp-column", "clock", "--readings", readings,
+        "--reading", "units", rule, "--output", tmp_path / "twice",
+    )  # fmt: skip
+    assert code == 2 and refused["diagnostics"][0]["category"] == "USAGE" and not (tmp_path / "twice").exists()
+
+
+def test_consuming_a_plan_that_is_not_ready_is_refused_with_its_open_entries(tmp_path):
+    from ai4ts.data_protocols.contracts.fingerprints import content_sha256
+
+    data = source(tmp_path)
+    output = tmp_path / "temporal"
+    invoke(
+        tmp_path, "data", "temporal", "plan", "--input", data, "--mode", "regularize", "--timestamp", "timestamp",
+        "--features", "load", "--output", output,
+    )  # fmt: skip
+    plan = output / "plan.json"
+    code, response = invoke(
+        tmp_path, "data", "temporal", "run", "--input", data, "--plan", plan, "--output", tmp_path / "run"
+    )
+    refusal = response["diagnostics"][0]
+    assert code == 1 and (refusal["category"], refusal["reason"]) == ("STATE", "PLAN_NOT_READY")
+    assert refusal["details"]["status"] == "needs_clarification" and refusal["details"]["open_total"] == 1
+    assert refusal["details"]["open"][0] == {
+        "form": "question", "origin": "ai4ts-cli", "reason": "GRID_FREQUENCY_UNDECLARED", "target": "--frequency",
+    }  # fmt: skip
+    assert refusal["requires_approval"] is False and "texts" not in refusal["details"]
+
+    # A plan written before structured entries keeps its texts; they are shown, never parsed.
+    legacy = json.loads(plan.read_text())
+    del legacy["questions"]
+    legacy["sha256"] = content_sha256({key: value for key, value in legacy.items() if key != "sha256"})
+    old = tmp_path / "legacy.json"
+    old.write_text(json.dumps(legacy))
+    code, response = invoke(
+        tmp_path, "data", "temporal", "run", "--input", data, "--plan", old, "--output", tmp_path / "run-2"
+    )
+    details = response["diagnostics"][0]["details"]
+    assert code == 1 and response["diagnostics"][0]["reason"] == "PLAN_NOT_READY"
+    assert details["open"] == [] and details["texts"] == legacy["unresolved"]
+
+
+def test_a_plan_waiting_for_preparation_is_not_ready():
+    from ai4ts.data_protocols.contracts.entries import PlanNotReady
+
+    error = PlanNotReady({"status": "needs_preparation", "errors": [], "unresolved": []}, "preparation")
+    assert (error.category, error.reason) == ("STATE", "PLAN_NOT_READY")
+    assert error.details == {"status": "needs_preparation", "open": [], "open_total": 0, "texts": [], "texts_total": 0}

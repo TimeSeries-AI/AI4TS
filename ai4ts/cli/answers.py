@@ -44,6 +44,12 @@ def fresh(value):
             return str(candidate)
 
 
+def beside(params, name):
+    """A new destination NAME next to the asking command's own output, or in the working directory."""
+    output = next((params[key] for key in ("output", "output_path") if params.get(key)), None)
+    return fresh(Path(output).parent / name if output else name)
+
+
 def _param(command, name):
     for param in command.params:
         if param.name == name and isinstance(param, click.Option):
@@ -129,9 +135,14 @@ def _run(ctx, argv, name, names):
         *RUN[name],
         *(part for item in sources for part in (option, str(item))),
         _flag(_param(target, "output")),
-        fresh(RUN_OUTPUT[name]),
+        beside(ctx.params, RUN_OUTPUT[name]),
         "--json",
     ]
+
+
+def _with(base, extra):
+    """BASE with EXTRA arguments before its final --json."""
+    return [*base[:-1], *extra, base[-1]] if base and base[-1] == "--json" else [*base, *extra]
 
 
 def _supply(command, name, value_type):
@@ -158,7 +169,7 @@ def resolve(question, full, ctx, argv):
             if "run" in action:
                 target, base = _run(ctx, argv, action["run"], [*settings, supply])
                 extra = {"supply": _supply(target, supply, action["value_type"])} if supply else {}
-                choices.append(core.choice(item["value"], argv=[*base, *_args(target, settings)], **shown, **extra))
+                choices.append(core.choice(item["value"], argv=_with(base, _args(target, settings)), **shown, **extra))
             elif settings:
                 choices.append(core.choice(item["value"], args=_args(command, settings), **shown))
                 settled.update(settings)
@@ -176,7 +187,7 @@ def resolve(question, full, ctx, argv):
             target, base = _run(ctx, argv, spec["run"], [*spec.get("set", {}), spec["supply"]])
             answer = core.answer(
                 "supply",
-                [*base, *_args(target, spec.get("set", {}))],
+                _with(base, _args(target, spec.get("set", {}))),
                 **_supply(target, spec["supply"], spec["value_type"]),
             )
         elif "supply" in spec:

@@ -10,7 +10,7 @@ import copy
 import pandas as pd
 
 from ..contracts import entries
-from ..contracts.entries import blocked
+from ..contracts.entries import PlanNotReady, blocked
 from ..contracts.fingerprints import content_sha256
 from ..contracts.limits import (
     MAX_CONTRIBUTION_REFERENCES,
@@ -419,8 +419,10 @@ def validate_temporal_plan(plan, csv_path, *, verify=False):
     dict
         The validated plan.
     """
-    if plan.get("schema") != PLAN_SCHEMA or plan.get("status") != "ready":
+    if plan.get("schema") != PLAN_SCHEMA:
         raise ValueError("A ready supported temporal plan is required")
+    if plan.get("status") != "ready":
+        raise PlanNotReady(plan, "temporal")
     remedy = "Run ai4ts-cli data temporal plan with the current source and confirmed settings."
     identity = preparation_plan_identity(plan, TEMPORAL_SEMANTICS, TEMPORAL_RESULT_VERSIONS, remedy, verify)
     if create_temporal_plan(csv_path, **plan["request"], _identity=identity) != plan:

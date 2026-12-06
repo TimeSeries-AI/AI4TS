@@ -17,6 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ..contracts.entries import PlanNotReady
 from ..metadata.feature_semantics import prepare_feature_semantics
 from ..metadata.semantic_identity import producer_provenance
 from ..preparation.registry import file_sha256
@@ -272,8 +273,10 @@ def supervise(operation, source, plan, output, timeout, *, kind="temporal"):
     if operation == "run":
         if kind == "temporal" and not plan.get("reshape_result") and not plan.get("merge_result"):
             validate_temporal_plan(plan, source)
-        elif plan.get("schema") != f"timeseries-{kind}-plan-v1" or plan.get("status") != "ready":
+        elif plan.get("schema") != f"timeseries-{kind}-plan-v1":
             raise ValueError("A ready supported preparation plan is required")
+        elif plan.get("status") != "ready":
+            raise PlanNotReady(plan, kind)
         root = Path(output).absolute()
         if root.exists() or root.is_symlink():
             raise FileExistsError("Output exists; choose a new directory")

@@ -114,7 +114,9 @@ def _step(text):
     return core.step(argv, requires_approval=True, why=why)
 
 
-def _preparation():
+def _preparation(step=None):
+    """The refusal of a plan that waits for a time grid; its recovery is the temporal plan command, into a fresh output."""
+    commands = [{"command": step["command"], "argv": step["argv"], "requires_approval": False}] if step else None
     return core.diagnostic(
         TOOL,
         "INPUT",
@@ -126,6 +128,7 @@ def _preparation():
             "--result and the saved --time-selection to data plan."
         ),
         requires_approval=False,
+        fix_commands=commands,
     )
 
 
@@ -152,7 +155,10 @@ def publish(data, *, stage=None, error=None):
         for message in response.data.get("errors", ()):
             response.diagnostics.append(diagnostic(CommandError(message)))
     if stage == "needs_preparation":
-        response.diagnostics.append(_preparation())
+        plan = next((step for step in response.next_steps if step["argv"][1:4] == ["data", "temporal", "plan"]), None)
+        if plan:
+            response.next_steps.remove(plan)
+        response.diagnostics.append(_preparation(plan))
     failed = error is not None or stage in {"blocked", "failed", "partial", "error"}
     if failed and not any(item["severity"] == "error" for item in response.diagnostics):
         response.diagnostics.append(
@@ -174,7 +180,9 @@ def _settle(response):
     if not response.next_steps or not any(item["severity"] == "error" for item in response.diagnostics):
         return
     primary = core.primary_error(response.diagnostics)
-    if primary["category"] != "INTERNAL" and "fix_commands" not in primary and primary["origin"] == TOOL:
+    # A diagnostic that states its own recovery keeps it; recovered steps never replace or extend it.
+    owned = "fix" in primary or "fix_commands" in primary
+    if primary["category"] != "INTERNAL" and not owned and primary["origin"] == TOOL:
         primary["fix_commands"] = [
             {key: step[key] for key in ("command", "argv", "requires_approval")} for step in response.next_steps
         ]

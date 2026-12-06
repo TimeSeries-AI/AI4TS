@@ -10,7 +10,7 @@ import copy
 import numpy as np
 
 from ..contracts import entries
-from ..contracts.entries import blocked, require
+from ..contracts.entries import PlanNotReady, blocked, require
 from ..contracts.fingerprints import content_sha256
 from ..contracts.limits import MAX_ANALYSIS_CSV_BYTES
 from ..metadata.feature_semantics import prepare_feature_semantics
@@ -430,8 +430,10 @@ def validate_analysis_plan(plan, csv_path):
     dict
         Original validated plan.
     """
-    if not isinstance(plan, dict) or plan.get("schema") != SCHEMA or plan.get("status") != "ready":
+    if not isinstance(plan, dict) or plan.get("schema") != SCHEMA:
         raise ValueError("A ready supported analysis plan is required")
+    if plan.get("status") != "ready":
+        raise PlanNotReady(plan, "analysis")
     rebuilt = create_analysis_plan(csv_path, **plan["request"])
     if rebuilt != plan:
         raise ValueError("Analysis source, roles, scope, parameters or identity changed; generate a new plan")

@@ -76,8 +76,6 @@ def next_steps(result, command):
         args = [*command[:-1], "inspect", "--result", result["result"]]
     elif result.get("analysis") and command == ["analyze", "run"] and result["status"] != "failed":
         args = ["analyze", "inspect", "--analysis", result["analysis"]]
-    elif result["status"] == "failed" and command:
-        steps.append(join(["ai4ts-cli", *command, "--help"]))
     if args:
         steps.append(join(["ai4ts-cli", *args, "--json"]))
     return steps

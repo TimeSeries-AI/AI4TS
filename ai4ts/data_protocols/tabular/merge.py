@@ -11,7 +11,7 @@ import json
 import numpy as np
 
 from ..contracts import entries
-from ..contracts.entries import blocked, entry
+from ..contracts.entries import PlanNotReady, blocked, entry
 from ..contracts.fingerprints import content_sha256
 from ..contracts.limits import (
     MAX_MERGE_SOURCES,
@@ -378,8 +378,10 @@ def validate_merge_plan(plan, *, snapshots=None, verify=False):
         The validated unchanged plan.
     """
     remedy = "Run ai4ts-cli data merge plan with the verified sources and confirmed settings."
-    if plan.get("schema") != PLAN_SCHEMA or plan.get("status") != "ready":
+    if plan.get("schema") != PLAN_SCHEMA:
         raise ValueError(f"Merge plan/source/parent/implementation changed. {remedy}")
+    if plan.get("status") != "ready":
+        raise PlanNotReady(plan, "merge")
     identity = preparation_plan_identity(plan, MERGE_SEMANTICS, MERGE_RESULT_VERSIONS, remedy, verify)
     if _create(**plan["request"], snapshots=snapshots, _identity=identity) != plan:
         raise ValueError(f"Merge plan/source/parent/implementation changed. {remedy}")

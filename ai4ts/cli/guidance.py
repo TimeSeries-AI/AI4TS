@@ -1,7 +1,7 @@
 """CLI remedies for diagnostics shared with Python callers and signed artifacts."""
 
 from pathlib import Path
-from shlex import join, quote
+from shlex import join, quote, split
 
 # The library messages remain stable so saved plans and verification digests are unchanged.
 REMEDIES = {
@@ -258,7 +258,9 @@ def temporal_preparation(step, params):
             elif key == "drop_columns":
                 value = ",".join(value)
             args.extend(["--" + key.replace("_", "-"), value])
-    return join([*args, "--output", "NEW_TEMPORAL_PLAN_DIR", "--json"])
+    from .answers import beside
+
+    return join([*args, "--output", beside(params, "temporal-plan"), "--json"])
 
 
 def presentation(result, params, *, summary=False):
@@ -289,9 +291,13 @@ def presentation(result, params, *, summary=False):
     if summary and result.get("next_step"):
         step = temporal_preparation(result["next_step"], params)
         if isinstance(step, str):
+            planned = split(step)[split(step).index("--output") + 1]
             shown["next_steps"] = [
                 step,
-                "ai4ts-cli data temporal run --input SOURCE_CSV --plan NEW_TEMPORAL_PLAN_DIR/plan.json --output NEW_RESULT_DIR --json",
+                (
+                    f"ai4ts-cli data temporal run --input SOURCE_CSV --plan {quote(planned + '/plan.json')} "
+                    "--output NEW_RESULT_DIR --json"
+                ),
                 "ai4ts-cli data inspect --result NEW_RESULT_DIR --json",
                 "After verification, pass --result NEW_RESULT_DIR and the saved --time-selection to data plan.",
             ]

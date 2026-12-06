@@ -14,7 +14,7 @@ import pandas as pd
 from ..contracts import entries
 from ..contracts.csv_records import csv_header as csv_header
 from ..contracts.csv_records import csv_records as csv_records
-from ..contracts.entries import blocked, pending, require
+from ..contracts.entries import PlanNotReady, blocked, pending, require
 from ..contracts.fingerprints import content_sha256 as content_sha256
 from ..contracts.limits import (
     MAX_CSV_BYTES,
@@ -532,13 +532,10 @@ def create_ingestion_plan(
 
 def validate_ingestion_plan(plan, csv_path):
     """Recompute a ready plan from the actual source; a hash alone is insufficient."""
-    if (
-        not isinstance(plan, dict)
-        or type(plan.get("version")) is not int
-        or plan["version"] not in (1, 2)
-        or plan.get("status") != "ready"
-    ):
+    if not isinstance(plan, dict) or type(plan.get("version")) is not int or plan["version"] not in (1, 2):
         raise ValueError("Plan must be a supported ready plan with no unresolved semantics")
+    if plan.get("status") != "ready":
+        raise PlanNotReady(plan, "preparation")
     data = {k: v for k, v in plan.items() if k not in ("sha256", "execution_identity")}
     if plan.get("sha256") != content_sha256(data):
         raise ValueError("Plan content fingerprint mismatch")

@@ -10,16 +10,27 @@ from .json_output import JsonCommandGroup, emit_json_result, json_option, record
 from .source_account import describe_csv, describe_result
 
 
-def _read_readings(path):
-    if path is None:
-        return None
+def _read_readings(path, pairs=()):
+    """Value readings from --readings FILE and repeated --reading COLUMN RULE; a column named twice is refused."""
     import json
 
-    with open(path, encoding="utf-8") as stream:
-        value = json.load(stream)
-    if not isinstance(value, dict):
-        raise TypeError("--readings must be a JSON object mapping each column to its reading")
-    return value
+    value = {}
+    if path is not None:
+        with open(path, encoding="utf-8") as stream:
+            value = json.load(stream)
+        if not isinstance(value, dict):
+            raise TypeError("--readings must be a JSON object mapping each column to its reading")
+    for column, text in pairs:
+        if column in value:
+            raise click.UsageError(f"Column {column!r} has more than one reading in --reading and --readings.")
+        try:
+            rule = json.loads(text)
+        except ValueError as error:
+            raise click.BadParameter(f"The rule of {column!r} is not JSON: {error}.", param_hint="--reading") from error
+        if not isinstance(rule, dict):
+            raise click.BadParameter(f"The rule of {column!r} must be a JSON object.", param_hint="--reading")
+        value[column] = rule
+    return value or None
 
 
 @click.group(name="temporal", cls=JsonCommandGroup, help="Explicit physical-time preparation; no imputation or models")
@@ -47,6 +58,14 @@ def temporal():
     type=click.Path(exists=True, dir_okay=False),
     help="JSON mapping of column to value reading: missing, thousands, decimal or boolean",
 )
+@click.option(
+    "--reading",
+    "reading",
+    type=(str, str),
+    multiple=True,
+    metavar="COLUMN RULE",
+    help="Value reading of COLUMN as a JSON rule with missing, thousands, decimal or boolean; repeatable",
+)
 @click.option("--timezone", help="IANA timezone for naive timestamps and date parts")
 @click.option("--timestamp", help="Output column name (defaults to the existing timestamp column or 'timestamp')")
 @click.option("--output", required=True, type=click.Path())
@@ -60,12 +79,16 @@ def compose(
     timestamp_format,
     epoch_unit,
     readings,
+    reading,
     timezone,
     timestamp,
     output,
 ):
     def action():
         from ai4ts.data_protocols.preparation.composition import compose_sources
+
+        # Both reading options are checked before any source is read.
+        readings_by_column = _read_readings(readings, reading)
 
         parts = [part.strip() for part in date_parts.split(",")] if date_parts is not None else None
         value = compose_sources(
@@ -83,7 +106,7 @@ def compose(
                 **({"epoch_unit": epoch_unit} if epoch_unit is not None else {}),
             }
             or None,
-            value_readings_by_column=_read_readings(readings),
+            value_readings_by_column=readings_by_column,
         )
         return describe_result(value)
 

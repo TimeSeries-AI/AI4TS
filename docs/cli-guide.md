@@ -211,6 +211,15 @@ pass it to `data compose`:
 ai4ts-cli data compose --input sales.csv --timestamp-column clock --readings readings.json --output composed
 ```
 
+Or give one column's reading on the command line with the repeatable two-value option
+`--reading COLUMN RULE`, where `RULE` is the same JSON object. A column named twice, in
+either option, is refused before any source is read. A reading question's choices carry
+this option, so answering one runs `data compose` again into a fresh output:
+
+```sh
+ai4ts-cli data compose --input sales.csv --timestamp-column clock --reading load '{"missing": ["-"]}' --output composed-2
+```
+
 The result stores the readings and replays them on `data inspect --result`. A cell
 that fits neither its column's reading nor a declared missing value is refused.
 Each column in the account also states the `origin` of its role: `declared`,

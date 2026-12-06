@@ -540,6 +540,51 @@
       },
       "since": "unreleased",
       "module": "ai4ts/data_protocols/tabular/merge.py"
+    },
+    "PLAN_NOT_READY": {
+      "form": "diagnostic",
+      "category": "STATE",
+      "definition": "A saved plan that is not ready was given to a command that consumes plans.",
+      "protects": "Only a plan whose declarations are all resolved, and which has no errors, runs.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "open": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "object"
+            }
+          },
+          "open_total": {
+            "type": "integer"
+          },
+          "texts": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "string"
+            }
+          },
+          "texts_total": {
+            "type": "integer"
+          }
+        }
+      },
+      "fixes": [
+        {
+          "when": "the plan is an unconfirmed draft",
+          "requires_approval": false
+        }
+      ],
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/contracts/entries.py"
     }
   }
 }

@@ -2,6 +2,7 @@
 
 import json
 import warnings
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -89,7 +90,6 @@ def test_terminal_summary_and_piped_json(monkeypatch):
 
 
 def test_temporal_preparation_suggests_an_executable_plan_command(tmp_path):
-    from shlex import split
 
     source = tmp_path / "source with spaces.csv"
     source.write_text("time,x\n2024-01-01T00:00:00Z,1\n2024-01-01T00:02:00Z,2\n2024-01-01T00:03:00Z,3\n")
@@ -127,9 +127,10 @@ def test_temporal_preparation_suggests_an_executable_plan_command(tmp_path):
     assert response["status"] == "error"
     assert response["diagnostics"][0]["reason"] == "TIME_GRID_PREPARATION_REQUIRED"
     assert response["data"]["status"] == "needs_preparation"
-    command = split(response["data"]["notes"][0]["text"])[1:]
-    assert command[:3] == ["data", "temporal", "plan"]
-    command[command.index("NEW_TEMPORAL_PLAN_DIR")] = str(tmp_path / "temporal")
+    (step,) = response["diagnostics"][0]["fix_commands"]
+    assert step["requires_approval"] is False and step["argv"][1:4] == ["data", "temporal", "plan"]
+    command = step["argv"][1:]
+    assert not Path(command[command.index("--output") + 1]).exists()
     retry = runner.invoke(cli, command)
     assert retry.exit_code == 0, retry.output
     assert json.loads(retry.stdout)["data"]["status"] == "ready"
