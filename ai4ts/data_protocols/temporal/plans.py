@@ -9,6 +9,7 @@ import copy
 
 import pandas as pd
 
+from ..contracts.entries import blocked
 from ..contracts.fingerprints import content_sha256
 from ..contracts.limits import (
     MAX_CONTRIBUTION_REFERENCES,
@@ -257,13 +258,14 @@ def create_temporal_plan(
                 + len(source.columns)
                 + 4
             )
-            enforce_limit(total, LIMITS["output_rows"], "Temporal output", "rows", grid_remedy)
+            enforce_limit(total, LIMITS["output_rows"], "Temporal output", "rows", grid_remedy, budget="output_rows")
             enforce_limit(
                 total * len(roles["feature_cols"]),
                 LIMITS["feature_cells"],
                 "Temporal feature output",
                 "cells",
                 grid_remedy,
+                budget="feature_cells",
             )
             enforce_limit(
                 refs,
@@ -271,14 +273,23 @@ def create_temporal_plan(
                 "Temporal contributions",
                 "references",
                 REDUCE_TRANSFORM,
+                budget="contribution_references",
             )
-            enforce_limit(total * len(output_columns), MAX_SOURCE_CELLS, "Temporal output", "cells", grid_remedy)
+            enforce_limit(
+                total * len(output_columns),
+                MAX_SOURCE_CELLS,
+                "Temporal output",
+                "cells",
+                grid_remedy,
+                budget="source_cells",
+            )
             enforce_limit(
                 estimated_bytes,
                 MAX_DERIVED_CSV_BYTES,
                 "Estimated temporal output",
                 "bytes",
                 REDUCE_TRANSFORM,
+                budget="output_bytes",
             )
             boundary = boundaries.get(str(entity))
             if (
@@ -364,7 +375,7 @@ def create_temporal_plan(
     except Clarification as error:
         plan["unresolved"] = [str(error)]
     except (ValueError, TypeError, KeyError, OSError, OverflowError) as error:
-        plan.update(status="blocked", errors=[str(error)])
+        blocked(plan, error)
     plan["sha256"] = content_sha256(plan)
     return plan
 

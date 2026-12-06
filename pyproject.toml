@@ -60,7 +60,7 @@ exclude = [
 ]
 
 [tool.setuptools.package-data]
-"ai4ts.utils" = ["reasons.json", "reasons.lock.json"]
+"ai4ts" = ["reasons.json", "reasons.lock.json"]
 
 [tool.setuptools.dynamic]
 version = { attr = "ai4ts.version.__version__" }

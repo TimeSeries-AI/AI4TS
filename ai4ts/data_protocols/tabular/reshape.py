@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from ..contracts.entries import blocked, entry
 from ..contracts.fingerprints import content_sha256
 from ..contracts.limits import (
     MAX_CONTRIBUTION_REFERENCES,
@@ -209,15 +210,25 @@ def create_reshape_plan(
             key = (entity, times[index])
             keys.setdefault(key, {}).setdefault(variable, []).append(int(index))
         count, width = len(keys), len(variables)
-        enforce_limit(count, LIMITS["output_rows"], "Wide output", "rows", REDUCE_TRANSFORM)
-        enforce_limit(count * width, LIMITS["feature_cells"], "Wide feature output", "cells", REDUCE_TRANSFORM)
-        enforce_limit(count * len(columns), MAX_SOURCE_CELLS, "Wide output", "cells", REDUCE_TRANSFORM)
+        enforce_limit(count, LIMITS["output_rows"], "Wide output", "rows", REDUCE_TRANSFORM, budget="output_rows")
+        enforce_limit(
+            count * width,
+            LIMITS["feature_cells"],
+            "Wide feature output",
+            "cells",
+            REDUCE_TRANSFORM,
+            budget="feature_cells",
+        )
+        enforce_limit(
+            count * len(columns), MAX_SOURCE_CELLS, "Wide output", "cells", REDUCE_TRANSFORM, budget="source_cells"
+        )
         enforce_limit(
             int(selected.sum()),
             LIMITS["contribution_references"],
             "Wide contributions",
             "references",
             REDUCE_TRANSFORM,
+            budget="contribution_references",
         )
         rows, discarded = [], []
         missing, present, finite = 0, 0, 0
@@ -249,7 +260,7 @@ def create_reshape_plan(
         for row in rows:
             byte_bound += 3 * len(columns) + 1 + 40 + width * 26
             byte_bound += 2 * (len(row["entity"].encode()) + sum(len(v.encode()) for v in row["metadata"].values())) + 8
-        enforce_limit(byte_bound, MAX_CSV_BYTES, "Estimated wide output", "bytes", REDUCE_TRANSFORM)
+        enforce_limit(byte_bound, MAX_CSV_BYTES, "Estimated wide output", "bytes", REDUCE_TRANSFORM, budget="csv_bytes")
         request = {
             "roles": roles,
             "variables": list(variables),
@@ -298,18 +309,26 @@ def create_reshape_plan(
     except Clarification as error:
         plan.update(status="needs_clarification", unresolved=[str(error)])
     except (ValueError, TypeError, KeyError, OSError, OverflowError) as error:
-        plan.update(status="blocked", errors=[str(error)])
+        blocked(plan, error)
     plan["sha256"] = content_sha256(plan)
     # The exact CLI serialization must fit the declaration reader as well as the CSV.
     plan_bytes = len((json.dumps(plan, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode())
     try:
-        enforce_limit(plan_bytes, MAX_PLAN_BYTES, "Reshape plan declaration", "bytes", REDUCE_TRANSFORM)
+        enforce_limit(
+            plan_bytes,
+            MAX_PLAN_BYTES,
+            "Reshape plan declaration",
+            "bytes",
+            REDUCE_TRANSFORM,
+            budget="declaration_bytes",
+        )
     except ValueError as error:
         plan = dict(
             schema=PLAN_SCHEMA,
             status="blocked",
             unresolved=[],
             errors=[str(error)],
+            **entry(error),
             limits=dict(LIMITS, declaration_bytes=MAX_PLAN_BYTES),
             budget=plan["budget"],
             source={"sha256": plan.get("source", {}).get("sha256")},

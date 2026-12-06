@@ -9,6 +9,7 @@ import copy
 
 import numpy as np
 
+from ..contracts.entries import blocked
 from ..contracts.fingerprints import content_sha256
 from ..contracts.limits import MAX_ANALYSIS_CSV_BYTES
 from ..metadata.feature_semantics import prepare_feature_semantics
@@ -344,7 +345,7 @@ def create_analysis_plan(
             raise ValueError("Source changed while planning")
         plan["status"] = "needs_clarification" if plan["unresolved"] else "ready"
     except (ValueError, TypeError, KeyError, OSError, OverflowError) as error:
-        plan.update(status="blocked", errors=[str(error)])
+        blocked(plan, error)
     return _seal(plan)
 
 

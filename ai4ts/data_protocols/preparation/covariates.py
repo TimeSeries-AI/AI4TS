@@ -232,6 +232,7 @@ def _prepare_frames(
             "Generated future grid",
             "cells",
             "Use a shorter forecast horizon or process smaller groups of entities",
+            budget="source_cells",
         )
         future = origins.index.repeat(n_pred_steps).to_frame(index=False)
 

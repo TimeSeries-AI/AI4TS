@@ -39,6 +39,7 @@ def declaration(value):
             "JSON declaration",
             "bytes",
             "Use a smaller plan or remove unnecessary declaration fields",
+            budget="declaration_bytes",
         )
         value = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(value, dict):

@@ -141,7 +141,9 @@ def _compose(
             raise ValueError(f"Duplicate source CSV: {path}")
         seen.add(path)
         total_bytes += path.stat().st_size
-        enforce_limit(total_bytes, MAX_CSV_BYTES, "Combined composition input", "bytes", REDUCE_SOURCE)
+        enforce_limit(
+            total_bytes, MAX_CSV_BYTES, "Combined composition input", "bytes", REDUCE_SOURCE, budget="csv_bytes"
+        )
         digest = file_sha256(path)
         with path.open(encoding="utf-8-sig", newline="") as stream:
             reader = csv.reader(stream, strict=True)
@@ -188,6 +190,7 @@ def _compose(
                     "Composition output",
                     "cells",
                     REDUCE_SOURCE,
+                    budget="source_cells",
                 )
                 try:
                     for index, rule in read_at.items():
@@ -292,7 +295,7 @@ def compose_sources(
                 timestamp_rule=timestamp_rule,
                 value_readings_by_column=value_readings_by_column,
             )
-        enforce_limit(data.stat().st_size, MAX_CSV_BYTES, "Composed CSV", "bytes", REDUCE_SOURCE)
+        enforce_limit(data.stat().st_size, MAX_CSV_BYTES, "Composed CSV", "bytes", REDUCE_SOURCE, budget="csv_bytes")
         result["derived_sha256"] = file_sha256(data)
         write_json(manifest, result)
         enforce_limit(
@@ -301,6 +304,7 @@ def compose_sources(
             "Composition manifest",
             "bytes",
             "Use fewer input CSVs",
+            budget="declaration_bytes",
         )
         root.mkdir()
         data.rename(root / data.name)
@@ -330,7 +334,7 @@ def _response(result, root):
 
 def verify_composition(root, data, saved):
     """Recompute the timestamp and row map against the original CSV files."""
-    enforce_limit(data.stat().st_size, MAX_CSV_BYTES, "Composed CSV", "bytes", REDUCE_SOURCE)
+    enforce_limit(data.stat().st_size, MAX_CSV_BYTES, "Composed CSV", "bytes", REDUCE_SOURCE, budget="csv_bytes")
     digest = file_sha256(data)
     if digest != saved["derived_sha256"]:
         raise ValueError("Composition output hash differs")

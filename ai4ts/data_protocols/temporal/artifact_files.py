@@ -30,7 +30,9 @@ def _read(root, name):
             raise ValueError("Artifact symlinks are unsupported")
     if not path.is_file() or not path.resolve().is_relative_to(root.resolve()):
         raise ValueError("Missing or unsafe artifact")
-    enforce_limit(path.stat().st_size, MAX_ARTIFACT_BYTES, f"Artifact {name}", "bytes", REDUCE_TRANSFORM)
+    enforce_limit(
+        path.stat().st_size, MAX_ARTIFACT_BYTES, f"Artifact {name}", "bytes", REDUCE_TRANSFORM, budget="artifact_bytes"
+    )
     return path
 
 

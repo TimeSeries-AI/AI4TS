@@ -10,6 +10,7 @@ import json
 
 import numpy as np
 
+from ..contracts.entries import blocked, entry
 from ..contracts.fingerprints import content_sha256
 from ..contracts.limits import (
     MAX_MERGE_SOURCES,
@@ -74,13 +75,21 @@ def _create(
     try:
         if not isinstance(sources, list) or len(sources) < 2:
             raise ValueError("Declare at least two wide sources")
-        enforce_limit(len(sources), MAX_MERGE_SOURCES, "Merge input", "sources", "Use fewer sources per merge")
+        enforce_limit(
+            len(sources),
+            MAX_MERGE_SOURCES,
+            "Merge input",
+            "sources",
+            "Use fewer sources per merge",
+            budget="merge_sources",
+        )
         enforce_limit(
             len(json.dumps(request, allow_nan=False).encode()),
             LIMITS["declaration_bytes"],
             "Merge source declarations",
             "bytes",
             "Remove unnecessary fields or use fewer source declarations",
+            budget="declaration_bytes",
         )
         if preserve_split is not False:
             raise ValueError("Preserving input evaluation splits is unsupported; merge is unsplit")
@@ -159,9 +168,23 @@ def _create(
             for item in items:
                 keys.update(item["index"])
         count, width = len(keys), len(feature_sources)
-        enforce_limit(count, LIMITS["output_rows"], "Merge output", "rows", REDUCE_TRANSFORM)
-        enforce_limit(count * width, LIMITS["feature_cells"], "Merge feature output", "cells", REDUCE_TRANSFORM)
-        enforce_limit(count * len(columns), LIMITS["output_cells"], "Merge output", "cells", REDUCE_TRANSFORM)
+        enforce_limit(count, LIMITS["output_rows"], "Merge output", "rows", REDUCE_TRANSFORM, budget="output_rows")
+        enforce_limit(
+            count * width,
+            LIMITS["feature_cells"],
+            "Merge feature output",
+            "cells",
+            REDUCE_TRANSFORM,
+            budget="feature_cells",
+        )
+        enforce_limit(
+            count * len(columns),
+            LIMITS["output_cells"],
+            "Merge output",
+            "cells",
+            REDUCE_TRANSFORM,
+            budget="output_cells",
+        )
         entities = list(
             dict.fromkeys(e for item in [main, *(s for s in items if s is not main)] for e, _ in item["index"])
         )
@@ -186,13 +209,21 @@ def _create(
             "Merge cell contributions",
             "references",
             REDUCE_TRANSFORM,
+            budget="contribution_references",
         )
         byte_bound = 2 * sum(len(c.encode()) + 3 for c in columns)
         for entity, point in ordered:
             row = main["index"].get((entity, point))
             meta_bytes = sum(len(str(main["frame"].at[row, c]).encode()) for c in retained) if row is not None else 0
             byte_bound += 2 * (len(entity.encode()) + meta_bytes) + 48 + width * 26 + 3 * len(columns)
-        enforce_limit(byte_bound, LIMITS["output_bytes"], "Estimated merge output", "bytes", REDUCE_TRANSFORM)
+        enforce_limit(
+            byte_bound,
+            LIMITS["output_bytes"],
+            "Estimated merge output",
+            "bytes",
+            REDUCE_TRANSFORM,
+            budget="output_bytes",
+        )
         rows = [
             {"entity": e, "time_ns": t, "source_rows": {s["source_id"]: s["index"].get((e, t)) for s in items}}
             for e, t in ordered
@@ -255,17 +286,20 @@ def _create(
     except Clarification as error:
         result.update(status="needs_clarification", unresolved=[str(error)])
     except (ValueError, TypeError, KeyError, OSError, OverflowError) as error:
-        result.update(status="blocked", errors=[str(error)])
+        blocked(result, error)
     result["sha256"] = content_sha256(result)
     plan_bytes = len((json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode())
     try:
-        enforce_limit(plan_bytes, LIMITS["declaration_bytes"], "Merge plan", "bytes", REDUCE_TRANSFORM)
+        enforce_limit(
+            plan_bytes, LIMITS["declaration_bytes"], "Merge plan", "bytes", REDUCE_TRANSFORM, budget="declaration_bytes"
+        )
     except ValueError as error:
         result = dict(
             schema=PLAN_SCHEMA,
             status="blocked",
             unresolved=[],
             errors=[str(error)],
+            **entry(error),
             limits=dict(LIMITS),
             **identity,
         )

@@ -11,6 +11,7 @@ from collections import Counter
 import numpy as np
 import pandas as pd
 
+from ..contracts.entries import PlanBlocked, blocked
 from ..contracts.fingerprints import content_sha256
 from ..contracts.limits import REDUCE_TIME_INPUT, temporal_limit_remedy
 from ..preparation.ingestion_plans import COMPOSE_TIME_COMMAND, _inspect_csv, inspect_csv
@@ -231,7 +232,7 @@ def preview_time_basis(
             if grid_plan["status"] == "needs_clarification":
                 raise Clarification("; ".join(grid_plan["unresolved"]))
             if grid_plan["status"] != "ready":
-                raise ValueError("; ".join(grid_plan["errors"]))
+                raise PlanBlocked(grid_plan)
             value["grid"] = _grid_support(source, grid_plan)
         elif reducers or drop_columns or mode != "regularize":
             raise Clarification("Declare a target frequency for the candidate grid")
@@ -241,6 +242,6 @@ def preview_time_basis(
     except Clarification as error:
         value["unresolved"] = [str(error)]
     except (ValueError, TypeError, KeyError, OSError, OverflowError) as error:
-        value.update(status="blocked", errors=[str(error)])
+        blocked(value, error)
     value["sha256"] = content_sha256(value)
     return value

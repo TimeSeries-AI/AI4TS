@@ -91,6 +91,7 @@ def _parent_rows(items):
                     "Parent cell contributions",
                     "references",
                     REDUCE_TRANSFORM,
+                    budget="contribution_references",
                 )
         if len(values) != len(item["frame"]):
             raise ValueError("Parent lineage shape differs")
@@ -174,12 +175,20 @@ def _produce(_source, plan, root):
                     "Merge cell contributions",
                     "references",
                     REDUCE_TRANSFORM,
+                    budget="contribution_references",
                 )
                 record[feature] = format(float(value), ".17g") if np.isfinite(value) else ""
                 trace["cells"][feature] = cell
             writer.writerow(record)
             lineage.write(json.dumps(trace, ensure_ascii=False, allow_nan=False) + "\n")
-    enforce_limit((root / "data.csv").stat().st_size, LIMITS["output_bytes"], "Merge output", "bytes", REDUCE_TRANSFORM)
+    enforce_limit(
+        (root / "data.csv").stat().st_size,
+        LIMITS["output_bytes"],
+        "Merge output",
+        "bytes",
+        REDUCE_TRANSFORM,
+        budget="output_bytes",
+    )
     digest = file_sha256(root / "data.csv")
     semantics = prepare_feature_semantics(None, plan["roles"]["feature_cols"], digest, plan["feature_semantics"])
     write_json(root / "feature-semantics.json", semantics)
@@ -278,7 +287,9 @@ def _verify(root):
     order = {entity: i for i, entity in enumerate(entities)}
     keys = sorted(keys, key=lambda key: (order[key[0]], key[1]))
     data_path = _read(root, "data.csv")
-    enforce_limit(data_path.stat().st_size, LIMITS["output_bytes"], "Merged CSV", "bytes", REDUCE_TRANSFORM)
+    enforce_limit(
+        data_path.stat().st_size, LIMITS["output_bytes"], "Merged CSV", "bytes", REDUCE_TRANSFORM, budget="output_bytes"
+    )
     data = pd.read_csv(data_path, dtype=str, keep_default_na=False)
     _require(list(data.columns) == plan["columns"] and len(data) == len(keys), "Merged shape/order differs")
     digest = file_sha256(data_path)

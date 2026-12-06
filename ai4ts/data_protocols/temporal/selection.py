@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from ..contracts.entries import blocked
 from ..contracts.fingerprints import content_sha256
 from ..preparation.registry import file_sha256
 from .sources import Clarification, _duration, declaration
@@ -204,7 +205,7 @@ def create_time_selection_plan(csv_path, supplied, legacy_arguments, *, _descrip
     except Clarification as error:
         value.update(status="needs_clarification", unresolved=[str(error)])
     except (ValueError, TypeError, KeyError, OSError, OverflowError) as error:
-        value.update(status="blocked", errors=[str(error)])
+        blocked(value, error)
     value.pop("sha256", None)
     value["sha256"] = content_sha256(value)
     return value

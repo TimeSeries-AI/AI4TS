@@ -87,7 +87,14 @@ def _parents(sources):
             seen.add(str(ancestor))
             if _json(ancestor, "plan.json").get("schema") != "timeseries-reshape-plan-v1":
                 raise ValueError("Unsupported reshape ancestor")
-    enforce_limit(len(seen), 2 * MAX_MERGE_SOURCES, "Merge ancestry", "results", "Use fewer derived inputs")
+    enforce_limit(
+        len(seen),
+        2 * MAX_MERGE_SOURCES,
+        "Merge ancestry",
+        "results",
+        "Use fewer derived inputs",
+        budget="merge_ancestry",
+    )
 
 
 def _inputs(sources, snapshots=None):
@@ -112,8 +119,12 @@ def _inputs(sources, snapshots=None):
         frame, roles, facts, times = _source(path, roles, item.get("timezone"))
         total_bytes += facts["bytes"]
         total_cells += facts["rows"] * len(facts["columns"])
-        enforce_limit(total_bytes, LIMITS["input_bytes"], "Combined merge input", "bytes", REDUCE_SOURCE)
-        enforce_limit(total_cells, LIMITS["source_cells"], "Combined merge input", "cells", REDUCE_SOURCE)
+        enforce_limit(
+            total_bytes, LIMITS["input_bytes"], "Combined merge input", "bytes", REDUCE_SOURCE, budget="input_bytes"
+        )
+        enforce_limit(
+            total_cells, LIMITS["source_cells"], "Combined merge input", "cells", REDUCE_SOURCE, budget="source_cells"
+        )
         state = prepare_feature_semantics(
             item.get("feature_units"),
             roles["feature_cols"],

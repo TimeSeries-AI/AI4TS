@@ -138,7 +138,9 @@ def _preview(source, roles, task, parameters, split, temporal_result=None):
             remedy = temporal_limit_remedy(
                 f"Use a shorter window or select fewer input features. {SEPARATE_ENTITIES}", temporal_result
             )
-            enforce_limit(input_cells, MAX_WINDOW_CELLS, f"Prepared windows in {role}", "cells", remedy)
+            enforce_limit(
+                input_cells, MAX_WINDOW_CELLS, f"Prepared windows in {role}", "cells", remedy, budget="window_cells"
+            )
             if task not in INDEPENDENT + ("imputation",):
                 enforce_limit(
                     len(source) * length * features,
@@ -146,6 +148,7 @@ def _preview(source, roles, task, parameters, split, temporal_result=None):
                     f"Prepared window conservative bound in {role}",
                     "cells",
                     remedy,
+                    budget="window_cells",
                 )
         padding = 0 if task == "forecasting" else windows * length - sum(lengths)
         data = source.loc[source.index.isin(selected), roles["feature_cols"]]

@@ -13,6 +13,7 @@ import pandas as pd
 
 from ..contracts.csv_records import csv_header as csv_header
 from ..contracts.csv_records import csv_records as csv_records
+from ..contracts.entries import blocked
 from ..contracts.fingerprints import content_sha256 as content_sha256
 from ..contracts.limits import (
     MAX_CSV_BYTES,
@@ -119,13 +120,13 @@ def _inspect_csv(
     path = Path(csv_path)
     size = path.stat().st_size
     byte_limit = MAX_CSV_BYTES if max_bytes is None else min(MAX_CSV_BYTES, max_bytes)
-    enforce_limit(size, byte_limit, "CSV input", "bytes", REDUCE_SOURCE)
+    enforce_limit(size, byte_limit, "CSV input", "bytes", REDUCE_SOURCE, budget="csv_bytes")
     with path.open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.reader(stream)
         columns = csv_header(reader)
         n = 0
         for n, _ in enumerate(csv_records(reader, len(columns)), 1):
-            enforce_limit(n * len(columns), MAX_SOURCE_CELLS, "CSV source", "cells", cell_remedy)
+            enforce_limit(n * len(columns), MAX_SOURCE_CELLS, "CSV source", "cells", cell_remedy, budget="source_cells")
     if not n:
         raise ValueError("CSV must contain data")
     frame = pd.read_csv(path)
@@ -465,7 +466,7 @@ def create_ingestion_plan(
             status="ready",
         )
     except (ValueError, TypeError, KeyError, UnicodeError, pd.errors.ParserError) as error:
-        plan.update(status="blocked", errors=[str(error)])
+        blocked(plan, error)
     plan["sha256"] = content_sha256(plan)
     return plan
 

@@ -59,10 +59,12 @@ def check_forecast_budget(spans, length, horizon, stride, full, features, target
         return
     remedy = "Use a shorter window or select fewer input features"
     # With nonzero positions, changing the stride can move the first aligned start in either direction.
+    search = {"stride_search": "not_evaluated"}
     if not any(position for _, position in spans):
         low, high = stride + 1, max(n for n, _ in spans)
         if cells(high) > budget:
             remedy = f"No --window-stride fits this budget. {remedy}"
+            search = {"stride_search": "no_fit"}
         else:
             while low < high:
                 mid = (low + high) // 2
@@ -71,5 +73,14 @@ def check_forecast_budget(spans, length, horizon, stride, full, features, target
                 else:
                     low = mid + 1
             remedy = f"Use --window-stride {low}, a shorter window, or fewer input features"
+            search = {"stride_search": "found", "min_stride": low}
     remedy = temporal_limit_remedy(remedy, temporal_result)
-    enforce_limit(measured, budget, f"Prepared forecast windows ({role} role)", "cells", remedy)
+    enforce_limit(
+        measured,
+        budget,
+        f"Prepared forecast windows ({role} role)",
+        "cells",
+        remedy,
+        budget="forecast_window_cells",
+        search=search,
+    )

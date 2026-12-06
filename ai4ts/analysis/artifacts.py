@@ -299,10 +299,24 @@ def _execute(csv_path, plan, output_dir, expected_kind):
         from ai4ts.data_protocols.contracts.limits import MAX_ANALYSIS_CSV_BYTES, REDUCE_SOURCE, enforce_limit
 
         path = Path(csv_path)
-        enforce_limit(path.stat().st_size, MAX_ANALYSIS_CSV_BYTES, "Analysis input", "bytes", REDUCE_SOURCE)
+        enforce_limit(
+            path.stat().st_size,
+            MAX_ANALYSIS_CSV_BYTES,
+            "Analysis input",
+            "bytes",
+            REDUCE_SOURCE,
+            budget="analysis_csv_bytes",
+        )
         with path.open("rb") as stream:
             snapshot = stream.read(MAX_ANALYSIS_CSV_BYTES + 1)
-        enforce_limit(len(snapshot), MAX_ANALYSIS_CSV_BYTES, "Analysis snapshot", "bytes", REDUCE_SOURCE)
+        enforce_limit(
+            len(snapshot),
+            MAX_ANALYSIS_CSV_BYTES,
+            "Analysis snapshot",
+            "bytes",
+            REDUCE_SOURCE,
+            budget="analysis_csv_bytes",
+        )
         if hashlib.sha256(snapshot).hexdigest() != meta["source_sha256"]:
             raise ValueError("Source changed before snapshot")
         (output / "source.csv").write_bytes(snapshot)

@@ -1,0 +1,105 @@
+{
+  "origin": "ai4ts-cli",
+  "exceptions": {},
+  "reasons": {
+    "TIME_GRID_PREPARATION_REQUIRED": {
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "The plan needs the source on an explicit time grid, prepared by data temporal, before windows can be cut.",
+      "protects": "Windows are cut from a verified time grid, not from guessed gaps or cadences.",
+      "details": {
+        "type": "object",
+        "properties": {}
+      },
+      "since": "unreleased",
+      "module": "ai4ts/cli/agent_contract.py"
+    },
+    "DECISION_UNRESOLVED": {
+      "form": "question",
+      "definition": "Transitional: an open decision reported as text, until its producer gives it a specific reason.",
+      "details": {
+        "type": "object",
+        "properties": {}
+      },
+      "since": "unreleased",
+      "module": "ai4ts/cli/agent_contract.py"
+    },
+    "RESOURCE_LIMIT_EXCEEDED": {
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "An input or a planned output exceeds one of AI4TS's resource budgets.",
+      "protects": "Every operation stays within budgets that keep it reproducible on ordinary machines.",
+      "details": {
+        "type": "object",
+        "required": [
+          "limit",
+          "measured",
+          "maximum",
+          "unit"
+        ],
+        "properties": {
+          "limit": {
+            "type": "string",
+            "open": true,
+            "enum": [
+              "analysis_csv_bytes",
+              "artifact_bytes",
+              "contribution_references",
+              "csv_bytes",
+              "declaration_bytes",
+              "feature_cells",
+              "forecast_window_cells",
+              "input_bytes",
+              "merge_ancestry",
+              "merge_sources",
+              "output_bytes",
+              "output_cells",
+              "output_rows",
+              "source_cells",
+              "window_cells"
+            ]
+          },
+          "measured": {
+            "type": "integer"
+          },
+          "maximum": {
+            "type": "integer"
+          },
+          "unit": {
+            "type": "string",
+            "open": true,
+            "enum": [
+              "bytes",
+              "cells",
+              "references",
+              "results",
+              "rows",
+              "sources"
+            ]
+          },
+          "stride_search": {
+            "type": "string",
+            "open": true,
+            "enum": [
+              "found",
+              "no_fit",
+              "not_evaluated"
+            ]
+          },
+          "min_stride": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "fixes": [
+        {
+          "when": "the budget and the stride search select the remedy",
+          "requires_approval": true
+        }
+      ],
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/contracts/limits.py"
+    }
+  }
+}

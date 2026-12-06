@@ -172,7 +172,10 @@ def time_basis(**args):
             value.pop("sha256")
             value.update(notices)
             value["sha256"] = content_sha256(value)
-        budget_blocked = value["status"] == "blocked" and any("limit exceeded" in err for err in value["errors"])
+        budget_blocked = value["status"] == "blocked" and any(
+            entry.get("reason") == "RESOURCE_LIMIT_EXCEEDED" and "limit" in entry.get("details", {})
+            for entry in value.get("diagnostics", ())
+        )
         if summary_requested() and results["temporal_result"] and args["frequency"] and budget_blocked:
             retry = ["ai4ts-cli", "data", "time-basis", "--result", results["temporal_result"]]
             for flag in ("sample_id", "timestamp", "features", "label", "timezone"):
