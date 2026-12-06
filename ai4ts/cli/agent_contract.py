@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 
 import click
 
-from . import tsa_cli_core as core
+from ..utils import tsa_cli_core as core
 from .guidance import REMEDIES
 from .summaries import MAX_STDOUT_BYTES
 

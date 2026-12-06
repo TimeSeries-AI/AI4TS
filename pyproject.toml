@@ -59,6 +59,9 @@ exclude = [
     "requirements*",
 ]
 
+[tool.setuptools.package-data]
+"ai4ts.utils" = ["reasons.json", "reasons.lock.json"]
+
 [tool.setuptools.dynamic]
 version = { attr = "ai4ts.version.__version__" }
 readme = { file = "README.md", content-type = "text/markdown" }

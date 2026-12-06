@@ -1,0 +1,28 @@
+{
+  "origin": "ai4ts-cli",
+  "exceptions": {},
+  "reasons": {
+    "TIME_GRID_PREPARATION_REQUIRED": {
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "The plan needs the source on an explicit time grid, prepared by data temporal, before windows can be cut.",
+      "protects": "Windows are cut from a verified time grid, not from guessed gaps or cadences.",
+      "details": {
+        "type": "object",
+        "properties": {}
+      },
+      "since": "unreleased",
+      "module": "ai4ts/cli/agent_contract.py"
+    },
+    "DECISION_UNRESOLVED": {
+      "form": "question",
+      "definition": "Transitional: an open decision reported as text, until its producer gives it a specific reason.",
+      "details": {
+        "type": "object",
+        "properties": {}
+      },
+      "since": "unreleased",
+      "module": "ai4ts/cli/agent_contract.py"
+    }
+  }
+}
