@@ -293,3 +293,52 @@ def test_the_open_entries_of_a_legacy_plan_fit_the_details_limit():
     assert check(build("ai4ts-cli", "test", diagnostics=[refusal])) == []
     texts = refusal["details"]["texts"]
     assert texts and all(text == "é" * 300 for text in texts) and refusal["details"]["texts_total"] == 10
+
+    sealed = {"status": "needs_clarification", "sha256": "a" * 64, "questions": [
+        {"origin": "ai4ts-cli", "reason": "VALUE_READING_UNDECLARED", "question": "?", "why": "!",
+         "details": {"column": column}} for column in ("load", "flow")
+    ]}  # fmt: skip
+    details = from_error(PlanNotReady(sealed, "ingestion"), "ai4ts-cli")["details"]
+    assert details["plan_sha256"] == "a" * 64
+    assert [item["details"]["column"] for item in details["open"]] == ["load", "flow"]
+
+
+def test_an_answer_in_another_command_keeps_the_declared_entity(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    path = tmp_path / "entities.csv"
+    path.write_text("id,when,x\n" + "".join(f"{e},0{m}/0{m}/2024 12:00,{m}\n" for e in "ab" for m in range(1, 7)))
+    code, response = invoke(tmp_path, "data", "inspect", path, "--sample-id", "id")
+    (question,) = response["questions"]
+    choice = next(item for item in question["choices"] if item["value"] == {"format": "%d/%m/%Y %H:%M"})
+    assert choice["argv"][choice["argv"].index("--sample-id") + 1] == "id"
+    code, response = run(tmp_path, choice["argv"])
+    (zone,) = response["questions"]
+    code, response = run(tmp_path, zone["answer"]["argv"], "--timezone", "UTC")
+    assert code == 0 and response["status"] == "ok" and response["questions"] == []
+    receipt = json.loads((Path(response["data"]["result"]) / "result.json").read_text())
+    assert receipt["sample_id_col"] == "id"
+
+
+def test_a_compose_answer_without_a_time_source_is_user_guided(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    path = tmp_path / "values.csv"
+    path.write_text("when,load\n" + "".join(f"2024-01-02T{h:02}:00Z,{'-' if h == 1 else h}\n" for h in range(6)))
+    _, response = invoke(tmp_path, "data", "inspect", path)
+    reading = next(item for item in response["questions"] if item["reason"] == "VALUE_READING_UNDECLARED")
+    assert all("argv" not in item for item in reading["choices"]) and "answer" not in reading
+    _, response = invoke(tmp_path, "data", "inspect", path, "--timestamp", "when")
+    reading = next(item for item in response["questions"] if item["reason"] == "VALUE_READING_UNDECLARED")
+    argv = next(item["argv"] for item in reading["choices"] if "argv" in item)
+    assert argv[argv.index("--timestamp-column") + 1] == "when"
+
+
+def test_an_inline_reading_is_replaced_whole():
+    from ai4ts.cli.answers import _without
+
+    compose = cli.commands["data"].commands["compose"]
+    for argv in (["--reading=load", "A"], ["--reading", "load", "A"]):
+        assert _without([*argv, "--reading=flow", "B", "--json"], compose, {"reading": ["load", "C"]}) == [
+            "--reading=flow",
+            "B",
+            "--json",
+        ]

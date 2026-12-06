@@ -241,7 +241,7 @@ Use a new plan for a new method, data interval, model or computation budget.
 
 Python callers can use `ai4ts.analysis.diagnose`, `compare_baselines`,
 `inspect_analysis` and `available_methods`; plans come from the same CLI/shared
-analysis-plan API. For `run`, success, partial results, and failure return exit
-codes 0, 2, and 1 respectively. For `plan`, ready, needs clarification, and
-blocked return the same codes. A successful inspection exits 0 and preserves the
-recorded analysis outcome.
+analysis-plan API. For `run`, success exits 0, and partial results and failure
+exit 1. For `plan`, ready and needs clarification exit 0, and blocked exits 1.
+Invalid command lines exit 2. Read `status`, not only the exit code. A successful
+inspection exits 0 and preserves the recorded analysis outcome.

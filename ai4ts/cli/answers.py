@@ -21,6 +21,13 @@ RUN = {"compose": ("data", "compose"), "reshape plan": ("data", "reshape", "plan
 RUN_INPUT = {"compose": "sources", "reshape plan": "input_path"}
 RUN_OUTPUT = {"compose": "composed", "reshape plan": "reshape-plan"}
 INPUTS = ("input_path", "sources", "file")
+# Declarations of the asking command carried into another command, by the target's parameter of the same meaning.
+CARRY = {
+    "compose": {"sample_id": "sample_id", "timezone": "timezone", "timestamp": "timestamp_column"},
+    "reshape plan": {"sample_id": "sample_id", "timezone": "timezone", "timestamp": "timestamp"},
+}
+# The target cannot run without one of these: compose needs a time source.
+NEEDS = {"compose": ("date_parts", "timestamp_column")}
 OUTPUTS = ("output", "output_path", "record_output")
 
 
@@ -96,14 +103,17 @@ def _without(argv, command, names):
     kept, index = [], 0
     while index < len(argv):
         token = argv[index]
-        name = token.split("=", 1)[0]
+        name, inline, first = token.partition("=")
         if token == "--":
             kept += argv[index:]
             break
-        width = 1 if "=" in token else 1 + widths.get(name, 0)
-        if name in widths and (name not in only or argv[index + 1 : index + 2] == [only[name]]):
-            index += width
-            continue
+        if name in widths:
+            # `--opt=A B` holds the first value inline and the others after it; `--opt A B` holds them all after it.
+            width = widths[name] if inline else 1 + widths[name]
+            values = [first, *argv[index + 1 : index + width]] if inline else argv[index + 1 : index + width]
+            if name not in only or values[:1] == [only[name]]:
+                index += max(width, 1)
+                continue
         kept.append(token)
         index += 1
     return kept
@@ -144,14 +154,29 @@ def _run(ctx, argv, name, settings):
         raise Unresolved("source")
     option = _flag(_param(target, RUN_INPUT[name]))
     sources = [source] if isinstance(source, (str, Path)) else list(source)
+    # Declarations already made stay made, unless the answer itself sets them (a choice may set a time source).
+    carried = {
+        mapped: ctx.params[asked]
+        for asked, mapped in CARRY.get(name, {}).items()
+        if ctx.params.get(asked)
+        and mapped not in settings
+        and not (mapped in NEEDS.get(name, ()) and _sets_any(name, settings))
+    }
+    if NEEDS.get(name) and not _sets_any(name, {**settings, **carried}):
+        raise Unresolved("time source")
     return target, [
         TOOL,
         *RUN[name],
         *(part for item in sources for part in (option, str(item))),
         _flag(_param(target, "output")),
         beside(ctx.params, RUN_OUTPUT[name]),
+        *(part for key, value in carried.items() for part in (_flag(_param(target, key)), str(value))),
         "--json",
     ]
+
+
+def _sets_any(name, settings):
+    return any(key in settings for key in NEEDS.get(name, ()))
 
 
 def _with(base, extra):

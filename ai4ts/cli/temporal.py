@@ -112,7 +112,7 @@ def compose(
                 value_readings_by_column=readings_by_column,
             )
         except Clarification as error:
-            # Nothing was written; the decision is asked, never refused.
+            # No result is published (a missing parent of --output may exist, as after any refusal); it is asked.
             return {"status": "needs_clarification", "unresolved": [str(error)], "errors": [], **asked(error)}
         return describe_result(value)
 

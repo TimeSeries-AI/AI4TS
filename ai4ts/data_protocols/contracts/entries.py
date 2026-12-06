@@ -89,10 +89,12 @@ def open_entries(plan):
     entries = [*(plan.get("diagnostics") or ()), *(plan.get("questions") or ())]
     shown = [
         {"form": "question" if "question" in item else "diagnostic"}
-        | {key: item[key] for key in ("origin", "category", "reason", "target") if key in item}
+        | {key: item[key] for key in ("origin", "category", "reason", "target", "details") if key in item}
         for item in entries
     ]
     details = {"status": plan.get("status"), "open": _within(shown), "open_total": len(entries)}
+    if isinstance(plan.get("sha256"), str):
+        details["plan_sha256"] = plan["sha256"]  # the plan's own seal: its full entries are in that plan
     if not entries:
         texts = [str(text) for text in (*(plan.get("errors") or ()), *(plan.get("unresolved") or ()))]
         details.update(texts=_within(texts), texts_total=len(texts))
