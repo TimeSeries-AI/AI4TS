@@ -11,7 +11,7 @@ from collections import Counter
 import numpy as np
 import pandas as pd
 
-from ..contracts.entries import PlanBlocked, blocked
+from ..contracts.entries import PlanBlocked, asked, blocked
 from ..contracts.fingerprints import content_sha256
 from ..contracts.limits import REDUCE_TIME_INPUT, temporal_limit_remedy
 from ..preparation.ingestion_plans import COMPOSE_TIME_COMMAND, _inspect_csv, inspect_csv
@@ -163,13 +163,23 @@ def preview_time_basis(
             if _description is not None:
                 _description["column_account"] = account
             if account["questions"]:
-                raise Clarification(" ".join(account["questions"]))
+                raise Clarification(" ".join(account["questions"]), questions=account["decisions"])
         if not roles or not roles.get("feature_cols"):
             raise Clarification(
-                f"Confirm entity, timestamp and ordered feature roles or use {COMPOSE_TIME_COMMAND} for date parts"
+                f"Confirm entity, timestamp and ordered feature roles or use {COMPOSE_TIME_COMMAND} for date parts",
+                reason="ROLES_UNDECLARED",
+                why="Roles decide which columns are measurements, which identify series and which is the clock.",
+                target="--features",
+                answer={"supply": "features", "value_type": "string"},
             )
         if not roles.get("timestamp_col"):
-            raise Clarification(f"Confirm a physical timestamp column or use {COMPOSE_TIME_COMMAND} for date parts")
+            raise Clarification(
+                f"Confirm a physical timestamp column or use {COMPOSE_TIME_COMMAND} for date parts",
+                reason="TIMESTAMP_UNDECLARED",
+                why="The clock orders every observation and decides the time grid.",
+                target="--timestamp",
+                answer={"supply": "timestamp", "value_type": "string"},
+            )
         source, roles, observed, times = _source(csv_path, roles, timezone)
         if facts["sha256"] != observed["sha256"]:
             raise ValueError("Source changed while previewing time")
@@ -230,17 +240,23 @@ def preview_time_basis(
                 _preview_temporal_result=derived["reference"] if temporal_result is not None else None,
             )
             if grid_plan["status"] == "needs_clarification":
-                raise Clarification("; ".join(grid_plan["unresolved"]))
+                raise Clarification("; ".join(grid_plan["unresolved"]), questions=grid_plan.get("questions", []))
             if grid_plan["status"] != "ready":
                 raise PlanBlocked(grid_plan)
             value["grid"] = _grid_support(source, grid_plan)
         elif reducers or drop_columns or mode != "regularize":
-            raise Clarification("Declare a target frequency for the candidate grid")
+            raise Clarification(
+                "Declare a target frequency for the candidate grid",
+                reason="GRID_FREQUENCY_UNDECLARED",
+                why="The frequency decides the regular grid that every observation is placed on.",
+                target="--frequency",
+                answer={"supply": "frequency", "value_type": "string"},
+            )
         if file_sha256(csv_path) != facts["sha256"]:
             raise ValueError("Source changed during time preview")
         value["status"] = "ready"
     except Clarification as error:
-        value["unresolved"] = [str(error)]
+        value.update(unresolved=[str(error)], **asked(error))
     except (ValueError, TypeError, KeyError, OSError, OverflowError) as error:
         blocked(value, error)
     value["sha256"] = content_sha256(value)

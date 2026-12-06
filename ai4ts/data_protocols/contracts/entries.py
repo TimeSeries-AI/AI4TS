@@ -8,8 +8,38 @@ only when it is first created. Code never adds, removes or normalizes keys of a 
 # SPDX-License-Identifier: Apache-2.0
 
 from ... import tsa_cli_core as core
+from ...decisions import ORIGIN, ask, identity, merge, option  # noqa: F401 - the producers' entry point
 
-ORIGIN = "ai4ts-cli"
+
+class Clarification(ValueError):
+    """A scientific declaration is missing, rather than an invalid source. It carries its questions."""
+
+    def __init__(self, message, *, reason=None, why=None, target=None, details=None, choices=(), answer=None,
+                 questions=None):  # fmt: skip
+        super().__init__(message)
+        if questions is None:
+            if not reason or not why:
+                raise TypeError("A clarification states its reason and why the answer matters.")
+            questions = [ask(reason, message, why, target=target, details=details, choices=choices, answer=answer)]
+        self.questions = list(questions)
+
+
+def require(plan, reason, text, why, **fields):
+    """Record an open decision on a new plan: its text in ``unresolved`` and its question in ``questions``."""
+    plan["unresolved"].append(text)
+    plan.setdefault("questions", []).append(ask(reason, text, why, **fields))
+
+
+def pending(plan, texts, questions):
+    """Record decisions that another producer asked, such as the column account's."""
+    plan["unresolved"].extend(texts)
+    if questions:
+        plan.setdefault("questions", []).extend(questions)
+
+
+def asked(error):
+    """The structured key that a new plan waiting for ``error``'s answers stores."""
+    return {"questions": error.questions} if error.questions else {}
 
 
 class PlanBlocked(ValueError):

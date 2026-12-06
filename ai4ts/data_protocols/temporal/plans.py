@@ -9,6 +9,7 @@ import copy
 
 import pandas as pd
 
+from ..contracts import entries
 from ..contracts.entries import blocked
 from ..contracts.fingerprints import content_sha256
 from ..contracts.limits import (
@@ -162,12 +163,24 @@ def create_temporal_plan(
             request[key] = derived["reference"]
             plan[key] = derived["reference"]
         if not roles or roles.get("feature_cols") is None:
-            raise Clarification("Confirm entity, physical timestamp and ordered measurement roles")
+            raise Clarification(
+                "Confirm entity, physical timestamp and ordered measurement roles",
+                reason="ROLES_UNDECLARED",
+                why="Roles decide which columns are measurements, which identify series and which is the clock.",
+                target="--features",
+                answer={"supply": "features", "value_type": "string"},
+            )
         if timezone is None and prior:
             timezone = prior.get("request", {}).get("timezone")
             request["timezone"] = timezone
         if mode is None:
-            raise Clarification("Choose normalize, regularize or aggregate")
+            raise Clarification(
+                "Choose normalize, regularize or aggregate",
+                reason="TEMPORAL_MODE_UNDECLARED",
+                why="The mode decides whether timestamps are only normalized, placed on a grid, or aggregated.",
+                target="--mode",
+                choices=[entries.option(mode, set={"mode": mode}) for mode in ("normalize", "regularize", "aggregate")],
+            )
         if mode not in ("normalize", "regularize", "aggregate"):
             raise ValueError("Unsupported temporal mode")
         if duplicate_policy not in ("error", "keep-first", "keep-last"):
@@ -177,7 +190,13 @@ def create_temporal_plan(
             raise ValueError("Source changed while planning")
         plan["roles"] = roles
         if mode != "normalize" and frequency is None:
-            raise Clarification("Declare the target fixed-duration frequency")
+            raise Clarification(
+                "Declare the target fixed-duration frequency",
+                reason="GRID_FREQUENCY_UNDECLARED",
+                why="The frequency decides the regular grid that every observation is placed on.",
+                target="--frequency",
+                answer={"supply": "frequency", "value_type": "string"},
+            )
         step = _duration(frequency) if mode != "normalize" else None
         if mode == "normalize" and (frequency is not None or reducers):
             raise ValueError("normalize does not accept frequency or reducers")
@@ -186,7 +205,12 @@ def create_temporal_plan(
             raise ValueError("origin must be epoch or an explicit timezone-aware instant")
         anchor = int(anchor.tz_convert("UTC").as_unit("ns").value)
         if mode == "aggregate" and reducers is None:
-            raise Clarification("Declare mean, sum or last for each selected feature")
+            raise Clarification(
+                "Declare mean, sum or last for each selected feature",
+                reason="REDUCERS_UNDECLARED",
+                why="Each reducer decides how observations inside one grid step become one value.",
+                target="--reducers",
+            )
         if mode == "aggregate" and (
             not isinstance(reducers, dict)
             or set(reducers) != set(roles["feature_cols"])
@@ -373,7 +397,7 @@ def create_temporal_plan(
         if file_sha256(csv_path) != facts["sha256"]:
             raise ValueError("Source changed while planning")
     except Clarification as error:
-        plan["unresolved"] = [str(error)]
+        plan.update(unresolved=[str(error)], **entries.asked(error))
     except (ValueError, TypeError, KeyError, OSError, OverflowError) as error:
         blocked(plan, error)
     plan["sha256"] = content_sha256(plan)

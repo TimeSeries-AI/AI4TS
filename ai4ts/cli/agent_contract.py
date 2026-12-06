@@ -12,7 +12,9 @@ from dataclasses import dataclass, field
 
 import click
 
+from .. import decisions
 from .. import tsa_cli_core as core
+from . import answers
 from .guidance import REMEDIES
 from .summaries import MAX_STDOUT_BYTES
 
@@ -61,6 +63,7 @@ class Response:
     questions: list = field(default_factory=list)
     next_steps: list = field(default_factory=list)
     detail_output: str = None
+    argv: list = field(default_factory=list)
 
 
 def machine_requested():
@@ -155,12 +158,12 @@ def publish(data, *, stage=None, error=None):
         response.diagnostics.append(
             diagnostic(CommandError(f"The operation ended with status {stage}.", category="STATE"))
         )
-    questions = (response.data.get("column_account") or {}).get("questions", ())
-    for text in dict.fromkeys([*questions, *response.data.get("unresolved", ())]):
-        # shortcut: one transitional reason for text questions until producers emit typed questions (round 7).
-        response.questions.append(
-            core.question(TOOL, "DECISION_UNRESOLVED", str(text), "The answer can change the analysis.")
-        )
+    # Questions this invocation asked; unresolved texts are display only and never become questions.
+    if isinstance(account := response.data.get("column_account"), dict) and "decisions" in account:
+        response.data["column_account"] = {key: value for key, value in account.items() if key != "decisions"}
+    ctx = click.get_current_context()
+    for item in decisions.merge(response.data.pop("questions", None) or ()):
+        response.questions.append(answers.resolve(item, decisions.full(item), ctx, response.argv))
     for message in response.data.get("notices", ()):
         response.diagnostics.append(diagnostic(CommandError(str(message), category="STATE"), severity="info"))
     return True
@@ -247,10 +250,10 @@ class ContractGroup(click.Group):
         if not machine_options(options):
             return super().main(args, prog_name, complete_var, standalone_mode, **extra)
 
-        response = Response(detail_output=detail_output)
+        response = Response(detail_output=detail_output, argv=args)
         token = _active.set(response)
         try:
-            with redirect_stdout(sys.stderr):
+            with redirect_stdout(sys.stderr), decisions.collecting():
                 try:
                     result = super().main(args, prog_name, complete_var, False, **extra)
                     if type(result) is int and result:

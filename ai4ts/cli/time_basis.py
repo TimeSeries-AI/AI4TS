@@ -168,6 +168,9 @@ def time_basis(**args):
             notices = dict(notices, column_account=account)
             if value["status"] == "needs_clarification" and account["questions"]:
                 value["unresolved"] = account["questions"]
+                from ai4ts.decisions import merge
+
+                value["questions"] = merge([*account.get("decisions", ()), *value.get("questions", ())])
         if notices:
             value.pop("sha256")
             value.update(notices)

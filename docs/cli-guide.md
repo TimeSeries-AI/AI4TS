@@ -68,10 +68,15 @@ account next to the signed plan in `column-account.json`, so `data
 plan-summary` can display it without reopening the CSV.
 
 If repeated timestamps leave entity boundaries unresolved, the response's
-`tsa-cli/1` status is `needs_input`. Its questions list the structural
-candidates and the relevant options. Use `--sample-id` to confirm which
-column identifies the series. For long tables, use `data reshape plan` to
-declare the entity, variable and reading columns.
+`tsa-cli/1` status is `needs_input`. Each open decision is one question with a
+`reason` (for example `ENTITY_AMBIGUOUS`), the candidates in `details`, and an
+`answer` that runs the same command again into a fresh output: a choice adds
+its `args`, such as `--sample-id store`, or runs its own `argv`, such as
+`data compose --single-series`; a supply answer appends a value the user gives.
+Answer one question per run and read the new response. For long tables, use
+`data reshape plan` to declare the entity, variable and reading columns.
+Saved plans that are not ready keep these questions without commands, and
+`data plan-summary` shows them under `data.recorded` with status `ok`.
 
 Use `data validate FILE` to check a file against the AI4TS CSV protocol.
 For multiple entities, pass their identifier with `--sample-id` to `time-basis`. See

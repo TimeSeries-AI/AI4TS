@@ -24,12 +24,22 @@ def _read_long(path, roles, timezone):
         raise ValueError("Source symlinks are unsupported")
     facts = inspect_csv(path, _legacy=True)
     if not isinstance(roles, dict):
-        raise Clarification("Confirm entity, timestamp, variable and value columns")
+        raise Clarification(
+            "Confirm entity, timestamp, variable and value columns",
+            reason="ROLES_UNDECLARED",
+            why="The long-table roles decide which rows form each series and each measurement.",
+            details={"layout": "long"},
+        )
     if set(roles) - set(ROLES):
         raise ValueError("Unsupported long-table roles")
     roles = {key: copy.deepcopy(roles.get(key)) for key in ROLES}
     if any(not roles[key] for key in ("timestamp_col", "variable_col", "value_col")):
-        raise Clarification("Confirm timestamp, variable and value columns")
+        raise Clarification(
+            "Confirm timestamp, variable and value columns",
+            reason="ROLES_UNDECLARED",
+            why="The long-table roles decide which rows form each series and each measurement.",
+            details={"layout": "long"},
+        )
     columns = [value for value in roles.values() if value is not None]
     if any(not isinstance(c, str) for c in columns) or len(set(columns)) != len(columns):
         raise ValueError("Role columns must be distinct strings")
@@ -60,7 +70,13 @@ def _units(source, roles, rows, variables, supplied, source_sha):
         if known and explicit not in ("unknown", value):
             raise ValueError(f"Explicit unit conflicts with source unit for {variable}")
         if known and "" in labels and explicit != value:
-            raise Clarification(f"Confirm blank-unit records for {variable}; other records declare {value}")
+            raise Clarification(
+                f"Confirm blank-unit records for {variable}; other records declare {value}",
+                reason="UNIT_AMBIGUOUS",
+                why="A unit decides how a measurement is compared and reported.",
+                target="--units",
+                details={"variable": variable, "unit": value},
+            )
         units[variable] = value if known else explicit
         evidence[variable] = {"source_rows": selected, "source_units": labels, "explicit_unit": explicit}
     if not roles["unit_col"] and declared is None:

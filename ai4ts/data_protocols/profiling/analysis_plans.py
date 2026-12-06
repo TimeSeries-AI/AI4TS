@@ -9,7 +9,8 @@ import copy
 
 import numpy as np
 
-from ..contracts.entries import blocked
+from ..contracts import entries
+from ..contracts.entries import blocked, require
 from ..contracts.fingerprints import content_sha256
 from ..contracts.limits import MAX_ANALYSIS_CSV_BYTES
 from ..metadata.feature_semantics import prepare_feature_semantics
@@ -171,12 +172,34 @@ def create_analysis_plan(
         if kind not in ("diagnostics", "forecast-baselines"):
             raise ValueError("Unsupported analysis kind")
         if roles is None:
-            plan["unresolved"].append("Confirm entity, time and selected feature roles; candidates are not consent")
+            require(
+                plan,
+                "ROLES_UNDECLARED",
+                "Confirm entity, time and selected feature roles; candidates are not consent",
+                "Roles decide which columns are analysed, which identify series and which is the clock.",
+                target="--features",
+                answer={"supply": "features", "value_type": "string"},
+            )
             return _seal(plan)
         source, roles, facts = read_analysis_source(csv_path, roles)
         plan["roles"] = roles
         if not roles["timestamp_col"] and time_basis != "observation_index":
-            plan["unresolved"].append("Declare a timestamp or explicitly choose observation_index")
+            require(
+                plan,
+                "TIME_BASIS_UNDECLARED",
+                "Declare a timestamp or explicitly choose observation_index",
+                "Without a clock, positions stand in for time and physical periods cannot be estimated.",
+                target="--timestamp",
+                choices=[
+                    entries.option(
+                        "timestamp", label="A column is the clock", supply="timestamp", value_type="string"
+                    ),
+                    entries.option(
+                        "observation_index", label="Positions stand in for time",
+                        set={"time_basis": "observation_index"},
+                    ),
+                ],
+            )  # fmt: skip
         selected = source.index.tolist() if rows is None else rows
         if (
             not isinstance(selected, list)
@@ -242,9 +265,23 @@ def create_analysis_plan(
             ):
                 raise ValueError("Unknown or duplicate diagnostic method")
             if "stl" in requested and period is None:
-                plan["unresolved"].append("Declare the STL period in observations")
+                require(
+                    plan,
+                    "STL_PERIOD_UNDECLARED",
+                    "Declare the STL period in observations",
+                    "The period decides which seasonal component the decomposition separates.",
+                    target="--period",
+                    answer={"supply": "period", "value_type": "integer"},
+                )
             if "lombscargle" in requested and period_range is None:
-                plan["unresolved"].append("Declare physical period search bounds in seconds")
+                require(
+                    plan,
+                    "PERIOD_RANGE_UNDECLARED",
+                    "Declare physical period search bounds in seconds",
+                    "The bounds decide which periods the periodogram can report.",
+                    target="--period-range",
+                    answer={"supply": "period_range", "value_type": "string"},
+                )
             for entity, (_, group) in zip(plan["groups"], groups):
                 for feature in roles["feature_cols"]:
                     for method in requested:
@@ -274,9 +311,26 @@ def create_analysis_plan(
             if scope != "descriptive_all" or rows is not None:
                 raise ValueError("Baseline comparison requires the full explicitly supplied source")
             if split_policy not in ("chronological", "entity_chronological"):
-                plan["unresolved"].append("Confirm chronological or entity_chronological evaluation intent")
+                require(
+                    plan,
+                    "SPLIT_POLICY_UNDECLARED",
+                    "Confirm chronological or entity_chronological evaluation intent",
+                    "The split decides whether evaluation measures one shared future or each entity's own future.",
+                    target="--split-policy",
+                    choices=[
+                        entries.option(policy, set={"split_policy": policy})
+                        for policy in ("chronological", "entity_chronological")
+                    ],
+                )
             if not targets:
-                plan["unresolved"].append("Confirm ordered forecast target features")
+                require(
+                    plan,
+                    "TARGETS_UNDECLARED",
+                    "Confirm ordered forecast target features",
+                    "The targets decide which features are forecast and scored, in order.",
+                    target="--targets",
+                    answer={"supply": "targets", "value_type": "string"},
+                )
             elif (
                 not isinstance(targets, list)
                 or len(set(targets)) != len(targets)
@@ -291,7 +345,14 @@ def create_analysis_plan(
             ):
                 raise ValueError("Unsupported baseline candidates")
             if "seasonal-naive" in requested and seasonal_period is None:
-                plan["unresolved"].append("Declare seasonal_period in observations")
+                require(
+                    plan,
+                    "SEASONAL_PERIOD_UNDECLARED",
+                    "Declare seasonal_period in observations",
+                    "The seasonal period decides which past value the seasonal baseline repeats.",
+                    target="--seasonal-period",
+                    answer={"supply": "seasonal_period", "value_type": "integer"},
+                )
             if seasonal_period is not None and (type(seasonal_period) is not int or seasonal_period < 2):
                 raise ValueError("Seasonal period must be an integer >= 2")
             if any(not g["time"]["valid"] or g["time"]["regular_step_seconds"] is None for g in plan["groups"]):

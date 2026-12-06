@@ -11,9 +11,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from ..contracts import entries
 from ..contracts.csv_records import csv_header as csv_header
 from ..contracts.csv_records import csv_records as csv_records
-from ..contracts.entries import blocked
+from ..contracts.entries import blocked, pending, require
 from ..contracts.fingerprints import content_sha256 as content_sha256
 from ..contracts.limits import (
     MAX_CSV_BYTES,
@@ -341,7 +342,7 @@ def create_ingestion_plan(
                 row_order=split_policy is not None,
             )
             _description["column_account"] = account
-            plan["unresolved"].extend(account["questions"])
+            pending(plan, account["questions"], account["decisions"])
         if task not in TASKS:
             raise ValueError("Unsupported task")
         if covariates is not None and task != "forecasting":
@@ -349,19 +350,77 @@ def create_ingestion_plan(
         if type(seed) is not int or type(allow_irregular) is not bool or not 0 <= missing_rate < 1:
             raise ValueError("Invalid seed, time interpretation or missing rate")
         if roles is None or not roles.get("feature_cols"):
-            plan["unresolved"].append(
-                "Confirm sample/entity, time, ordered feature and label/target roles; see column candidates"
+            require(
+                plan,
+                "ROLES_UNDECLARED",
+                "Confirm sample/entity, time, ordered feature and label/target roles; see column candidates",
+                "Roles decide which columns are measurements, which identify series and which are the label.",
+                target="--features",
+                answer={"supply": "features", "value_type": "string"},
             )
         if split_policy is None:
-            plan["unresolved"].append("Confirm independent/new-entity evaluation versus the same entities' future")
+            require(
+                plan,
+                "SPLIT_POLICY_UNDECLARED",
+                "Confirm independent/new-entity evaluation versus the same entities' future",
+                "The split decides whether evaluation measures new entities or the future of the same entities.",
+                target="--split_policy",
+                choices=[
+                    entries.option(policy, set={"split_policy": policy})
+                    for policy in ("entity", "chronological", "row_order", "entity_chronological")
+                ],
+            )
         if task in ("forecasting", "anomaly_detection") and window_size is None:
-            plan["unresolved"].append("Confirm history/window length")
+            require(
+                plan,
+                "WINDOW_UNDECLARED",
+                "Confirm history/window length",
+                "The window length decides how much history each sample sees.",
+                target="--window_size",
+                answer={"supply": "window_size", "value_type": "integer"},
+            )
         if task == "forecasting" and (horizon is None or not targets):
+            # One recorded text for both declarations, as before; each open declaration is its own question.
             plan["unresolved"].append("Confirm horizon and ordered forecast targets")
+            asked = plan.setdefault("questions", [])
+            if horizon is None:
+                asked.append(
+                    entries.ask(
+                        "HORIZON_UNDECLARED",
+                        "Confirm the forecast horizon",
+                        "The horizon decides how far ahead every forecast is scored.",
+                        target="--n_pred_steps",
+                        answer={"supply": "n_pred_steps", "value_type": "integer"},
+                    )
+                )
+            if not targets:
+                asked.append(
+                    entries.ask(
+                        "TARGETS_UNDECLARED",
+                        "Confirm the ordered forecast targets",
+                        "The targets decide which features are forecast and scored, in order.",
+                        target="--target_features",
+                        answer={"supply": "target_features", "value_type": "string"},
+                    )
+                )
         if task == "clustering" and (type(n_clusters) is not int or n_clusters < 2):
-            plan["unresolved"].append("Confirm cluster count >=2")
+            require(
+                plan,
+                "CLUSTER_COUNT_UNDECLARED",
+                "Confirm cluster count >=2",
+                "The cluster count decides how the series are partitioned.",
+                target="--n_clusters",
+                answer={"supply": "n_clusters", "value_type": "integer"},
+            )
         if task == "anomaly_detection" and anomaly_rate is None:
-            plan["unresolved"].append("Confirm validation calibration anomaly_rate")
+            require(
+                plan,
+                "ANOMALY_RATE_UNDECLARED",
+                "Confirm validation calibration anomaly_rate",
+                "The anomaly rate calibrates the detection threshold on validation data.",
+                target="--anomaly_rate",
+                answer={"supply": "anomaly_rate", "value_type": "number"},
+            )
         if plan["unresolved"]:
             plan["sha256"] = content_sha256(plan)
             return plan

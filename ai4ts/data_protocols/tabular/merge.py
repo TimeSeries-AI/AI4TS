@@ -10,6 +10,7 @@ import json
 
 import numpy as np
 
+from ..contracts import entries
 from ..contracts.entries import blocked, entry
 from ..contracts.fingerprints import content_sha256
 from ..contracts.limits import (
@@ -94,7 +95,13 @@ def _create(
         if preserve_split is not False:
             raise ValueError("Preserving input evaluation splits is unsupported; merge is unsplit")
         if join is None:
-            raise Clarification("Choose left or outer join")
+            raise Clarification(
+                "Choose left or outer join",
+                reason="JOIN_UNDECLARED",
+                why="The join decides whether timestamps missing from the primary source are kept.",
+                target="--join",
+                choices=[entries.option(join, set={"join": join}) for join in ("left", "outer")],
+            )
         if join not in ("left", "outer") or type(single_series) is not bool:
             raise ValueError("Unsupported join or single-series declaration")
         if any(not isinstance(s, dict) for s in sources):
@@ -114,9 +121,24 @@ def _create(
         if any(identified) != all(identified):
             raise ValueError("Mixed entity/no-entity inputs cannot be broadcast")
         if all(identified) and (not isinstance(entity_meaning, str) or not entity_meaning.strip()):
-            raise Clarification("Confirm the common entity identifier meaning")
+            raise Clarification(
+                "Confirm the common entity identifier meaning",
+                reason="ENTITY_MEANING_UNDECLARED",
+                why="Sources are joined on the entity only when its values mean the same thing in each.",
+                target="--entity-meaning",
+                answer={"supply": "entity_meaning", "value_type": "string"},
+            )
         if not any(identified) and single_series is not True:
-            raise Clarification("Confirm that all inputs describe one series")
+            raise Clarification(
+                "Confirm that all inputs describe one series",
+                reason="SINGLE_SERIES_NOT_CONFIRMED",
+                why="Inputs without entities are merged onto one timeline only when they describe one series.",
+                target="--single-series",
+                choices=[
+                    entries.option("one_series", label="All inputs describe one series", set={"single_series": True}),
+                    entries.option("separate", label="The inputs describe different series"),
+                ],
+            )
         feature_sources, units = {}, {}
         retained = []
         source_bindings = []
@@ -131,7 +153,13 @@ def _create(
                 metadata.add(label)
             keep, drop = declared.get("retain_columns"), declared.get("drop_columns")
             if keep is None or drop is None:
-                raise Clarification(f"Declare retained/excluded metadata for {sid}, including empty lists")
+                raise Clarification(
+                    f"Declare retained/excluded metadata for {sid}, including empty lists",
+                    reason="METADATA_RETENTION_UNDECLARED",
+                    why="Retained metadata becomes part of the merged result.",
+                    target="--sources",
+                    details={"source": sid},
+                )
             if (
                 not isinstance(keep, list)
                 or not isinstance(drop, list)
@@ -284,7 +312,7 @@ def _create(
             if file_sha256(item["path"]) != item["facts"]["sha256"]:
                 raise ValueError("Source changed while planning")
     except Clarification as error:
-        result.update(status="needs_clarification", unresolved=[str(error)])
+        result.update(status="needs_clarification", unresolved=[str(error)], **entries.asked(error))
     except (ValueError, TypeError, KeyError, OSError, OverflowError) as error:
         blocked(result, error)
     result["sha256"] = content_sha256(result)

@@ -152,6 +152,7 @@ def plan(**args):
             preview=str(output / "preview.md"),
             unresolved=value["unresolved"],
             errors=value["errors"],
+            questions=value.get("questions", []),
             impact=value.get("preview"),
             semantic_version=value["semantic_version"],
             producer=value["producer"],

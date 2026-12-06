@@ -245,6 +245,7 @@ def data_plan(
             plan=str(output / "plan.json"),
             unresolved=plan["unresolved"],
             errors=plan["errors"],
+            questions=plan.get("questions", []),
             **description,
             **notices,
         )
@@ -258,13 +259,19 @@ def save_plan(plan, output_path, description):
 
     output = write_ingestion_plan(plan, output_path, description=description)
     if summary_requested():
-        return dict(_plan_summary(plan, output / "plan.json"), preview=str(output / "preview.md"), **description)
+        return dict(
+            _plan_summary(plan, output / "plan.json"),
+            preview=str(output / "preview.md"),
+            questions=plan.get("questions", []),
+            **description,
+        )
     return {
         "status": plan["status"],
         "plan": str(output / "plan.json"),
         "preview": str(output / "preview.md"),
         "unresolved": plan["unresolved"],
         "errors": plan["errors"],
+        "questions": plan.get("questions", []),
         "time_selection": plan.get("time_selection"),
         "next_step": plan.get("next_step"),
         **description,
@@ -291,6 +298,9 @@ def _plan_summary(plan, path):
         "time_selection": plan.get("time_selection"),
         "next_step": plan.get("next_step"),
     }
+    # A displayed plan shows its recorded entries as observations; only the invocation that asks lifts questions.
+    if recorded := {key: plan[key] for key in ("diagnostics", "questions") if plan.get(key)}:
+        summary["recorded"] = recorded
     declaration = request.get("covariates")
     if isinstance(declaration, dict):
         summary["covariate_roles"] = {

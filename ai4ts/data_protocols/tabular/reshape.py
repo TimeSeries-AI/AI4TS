@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from ..contracts.entries import blocked, entry
+from ..contracts.entries import asked, blocked, entry
 from ..contracts.fingerprints import content_sha256
 from ..contracts.limits import (
     MAX_CONTRIBUTION_REFERENCES,
@@ -166,7 +166,12 @@ def create_reshape_plan(
             raise ValueError("Source changed while planning")
         if variables is None:
             plan["candidates"] = list(dict.fromkeys(source[roles["variable_col"]]))
-            raise Clarification("Confirm the selected measurement variables and their order")
+            raise Clarification(
+                "Confirm the selected measurement variables and their order",
+                reason="VARIABLES_UNDECLARED",
+                why="The variables become the ordered features of every series.",
+                target="--feature",
+            )
         if (
             not isinstance(variables, list)
             or not variables
@@ -307,7 +312,7 @@ def create_reshape_plan(
         if file_sha256(csv_path) != facts["sha256"]:
             raise ValueError("Source changed while planning")
     except Clarification as error:
-        plan.update(status="needs_clarification", unresolved=[str(error)])
+        plan.update(status="needs_clarification", unresolved=[str(error)], **asked(error))
     except (ValueError, TypeError, KeyError, OSError, OverflowError) as error:
         blocked(plan, error)
     plan["sha256"] = content_sha256(plan)

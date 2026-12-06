@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from ..contracts.entries import Clarification
 from ..contracts.fingerprints import content_sha256
 from ..contracts.limits import (
     MAX_DECLARATION_BYTES,
@@ -21,10 +22,6 @@ from ..preparation.ingestion_plans import COMPOSE_TIME_COMMAND, validate_ingesti
 from . import formats
 
 ROLES = ("feature_cols", "sample_id_col", "timestamp_col", "label_col")
-
-
-class Clarification(ValueError):
-    """A scientific declaration is missing, rather than an invalid source."""
 
 
 def declaration(value):
@@ -89,7 +86,13 @@ def _timestamps(values, timezone):
         raise ValueError("Mixed timezone-aware and naive timestamps are unsupported")
     if all(naive):
         if not timezone:
-            raise Clarification("Declare timezone for naive timestamps")
+            raise Clarification(
+                "Declare timezone for naive timestamps",
+                reason="TIMEZONE_UNDECLARED",
+                why="Naive timestamps become instants only in a declared time zone.",
+                target="--timezone",
+                answer={"supply": "timezone", "value_type": "timezone"},
+            )
         try:
             stamps = [stamp.tz_localize(timezone, ambiguous="raise", nonexistent="raise") for stamp in stamps]
         except Exception as error:
@@ -110,7 +113,13 @@ def _source(csv_path, roles, timezone):
         raise ValueError("Source symlinks are unsupported")
     source, roles, facts = read_analysis_source(path, roles, max_bytes=None)
     if not roles["timestamp_col"]:
-        raise Clarification(f"Confirm a physical timestamp column or use {COMPOSE_TIME_COMMAND} for date parts")
+        raise Clarification(
+            f"Confirm a physical timestamp column or use {COMPOSE_TIME_COMMAND} for date parts",
+            reason="TIMESTAMP_UNDECLARED",
+            why="The clock orders every observation and decides the time grid.",
+            target="--timestamp",
+            answer={"supply": "timestamp", "value_type": "string"},
+        )
     times = _timestamps(source[roles["timestamp_col"]], timezone)
     return source, roles, facts, times
 

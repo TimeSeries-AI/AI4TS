@@ -128,6 +128,7 @@ def plan(**args):
             preview=str(output / "preview.md"),
             unresolved=result["unresolved"],
             errors=result["errors"],
+            questions=result.get("questions", []),
             budget=result.get("budget"),
             **result["request"]["execution_identity"],
             **input_notices(input_path, result.get("source", {}).get("sha256"), **results),

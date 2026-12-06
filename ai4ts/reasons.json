@@ -14,16 +14,6 @@
       "since": "unreleased",
       "module": "ai4ts/cli/agent_contract.py"
     },
-    "DECISION_UNRESOLVED": {
-      "form": "question",
-      "definition": "Transitional: an open decision reported as text, until its producer gives it a specific reason.",
-      "details": {
-        "type": "object",
-        "properties": {}
-      },
-      "since": "unreleased",
-      "module": "ai4ts/cli/agent_contract.py"
-    },
     "RESOURCE_LIMIT_EXCEEDED": {
       "form": "diagnostic",
       "category": "INPUT",
@@ -100,6 +90,456 @@
       ],
       "since": "unreleased",
       "module": "ai4ts/data_protocols/contracts/limits.py"
+    },
+    "CLOCK_AMBIGUOUS": {
+      "form": "question",
+      "definition": "Several columns can serve as the analysis clock.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/profiling/column_account.py"
+    },
+    "CLOCK_UNDECLARED": {
+      "form": "question",
+      "definition": "A temporal task has no column read as a clock, and row order is not declared.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "type": "string"
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/profiling/column_account.py"
+    },
+    "DATE_PARTS_UNDECLARED": {
+      "form": "question",
+      "definition": "Date-part columns can form a clock, but their time zone is not declared.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/profiling/column_account.py"
+    },
+    "TIMESTAMP_FORMAT_UNDECLARED": {
+      "form": "question",
+      "definition": "A timestamp column is not ISO 8601, and its one candidate reading is not confirmed.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "column": {
+            "type": "string"
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/profiling/column_account.py"
+    },
+    "TIMESTAMP_FORMAT_AMBIGUOUS": {
+      "form": "question",
+      "definition": "A timestamp column fits several readings.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "column": {
+            "type": "string"
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/profiling/column_account.py"
+    },
+    "VALUE_READING_UNDECLARED": {
+      "form": "question",
+      "definition": "Cells of a column need a declared reading for numbers or missing values.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "column": {
+            "type": "string"
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/profiling/column_account.py"
+    },
+    "LABEL_ROLE_AMBIGUOUS": {
+      "form": "question",
+      "definition": "A binary column could be the label or an input.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "column": {
+            "type": "string"
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/profiling/column_account.py"
+    },
+    "LAYOUT_KEYS_AMBIGUOUS": {
+      "form": "question",
+      "definition": "Two recurring keys could each be the entity or the variable of a long table.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "layouts": {
+            "type": "array"
+          },
+          "timestamp": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/profiling/column_account.py"
+    },
+    "ENTITY_UNDECLARED": {
+      "form": "question",
+      "definition": "Timestamps repeat, and no column separates the series.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "timestamp": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/profiling/column_account.py"
+    },
+    "ENTITY_AMBIGUOUS": {
+      "form": "question",
+      "definition": "Several columns, or none clearly, identify the series.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/profiling/column_account.py"
+    },
+    "SOURCE_SEGMENTS_AMBIGUOUS": {
+      "form": "question",
+      "definition": "Sources could be separate series or time segments of one series.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "sources": {
+            "type": "integer"
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/profiling/column_account.py"
+    },
+    "SOURCE_IDENTITY_UNDECLARED": {
+      "form": "question",
+      "definition": "Sources look like separate series, and no column identifies them.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "sources": {
+            "type": "integer"
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/profiling/column_account.py"
+    },
+    "ROLES_UNDECLARED": {
+      "form": "question",
+      "definition": "The roles of the columns are not declared.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "layout": {
+            "type": "string"
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/preparation/ingestion_plans.py"
+    },
+    "SPLIT_POLICY_UNDECLARED": {
+      "form": "question",
+      "definition": "The evaluation split is not declared.",
+      "details": {
+        "type": "object",
+        "properties": {}
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/preparation/ingestion_plans.py"
+    },
+    "WINDOW_UNDECLARED": {
+      "form": "question",
+      "definition": "The history window length is not declared.",
+      "details": {
+        "type": "object",
+        "properties": {}
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/preparation/ingestion_plans.py"
+    },
+    "HORIZON_UNDECLARED": {
+      "form": "question",
+      "definition": "The forecast horizon is not declared.",
+      "details": {
+        "type": "object",
+        "properties": {}
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/preparation/ingestion_plans.py"
+    },
+    "TARGETS_UNDECLARED": {
+      "form": "question",
+      "definition": "The ordered forecast targets are not declared.",
+      "details": {
+        "type": "object",
+        "properties": {}
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/preparation/ingestion_plans.py"
+    },
+    "CLUSTER_COUNT_UNDECLARED": {
+      "form": "question",
+      "definition": "The cluster count is not declared.",
+      "details": {
+        "type": "object",
+        "properties": {}
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/preparation/ingestion_plans.py"
+    },
+    "ANOMALY_RATE_UNDECLARED": {
+      "form": "question",
+      "definition": "The anomaly rate for threshold calibration is not declared.",
+      "details": {
+        "type": "object",
+        "properties": {}
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/preparation/ingestion_plans.py"
+    },
+    "TIME_BASIS_UNDECLARED": {
+      "form": "question",
+      "definition": "Neither a timestamp nor observation_index is declared as the time basis.",
+      "details": {
+        "type": "object",
+        "properties": {}
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/profiling/analysis_plans.py"
+    },
+    "STL_PERIOD_UNDECLARED": {
+      "form": "question",
+      "definition": "The STL period is not declared.",
+      "details": {
+        "type": "object",
+        "properties": {}
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/profiling/analysis_plans.py"
+    },
+    "PERIOD_RANGE_UNDECLARED": {
+      "form": "question",
+      "definition": "The period search bounds are not declared.",
+      "details": {
+        "type": "object",
+        "properties": {}
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/profiling/analysis_plans.py"
+    },
+    "SEASONAL_PERIOD_UNDECLARED": {
+      "form": "question",
+      "definition": "The seasonal period of the seasonal baseline is not declared.",
+      "details": {
+        "type": "object",
+        "properties": {}
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/profiling/analysis_plans.py"
+    },
+    "TIMEZONE_UNDECLARED": {
+      "form": "question",
+      "definition": "Naive timestamps have no declared time zone.",
+      "details": {
+        "type": "object",
+        "properties": {}
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/temporal/sources.py"
+    },
+    "TIMESTAMP_UNDECLARED": {
+      "form": "question",
+      "definition": "No physical timestamp column is declared.",
+      "details": {
+        "type": "object",
+        "properties": {}
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/temporal/sources.py"
+    },
+    "TIME_REPRESENTATION_UNDECLARED": {
+      "form": "question",
+      "definition": "Neither observation_index nor regular_grid is chosen as the time representation.",
+      "details": {
+        "type": "object",
+        "properties": {}
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/temporal/selection.py"
+    },
+    "TIME_CONSEQUENCES_NOT_CONFIRMED": {
+      "form": "question",
+      "definition": "The chosen time representation and its consequences are not recorded as confirmed.",
+      "details": {
+        "type": "object",
+        "properties": {}
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/temporal/selection.py"
+    },
+    "GRID_FREQUENCY_UNDECLARED": {
+      "form": "question",
+      "definition": "The frequency of the regular grid is not declared.",
+      "details": {
+        "type": "object",
+        "properties": {}
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/temporal/plans.py"
+    },
+    "TEMPORAL_MODE_UNDECLARED": {
+      "form": "question",
+      "definition": "The temporal mode (normalize, regularize or aggregate) is not chosen.",
+      "details": {
+        "type": "object",
+        "properties": {}
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/temporal/plans.py"
+    },
+    "REDUCERS_UNDECLARED": {
+      "form": "question",
+      "definition": "The reducer of each feature is not declared for aggregation.",
+      "details": {
+        "type": "object",
+        "properties": {}
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/temporal/plans.py"
+    },
+    "UNIT_AMBIGUOUS": {
+      "form": "question",
+      "definition": "Some records of a variable have no unit while others declare one.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "variable": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/tabular/reshape_source.py"
+    },
+    "VARIABLES_UNDECLARED": {
+      "form": "question",
+      "definition": "The selected measurement variables and their order are not declared.",
+      "details": {
+        "type": "object",
+        "properties": {}
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/tabular/reshape.py"
+    },
+    "JOIN_UNDECLARED": {
+      "form": "question",
+      "definition": "The join of the merge is not chosen.",
+      "details": {
+        "type": "object",
+        "properties": {}
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/tabular/merge.py"
+    },
+    "ENTITY_MEANING_UNDECLARED": {
+      "form": "question",
+      "definition": "The meaning of the common entity identifier is not confirmed.",
+      "details": {
+        "type": "object",
+        "properties": {}
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/tabular/merge.py"
+    },
+    "SINGLE_SERIES_NOT_CONFIRMED": {
+      "form": "question",
+      "definition": "Inputs without entities are not confirmed to describe one series.",
+      "details": {
+        "type": "object",
+        "properties": {}
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/tabular/merge.py"
+    },
+    "METADATA_RETENTION_UNDECLARED": {
+      "form": "question",
+      "definition": "The metadata a source retains or excludes is not declared.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string"
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/tabular/merge.py"
     }
   }
 }

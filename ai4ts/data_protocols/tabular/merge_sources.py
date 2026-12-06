@@ -115,7 +115,13 @@ def _inputs(sources, snapshots=None):
         if derived:
             roles = derived["roles"]
         if not roles or not roles.get("feature_cols"):
-            raise Clarification(f"Confirm roles for source {source_id}")
+            raise Clarification(
+                f"Confirm roles for source {source_id}",
+                reason="ROLES_UNDECLARED",
+                why="Roles decide which columns of each source are merged as measurements.",
+                target="--sources",
+                details={"source": source_id},
+            )
         frame, roles, facts, times = _source(path, roles, item.get("timezone"))
         total_bytes += facts["bytes"]
         total_cells += facts["rows"] * len(facts["columns"])

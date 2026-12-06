@@ -45,10 +45,11 @@ def test_real_commands_surface_guidance_without_editing_saved_plans(tmp_path, co
     source = tmp_path / "some source.csv"
     source.write_text("TIMESTAMP,x\n2024-01-01T00:00:00Z,1\n")
     output = tmp_path / "plan"
-    args = [*command, "--input", str(source), "--output", str(output), "--json"]
+    detail = tmp_path / "response.json"
+    args = [*command, "--input", str(source), "--output", str(output), "--json", "--detail-output", str(detail)]
     result = CliRunner().invoke(cli, args)
     assert result.exit_code in (0, 1, 2), result.output
-    payload = json.loads(result.stdout)["data"]
+    payload = json.loads(detail.read_text())["data"]
     assert any(check in message and remedy in message for message in payload.get("unresolved") or payload["errors"])
     plan = output / "plan.json"
     if plan.exists():

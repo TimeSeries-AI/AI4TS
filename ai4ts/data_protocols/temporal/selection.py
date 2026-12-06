@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from ..contracts.entries import blocked
+from ..contracts.entries import asked, blocked
 from ..contracts.fingerprints import content_sha256
 from ..preparation.registry import file_sha256
 from .sources import Clarification, _duration, declaration
@@ -29,13 +29,23 @@ def _selection(csv_path, supplied, preview, arguments):
     if digest is not None and digest != content_sha256(record):
         raise ValueError("Time selection content changed; confirm material differences")
     if record.get("kind") not in ("observation_index", "regular_grid"):
-        raise Clarification("Choose observation_index or regular_grid")
+        raise Clarification(
+            "Choose observation_index or regular_grid",
+            reason="TIME_REPRESENTATION_UNDECLARED",
+            why="The representation decides whether positions or a regular grid stand in for time.",
+            target="--time-selection",
+        )
     if (
         record.get("impact_acknowledged") is not True
         or not isinstance(record.get("reason"), str)
         or not record["reason"].strip()
     ):
-        raise Clarification("Record the confirmed representation and its known consequences")
+        raise Clarification(
+            "Record the confirmed representation and its known consequences",
+            reason="TIME_CONSEQUENCES_NOT_CONFIRMED",
+            why="Each representation changes which gaps and calendar effects the analysis can see.",
+            target="--time-confirmation",
+        )
     if len(record["reason"]) > 2000:
         raise ValueError("Time confirmation exceeds bounded text length")
     context = record.get("context", {})
@@ -45,7 +55,13 @@ def _selection(csv_path, supplied, preview, arguments):
     index = record["kind"] == "observation_index"
     frequency = (record.get("grid") or {}).get("frequency")
     if not index and frequency is None:
-        raise Clarification("Declare the regular-grid frequency and origin")
+        raise Clarification(
+            "Declare the regular-grid frequency and origin",
+            reason="GRID_FREQUENCY_UNDECLARED",
+            why="The frequency decides the regular grid that every observation is placed on.",
+            target="--frequency",
+            answer={"supply": "frequency", "value_type": "string"},
+        )
     sampling = [{"regular_step_seconds": _duration(frequency) / 1e9 if frequency else None}]
     inherited = preview.get("inherited_split") or {}
     operation = {
@@ -179,7 +195,13 @@ def create_time_selection_plan(csv_path, supplied, legacy_arguments, *, _descrip
         if any(group["duplicate_rows"] for group in preview["entities"]):
             raise ValueError("Duplicate instants require a separately confirmed temporal duplicate policy")
         if not index and not grid.get("frequency"):
-            raise Clarification("Declare the regular-grid frequency and origin")
+            raise Clarification(
+                "Declare the regular-grid frequency and origin",
+                reason="GRID_FREQUENCY_UNDECLARED",
+                why="The frequency decides the regular grid that every observation is placed on.",
+                target="--frequency",
+                answer={"supply": "frequency", "value_type": "string"},
+            )
         needs_normalize = preview["requires_normalization"]
         needs_grid = not index and (
             preview["grid"]["output_rows"] != preview["source"]["rows"]
@@ -203,7 +225,7 @@ def create_time_selection_plan(csv_path, supplied, legacy_arguments, *, _descrip
             value.update(version=2, time_selection=selected, time_preview=preview)
             value["request"]["time_selection"] = selected
     except Clarification as error:
-        value.update(status="needs_clarification", unresolved=[str(error)])
+        value.update(status="needs_clarification", unresolved=[str(error)], **asked(error))
     except (ValueError, TypeError, KeyError, OSError, OverflowError) as error:
         blocked(value, error)
     value.pop("sha256", None)
