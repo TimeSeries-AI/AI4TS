@@ -268,6 +268,7 @@ class TimeSeriesAI:
             raise stated(
                 RuntimeError("Service did not return a session ID"),
                 "Inspect the service endpoint with ai4ts-cli config show and check the service status.",
+                category="ENVIRONMENT",
             )
         self.chat_session_id = session_id
         self.max_file_size_in_mb = result.get("max_file_size_in_mb")

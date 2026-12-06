@@ -95,7 +95,15 @@ def render_legacy(result, human, command):
     return "\n".join(lines)
 
 
-def emit_json_result(action, *, project=None, files=None, keep_plan_exit=False):
+# Statuses whose machine response is an error; human output exits 1 for them too, and 0 otherwise.
+FAILED = {"blocked", "failed", "partial", "error", "needs_preparation"}
+
+
+def emit_json_result(action, *, project=None, files=None, observe=False, usage=False):
+    """Render one command result; OBSERVE marks a command that only displays a saved plan or result.
+
+    USAGE marks a rejected invocation, which exits 2 as in machine mode.
+    """
     ctx = click.get_current_context()
     bounded = summary_requested()
     human = not bounded and sys.stdout.isatty()
@@ -111,24 +119,19 @@ def emit_json_result(action, *, project=None, files=None, keep_plan_exit=False):
                 payload = summarize(result, command, project, ctx.meta.get("record_output"), files, ctx.params)
             else:
                 payload = render_legacy(presentation(result, ctx.params, summary=human), human, command)
-        status = result["status"]
-        code = (
-            0
-            if keep_plan_exit or status in ("ready", "success")
-            else 2
-            if status in ("needs_clarification", "needs_preparation", "partial")
-            else 1
-        )
+        # The same outcome in both modes; exit 2 is reserved for usage errors.
+        code = 2 if usage else 1 if result["status"] in FAILED and not observe else 0
     except Exception as error:  # noqa: BLE001 - report unexpected command failures as a failed JSON summary
         failure = error
         result = {"status": "failed", "error": f"{type(error).__name__}: {shown(error)}"}
-        code = 1
+        code = 2 if isinstance(error, click.UsageError) else 1  # as the machine response's category decides
         if bounded:
             payload = summarize(result, command, params=ctx.params)
         else:
             payload = render_legacy(presentation(result, ctx.params), human, command)
     if machine_requested():
-        publish(json.loads(payload), stage=result["status"], error=failure)
+        # Structured entries come from the full result: the bounded summary may truncate them.
+        publish(json.loads(payload), stage=result["status"], error=failure, entries=result, observe=observe)
         return
     click.echo(payload)
     if log_run:
@@ -157,7 +160,7 @@ class JsonCommand(click.Command):
             if machine_requested() or not self.json_errors(ctx):
                 raise
             message = error.format_message()
-            emit_json_result(lambda: {"status": "failed", "error": message})
+            emit_json_result(lambda: {"status": "failed", "error": message}, usage=True)
 
     def json_errors(self, ctx):
         return True
@@ -169,7 +172,7 @@ class JsonCommand(click.Command):
             if machine_requested() or not summary_requested():
                 raise
             message = error.format_message()
-            emit_json_result(lambda: {"status": "failed", "error": message})
+            emit_json_result(lambda: {"status": "failed", "error": message}, usage=isinstance(error, click.UsageError))
 
 
 class OptionalJsonCommand(JsonCommand):
@@ -191,4 +194,4 @@ class JsonCommandGroup(click.Group):
             if machine_requested():
                 raise
             message = error.format_message()
-            emit_json_result(lambda: {"status": "failed", "error": message})
+            emit_json_result(lambda: {"status": "failed", "error": message}, usage=isinstance(error, click.UsageError))

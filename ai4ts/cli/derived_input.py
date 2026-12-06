@@ -91,9 +91,13 @@ def resolve_temporal_handoff(input_path, results):
     root = source.parent
     option = f"--result {quote(str(root))}"
     if not matches_digest:
-        raise click.UsageError(
+        from .agent_contract import CommandError
+
+        # A saved result changed after it was written: a state of the files, not a malformed invocation.
+        raise CommandError(
             f"SHA-256 mismatch for {source}: data.csv differs from its result.json. "
-            f"Restore or regenerate the result, then use {option}."
+            f"Restore or regenerate the result, then use {option}.",
+            category="STATE",
         )
     results["temporal_result"] = str(root)
     return {"notices": [f"Resolved {option} from --input."]}

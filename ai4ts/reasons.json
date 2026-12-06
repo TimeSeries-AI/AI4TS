@@ -30,8 +30,7 @@
         "properties": {
           "limit": {
             "type": "string",
-            "open": true,
-            "enum": [
+            "known": [
               "analysis_csv_bytes",
               "artifact_bytes",
               "contribution_references",
@@ -57,8 +56,7 @@
           },
           "unit": {
             "type": "string",
-            "open": true,
-            "enum": [
+            "known": [
               "bytes",
               "cells",
               "references",
@@ -69,8 +67,7 @@
           },
           "stride_search": {
             "type": "string",
-            "open": true,
-            "enum": [
+            "known": [
               "found",
               "no_fit",
               "not_evaluated"

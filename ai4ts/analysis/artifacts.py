@@ -347,10 +347,8 @@ def _execute(csv_path, plan, output_dir, expected_kind):
                 timeout=plan["budget"]["compute_seconds"],
             )
         if process.returncode:
-            raise stated(
-                RuntimeError("Analysis worker failed; inspect saved compute.stderr.log; no automatic retry"),
-                "Inspect the worker log and the recorded analysis stage before planning any new run.",
-            )
+            # The cause is unknown until the log is read: INTERNAL, which carries no fix.
+            raise RuntimeError("Analysis worker failed; inspect saved compute.stderr.log; no automatic retry")
         meta = read_json(output / "analysis.json")
         meta.update(stage="complete", elapsed_seconds=time.monotonic() - started)
         write_json(output / "analysis.json", meta)

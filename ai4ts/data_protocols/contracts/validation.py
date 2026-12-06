@@ -22,6 +22,8 @@ from .schemas import ColumnDescriptor, ProcessingConfig, TimeSeriesMetadata
 class ValidationError(Exception):
     """Raised when input data fails validation."""
 
+    category = "INPUT"
+
 
 def validate_csv_file(path: str | Path) -> pd.DataFrame:
     """

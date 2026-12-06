@@ -7,7 +7,9 @@ from ai4ts.data_protocols.preparation.ingestion_plans import create_ingestion_pl
 def forecast_plan(tmp_path, stride=None):
     path = tmp_path / "series.csv"
     if not path.exists():
-        path.write_text("time,x\n" + "".join(f"2024-01-{1 + hour // 24:02}T{hour % 24:02}:00:00Z,{hour}\n" for hour in range(240)))
+        path.write_text(
+            "time,x\n" + "".join(f"2024-01-{1 + hour // 24:02}T{hour % 24:02}:00:00Z,{hour}\n" for hour in range(240))
+        )
     roles = {"sample_id_col": None, "timestamp_col": "time", "feature_cols": ["x"], "label_col": None}
     return create_ingestion_plan(
         str(path),

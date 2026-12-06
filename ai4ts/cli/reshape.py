@@ -20,7 +20,7 @@ class ReshapeGroup(JsonCommandGroup):
             if machine_requested():
                 raise
             message = error.format_message()
-            emit_json_result(lambda: {"status": "failed", "error": message})
+            emit_json_result(lambda: {"status": "failed", "error": message}, usage=isinstance(error, click.UsageError))
 
 
 @click.group(name="reshape", cls=ReshapeGroup, help="Explicit long-to-wide CSV preparation; no models")

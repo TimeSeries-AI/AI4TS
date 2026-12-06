@@ -69,20 +69,31 @@ class PlanNotReady(ValueError):
         self.origin, self.category, self.reason = ORIGIN, "STATE", "PLAN_NOT_READY"
         self.protects = "Only a plan whose declarations are all resolved, and which has no errors, runs."
         self.fix = "Plan again with the same declarations into a new destination, and answer its questions."
-        self.requires_approval = False
+        # The plan may be bound to reviewed evidence, which this refusal cannot see: the user approves.
+        self.requires_approval = True
         self.details = open_entries(plan)
 
 
-def open_entries(plan, limit=20):
+def _within(items, budget=1536):
+    """Whole items, at most 20, while they fit the details budget in UTF-8 bytes; the plan keeps them all."""
+    kept = []
+    for item in items[:20]:
+        if len(core.encode([*kept, item]).encode("utf-8")) > budget:
+            break
+        kept.append(item)
+    return kept
+
+
+def open_entries(plan):
     """The open entries of a plan that is not ready; a legacy plan's texts are display only and never parsed."""
     entries = [*(plan.get("diagnostics") or ()), *(plan.get("questions") or ())]
     shown = [
         {"form": "question" if "question" in item else "diagnostic"}
         | {key: item[key] for key in ("origin", "category", "reason", "target") if key in item}
-        for item in entries[:limit]
+        for item in entries
     ]
-    details = {"status": plan.get("status"), "open": shown, "open_total": len(entries)}
+    details = {"status": plan.get("status"), "open": _within(shown), "open_total": len(entries)}
     if not entries:
         texts = [str(text) for text in (*(plan.get("errors") or ()), *(plan.get("unresolved") or ()))]
-        details.update(texts=[text[:300] for text in texts[:10]], texts_total=len(texts))
+        details.update(texts=_within(texts), texts_total=len(texts))
     return details

@@ -86,29 +86,34 @@ def compose(
     output,
 ):
     def action():
+        from ai4ts.data_protocols.contracts.entries import Clarification, asked
         from ai4ts.data_protocols.preparation.composition import compose_sources
 
         # Both reading options are checked before any source is read.
         readings_by_column = _read_readings(readings, reading)
 
         parts = [part.strip() for part in date_parts.split(",")] if date_parts is not None else None
-        value = compose_sources(
-            sources,
-            parts,
-            timezone,
-            timestamp,
-            output,
-            timestamp_column=timestamp_column,
-            sample_id=sample_id,
-            source_entity=source_entity,
-            single_series=single_series,
-            timestamp_rule={
-                **({"format": timestamp_format} if timestamp_format is not None else {}),
-                **({"epoch_unit": epoch_unit} if epoch_unit is not None else {}),
-            }
-            or None,
-            value_readings_by_column=readings_by_column,
-        )
+        try:
+            value = compose_sources(
+                sources,
+                parts,
+                timezone,
+                timestamp,
+                output,
+                timestamp_column=timestamp_column,
+                sample_id=sample_id,
+                source_entity=source_entity,
+                single_series=single_series,
+                timestamp_rule={
+                    **({"format": timestamp_format} if timestamp_format is not None else {}),
+                    **({"epoch_unit": epoch_unit} if epoch_unit is not None else {}),
+                }
+                or None,
+                value_readings_by_column=readings_by_column,
+            )
+        except Clarification as error:
+            # Nothing was written; the decision is asked, never refused.
+            return {"status": "needs_clarification", "unresolved": [str(error)], "errors": [], **asked(error)}
         return describe_result(value)
 
     emit_json_result(action)

@@ -20,7 +20,7 @@ RUN = {"compose": ("data", "compose"), "reshape plan": ("data", "reshape", "plan
 # A command run for another command's source starts from that source and a fresh destination.
 RUN_INPUT = {"compose": "sources", "reshape plan": "input_path"}
 RUN_OUTPUT = {"compose": "composed", "reshape plan": "reshape-plan"}
-INPUTS = ("input_path", "sources")
+INPUTS = ("input_path", "sources", "file")
 OUTPUTS = ("output", "output_path", "record_output")
 
 
@@ -75,12 +75,24 @@ def _args(command, settings):
 
 
 def _without(argv, command, names):
-    """ARGV without the options NAMES of COMMAND, so that an answer never repeats a setting a choice makes."""
-    widths = {}
+    """ARGV without the options NAMES of COMMAND, so that an answer never repeats a setting a choice makes.
+
+    NAMES maps a parameter to the value being set, or is a collection of parameters. A repeatable option with
+    several values (``--reading COLUMN RULE``) loses only the occurrence for the same first value; other
+    repeatable options keep every occurrence, so declarations already made are carried forward.
+    """
+    keys = names if isinstance(names, dict) else dict.fromkeys(names)
+    widths, only = {}, {}
     for param in command.params:
-        if param.name in names and isinstance(param, click.Option):
-            for opt in (*param.opts, *param.secondary_opts):
-                widths[opt] = 0 if param.is_flag else param.nargs
+        if param.name not in keys or not isinstance(param, click.Option):
+            continue
+        if param.multiple and param.nargs == 1:
+            continue
+        value = keys[param.name]
+        for opt in (*param.opts, *param.secondary_opts):
+            widths[opt] = 0 if param.is_flag else param.nargs
+            if param.multiple and isinstance(value, (list, tuple)) and value:
+                only[opt] = str(value[0])
     kept, index = [], 0
     while index < len(argv):
         token = argv[index]
@@ -88,8 +100,9 @@ def _without(argv, command, names):
         if token == "--":
             kept += argv[index:]
             break
-        if name in widths:
-            index += 1 if "=" in token else 1 + widths[name]
+        width = 1 if "=" in token else 1 + widths.get(name, 0)
+        if name in widths and (name not in only or argv[index + 1 : index + 2] == [only[name]]):
+            index += width
             continue
         kept.append(token)
         index += 1
@@ -113,18 +126,19 @@ def _invocation(command, argv):
             continue
         kept.append(token)
         index += 1
-    return kept if "--json" in kept else [*kept, "--json"]
+    # One terminal --json, so that answers add their arguments before it.
+    return [*(token for token in kept if token != "--json"), "--json"]
 
 
-def _run(ctx, argv, name, names):
-    """The base command of NAME for this invocation, without the settings NAMES."""
+def _run(ctx, argv, name, settings):
+    """The base command of NAME for this invocation, without what SETTINGS (parameter to value) declare again."""
     target = ctx.find_root().command
     for part in RUN[name]:
         if not isinstance(target, click.Group) or part not in target.commands:
             raise Unresolved(name)
         target = target.commands[part]
     if ctx.command is target:
-        return target, _without(_invocation(target, argv), target, names)
+        return target, _without(_invocation(target, argv), target, settings)
     source = next((ctx.params[key] for key in INPUTS if ctx.params.get(key)), None)
     if not source:
         raise Unresolved("source")
@@ -160,31 +174,31 @@ def resolve(question, full, ctx, argv):
     command = ctx.command
     try:
         actions = {_key(item.get("value")): item.get("action") for item in full.get("choices", ())}
-        choices, settled = [], set()
+        choices, settled = [], {}
         for item in question.get("choices", ()):
             shown = {key: item[key] for key in ("label", "evidence") if key in item}
             action = actions.get(_key(item.get("value"))) or {}
             settings = action.get("set", {})
             supply = action.get("supply")
             if "run" in action:
-                target, base = _run(ctx, argv, action["run"], [*settings, supply])
+                target, base = _run(ctx, argv, action["run"], {**settings, **({supply: None} if supply else {})})
                 extra = {"supply": _supply(target, supply, action["value_type"])} if supply else {}
                 choices.append(core.choice(item["value"], argv=_with(base, _args(target, settings)), **shown, **extra))
             elif settings:
                 choices.append(core.choice(item["value"], args=_args(command, settings), **shown))
-                settled.update(settings)
+                settled.update(dict.fromkeys(settings))
             elif supply:
                 choices.append(
                     core.choice(item["value"], supply=_supply(command, supply, action["value_type"]), **shown)
                 )
-                settled.add(supply)
+                settled[supply] = None
             else:
                 choices.append(core.choice(item["value"], **shown))
         spec = full.get("answer") or {}
         if choices:
             answer = core.answer("choose", _without(_invocation(command, argv), command, settled))
         elif "run" in spec:
-            target, base = _run(ctx, argv, spec["run"], [*spec.get("set", {}), spec["supply"]])
+            target, base = _run(ctx, argv, spec["run"], {**spec.get("set", {}), spec["supply"]: None})
             answer = core.answer(
                 "supply",
                 _with(base, _args(target, spec.get("set", {}))),

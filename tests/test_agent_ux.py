@@ -104,7 +104,8 @@ def test_result_only_binds_plan_and_preview_and_rejects_other_files(tmp_path, co
         ("data", "time-basis", "--result", composition),
         ("analyze", "plan", "--result", composition, "--output", tmp_path / "bad-analysis"),
     ):
-        reply = run_json(*cmd, "--input", other, code=1)
+        # An invalid combination of options is a usage error, exit 2, in every command and both output modes.
+        reply = run_json(*cmd, "--input", other, code=2)
         assert "--input" in reply["error"] and "--result" in reply["error"]
         assert str(derived) in reply["error"]
     assert not (tmp_path / "bad").exists()
@@ -319,8 +320,10 @@ def test_window_limit_keeps_smallest_stride_after_handoff(tmp_path, composition,
         "1",
         "--output",
         tmp_path / "blocked",
+        code=1,
     )
     error = summary["errors"][0]
+    assert error.count("--window-stride 3") == 1
     assert summary["status"] == "blocked"
     assert f"--result {quote(str(composition))}" in error
     assert error.index("--result") < error.index("--window-stride 3")
@@ -469,5 +472,5 @@ def test_other_plan_commands_take_the_result_as_input(tmp_path):
         assert not reply["notices"]
         plan = json.loads(Path(reply["plan"]).read_text())
         assert plan["reshape_result"]["derived_sha256"] == file_sha256(root / "data.csv")
-        reply = run_json(*command, "--result", root, "--input", source, "--output", out, code=1)
+        reply = run_json(*command, "--result", root, "--input", source, "--output", out, code=2)
         assert "--input" in reply["error"] and "--result" in reply["error"]

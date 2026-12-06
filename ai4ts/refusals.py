@@ -4,10 +4,15 @@
 # SPDX-License-Identifier: Apache-2.0
 
 
-def stated(error, fix, *, requires_approval=True):
-    """ERROR with its fix; approval is required until the fix is reviewed for its reason (round 7b)."""
+def stated(error, fix, *, requires_approval=True, category=None):
+    """ERROR with its fix; approval is required until the fix is reviewed for its reason (round 7b).
+
+    CATEGORY states the category when the exception's type would fall back to INTERNAL, which carries no fix.
+    """
     error.fix = fix
     error.requires_approval = requires_approval
+    if category:
+        error.category = category
     return error
 
 

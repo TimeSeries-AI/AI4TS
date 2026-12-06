@@ -224,10 +224,12 @@ def create_time_selection_plan(csv_path, supplied, legacy_arguments, *, _descrip
         if "source" in preview:
             value["source"] = preview["source"]
         if preview["status"] != "ready":
+            # The new outer plan carries the nested preview's structured entries, so its decisions are asked.
             value.update(
                 status=preview["status"],
                 unresolved=preview["unresolved"],
                 errors=preview["errors"],
+                **{key: preview[key] for key in ("diagnostics", "questions") if preview.get(key)},
             )
             value["sha256"] = content_sha256(value)
             return value

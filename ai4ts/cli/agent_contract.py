@@ -76,6 +76,9 @@ def note_command(ctx):
 
 def diagnostic(error, *, severity="error"):
     """Convert an exception at the CLI boundary, keeping Click's message and option name."""
+    if type(error) is click.ClickException and core.carries_contract(error.__cause__):
+        # A command re-raised a stated refusal as Click text: report the refusal itself.
+        return core.from_error(error.__cause__, TOOL, severity=severity)
     category, target, message = None, None, None
     if isinstance(error, click.ClickException):
         message = error.format_message()
@@ -126,8 +129,12 @@ def _preparation(step=None):
     )
 
 
-def publish(data, *, stage=None, error=None):
-    """Collect data from a command without writing to stdout here."""
+def publish(data, *, stage=None, error=None, entries=None, observe=False):
+    """Collect data from a command without writing to stdout here.
+
+    ENTRIES is the full result whose diagnostics and questions are reported; DATA may be a bounded summary of it.
+    OBSERVE marks a command that only displays a saved plan: its recorded entries stay in data as observations.
+    """
     response = _active.get()
     if response is None:
         return False
@@ -147,13 +154,24 @@ def publish(data, *, stage=None, error=None):
         response.data["notes"] = notes
 
     # A plan or result that is not ready stores its structured entries; its texts are display only.
-    stored = response.data.pop("diagnostics", None)
+    full = entries if isinstance(entries, dict) else data
+    response.data.pop("diagnostics", None)
+    response.data.pop("questions", None)
+    if isinstance(cut := response.data.get("truncated"), list):
+        # The entries are reported whole from the full result; only data fields can be cut.
+        response.data["truncated"] = [key for key in cut if key not in ("diagnostics", "questions")]
+    stored, asked = full.get("diagnostics") or [], full.get("questions") or []
     if error is not None:
         response.diagnostics.append(diagnostic(error))
-    elif stored:
+    if observe:
+        if recorded := {key: value for key, value in (("diagnostics", stored), ("questions", asked)) if value}:
+            response.data.setdefault("recorded", recorded)
+        _observations(response)
+        return True
+    if error is None and stored:
         response.diagnostics.extend(stored)
-    else:
-        for message in response.data.get("errors", ()):
+    elif error is None:
+        for message in full.get("errors") or ():
             response.diagnostics.append(diagnostic(CommandError(message)))
     if stage == "needs_preparation":
         plan = next((step for step in response.next_steps if step["argv"][1:4] == ["data", "temporal", "plan"]), None)
@@ -169,8 +187,13 @@ def publish(data, *, stage=None, error=None):
     if isinstance(account := response.data.get("column_account"), dict) and "decisions" in account:
         response.data["column_account"] = {key: value for key, value in account.items() if key != "decisions"}
     ctx = click.get_current_context()
-    for item in decisions.merge(response.data.pop("questions", None) or ()):
+    for item in decisions.merge(asked):
         response.questions.append(answers.resolve(item, decisions.full(item), ctx, response.argv))
+    _observations(response)
+    return True
+
+
+def _observations(response):
     for message in response.data.get("notices", ()):
         response.diagnostics.append(diagnostic(CommandError(str(message), category="STATE"), severity="info"))
     return True

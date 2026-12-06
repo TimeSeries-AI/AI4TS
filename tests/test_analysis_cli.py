@@ -59,7 +59,7 @@ def test_clarification_and_source_matching_role_reuse(tmp_path):
     source.write_text("id,time,x\n001,2024-01-01T00:00:00Z,1\n001,2024-01-01T00:05:00Z,2\n")
     runner = CliRunner()
     result = runner.invoke(analyze, ["plan", "--input", str(source), "--output", str(tmp_path / "pending")])
-    assert result.exit_code == 2 and json.loads(result.stdout)["status"] == "needs_clarification"
+    assert result.exit_code == 0 and json.loads(result.stdout)["status"] == "needs_clarification"
     result = runner.invoke(
         analyze,
         [
@@ -93,7 +93,7 @@ def test_clarification_and_source_matching_role_reuse(tmp_path):
             "stl",
         ],
     )
-    assert result.exit_code == 2, result.output
+    assert result.exit_code == 0, result.output
     plan = json.loads((tmp_path / "reuse/plan.json").read_text())
     assert plan["roles"]["sample_id_col"] == "id" and plan["roles"]["timestamp_col"] == "time"
     assert plan["unresolved"] == ["Declare the STL period in observations"]
@@ -102,7 +102,7 @@ def test_clarification_and_source_matching_role_reuse(tmp_path):
 
 def test_parse_failure_is_one_json():
     result = CliRunner().invoke(analyze, ["run", "--unknown"])
-    assert result.exit_code == 1 and json.loads(result.stdout)["status"] == "failed"
+    assert result.exit_code == 2 and json.loads(result.stdout)["status"] == "failed"
 
 
 def test_run_uses_the_same_api(monkeypatch, tmp_path):
@@ -121,4 +121,5 @@ def test_run_uses_the_same_api(monkeypatch, tmp_path):
     result = CliRunner().invoke(
         analyze, ["run", "--input", str(source), "--plan", str(plan), "--output", str(tmp_path / "result")]
     )
-    assert result.exit_code == 2 and json.loads(result.stdout)["fact"] == "same-public-api" and len(calls) == 1
+    # A partial result fails in both output modes, so its exit code is 1.
+    assert result.exit_code == 1 and json.loads(result.stdout)["fact"] == "same-public-api" and len(calls) == 1

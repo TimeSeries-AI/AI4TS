@@ -41,10 +41,12 @@ def temporal_preparation(step, params):
 def presentation(result, params, *, summary=False):
     """Show each recorded error with the fix its structured entry states, retaining the saved records."""
     shown = dict(result)
-    fixes = {item.get("message"): item["fix"] for item in result.get("diagnostics") or () if item.get("fix")}
-    if result.get("errors"):
+    # Each error text pairs with its own stored entry by position; text is never used as an identity.
+    entries = [item for item in result.get("diagnostics") or () if item.get("severity", "error") == "error"]
+    if result.get("errors") and len(entries) == len(result["errors"]):
         shown["errors"] = [
-            f"{text.rstrip('. ')}. {fixes[text]}" if text in fixes else text for text in result["errors"]
+            f"{text.rstrip('. ')}. {item['fix']}" if item.get("fix") and item["fix"] not in text else text
+            for text, item in zip(result["errors"], entries, strict=True)
         ]
     if result.get("partial_evidence") and result.get("error"):
         log = Path(result["partial_evidence"]) / "worker.stderr.log"

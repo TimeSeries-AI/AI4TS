@@ -29,7 +29,7 @@ def test_temporal_json_plan_run_inspect(tmp_path):
             "regularize",
         ],
     )
-    assert missing.exit_code == 2 and json.loads(missing.stdout)["status"] == "needs_clarification"
+    assert missing.exit_code == 0 and json.loads(missing.stdout)["status"] == "needs_clarification"
     plan_dir = tmp_path / "plan"
     result = runner.invoke(
         cli,
@@ -88,7 +88,7 @@ def test_temporal_parse_errors_and_budget_are_one_json(tmp_path):
     runner = CliRunner()
     for args in (["run", "--bad"], ["plan", "--mode", "unknown"]):
         result = runner.invoke(cli, ["data", "temporal", *args])
-        assert result.exit_code == 1 and json.loads(result.stdout)["status"] == "failed", result.output
+        assert result.exit_code == 2 and json.loads(result.stdout)["status"] == "failed", result.output
     from ai4ts.data_protocols.preparation.composition import compose_sources
 
     source = tmp_path / "source.csv"

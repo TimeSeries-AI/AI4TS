@@ -71,10 +71,22 @@ def _normalize_timestamp(raw, zone, rule=None):
     return _to_utc(stamp, raw, zone)
 
 
+def _timezone_undeclared(text):
+    from ..contracts.entries import Clarification
+
+    return Clarification(
+        text,
+        reason="TIMEZONE_UNDECLARED",
+        why="Naive timestamps become instants only in a declared time zone.",
+        target="--timezone",
+        answer={"supply": "timezone", "value_type": "timezone"},
+    )
+
+
 def _to_utc(stamp, raw, zone):
     if stamp.tzinfo is None:
         if zone is None:
-            raise ValueError("Declare --timezone for naive timestamps")
+            raise _timezone_undeclared("Declare --timezone for naive timestamps")
         try:
             stamp = stamp.tz_localize(zone, ambiguous="raise", nonexistent="raise")
         except Exception as error:
@@ -120,7 +132,7 @@ def _compose(
                 "Set --date-parts YEAR,MONTH,DAY,HOUR[,MINUTE[,SECOND]] using actual, distinct header names.",
             )
         if not zone_name:
-            raise ValueError("Declare --timezone for naive date parts")
+            raise _timezone_undeclared("Declare --timezone for naive date parts")
     if not isinstance(timestamp, str) or not timestamp.strip():
         raise stated(
             ValueError("Choose a nonempty output timestamp column"), "Supply a nonempty name with --timestamp."
@@ -234,6 +246,8 @@ def _compose(
                             )
                         seen_times.add(key)
                 except (ValueError, OverflowError) as error:
+                    if hasattr(error, "questions"):
+                        raise  # a question for the whole column, not a refusal of one row
                     raise ValueError(f"{path.name}, source row {total_rows - start - 1}: {error}") from error
                 emit(row)
         if total_rows == start:

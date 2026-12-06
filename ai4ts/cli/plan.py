@@ -164,11 +164,13 @@ def data_plan(
     results = {"temporal_result": temporal_result, "reshape_result": reshape_result, "merge_result": merge_result}
     try:
         handoff = resolve_temporal_handoff(input_path, results)
-    except click.UsageError as error:
+    except click.ClickException as error:
         if machine_requested():
             raise
         message = error.format_message()
-        return emit_json_result(lambda: {"status": "failed", "error": message})
+        return emit_json_result(
+            lambda: {"status": "failed", "error": message}, usage=isinstance(error, click.UsageError)
+        )
 
     def make_plan(selection=None):
         source = resolve_input(input_path, **results)
@@ -230,7 +232,7 @@ def data_plan(
         return emit_json_result(action)
 
     if summary_requested() or covariates is not None:
-        return emit_json_result(write_plan, keep_plan_exit=True)
+        return emit_json_result(write_plan)
 
     try:
         plan, description, notices = make_plan()
@@ -238,7 +240,7 @@ def data_plan(
         if temporal_result is None and reshape_result is None:
             raise
         message = error.format_message()
-        return emit_json_result(lambda: {"status": "failed", "error": message})
+        return emit_json_result(lambda: {"status": "failed", "error": message}, usage=True)
 
     def write_legacy_plan():
         from ai4ts.data_protocols.preparation.plan_files import write_ingestion_plan
@@ -255,7 +257,7 @@ def data_plan(
             **notices,
         )
 
-    return emit_json_result(write_legacy_plan, keep_plan_exit=True)
+    return emit_json_result(write_legacy_plan)
 
 
 def save_plan(plan, output_path, description):
@@ -341,4 +343,4 @@ def data_plan_summary(plan_path):
         return result
 
     click.get_current_context().meta["json_summary"] = True
-    emit_json_result(action, keep_plan_exit=True)
+    emit_json_result(action, observe=True)

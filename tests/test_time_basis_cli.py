@@ -20,7 +20,7 @@ from ai4ts.cli.data_cmd import data
 )
 def test_new_plan_parse_errors_are_json_but_legacy_errors_stay_legacy(args):
     new = CliRunner().invoke(data, ["plan", *args])
-    assert new.exit_code == 1 and json.loads(new.stdout)["status"] == "failed"
+    assert new.exit_code == 2 and json.loads(new.stdout)["status"] == "failed"
     old = CliRunner().invoke(data, ["plan"])
     assert old.exit_code == 2 and old.stdout == ""
 
@@ -57,9 +57,9 @@ def test_time_preview_is_single_json(tmp_path):
     assert value["status"] == "ready" and "model_profile" not in value
     assert value["source"]["rows"] == 24
     result = CliRunner().invoke(data, ["time-basis", "--input", str(path), "--features", "x"])
-    assert result.exit_code == 2 and json.loads(result.output)["status"] == "needs_clarification"
+    assert result.exit_code == 0 and json.loads(result.output)["status"] == "needs_clarification"
     result = CliRunner().invoke(data, ["time-basis", "--unknown"])
-    assert result.exit_code == 1 and json.loads(result.output)["status"] == "failed"
+    assert result.exit_code == 2 and json.loads(result.output)["status"] == "failed"
 
 
 def test_time_plan_states_and_old_default_compatibility(tmp_path):
@@ -104,7 +104,7 @@ def test_time_plan_states_and_old_default_compatibility(tmp_path):
             "1min",
         ],
     )
-    assert result.exit_code == 2 and json.loads(result.output)["status"] == "needs_preparation", result.output
+    assert result.exit_code == 1 and json.loads(result.output)["status"] == "needs_preparation", result.output
     result = runner.invoke(data, [*common, "--output", str(tmp_path / "old"), "--allow_irregular"])
     assert result.exit_code == 0
     assert json.loads((tmp_path / "old/plan.json").read_text())["version"] == 1

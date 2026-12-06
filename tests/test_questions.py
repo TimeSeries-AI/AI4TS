@@ -178,7 +178,7 @@ def test_consuming_a_plan_that_is_not_ready_is_refused_with_its_open_entries(tmp
     assert refusal["details"]["open"][0] == {
         "form": "question", "origin": "ai4ts-cli", "reason": "GRID_FREQUENCY_UNDECLARED", "target": "--frequency",
     }  # fmt: skip
-    assert refusal["requires_approval"] is False and "texts" not in refusal["details"]
+    assert refusal["requires_approval"] is True and "texts" not in refusal["details"]
 
     # A plan written before structured entries keeps its texts; they are shown, never parsed.
     legacy = json.loads(plan.read_text())
@@ -200,3 +200,96 @@ def test_a_plan_waiting_for_preparation_is_not_ready():
     error = PlanNotReady({"status": "needs_preparation", "errors": [], "unresolved": []}, "preparation")
     assert (error.category, error.reason) == ("STATE", "PLAN_NOT_READY")
     assert error.details == {"status": "needs_preparation", "open": [], "open_total": 0, "texts": [], "texts_total": 0}
+
+
+def run(tmp_path, argv, *extra):
+    """Execute an answer or choice command as an agent would: its argv, then EXTRA before the final --json."""
+    assert argv[0] == "ai4ts-cli" and argv[-1] == "--json" and argv.count("--json") == 1, argv
+    return invoke(tmp_path, *argv[1:-1], *extra)
+
+
+def test_many_questions_survive_the_bounded_summary(tmp_path):
+    columns = [f"v{index}" for index in range(35)]
+    path = tmp_path / "wide.csv"
+    path.write_text(
+        "clock," + ",".join(columns) + "\n"
+        + "".join(f"2024-01-02T{hour:02}:00Z," + ",".join("-" if hour == 2 else str(hour) for _ in columns) + "\n"
+                  for hour in range(6))
+    )  # fmt: skip
+    code, response = invoke(tmp_path, "data", "compose", "--input", path, "--timestamp-column", "clock", "--output",
+                            tmp_path / "out")  # fmt: skip
+    assert code == 0 and response["status"] == "needs_input" and response["complete"] is True
+    assert len(response["questions"]) == len(columns)
+    assert "questions" not in response["data"]["truncated"]
+    assert {item["details"]["column"] for item in response["questions"]} == set(columns)
+
+
+def test_answering_two_readings_in_turn_keeps_the_first(tmp_path):
+    path = tmp_path / "two.csv"
+    path.write_text("clock,load,flow\n" + "".join(
+        f"2024-01-02T{hour:02}:00Z,{'-' if hour == 1 else hour},{'?' if hour == 2 else hour}\n" for hour in range(6)
+    ))  # fmt: skip
+    code, response = invoke(tmp_path, "data", "compose", "--input", path, "--timestamp-column", "clock", "--output",
+                            tmp_path / "out")  # fmt: skip
+    for _ in range(2):
+        (first, *_) = [item for item in response["questions"] if item["reason"] == "VALUE_READING_UNDECLARED"]
+        code, response = run(tmp_path, first["choices"][0]["argv"])
+    assert code == 0 and response["status"] == "ok" and response["questions"] == []
+    recorded = json.loads((Path(response["data"]["result"]) / "result.json").read_text())
+    assert set(recorded["value_readings"]) == {"load", "flow"}
+
+
+def test_a_nested_time_selection_asks_its_decision(tmp_path):
+    path = tmp_path / "naive.csv"
+    path.write_text("id,time,x\n" + "".join(f"a,2024-01-02 {hour:02}:00:00,{hour}\n" for hour in range(20)))
+    code, response = invoke(
+        tmp_path, "data", "plan", "--input", path, "--task", "imputation", "--sample-id", "id", "--timestamp", "time",
+        "--features", "x", "--split_policy", "chronological", "--window_size", "2", "--time-basis",
+        "observation_index", "--time-confirmation", "User accepts positions", "--output", tmp_path / "selection",
+    )  # fmt: skip
+    assert code == 0 and response["status"] == "needs_input"
+    assert [item["reason"] for item in response["questions"]] == ["TIMEZONE_UNDECLARED"]
+    saved = json.loads((tmp_path / "selection" / "plan.json").read_text())
+    assert [item["reason"] for item in saved["questions"]] == ["TIMEZONE_UNDECLARED"]
+
+
+def test_an_inspected_clock_is_answered_through_compose(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)  # inspect writes nothing, so its answer composes into the working directory
+    path = tmp_path / "clock.csv"
+    path.write_text("when,x\n" + "".join(f"0{month}/0{month}/2024 12:00,{month}\n" for month in range(1, 9)))
+    code, response = invoke(tmp_path, "data", "inspect", path)
+    (question,) = response["questions"]
+    assert question["reason"] == "TIMESTAMP_FORMAT_AMBIGUOUS"
+    day_first = next(item for item in question["choices"] if item["value"] == {"format": "%d/%m/%Y %H:%M"})
+    assert day_first["argv"][1:5] == ["data", "compose", "--input", str(path)]
+    code, response = run(tmp_path, day_first["argv"])
+    (zone,) = response["questions"]
+    assert code == 0 and zone["reason"] == "TIMEZONE_UNDECLARED" and zone["answer"]["option"] == "--timezone"
+    code, response = run(tmp_path, zone["answer"]["argv"], "--timezone", "UTC")
+    assert code == 0 and response["status"] == "ok" and response["data"]["stage"] == "success"
+    assert sorted(item.name for item in tmp_path.iterdir() if item.is_dir()) == ["composed"]
+
+
+def test_a_blocked_plan_exits_alike_in_both_modes_and_is_displayed_read_only(tmp_path):
+    path = source(tmp_path)
+    args = ["data", "plan", "--input", path, "--task", "forecasting", "--timestamp", "bogus", "--features", "load",
+            "--target_features", "load",
+            "--split_policy", "chronological", "--window_size", "2", "--n_pred_steps", "1"]  # fmt: skip
+    code, response = invoke(tmp_path, *args, "--output", tmp_path / "machine")
+    assert code == 1 and response["status"] == "error" and response["data"]["stage"] == "blocked"
+    human = CliRunner().invoke(cli, [*map(str, args), "--output", str(tmp_path / "human")])
+    assert human.exit_code == 1 and json.loads(human.stdout)["status"] == "blocked"
+    code, summary = invoke(tmp_path, "data", "plan-summary", "--plan", tmp_path / "human" / "plan.json")
+    assert code == 0 and summary["status"] == "ok" and summary["diagnostics"] == []
+    assert summary["data"]["status"] == "blocked" and summary["data"]["recorded"]["diagnostics"]
+
+
+def test_the_open_entries_of_a_legacy_plan_fit_the_details_limit():
+    from ai4ts.data_protocols.contracts.entries import PlanNotReady
+    from ai4ts.tsa_cli_core import build, check, from_error
+
+    plan = {"status": "blocked", "errors": ["é" * 300] * 10, "unresolved": []}
+    refusal = from_error(PlanNotReady(plan, "ingestion"), "ai4ts-cli")
+    assert check(build("ai4ts-cli", "test", diagnostics=[refusal])) == []
+    texts = refusal["details"]["texts"]
+    assert texts and all(text == "é" * 300 for text in texts) and refusal["details"]["texts_total"] == 10
