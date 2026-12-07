@@ -5,7 +5,7 @@
 
 import click
 
-from ..refusals import stated
+from ..refusals import refusal
 from .json_output import emit_json_result, json_option
 from .reshape import ReshapeGroup
 
@@ -38,10 +38,11 @@ def plan(sources, join, primary, entity_meaning, single_series, preserve_split, 
 
         declared = declaration(sources)
         if set(declared) != {"sources"}:
-            raise stated(
+            raise refusal(
                 ValueError('Sources JSON must contain only "sources"'),
-                'Obtain approval to correct --sources to a JSON object whose only key is "sources".',
-                requires_approval=True,
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "sources", "check": "keys"},
             )
         value = create_merge_plan(declared["sources"], join, primary, entity_meaning, single_series, preserve_split)
         folder = write_merge_plan(value, output)

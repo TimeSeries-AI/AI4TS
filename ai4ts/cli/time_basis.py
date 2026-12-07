@@ -3,11 +3,12 @@
 # Created by Wenjie Du <wdu@time-series.ai>
 # SPDX-License-Identifier: Apache-2.0
 
+from pathlib import Path
 from shlex import join
 
 import click
 
-from ..refusals import stated
+from ..refusals import refusal, stated
 from .derived_input import derived_result_option, input_notices, resolve_input, resolve_temporal_handoff
 from .json_output import JsonCommand, emit_json_result, json_option, record_option, summary_requested
 
@@ -37,7 +38,20 @@ def selection_from_options(
         try:
             selection = declaration(saved)
         except (OSError, ValueError) as error:
-            raise ValueError(f"--time-selection requires a readable JSON object. {guidance}") from error
+            problem = ValueError(f"--time-selection requires a readable JSON object. {guidance}")
+            if isinstance(error, OSError) and not isinstance(error, FileNotFoundError):
+                raise refusal(
+                    problem,
+                    "FILE_INACCESSIBLE",
+                    variant="restore_access",
+                    details={"path": Path(saved).name} if isinstance(saved, (str, Path)) else {},
+                ) from error
+            raise refusal(
+                problem,
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "time_selection", "check": "object"},
+            ) from error
         # A declaration has no schema and a saved selection carries its own; any other schema is a mix-up.
         schema = selection.get("schema")
         if "schema" in selection and schema != "timeseries-time-selection-v1":
@@ -47,9 +61,19 @@ def selection_from_options(
                 actual = f"schema {schema!r}"
             else:
                 actual = "a JSON object with a non-string schema"
-            raise ValueError(f"--time-selection received {actual}, not a time selection. {guidance}")
+            raise refusal(
+                ValueError(f"--time-selection received {actual}, not a time selection. {guidance}"),
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "time_selection", "check": "schema"},
+            )
         if "schema" not in selection and "kind" not in selection:
-            raise ValueError(f"--time-selection received a JSON object with no schema and no kind. {guidance}")
+            raise refusal(
+                ValueError(f"--time-selection received a JSON object with no schema and no kind. {guidance}"),
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "time_selection", "check": "schema"},
+            )
         options = {
             "--time-basis": kind,
             "--time-confirmation": reason,

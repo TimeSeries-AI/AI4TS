@@ -4193,7 +4193,7 @@
       "origin": "ai4ts-cli",
       "form": "diagnostic",
       "category": "INPUT",
-      "definition": "A supplied JSON declaration lacks the required object, supported schema or necessary role fields.",
+      "definition": "A supplied structured declaration, registry or manifest lacks a supported structure or disagrees with the supplied data or prediction.",
       "protects": "Declarations have an explicit supported structure before a reader uses them.",
       "groups": [
         "reader_refusals"
@@ -4201,6 +4201,10 @@
       "details": {
         "type": "object",
         "properties": {
+          "check": {
+            "type": "string",
+            "maxLength": 128
+          },
           "field": {
             "type": "string",
             "maxLength": 128
@@ -4222,7 +4226,7 @@
         "recover": {
           "when": "condition at this site",
           "requires_approval": true,
-          "fix": "Obtain approval to repair the supplied JSON declaration or obtain its original valid copy; rerun with that declaration."
+          "fix": "Obtain approval to repair an unbound declaration or supply its original compatible copy and matching inputs. Never edit recorded evidence."
         }
       }
     },

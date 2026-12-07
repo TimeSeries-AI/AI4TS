@@ -198,6 +198,22 @@
       1
     ]
   ],
+  "cli/plan.py": [
+    [
+      "data_plan",
+      "refusal",
+      "RESOURCE_OPTIONS_INVALID",
+      "0760f30076747cb6a4a5",
+      1
+    ],
+    [
+      "data_plan",
+      "refusal",
+      "RESOURCE_OPTIONS_INVALID",
+      "c662532c207510dc0adb",
+      1
+    ]
+  ],
   "cli/resource_options.py": [
     [
       "validate_worker_seconds",

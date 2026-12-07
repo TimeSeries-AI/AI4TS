@@ -39,8 +39,8 @@ def reconstruct_from_predictions(
     if predictions.shape != (registry.n_windows, registry.window_size, registry.n_features):
         raise refusal(
             ValueError("Prediction shape does not match registry windows, steps and features"),
-            "RESULT_BINDING_MISMATCH",
-            variant="bound",
+            "DECLARATION_INVALID",
+            variant="recover",
             message="The reconstruction evidence differs from its bound prediction shape.",
             details={"field": "reconstruction", "check": "prediction_shape"},
         )
@@ -94,19 +94,34 @@ def reconstruct_semantic_csv(
 
         validate_scaler(scaler_state, registry.feature_columns)
         if state_sha256(scaler_state) != registry.scaler_sha256:
-            raise ValueError("Scaler/registry binding mismatch")
+            raise refusal(
+                ValueError("Scaler/registry binding mismatch"),
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "registry", "check": "scaler_binding"},
+            )
         predictions = transform_values(predictions, scaler_state, inverse=True)
     elif scaler_state is not None:
-        raise ValueError("Raw-scale registry cannot use a standardized scaler")
+        raise refusal(
+            ValueError("Raw-scale registry cannot use a standardized scaler"),
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "registry", "check": "scaler_kind"},
+        )
     if registry.task_type != "imputation":
-        raise ValueError("Semantic CSV export currently supports imputation only")
+        raise refusal(
+            ValueError("Semantic CSV export currently supports imputation only"),
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "registry", "check": "registry_task"},
+        )
     original = pd.read_csv(source_csv, dtype=str, keep_default_na=False)
     numeric = pd.read_csv(source_csv)[registry.feature_columns].apply(pd.to_numeric, errors="raise")
     if list(original.columns) != registry.columns or len(original) != registry.source_row_count:
         raise refusal(
             ValueError("Source layout differs from registry"),
-            "RESULT_BINDING_MISMATCH",
-            variant="bound",
+            "DECLARATION_INVALID",
+            variant="recover",
             message="The reconstruction evidence differs from its bound layout.",
             details={"field": "reconstruction", "check": "layout"},
         )
@@ -116,6 +131,11 @@ def reconstruct_semantic_csv(
                 if pd.isna(numeric.at[row, column]):
                     value = predictions[entry.window_id, step, feature]
                     if not np.isfinite(value):
-                        raise ValueError("Non-finite estimate at a natural missing position")
+                        raise refusal(
+                            ValueError("Non-finite estimate at a natural missing position"),
+                            "DECLARATION_INVALID",
+                            variant="recover",
+                            details={"field": "registry", "check": "prediction_finiteness"},
+                        )
                     original.at[row, column] = str(float(value))
     return original

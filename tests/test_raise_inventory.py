@@ -1,4 +1,4 @@
-"""Independently pin every raise in registered-producer modules."""
+"""Independently pin every raise in every package module."""
 
 # Created by Wenjie Du <wdu@time-series.ai>
 # SPDX-License-Identifier: Apache-2.0
@@ -22,6 +22,7 @@ def current():
 def test_reviewed_raise_inventory(current):
     expected = json.loads((HERE / "round7b_raise_inventory.json").read_text(encoding="utf-8"))
     assert current == expected
+    assert set(current) == {p.relative_to(PACKAGE).as_posix() for p in PACKAGE.rglob("*.py")}
     # Every module covered by the earlier per-reason gates must also be in scope.
     for path in HERE.glob("round7b_*sites.json"):
         gated = json.loads(path.read_text(encoding="utf-8"))
@@ -69,3 +70,18 @@ def test_removed_raise_is_visible(current):
     assert changed != current
     assert sum(row[-1] for row in changed[PROBE]) == sum(row[-1] for row in current[PROBE]) - 1
     assert path.read_text(encoding="utf-8") == original
+
+
+def test_previously_untyped_registry_module_is_covered(current):
+    relative = "data_protocols/preparation/registry.py"
+    original = (PACKAGE / relative).read_text()
+    changed = snapshot(
+        PACKAGE,
+        REGISTRY,
+        source_overrides={
+            relative: original + "\n\ndef review_added_binding():\n    raise ValueError('binding mismatch')\n"
+        },
+    )
+    assert relative in current
+    assert changed != current
+    assert ["review_added_binding", "ValueError", "none", 1] in changed[relative]

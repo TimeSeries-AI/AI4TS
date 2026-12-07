@@ -47,6 +47,15 @@
       1
     ]
   ],
+  "cli/plan.py": [
+    [
+      "action",
+      "refusal",
+      "RESULT_BINDING_MISMATCH",
+      "aa26c55c366484bcf2d2",
+      1
+    ]
+  ],
   "data_protocols/metadata/feature_semantics.py": [
     [
       "_hash",
@@ -396,22 +405,6 @@
       "refusal",
       "PLAN_CHANGED",
       "778314eeb76bbe032c0a",
-      1
-    ]
-  ],
-  "data_protocols/preparation/reconstruction.py": [
-    [
-      "reconstruct_from_predictions",
-      "refusal",
-      "RESULT_BINDING_MISMATCH",
-      "6777897312ac5151013b",
-      1
-    ],
-    [
-      "reconstruct_semantic_csv",
-      "refusal",
-      "RESULT_BINDING_MISMATCH",
-      "90d406102ef377cfedd2",
       1
     ]
   ],

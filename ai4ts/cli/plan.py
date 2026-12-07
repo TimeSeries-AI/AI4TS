@@ -7,7 +7,7 @@ from pathlib import Path
 
 import click
 
-from ..refusals import stated
+from ..refusals import refusal, stated
 from .agent_contract import machine_requested
 from .derived_input import derived_result_option, input_notices, resolve_input, resolve_temporal_handoff
 from .json_output import (
@@ -121,11 +121,21 @@ def data_plan(
 ):
     """Write a new plan directory; aliases remain suggestions until roles are declared."""
     if window_stride is not None and task != "forecasting":
-        raise click.UsageError(
-            "--window-stride is only supported for forecasting. Remove --window-stride for this task."
+        raise refusal(
+            click.UsageError(
+                "--window-stride is only supported for forecasting. Remove --window-stride for this task."
+            ),
+            "RESOURCE_OPTIONS_INVALID",
+            variant="rerun",
+            details={"option": "--window-stride"},
         )
     if window_phase is not None and task != "forecasting":
-        raise click.UsageError("--window-phase is only supported for forecasting. Remove --window-phase for this task.")
+        raise refusal(
+            click.UsageError("--window-phase is only supported for forecasting. Remove --window-phase for this task."),
+            "RESOURCE_OPTIONS_INVALID",
+            variant="rerun",
+            details={"option": "--window-phase"},
+        )
     roles = (
         {
             "sample_id_col": sample_id,
@@ -336,9 +346,14 @@ def data_plan_summary(plan_path):
 
             account = declaration(account_path)
             if account.get("plan_sha256") != plan["sha256"]:
-                raise ValueError(
-                    "The column account belongs to a different plan. Restore the matching column-account.json "
-                    "to describe the source for this plan."
+                raise refusal(
+                    ValueError(
+                        "The column account belongs to a different plan. Restore the matching column-account.json "
+                        "to describe the source for this plan."
+                    ),
+                    "RESULT_BINDING_MISMATCH",
+                    variant="bound",
+                    details={"field": "column_account", "check": "plan_digest", "path": "column-account.json"},
                 )
             result["column_account"] = account["column_account"]
         return result

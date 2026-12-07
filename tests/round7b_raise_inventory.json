@@ -1,4 +1,11 @@
 {
+  "__init__.py": [
+    ["__getattr__", "AttributeError", "none", 1]
+  ],
+  "_deprecations.py": [],
+  "analysis/__init__.py": [
+    ["__getattr__", "AttributeError", "none", 1]
+  ],
   "analysis/artifacts.py": [
     ["_bad_constant", "ValueError", "none", 1],
     ["_execute", "FileExistsError", "OUTPUT_OCCUPIED", 1],
@@ -7,6 +14,16 @@
     ["_execute", "ValueError", "SOURCE_CHANGED", 1],
     ["_validate", "ValueError", "PRODUCER_IDENTITY_INVALID", 3],
     ["read_json", "ValueError", "none", 1]
+  ],
+  "analysis/baselines.py": [
+    ["_predict", "ValueError", "none", 1]
+  ],
+  "analysis/capabilities.py": [
+    ["legacy_code_files", "ModuleNotFoundError", "none", 1]
+  ],
+  "analysis/diagnostics.py": [
+    ["calculate", "ValueError", "none", 1],
+    ["compute_diagnostics", "ValueError", "none", 1]
   ],
   "analysis/plan_files.py": [
     ["read_confirmed_plan", "ValueError", "none", 1],
@@ -37,6 +54,12 @@
     ["verify_analysis", "ValueError", "ANALYSIS_RECORD_INVALID", 2],
     ["verify_analysis", "ValueError", "ARTIFACT_DIGEST_MISMATCH", 1]
   ],
+  "analysis/worker.py": [],
+  "cli/__init__.py": [],
+  "cli/account.py": [
+    ["_account_errors", "CommandError", "none", 1],
+    ["login", "click.exceptions.Exit", "none", 1]
+  ],
   "cli/agent_contract.py": [
     ["ContractContext.invoke", "CommandError", "<dynamic>", 1],
     ["ContractGroup.main", "SystemExit", "none", 1]
@@ -45,6 +68,15 @@
     ["plan.action", "click.UsageError", "RESOURCE_OPTIONS_INVALID", 1],
     ["plan.action", "click.UsageError", "none", 2]
   ],
+  "cli/answers.py": [
+    ["_param", "Unresolved", "none", 1],
+    ["_run", "Unresolved", "none", 4]
+  ],
+  "cli/config_cmd.py": [
+    ["_set_account_value", "click.ClickException", "none", 2],
+    ["config_show", "click.ClickException", "none", 2]
+  ],
+  "cli/config_utils.py": [],
   "cli/data_cmd.py": [
     ["convert", "click.BadParameter", "none", 2],
     ["convert", "click.ClickException", "none", 2],
@@ -64,13 +96,45 @@
     ["resolve_input", "click.UsageError", "none", 3],
     ["resolve_temporal_handoff", "CommandError", "ARTIFACT_DIGEST_MISMATCH", 1]
   ],
+  "cli/guidance.py": [],
+  "cli/json_output.py": [
+    ["JsonCommand.invoke", "<bare>", "none", 1],
+    ["JsonCommand.parse_args", "<bare>", "none", 1],
+    ["JsonCommandGroup.invoke", "<bare>", "none", 1],
+    ["emit_json_result", "click.exceptions.Exit", "none", 1]
+  ],
+  "cli/lifecycle.py": [
+    ["CLIGroup.parse_args", "CommandError", "none", 1]
+  ],
+  "cli/main.py": [],
+  "cli/merge.py": [
+    ["plan.action", "ValueError", "DECLARATION_INVALID", 1]
+  ],
+  "cli/plan.py": [
+    ["data_plan", "<bare>", "none", 2],
+    ["data_plan", "click.UsageError", "RESOURCE_OPTIONS_INVALID", 2],
+    ["data_plan.make_plan", "click.ClickException", "none", 1],
+    ["data_plan_summary.action", "ValueError", "RESULT_BINDING_MISMATCH", 1]
+  ],
   "cli/profile.py": [
     ["data_profile", "click.ClickException", "none", 1],
     ["data_profile.action", "click.UsageError", "COMPOSITION_OPTIONS_INVALID", 1]
   ],
+  "cli/reshape.py": [
+    ["ReshapeGroup.parse_args", "<bare>", "none", 1]
+  ],
   "cli/resource_options.py": [
     ["validate_worker_seconds", "click.UsageError", "RESOURCE_OPTIONS_INVALID", 1]
   ],
+  "cli/services.py": [
+    ["_call", "click.ClickException", "none", 2],
+    ["_get_client", "click.ClickException", "none", 2],
+    ["_get_client", "click.UsageError", "none", 1],
+    ["_run_task", "click.ClickException", "none", 1],
+    ["learn", "click.ClickException", "none", 1]
+  ],
+  "cli/source_account.py": [],
+  "cli/summaries.py": [],
   "cli/temporal.py": [
     ["_read_readings", "<value problem>", "<dynamic>", 1],
     ["_read_readings", "<value problem>", "VALUE_READING_INVALID", 1],
@@ -81,6 +145,15 @@
     ["compose.action", "click.UsageError", "TIMEZONE_INVALID", 1],
     ["plan.action", "ValueError", "none", 1]
   ],
+  "cli/time_basis.py": [
+    ["reducers_from_option", "ValueError", "none", 1],
+    ["selection_from_options", "<value problem>", "DECLARATION_INVALID", 1],
+    ["selection_from_options", "<value problem>", "FILE_INACCESSIBLE", 1],
+    ["selection_from_options", "ValueError", "DECLARATION_INVALID", 2],
+    ["selection_from_options", "ValueError", "none", 1],
+    ["selection_from_options", "click.UsageError", "none", 1]
+  ],
+  "cli/version_cmd.py": [],
   "client.py": [
     ["TimeSeriesAI._post", "RuntimeError", "none", 1],
     ["TimeSeriesAI._post_to_endpoint", "ValueError", "UPLOAD_LIMIT_EXCEEDED", 1],
@@ -90,6 +163,12 @@
     ["get_account_profile", "ValueError", "none", 2],
     ["login_account", "ValueError", "none", 6]
   ],
+  "config.py": [],
+  "data_protocols/__init__.py": [],
+  "data_protocols/analysis.py": [],
+  "data_protocols/constants.py": [],
+  "data_protocols/contracts/__init__.py": [],
+  "data_protocols/contracts/constants.py": [],
   "data_protocols/contracts/csv_records.py": [
     ["csv_header", "ValueError", "CSV_UNREADABLE", 2],
     ["csv_records", "ValueError", "CSV_UNREADABLE", 2]
@@ -97,9 +176,12 @@
   "data_protocols/contracts/entries.py": [
     ["Clarification.__init__", "TypeError", "none", 1]
   ],
+  "data_protocols/contracts/enums.py": [],
+  "data_protocols/contracts/fingerprints.py": [],
   "data_protocols/contracts/limits.py": [
     ["enforce_limit", "LimitExceeded", "RESOURCE_LIMIT_EXCEEDED", 1]
   ],
+  "data_protocols/contracts/schemas.py": [],
   "data_protocols/contracts/validation.py": [
     ["validate_csv_file", "<value error>", "<dynamic>", 1],
     ["validate_csv_file", "<value error>", "CSV_UNREADABLE", 1],
@@ -117,6 +199,16 @@
     ["validate_processing_config", "ValidationError", "CONTEXT_LENGTH_INVALID", 2],
     ["validate_processing_config", "ValidationError", "SOURCE_COLUMNS_MISSING", 1]
   ],
+  "data_protocols/conversion.py": [],
+  "data_protocols/covariates.py": [],
+  "data_protocols/enums.py": [],
+  "data_protocols/forecast_inputs.py": [],
+  "data_protocols/forecast_windows.py": [],
+  "data_protocols/ingestion.py": [],
+  "data_protocols/limits.py": [],
+  "data_protocols/merge.py": [],
+  "data_protocols/merge_artifacts.py": [],
+  "data_protocols/metadata/__init__.py": [],
   "data_protocols/metadata/feature_semantics.py": [
     ["_hash", "ValueError", "FEATURE_SEMANTICS_MISMATCH", 1],
     ["_label", "ValueError", "UNIT_DECLARATION_INVALID", 1],
@@ -143,6 +235,8 @@
     ["require_version", "ValueError", "PRODUCER_IDENTITY_INVALID", 1],
     ["require_version", "ValueError", "none", 1]
   ],
+  "data_protocols/pipeline.py": [],
+  "data_protocols/preparation/__init__.py": [],
   "data_protocols/preparation/composition.py": [
     ["_compose", "<bare>", "none", 2],
     ["_compose", "<value contextual>", "<dynamic>", 2],
@@ -196,6 +290,11 @@
     ["_validate_static", "ValueError", "STATIC_COVARIATE_CHANGED", 1],
     ["export_tsfm_frames", "<bare>", "none", 1]
   ],
+  "data_protocols/preparation/forecast_inputs.py": [
+    ["input_layout", "ValueError", "DECLARATION_INVALID", 1],
+    ["prepare_live_future", "ValueError", "COLUMN_ROLES_INVALID", 1],
+    ["validate_categorical_encoding", "ValueError", "DECLARATION_INVALID", 4]
+  ],
   "data_protocols/preparation/forecast_windows.py": [
     ["phase_position", "ValueError", "none", 1],
     ["validate_window_phase", "ValueError", "none", 2],
@@ -229,9 +328,15 @@
     ["read_ingestion_plan", "ValueError", "PLAN_KIND_MISMATCH", 1]
   ],
   "data_protocols/preparation/reconstruction.py": [
-    ["reconstruct_from_predictions", "ValueError", "RESULT_BINDING_MISMATCH", 1],
-    ["reconstruct_semantic_csv", "ValueError", "RESULT_BINDING_MISMATCH", 1],
-    ["reconstruct_semantic_csv", "ValueError", "none", 4]
+    ["reconstruct_from_predictions", "ValueError", "DECLARATION_INVALID", 1],
+    ["reconstruct_semantic_csv", "ValueError", "DECLARATION_INVALID", 5]
+  ],
+  "data_protocols/preparation/registry.py": [
+    ["WindowRegistry.from_dict", "ValueError", "DECLARATION_INVALID", 4],
+    ["WindowRegistry.validate_binding", "ValueError", "DECLARATION_INVALID", 6],
+    ["WindowRegistry.validate_semantics", "ValueError", "DECLARATION_INVALID", 1],
+    ["WindowRegistry.validate_task_binding", "ValueError", "DECLARATION_INVALID", 10],
+    ["_json_serializer", "TypeError", "none", 1]
   ],
   "data_protocols/preparation/sampling.py": [
     ["_sampling", "ValueError", "TIMESTAMP_UNREADABLE", 1],
@@ -273,6 +378,13 @@
     ["prepare_task", "ValueError", "SAMPLE_DEPENDENCE_MISSING", 1],
     ["prepare_task", "ValueError", "none", 19]
   ],
+  "data_protocols/preparation/task_exports.py": [
+    ["export_anomalies", "ValueError", "DECLARATION_INVALID", 4],
+    ["export_classifications", "ValueError", "DECLARATION_INVALID", 2],
+    ["export_clusters", "ValueError", "DECLARATION_INVALID", 2],
+    ["export_forecasts", "ValueError", "DECLARATION_INVALID", 2],
+    ["export_representations", "ValueError", "DECLARATION_INVALID", 3]
+  ],
   "data_protocols/preparation/task_state.py": [
     ["_labels", "ValueError", "none", 2],
     ["validate_task_state", "ValueError", "FEATURE_SEMANTICS_MISMATCH", 6],
@@ -285,6 +397,9 @@
   "data_protocols/preparation/window_preparation.py": [
     ["_determine_strategy", "ValueError", "CONTEXT_LENGTH_INVALID", 2]
   ],
+  "data_protocols/preprocessing.py": [],
+  "data_protocols/profile.py": [],
+  "data_protocols/profiling/__init__.py": [],
   "data_protocols/profiling/analysis_plans.py": [
     ["create_analysis_plan", "ValueError", "PLAN_OVERRIDE_MISMATCH", 2],
     ["create_analysis_plan", "ValueError", "RESOURCE_DECLARATION_INVALID", 2],
@@ -311,6 +426,15 @@
     ["analyze_dataset", "ValueError", "CSV_UNREADABLE", 1],
     ["analyze_dataset", "ValueError", "SOURCE_SELECTION_INVALID", 1]
   ],
+  "data_protocols/registry.py": [],
+  "data_protocols/reshape.py": [],
+  "data_protocols/reshape_artifacts.py": [],
+  "data_protocols/schemas.py": [],
+  "data_protocols/semantic_identity.py": [],
+  "data_protocols/semantics.py": [],
+  "data_protocols/tabular/__init__.py": [],
+  "data_protocols/tabular/array_operations.py": [],
+  "data_protocols/tabular/conversion.py": [],
   "data_protocols/tabular/merge.py": [
     ["_create", "Clarification", "ENTITY_MEANING_UNDECLARED", 1],
     ["_create", "Clarification", "JOIN_UNDECLARED", 1],
@@ -377,6 +501,12 @@
     ["_units", "Clarification", "UNIT_AMBIGUOUS", 1],
     ["_units", "ValueError", "UNIT_MISMATCH", 2]
   ],
+  "data_protocols/tabular/tensor_samples.py": [
+    ["build_tensor_samples", "RuntimeError", "none", 1],
+    ["build_tensor_samples", "ValueError", "none", 1]
+  ],
+  "data_protocols/task_data.py": [],
+  "data_protocols/temporal/__init__.py": [],
   "data_protocols/temporal/artifact_files.py": [
     ["_json", "<value error>", "ANALYSIS_ARTIFACT_MISSING", 1],
     ["_json", "<value error>", "ANALYSIS_RECORD_INVALID", 1],
@@ -463,7 +593,18 @@
     ["_verify_data", "ValueError", "ARTIFACT_DIGEST_MISMATCH", 1],
     ["_verify_data", "ValueError", "RESOURCE_LIMIT_EXCEEDED", 1]
   ],
+  "data_protocols/temporal_artifacts.py": [],
+  "data_protocols/temporal_preprocessing.py": [],
+  "data_protocols/time_basis.py": [],
+  "data_protocols/utils.py": [],
+  "data_protocols/validation.py": [],
   "decisions.py": [],
+  "derived_sources.py": [
+    ["read_result_manifest", "ValueError", "none", 1]
+  ],
+  "evaluation/__init__.py": [
+    ["__getattr__", "AttributeError", "none", 1]
+  ],
   "evaluation/anomaly.py": [
     ["_build_plan", "ValueError", "COLUMN_ROLES_INVALID", 1],
     ["_build_plan", "ValueError", "none", 9],
@@ -626,6 +767,15 @@
     ["convert_file", "ValueError", "SOURCE_FORMAT_UNSUPPORTED", 1],
     ["convert_file", "ValueError", "TABLE_ROLE_COLUMNS_UNSUPPORTED", 1]
   ],
+  "home_config.py": [
+    ["_normalize_account_base_url", "ValueError", "none", 2],
+    ["_read_setting", "ValueError", "none", 1],
+    ["_read_toml", "ValueError", "none", 1],
+    ["get_account_base_url", "<value error>", "<dynamic>", 1],
+    ["get_account_token", "ValueError", "none", 1],
+    ["parse_web_url", "ValueError", "none", 3],
+    ["remove_legacy_home", "ValueError", "none", 1]
+  ],
   "refusals.py": [
     ["require_binding", "ValueError", "ANALYSIS_BINDING_MISMATCH", 1]
   ],
@@ -636,5 +786,13 @@
     ["load_child", "ValueError", "none", 9],
     ["reason_fields", "ValueError", "none", 5],
     ["write_detail", "<bare>", "none", 1]
-  ]
+  ],
+  "utils/__init__.py": [],
+  "utils/apikey.py": [
+    ["determine_api_key", "ValueError", "none", 1]
+  ],
+  "utils/file.py": [],
+  "utils/logging.py": [],
+  "utils/process_response.py": [],
+  "version.py": []
 }
