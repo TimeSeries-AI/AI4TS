@@ -1,5 +1,6 @@
 """First actual refusal from read-only result inspection."""
 
+import errno
 import json
 
 import pytest
@@ -65,38 +66,74 @@ def test_first_verifier_failure(tmp_path, kind, fault):
     assert before == {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
 
 
-@pytest.mark.parametrize("fault", ["malformed", "unsupported", "absent", "denied"])
-def test_named_result_manifest_refusal(tmp_path, monkeypatch, fault):
+@pytest.mark.parametrize("consumer", ["inspect", "plan"])
+@pytest.mark.parametrize("fault", ["malformed", "unsupported", "absent", "denied", "decode", "late_eio"])
+def test_named_result_manifest_refusal(tmp_path, monkeypatch, consumer, fault):
     from pathlib import Path
 
     from ai4ts.derived_sources import result_manifest
 
     manifest = tmp_path / "result.json"
     if fault != "absent":
-        manifest.write_text("{" if fault == "malformed" else '{"schema": "unsupported"}')
-    before = {p: p.read_bytes() for p in tmp_path.iterdir()}
-    if fault == "denied":
-        original = Path.open
-
-        def denied(path, *args, **kwargs):
-            if path == manifest:
-                raise PermissionError(13, "Permission denied", str(path))
-            return original(path, *args, **kwargs)
-
-        with monkeypatch.context() as patch:
-            patch.setattr(Path, "open", denied)
-            assert result_manifest(tmp_path) is None
-            human = CliRunner().invoke(cli, ["data", "inspect", "--result", str(tmp_path)])
-            machine = CliRunner().invoke(cli, ["data", "inspect", "--result", str(tmp_path), "--json"])
-    else:
-        human = CliRunner().invoke(cli, ["data", "inspect", "--result", str(tmp_path)])
-        machine = CliRunner().invoke(cli, ["data", "inspect", "--result", str(tmp_path), "--json"])
-    assert human.exit_code == machine.exit_code == 1, (human.output, machine.output, machine.exception)
-    reply = json.loads(machine.stdout)
-    if fault == "denied":
-        assert_produced(reply, REGISTRY, "FILE_INACCESSIBLE", "restore_access", details={"path": "result.json"})
-    else:
-        assert_produced(
-            reply, REGISTRY, "DECLARATION_INVALID", "recover", details={"field": "result_kind", "path": "result.json"}
+        manifest.write_bytes(
+            b"{" if fault == "malformed" else b"\xff" if fault == "decode" else b'{"schema": "unsupported"}'
         )
+    before = {p: p.read_bytes() for p in tmp_path.iterdir()}
+    original = Path.open
+    reads = []
+
+    def faulty_open(path, *args, **kwargs):
+        if path != manifest:
+            return original(path, *args, **kwargs)
+        reads.append(path)
+        if fault == "denied":
+            raise PermissionError(errno.EACCES, "Permission denied", str(path))
+        stream = original(path, *args, **kwargs)
+        if fault == "late_eio":
+
+            class LateRead:
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *exc):
+                    stream.close()
+
+                def read(self, size=-1):
+                    if size == 1:
+                        return stream.read(1)
+                    assert stream.read(1)
+                    raise OSError(errno.EIO, "Injected full-read failure", str(path))
+
+            return LateRead()
+        return stream
+
+    args = ["data", consumer, "--result", str(tmp_path)]
+    if consumer == "plan":
+        args += ["--task", "forecasting", "--output", str(tmp_path / "plan.json")]
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "open", faulty_open)
+        assert result_manifest(tmp_path) is None
+        if fault == "late_eio":
+            with manifest.open("rb") as stream:
+                assert stream.read(1)
+        for machine in (False, True):
+            reads.clear()
+            result = CliRunner().invoke(cli, [*args, *(["--json"] if machine else [])])
+            assert result.exit_code == 1, (result.output, result.exception)
+            assert len(reads) == (0 if fault == "absent" else 1)
+            assert "has no result.json" not in result.output
+            if machine:
+                reply = json.loads(result.stdout)
+                if fault in ("denied", "late_eio"):
+                    assert_produced(
+                        reply, REGISTRY, "FILE_INACCESSIBLE", "restore_access", details={"path": "result.json"}
+                    )
+                else:
+                    assert_produced(
+                        reply,
+                        REGISTRY,
+                        "DECLARATION_INVALID",
+                        "recover",
+                        details={"field": "result_kind", "path": "result.json"},
+                    )
     assert before == {p: p.read_bytes() for p in tmp_path.iterdir()}

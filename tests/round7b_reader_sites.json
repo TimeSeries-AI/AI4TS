@@ -10,17 +10,17 @@
   ],
   "cli/derived_input.py": [
     [
-      "refuse_result_manifest",
+      "explicit_result_kind",
       "refusal",
       "DECLARATION_INVALID",
-      "4f53cda18c2baa0c0354",
+      "45817115a5986d876427",
       1
     ],
     [
-      "refuse_result_manifest",
+      "explicit_result_kind",
       "refusal",
       "FILE_INACCESSIBLE",
-      "38ae9a2965ea7f84e6d0",
+      "4fd303ae91317ac54bf0",
       1
     ],
     [

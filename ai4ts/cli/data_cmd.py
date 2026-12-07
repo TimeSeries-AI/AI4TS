@@ -16,7 +16,7 @@ import click
 
 from ..refusals import classified, refusal, shown, stated
 from .agent_contract import publish
-from .derived_input import refuse_result_manifest, resolve_temporal_handoff
+from .derived_input import explicit_result_kind, resolve_temporal_handoff
 from .json_output import JsonCommand, cli_diagnostics, emit_json_result, json_option, record_option, summary_requested
 from .merge import merge
 from .plan import data_plan, data_plan_summary
@@ -53,18 +53,18 @@ def _verify_result(result, seconds):
     from ai4ts.data_protocols.tabular.merge import inspect_merge_result
     from ai4ts.data_protocols.tabular.reshape_results import inspect_reshape_result
     from ai4ts.data_protocols.temporal.results import inspect_temporal_result
-    from ai4ts.derived_sources import result_manifest, result_option
 
+    kind = explicit_result_kind(
+        Path(result).absolute(),
+        click.UsageError(
+            f"{result} does not provide a readable, supported result.json from data compose, temporal run, reshape or merge."
+        ),
+    )
     verify = {
         "temporal_result": inspect_temporal_result,
         "reshape_result": inspect_reshape_result,
         "merge_result": inspect_merge_result,
-    }.get(result_option(result_manifest(Path(result).absolute())))
-    if verify is None:
-        refuse_result_manifest(
-            Path(result).absolute(),
-            click.UsageError(f"{result} has no result.json from data compose, temporal run, reshape or merge."),
-        )
+    }[kind]
     from .resource_options import validate_worker_seconds
 
     validate_worker_seconds(seconds, "inspect")

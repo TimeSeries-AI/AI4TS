@@ -23,23 +23,26 @@ def flag(name):
     return "--result" if name in RESULTS else "--" + name.replace("_", "-")
 
 
-def refuse_result_manifest(root, problem):
-    """Classify a named result manifest without changing permissive handoff detection."""
-    manifest = root / "result.json"
-    if manifest.is_file():
-        try:
-            with manifest.open("rb") as stream:
-                stream.read(1)
-        except OSError as error:
-            raise refusal(
-                problem, "FILE_INACCESSIBLE", variant="restore_access", details={"path": "result.json"}
-            ) from error
-    raise refusal(
-        problem,
-        "DECLARATION_INVALID",
-        variant="recover",
-        details={"field": "result_kind", "path": "result.json"},
-    )
+def explicit_result_kind(root, problem, *, accepted=RESULTS):
+    """Classify the actual manifest read, not a subsequent access probe."""
+    from ..derived_sources import read_result_manifest, result_option
+
+    try:
+        kind = result_option(read_result_manifest(root))
+        if kind not in accepted:
+            raise ValueError("Unsupported result kind for this command")
+    except (FileNotFoundError, ValueError) as error:
+        raise refusal(
+            problem,
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "result_kind", "path": "result.json"},
+        ) from error
+    except OSError as error:
+        raise refusal(
+            problem, "FILE_INACCESSIBLE", variant="restore_access", details={"path": "result.json"}
+        ) from error
+    return kind
 
 
 def derived_result_option(
@@ -53,19 +56,13 @@ def derived_result_option(
             for name in accepted:
                 kwargs.setdefault(name, None)
             if result is not None:
-                from ..derived_sources import result_manifest, result_option
-
                 root = Path(result).absolute()
-                kind = result_option(result_manifest(root))
-                if kind is None and len(accepted) == 1:
-                    kind = accepted[0]  # its own verification reports why the manifest is unusable
-                if kind not in accepted:
-                    problem = click.UsageError(
-                        f"--result {result} is not a result this command reads. Use a result from "
-                        + " or ".join(LABELS[name] for name in accepted)
-                        + "."
-                    )
-                    refuse_result_manifest(root, problem)
+                problem = click.UsageError(
+                    f"--result {result} is not a result this command reads. Use a result from "
+                    + " or ".join(LABELS[name] for name in accepted)
+                    + "."
+                )
+                kind = explicit_result_kind(root, problem, accepted=accepted)
                 kwargs[kind] = result
             return function(*args, **kwargs)
 

@@ -56,8 +56,9 @@
     ["validate", "click.ClickException", "none", 1]
   ],
   "cli/derived_input.py": [
-    ["refuse_result_manifest", "<value problem>", "DECLARATION_INVALID", 1],
-    ["refuse_result_manifest", "<value problem>", "FILE_INACCESSIBLE", 1],
+    ["explicit_result_kind", "<value problem>", "DECLARATION_INVALID", 1],
+    ["explicit_result_kind", "<value problem>", "FILE_INACCESSIBLE", 1],
+    ["explicit_result_kind", "ValueError", "none", 1],
     ["resolve_input", "<value problem>", "ANALYSIS_ARTIFACT_MISSING", 1],
     ["resolve_input", "<value problem>", "DECLARATION_INVALID", 1],
     ["resolve_input", "click.UsageError", "none", 3],

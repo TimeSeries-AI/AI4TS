@@ -62,7 +62,21 @@ def test_profile_rejects_missing_or_corrupt_temporal_parents(tmp_path, damage):
         analyze_dataset(temporal_result=root)
     result = CliRunner().invoke(cli, ["data", "profile", "--result", str(root), "--json"])
     assert result.exit_code != 0
-    assert "temporal result" in json.loads(result.stdout)["data"]["error"].lower()
+    if damage == "manifest":
+        from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
+
+        assert result.exit_code == 1
+        assert_produced(
+            json.loads(result.stdout),
+            REGISTRY,
+            "DECLARATION_INVALID",
+            "recover",
+            details={"field": "result_kind", "path": "result.json"},
+        )
+        human = CliRunner().invoke(cli, ["data", "profile", "--result", str(root)])
+        assert human.exit_code == 1
+    else:
+        assert "temporal result" in json.loads(result.stdout)["data"]["error"].lower()
 
 
 def test_profile_prints_summary_and_json(tmp_path):
