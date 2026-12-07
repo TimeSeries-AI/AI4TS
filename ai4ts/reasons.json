@@ -1045,6 +1045,11 @@
           "when": "wrong user file, unchanged study",
           "fix": "pass the original matching --plan to the run command.",
           "requires_approval": false
+        },
+        "matching_run": {
+          "when": "the user selected a run for a different task for read-only verification",
+          "fix": "Select the original matching --run for this verify command; do not alter either run.",
+          "requires_approval": false
         }
       },
       "protects": "An operation consumes a plan for its own task and semantics."

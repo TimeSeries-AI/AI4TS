@@ -245,7 +245,12 @@ def verify_run(output, *, task=None):
     manifest, source, plan = read_run(output)
     protocol = plan["protocol"]
     if task is not None and task != protocol:
-        raise ValueError(f"Expected a {task} run, received {protocol}.")
+        raise refusal(
+            ValueError(f"Expected a {task} run, received {protocol}."),
+            "PLAN_KIND_MISMATCH",
+            variant="matching_run",
+            details={"expected_kind": task[:128], "plan_kind": str(protocol)[:128]},
+        )
     check_artifacts(output, manifest)
     validate_source(source, plan)
     state = read_json(output / "run.json")
