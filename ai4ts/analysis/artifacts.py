@@ -92,7 +92,13 @@ def _validate(plan, source, *, verify=False):
     identity = request["execution_identity"]
     remedy = "Run ai4ts-cli analyze plan with the current source and confirmed scope."
     if not isinstance(identity, dict):
-        raise ValueError(f"Missing analysis identity. {remedy}")  # noqa: TRY004 - preserve the public exception type
+        raise refusal(
+            ValueError(f"Missing analysis identity. {remedy}"),
+            "PRODUCER_IDENTITY_INVALID",
+            variant="recover",
+            message="The saved producer identity is missing or invalid.",
+            details={"field": "analysis_identity"},
+        )
     if "semantic_version" in identity or "producer" in identity:
         kind = request["kind"]
         versions = ANALYSIS_RESULT_VERSIONS[kind] if verify else (ANALYSIS_SEMANTICS[kind],)
@@ -107,10 +113,22 @@ def _validate(plan, source, *, verify=False):
         or not all(is_sha256(value) for value in files.values())
         or not isinstance(identity.get("packages"), dict)
     ):
-        raise ValueError(f"Invalid legacy analysis identity. {remedy}")
+        raise refusal(
+            ValueError(f"Invalid legacy analysis identity. {remedy}"),
+            "PRODUCER_IDENTITY_INVALID",
+            variant="recover",
+            message="The saved producer identity is missing or invalid.",
+            details={"field": "legacy_identity"},
+        )
     digest = content_sha256(files)
     if not verify and digest != content_sha256(legacy_code_files()):
-        raise ValueError(f"Legacy analysis plan code differs. {remedy}")
+        raise refusal(
+            ValueError(f"Legacy analysis plan code differs. {remedy}"),
+            "PRODUCER_IDENTITY_INVALID",
+            variant="recover",
+            message="The saved producer identity is missing or invalid.",
+            details={"field": "code_sha256"},
+        )
     return {"code_sha256": digest, "packages": identity["packages"]}
 
 
@@ -341,7 +359,13 @@ def _execute(csv_path, plan, output_dir, expected_kind):
             budget="analysis_csv_bytes",
         )
         if hashlib.sha256(snapshot).hexdigest() != meta["source_sha256"]:
-            raise ValueError("Source changed before snapshot")
+            raise refusal(
+                ValueError("Source changed before snapshot"),
+                "SOURCE_CHANGED",
+                variant="during_read",
+                message="The source changed before the local read completed.",
+                details={"check": "during_read", "stage": "snapshot"},
+            )
         (output / "source.csv").write_bytes(snapshot)
         write_json(output / "plan.json", plan)
         (output / "calls.jsonl").touch()

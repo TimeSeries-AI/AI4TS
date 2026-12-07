@@ -16,6 +16,8 @@ import pandas as pd
 from pandas.tseries.frequencies import to_offset
 from pandas.tseries.offsets import Tick
 
+from ai4ts.refusals import refusal
+
 from ...refusals import stated
 from ..contracts.limits import MAX_SOURCE_CELLS, enforce_limit
 from ..metadata.feature_semantics import resolve_covariates
@@ -172,6 +174,10 @@ def _validate_static(context, id_col, roles):
             raise ValueError(f"Static covariate {column!r} must be constant within entity {conflicts[0]!r}")
 
 
+def valid_horizon(value):
+    return type(value) is int and value >= 1
+
+
 def _prepare_frames(
     history, future, sample_id_col, timestamp_col, feature_columns, target_features, n_pred_steps, covariates, frequency
 ):
@@ -201,10 +207,15 @@ def _prepare_frames(
             ValueError("Select a nonempty ordered target subset of the features"),
             "Pass --targets as a nonempty ordered subset of --features.",
         )
-    if type(n_pred_steps) is not int or n_pred_steps < 1:
-        raise stated(
+    if not valid_horizon(n_pred_steps):
+        details = {"field": "n_pred_steps", "minimum": 1}
+        if type(n_pred_steps) is int:
+            details["actual"] = n_pred_steps
+        raise refusal(
             ValueError("n_pred_steps must be a positive integer"),
-            "Pass --n-pred-steps with a positive observation count.",
+            "CONTEXT_LENGTH_INVALID",
+            variant="rerun",
+            details=details,
         )
     history_columns = _frame_columns(history, "History")
     if history.empty:
@@ -334,7 +345,13 @@ def _read_csv(path):
     facts = inspect_csv(path)
     frame = pd.read_csv(path, dtype=str, keep_default_na=False, encoding="utf-8-sig", engine="python")
     if file_sha256(path) != facts["sha256"]:
-        raise ValueError("Source changed while reading forecasting frames")
+        raise refusal(
+            ValueError("Source changed while reading forecasting frames"),
+            "SOURCE_CHANGED",
+            variant="during_read",
+            message="The source changed before the local read completed.",
+            details={"check": "during_read", "stage": "forecast_frames"},
+        )
     return frame, facts["sha256"]
 
 

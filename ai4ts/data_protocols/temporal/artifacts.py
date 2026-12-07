@@ -18,7 +18,7 @@ from pathlib import Path
 import numpy as np
 
 from ...refusals import refusal, stated
-from ..contracts.entries import PlanNotReady
+from ..contracts.entries import PlanNotReady, entry
 from ..metadata.feature_semantics import prepare_feature_semantics
 from ..metadata.semantic_identity import producer_provenance
 from ..preparation.registry import file_sha256
@@ -258,7 +258,10 @@ def _work(request):
             return _produce(Path(request["source"]), request["plan"], Path(request["output"]))
         return _verify(Path(request["source"]))
     except Exception as error:  # noqa: BLE001 - report worker and publication failures as a failed result
-        return {"status": "failed", "error": f"{type(error).__name__}: {error}"}
+        result = {"status": "failed", "error": f"{type(error).__name__}: {error}"}
+        if getattr(error, "reason", None):
+            result.update(entry(error))
+        return result
     finally:
         _IN_WORKER = previous
 

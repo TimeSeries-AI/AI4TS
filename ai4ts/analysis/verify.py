@@ -305,10 +305,14 @@ def verify_analysis(bundle):
     )
     for relative, facts in files.items():
         path = _safe_file(root, relative)
-        _require(
-            path.stat().st_size == facts["bytes"] and sha(path) == facts["sha256"],
-            "Analysis file integrity differs: " + relative,
-        )
+        if not (path.stat().st_size == facts["bytes"] and sha(path) == facts["sha256"]):
+            raise refusal(
+                ValueError("Analysis file integrity differs: " + relative),
+                "ARTIFACT_DIGEST_MISMATCH",
+                variant="recover",
+                details={"check": "analysis_artifact"},
+                message="An analysis artifact differs from its manifest.",
+            )
     meta, plan, result = [read_json(_safe_file(root, name)) for name in ("analysis.json", "plan.json", "results.json")]
     _require(meta["schema"] == SCHEMA and meta["status"] == complete["status"], "Analysis outcome differs")
     planned = _validate(plan, _safe_file(root, "source.csv"), verify=True)

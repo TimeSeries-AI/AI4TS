@@ -14,7 +14,7 @@ from shlex import quote
 
 import click
 
-from ..refusals import shown, stated
+from ..refusals import refusal, shown, stated
 from .agent_contract import publish
 from .derived_input import resolve_temporal_handoff
 from .json_output import JsonCommand, cli_diagnostics, emit_json_result, json_option, record_option, summary_requested
@@ -249,7 +249,15 @@ def export_tsfm(history, future, sample_id, timestamp, features, targets, n_pred
         from ai4ts.data_protocols.temporal.sources import declaration
 
         from ..data_protocols import export_tsfm_frames
+        from ..data_protocols.preparation.covariates import valid_horizon
 
+        if not valid_horizon(n_pred_steps):
+            raise refusal(
+                click.UsageError("n_pred_steps must be a positive integer"),
+                "RESOURCE_OPTIONS_INVALID",
+                variant="rerun",
+                details={"option": "--n-pred-steps", "actual": n_pred_steps, "minimum": 1},
+            )
         return export_tsfm_frames(
             history,
             output,

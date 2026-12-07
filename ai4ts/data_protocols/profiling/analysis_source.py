@@ -10,6 +10,8 @@ import copy
 import numpy as np
 import pandas as pd
 
+from ai4ts.refusals import refusal
+
 from ...refusals import stated
 from ..contracts.limits import MAX_ANALYSIS_CSV_BYTES
 from ..preparation.ingestion_plans import inspect_csv
@@ -64,7 +66,13 @@ def read_analysis_source(csv_path, roles, *, max_bytes=MAX_ANALYSIS_CSV_BYTES):
     if roles["sample_id_col"] and source[roles["sample_id_col"]].str.strip().eq("").any():
         raise ValueError("Entity identifiers cannot be empty")
     if file_sha256(csv_path) != facts["sha256"]:
-        raise ValueError("Source changed while reading")
+        raise refusal(
+            ValueError("Source changed while reading"),
+            "SOURCE_CHANGED",
+            variant="during_read",
+            message="The source changed before the local read completed.",
+            details={"check": "during_read", "stage": "analysis"},
+        )
     return source, roles, facts
 
 

@@ -8,7 +8,9 @@ from __future__ import annotations
 import copy
 from pathlib import Path
 
-from ...refusals import stated
+from ai4ts.refusals import refusal
+
+from ..contracts.entries import forward_failure
 from ..preparation.registry import file_sha256
 from ..temporal.sources import declaration
 
@@ -71,18 +73,38 @@ def reshape_context(result, csv_path, roles=None):
     digest = file_sha256(path)
     fields = {"path", "result_sha256", "source_sha256", "derived_sha256"}
     if supplied and (set(supplied) != fields or supplied["result_sha256"] != digest):
-        raise ValueError("Reshape result reference changed")
+        raise refusal(
+            ValueError("Reshape result reference changed"),
+            "RESULT_BINDING_MISMATCH",
+            variant="bound",
+            message="The reshape evidence differs from its bound reference.",
+            details={"field": "reshape", "check": "reference"},
+        )
     verified = (
         reshape_artifacts._verify(root)
         if reshape_artifacts._IN_WORKER or temporal_artifacts._IN_WORKER
         else inspect_reshape_result(root)
     )
     if verified["status"] != "success":
-        raise ValueError("Reshape result verification failed: " + verified.get("error", "unknown"))
+        raise forward_failure(
+            ValueError("Reshape result verification failed: " + verified.get("error", "unknown")), verified
+        )
     if file_sha256(csv_path) != verified["derived_sha256"] or file_sha256(path) != digest:
-        raise ValueError("Reshape result/input identity differs")
+        raise refusal(
+            ValueError("Reshape result/input identity differs"),
+            "RESULT_BINDING_MISMATCH",
+            variant="bound",
+            message="The reshape evidence differs from its bound input.",
+            details={"field": "reshape", "check": "input"},
+        )
     if supplied and any(supplied[k] != verified[k] for k in ("source_sha256", "derived_sha256")):
-        raise ValueError("Reshape parent source identity differs")
+        raise refusal(
+            ValueError("Reshape parent source identity differs"),
+            "RESULT_BINDING_MISMATCH",
+            variant="bound",
+            message="The reshape evidence differs from its bound parent.",
+            details={"field": "reshape", "check": "parent"},
+        )
     bound = verified["roles"]
     if roles is not None:
         if set(roles) - set(bound):
@@ -97,9 +119,12 @@ def reshape_context(result, csv_path, roles=None):
             or not set(features).issubset(bound["feature_cols"])
             or any(requested[k] != bound[k] for k in bound if k != "feature_cols")
         ):
-            raise stated(
+            raise refusal(
                 ValueError("Derived roles conflict with reshape semantics"),
-                "Compare the declared role flags to result.json and use the verified reshaped roles.",
+                "PLAN_OVERRIDE_MISMATCH",
+                variant="inherit",
+                message="The current roles differs from the verified declaration.",
+                details={"check": "roles", "field": "roles"},
             )
         bound = requested
     semantics = verified["feature_semantics"]

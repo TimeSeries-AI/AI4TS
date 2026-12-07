@@ -384,9 +384,12 @@ def create_temporal_plan(
                 for feature in roles["feature_cols"]:
                     old, new = unit_state["units"][feature], inherited["units"][feature]
                     if old != "unknown" and new not in ("unknown", old):
-                        raise stated(
+                        raise refusal(
                             ValueError("Confirmed units conflict with reshape source units"),
-                            "Correct --units to match the verified reshape source's units.",
+                            "FEATURE_SEMANTICS_MISMATCH",
+                            variant="restore_or_match",
+                            message="The recorded units semantics are invalid or inconsistent.",
+                            details={"check": "units"},
                         )
                     if new == "unknown" and old != "unknown":
                         supplements[feature] = old
@@ -463,8 +466,11 @@ def validate_temporal_plan(plan, csv_path, *, verify=False):
     remedy = "Run ai4ts-cli data temporal plan with the current source and confirmed settings."
     identity = preparation_plan_identity(plan, TEMPORAL_SEMANTICS, TEMPORAL_RESULT_VERSIONS, remedy, verify)
     if create_temporal_plan(csv_path, **plan["request"], _identity=identity) != plan:
-        raise stated(
+        raise refusal(
             ValueError(f"Temporal plan/source/implementation changed. {remedy}"),
-            "Run ai4ts-cli data temporal plan with the current source and confirmed settings before running it.",
+            "PLAN_CHANGED",
+            variant="bound_or_unknown",
+            message="The temporal plan differs from its recorded content or replay.",
+            details={"plan_kind": "temporal", "path": "plan.json", "check": "replay"},
         )
     return plan

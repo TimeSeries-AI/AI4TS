@@ -5,7 +5,7 @@
 
 import click
 
-from ..refusals import stated
+from ..refusals import refusal, stated
 from .derived_input import derived_result_option, input_notices, resolve_input
 from .json_output import JsonCommandGroup, emit_json_result, json_option, record_option
 from .source_account import describe_csv, describe_result
@@ -87,13 +87,40 @@ def compose(
 ):
     def action():
         from ai4ts.data_protocols.contracts.entries import Clarification, asked
-        from ai4ts.data_protocols.preparation.composition import compose_sources
+        from ai4ts.data_protocols.preparation.composition import compose_sources, validate_composition_options
 
         # Both reading options are checked before any source is read.
         readings_by_column = _read_readings(readings, reading)
 
         parts = [part.strip() for part in date_parts.split(",")] if date_parts is not None else None
+        rule = {
+            **({"format": timestamp_format} if timestamp_format is not None else {}),
+            **({"epoch_unit": epoch_unit} if epoch_unit is not None else {}),
+        } or None
         try:
+            try:
+                validate_composition_options(
+                    sources,
+                    parts,
+                    timezone,
+                    timestamp
+                    if timestamp is not None
+                    else ("timestamp" if timestamp_column is None else timestamp_column),
+                    timestamp_column,
+                    sample_id,
+                    source_entity,
+                    single_series,
+                    rule,
+                )
+            except ValueError as error:
+                if check := getattr(error, "composition_check", None):
+                    raise refusal(
+                        click.UsageError(str(error)),
+                        "COMPOSITION_OPTIONS_INVALID",
+                        variant="rerun",
+                        details={"check": check},
+                    ) from error
+                raise
             value = compose_sources(
                 sources,
                 parts,
@@ -104,11 +131,7 @@ def compose(
                 sample_id=sample_id,
                 source_entity=source_entity,
                 single_series=single_series,
-                timestamp_rule={
-                    **({"format": timestamp_format} if timestamp_format is not None else {}),
-                    **({"epoch_unit": epoch_unit} if epoch_unit is not None else {}),
-                }
-                or None,
+                timestamp_rule=rule,
                 value_readings_by_column=readings_by_column,
             )
         except Clarification as error:

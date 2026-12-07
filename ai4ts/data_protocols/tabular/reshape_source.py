@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from ai4ts.refusals import refusal
+
 from ...refusals import stated
 from ..metadata.feature_semantics import prepare_feature_semantics
 from ..preparation.ingestion_plans import inspect_csv
@@ -59,7 +61,13 @@ def _read_long(path, roles, timezone):
         raise ValueError("Measurement variable names cannot be empty")
     times = _timestamps(source[roles["timestamp_col"]], timezone)
     if file_sha256(path) != facts["sha256"]:
-        raise ValueError("Source changed while reading")
+        raise refusal(
+            ValueError("Source changed while reading"),
+            "SOURCE_CHANGED",
+            variant="during_read",
+            message="The source changed before the local read completed.",
+            details={"check": "during_read", "stage": "reshape"},
+        )
     return source, roles, facts, times
 
 

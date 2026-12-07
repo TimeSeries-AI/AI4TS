@@ -11,6 +11,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from ai4ts.refusals import refusal
+
 from ...refusals import stated
 from ..contracts import entries
 from ..contracts.csv_records import csv_header as csv_header
@@ -332,9 +334,12 @@ def create_ingestion_plan(
                 plan["feature_semantics"] = derived["feature_semantics"]
             if derived["split"]:
                 if split_policy is not None and split_policy != derived["split"]["policy"]:
-                    raise stated(
+                    raise refusal(
                         ValueError("Inherited split policy override conflict"),
-                        "Remove --split_policy to inherit the verified policy.",
+                        "PLAN_OVERRIDE_MISMATCH",
+                        variant="inherit",
+                        message="The current split_policy differs from the verified declaration.",
+                        details={"check": "split", "field": "split_policy"},
                     )
                 split_policy = derived["split"]["policy"]
         if _description is not None:
@@ -559,11 +564,20 @@ def validate_ingestion_plan(plan, csv_path):
         raise PlanNotReady(plan, "preparation")
     data = {k: v for k, v in plan.items() if k not in ("sha256", "execution_identity")}
     if plan.get("sha256") != content_sha256(data):
-        raise stated(
+        raise refusal(
             ValueError("Plan content fingerprint mismatch"),
-            "Restore the original plan.json or regenerate it with ai4ts-cli data plan.",
+            "PLAN_CHANGED",
+            variant="bound_or_unknown",
+            message="The ingestion plan differs from its recorded content or replay.",
+            details={"plan_kind": "ingestion", "path": "plan.json", "check": "digest"},
         )
     actual = create_ingestion_plan(csv_path, **plan["request"])
     if actual != {k: v for k, v in plan.items() if k != "execution_identity"}:
-        raise ValueError("Plan/source/roles/split/window preview mismatch; generate a new plan")
+        raise refusal(
+            ValueError("Plan/source/roles/split/window preview mismatch; generate a new plan"),
+            "PLAN_CHANGED",
+            variant="bound_or_unknown",
+            message="The ingestion plan differs from its recorded content or replay.",
+            details={"plan_kind": "ingestion", "path": "plan.json", "check": "replay"},
+        )
     return plan

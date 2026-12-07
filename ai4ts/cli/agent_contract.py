@@ -9,6 +9,7 @@ import sys
 from contextlib import redirect_stdout
 from contextvars import ContextVar
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import click
 
@@ -204,8 +205,11 @@ def _settle(response):
     if not response.next_steps or not any(item["severity"] == "error" for item in response.diagnostics):
         return
     primary = core.primary_error(response.diagnostics)
-    # Steps never replace or extend a diagnostic's own fix_commands; attached steps need approval (prose-derived).
-    owned = "fix_commands" in primary
+    # The migrated fingerprint producers own their reviewed recovery. Retain
+    # legacy step promotion for other groups until their producers migrate.
+    registry = core.load_registry(Path(__file__).resolve().parents[1] / "reasons.json")
+    entry = registry["reasons"].get(primary.get("reason"), {})
+    owned = "fix_commands" in primary or "fingerprints_bindings" in entry.get("groups", ())
     if primary["category"] != "INTERNAL" and not owned and primary["origin"] == TOOL:
         primary["fix_commands"] = [
             {key: step[key] for key in ("command", "argv", "requires_approval")} for step in response.next_steps

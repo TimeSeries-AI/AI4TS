@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import hashlib
 
+from ai4ts.refusals import refusal
+
 from ..metadata.feature_semantics import (
     validate_covariate_binding,
     validate_semantic_binding,
@@ -29,7 +31,13 @@ def validate_task_state(state, task=None):
     ):
         raise ValueError("Unsupported task state")
     if task is not None and state["task"] != task:
-        raise ValueError("Task state/task mismatch")
+        raise refusal(
+            ValueError("Task state/task mismatch"),
+            "FEATURE_SEMANTICS_MISMATCH",
+            variant="restore_or_match",
+            message="The recorded task state semantics are invalid or inconsistent.",
+            details={"check": "task_state"},
+        )
     features = state.get("roles", {}).get("feature_cols", [])
     if not features or len(set(features)) != len(features):
         raise ValueError("Invalid task state feature order")
@@ -52,7 +60,13 @@ def validate_task_state(state, task=None):
         ):
             raise ValueError("Invalid training classes")
         if not state["roles"].get("sample_id_col") or not state["roles"].get("label_col"):
-            raise ValueError("Classification requires confirmed sample and label roles")
+            raise refusal(
+                ValueError("Classification requires confirmed sample and label roles"),
+                "FEATURE_SEMANTICS_MISMATCH",
+                variant="restore_or_match",
+                message="The recorded task state semantics are invalid or inconsistent.",
+                details={"check": "task_state"},
+            )
     elif state["task"] == "forecasting":
         targets = state.get("target_features", [])
         if not targets or len(set(targets)) != len(targets) or not set(targets).issubset(features):
@@ -60,7 +74,13 @@ def validate_task_state(state, task=None):
         if type(state.get("n_pred_steps")) is not int or state["n_pred_steps"] < 1:
             raise ValueError("Invalid forecast horizon")
     elif state["task"] in ("clustering", "representation") and not state["roles"].get("sample_id_col"):
-        raise ValueError("Clustering/representation requires confirmed independent sample roles")
+        raise refusal(
+            ValueError("Clustering/representation requires confirmed independent sample roles"),
+            "FEATURE_SEMANTICS_MISMATCH",
+            variant="restore_or_match",
+            message="The recorded task state semantics are invalid or inconsistent.",
+            details={"check": "task_state"},
+        )
     if state["task"] == "representation" and not state["roles"].get("label_col") and "classes" in state:
         raise ValueError("Unlabelled representation cannot contain training classes")
     if "covariates" in state or "covariates_sha256" in state:
@@ -71,7 +91,13 @@ def validate_task_state(state, task=None):
         )
     if routed:
         if state["task"] != "forecasting" or "covariates" not in state:
-            raise ValueError("Forecast routing state requires a bound covariate declaration")
+            raise refusal(
+                ValueError("Forecast routing state requires a bound covariate declaration"),
+                "FEATURE_SEMANTICS_MISMATCH",
+                variant="restore_or_match",
+                message="The recorded covariates semantics are invalid or inconsistent.",
+                details={"check": "covariates"},
+            )
         order = [name for name, _, _ in input_layout(features, targets, state["covariates"])]
         if state.get("input_features") != order:
             raise ValueError("Invalid forecast input feature order")
@@ -79,11 +105,23 @@ def validate_task_state(state, task=None):
     for key in ("training_sha256", "training_source_sha256"):
         value = state.get(key, "")
         if not isinstance(value, str) or len(value) != 64 or any(c not in "0123456789abcdef" for c in value):
-            raise ValueError("Invalid training source fingerprint")
+            raise refusal(
+                ValueError("Invalid training source fingerprint"),
+                "FEATURE_SEMANTICS_MISMATCH",
+                variant="restore_or_match",
+                message="The recorded source semantics are invalid or inconsistent.",
+                details={"check": "source"},
+            )
     if ("feature_semantics" in state or "feature_semantics_sha256" in state) and (
         state.get("feature_semantics") is None or not state.get("feature_semantics_sha256")
     ):
-        raise ValueError("Incomplete task state feature semantics")
+        raise refusal(
+            ValueError("Incomplete task state feature semantics"),
+            "FEATURE_SEMANTICS_MISMATCH",
+            variant="restore_or_match",
+            message="The recorded units semantics are invalid or inconsistent.",
+            details={"check": "units"},
+        )
     validate_semantic_binding(
         state.get("feature_semantics"),
         state.get("feature_semantics_sha256"),

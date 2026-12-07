@@ -6,7 +6,7 @@
 import json
 from pathlib import Path
 
-from ...refusals import refusal, stated
+from ...refusals import refusal
 from ..contracts.fingerprints import content_sha256
 from .ingestion_preview import render_ingestion_preview
 
@@ -43,8 +43,11 @@ def read_ingestion_plan(plan_path):
         )
     content = {key: item for key, item in plan.items() if key not in ("sha256", "execution_identity")}
     if plan.get("sha256") != content_sha256(content):
-        raise stated(
+        raise refusal(
             ValueError("Plan content fingerprint mismatch"),
-            "Restore the original plan.json or regenerate it with ai4ts-cli data plan.",
+            "PLAN_CHANGED",
+            variant="bound_or_unknown",
+            message="The ingestion plan differs from its recorded content or replay.",
+            details={"plan_kind": "ingestion", "path": "plan.json", "check": "digest"},
         )
     return plan

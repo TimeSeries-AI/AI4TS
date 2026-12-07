@@ -8,13 +8,21 @@ from __future__ import annotations
 import copy
 import unicodedata
 
+from ai4ts.refusals import refusal
+
 from ...refusals import stated
 from ..preparation.scaling import state_sha256
 
 
 def _hash(value):
     if not isinstance(value, str) or len(value) != 64 or any(c not in "0123456789abcdef" for c in value):
-        raise ValueError("Invalid feature semantics source fingerprint")
+        raise refusal(
+            ValueError("Invalid feature semantics source fingerprint"),
+            "FEATURE_SEMANTICS_MISMATCH",
+            variant="restore_or_match",
+            message="The recorded source semantics are invalid or inconsistent.",
+            details={"check": "source"},
+        )
 
 
 def _label(value, limit=64):
@@ -26,6 +34,10 @@ def _label(value, limit=64):
         or any(unicodedata.category(c).startswith("C") or c in "\n\r" for c in value)
     ):
         raise ValueError("Unit labels must be nonempty, bounded, single-line strings")
+
+
+def _unit_origin_valid(declaration):
+    return isinstance(declaration, dict) and declaration.get("origin") in ("source", "user-confirmed")
 
 
 def validate_feature_semantics(state, feature_columns=None, source_sha256=None):
@@ -55,18 +67,36 @@ def validate_feature_semantics(state, feature_columns=None, source_sha256=None):
         or len(set(features)) != len(features)
         or (feature_columns is not None and features != list(feature_columns))
     ):
-        raise ValueError("Feature semantics order mismatch")
+        raise refusal(
+            ValueError("Feature semantics order mismatch"),
+            "FEATURE_SEMANTICS_MISMATCH",
+            variant="restore_or_match",
+            message="The recorded feature order semantics are invalid or inconsistent.",
+            details={"check": "feature_order"},
+        )
     _hash(state.get("source_sha256"))
     if source_sha256 is not None and state["source_sha256"] != source_sha256:
-        raise ValueError("Feature semantics/source binding mismatch")
+        raise refusal(
+            ValueError("Feature semantics/source binding mismatch"),
+            "FEATURE_SEMANTICS_MISMATCH",
+            variant="restore_or_match",
+            message="The recorded source semantics are invalid or inconsistent.",
+            details={"check": "source"},
+        )
     units = state.get("units")
     if not isinstance(units, dict) or set(units) != set(features):
         raise ValueError("Feature semantics units must match selected features")
     for label in units.values():
         _label(label)
     declaration = state.get("declaration", {})
-    if not isinstance(declaration, dict) or declaration.get("origin") not in ("source", "user-confirmed"):
-        raise ValueError("Units require source evidence or user confirmation")
+    if not _unit_origin_valid(declaration):
+        raise refusal(
+            ValueError("Units require source evidence or user confirmation"),
+            "FEATURE_SEMANTICS_MISMATCH",
+            variant="restore_or_match",
+            message="The recorded units semantics are invalid or inconsistent.",
+            details={"check": "units"},
+        )
     _hash(declaration.get("source_sha256"))
     if declaration.get("origin") == "source":
         _label(declaration.get("reference"), 256)
@@ -76,7 +106,13 @@ def validate_feature_semantics(state, feature_columns=None, source_sha256=None):
     if inherited is not None:
         _hash(inherited)
     elif declaration["source_sha256"] != state["source_sha256"]:
-        raise ValueError("Unit evidence belongs to another source")
+        raise refusal(
+            ValueError("Unit evidence belongs to another source"),
+            "FEATURE_SEMANTICS_MISMATCH",
+            variant="restore_or_match",
+            message="The recorded source semantics are invalid or inconsistent.",
+            details={"check": "source"},
+        )
     state_sha256(state)
     return state
 
@@ -119,7 +155,13 @@ def prepare_feature_semantics(feature_units, features, source_sha256, unit_state
         declaration = {k: v for k, v in feature_units.items() if k != "units"}
         declaration.setdefault("origin", "user-confirmed")
         if declaration["origin"] == "source" and "source_sha256" not in declaration:
-            raise ValueError("Source unit evidence requires its fingerprint")
+            raise refusal(
+                ValueError("Source unit evidence requires its fingerprint"),
+                "UNIT_EVIDENCE_MISSING",
+                variant="choice",
+                message="The source unit declaration has no source fingerprint.",
+                details={"field": "source_sha256"},
+            )
         declaration.setdefault("source_sha256", source_sha256)
     else:
         declared = feature_units
@@ -132,7 +174,13 @@ def prepare_feature_semantics(feature_units, features, source_sha256, unit_state
     for feature, label in declared.items():
         _label(label)
         if unit_state is not None and unit_state["units"][feature] not in ("unknown", label):
-            raise ValueError("Explicit unit differs from the saved training unit")
+            raise refusal(
+                ValueError("Explicit unit differs from the saved training unit"),
+                "FEATURE_SEMANTICS_MISMATCH",
+                variant="restore_or_match",
+                message="The recorded units semantics are invalid or inconsistent.",
+                details={"check": "units"},
+            )
     result = {
         "version": 1,
         "source_sha256": source_sha256,
@@ -140,7 +188,18 @@ def prepare_feature_semantics(feature_units, features, source_sha256, unit_state
         "units": {f: declared.get(f, unit_state["units"][f] if unit_state else "unknown") for f in features},
         "declaration": declaration,
     }
-    return validate_feature_semantics(result, features, source_sha256)
+    try:
+        return validate_feature_semantics(result, features, source_sha256)
+    except ValueError as error:
+        if not _unit_origin_valid(declaration) and getattr(error, "reason", None) == "FEATURE_SEMANTICS_MISMATCH":
+            raise refusal(
+                error,
+                "UNIT_EVIDENCE_MISSING",
+                variant="choice",
+                details={"field": "origin"},
+                message="The unit declaration has no source or user confirmation.",
+            )
+        raise
 
 
 def validate_semantic_binding(state, digest, features=None, source_sha256=None):
@@ -166,7 +225,13 @@ def validate_semantic_binding(state, digest, features=None, source_sha256=None):
         return None
     validate_feature_semantics(state, features, source_sha256)
     if state_sha256(state) != digest:
-        raise ValueError("Feature semantics binding mismatch")
+        raise refusal(
+            ValueError("Feature semantics binding mismatch"),
+            "FEATURE_SEMANTICS_MISMATCH",
+            variant="restore_or_match",
+            message="The recorded units semantics are invalid or inconsistent.",
+            details={"check": "units"},
+        )
     return state
 
 
@@ -209,7 +274,13 @@ def resolve_covariates(declaration, features, targets, *, saved=False):
                 or set(evidence) != {"origin", "reference"}
                 or evidence["origin"] not in ("source", "user-confirmed")
             ):
-                raise ValueError(f"Covariate {column!r} requires source or user-confirmed evidence")
+                raise refusal(
+                    ValueError(f"Covariate {column!r} requires source or user-confirmed evidence"),
+                    "FEATURE_SEMANTICS_MISMATCH" if saved else "COVARIATE_EVIDENCE_MISSING",
+                    variant="restore_or_match" if saved else "choice",
+                    details={"check": "covariates"} if saved else {"field": "evidence"},
+                    message="The covariate declaration has no source or user-confirmed evidence.",
+                )
             try:
                 _label(evidence["reference"], 256)
             except ValueError as error:
@@ -222,4 +293,10 @@ def validate_covariate_binding(covariates, digest, features, targets):
     """Validate a stored complete covariate declaration and its canonical identity."""
     resolve_covariates(covariates, features, targets, saved=True)
     if state_sha256(covariates) != digest:
-        raise ValueError("Forecast covariate binding mismatch")
+        raise refusal(
+            ValueError("Forecast covariate binding mismatch"),
+            "FEATURE_SEMANTICS_MISMATCH",
+            variant="restore_or_match",
+            message="The recorded covariates semantics are invalid or inconsistent.",
+            details={"check": "covariates"},
+        )

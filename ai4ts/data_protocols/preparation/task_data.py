@@ -10,6 +10,8 @@ import copy
 import numpy as np
 import pandas as pd
 
+from ai4ts.refusals import refusal
+
 from ...refusals import stated
 from ..metadata.feature_semantics import (
     prepare_feature_semantics,
@@ -103,13 +105,31 @@ def prepare_task(
             n_pred_steps = task_state["n_pred_steps"] if n_pred_steps is None else n_pred_steps
             target_features = task_state["target_features"] if target_features is None else target_features
         if preprocessing != task_state["preprocessing"]:
-            raise ValueError("Task state preprocessing mismatch")
+            raise refusal(
+                ValueError("Task state preprocessing mismatch"),
+                "FEATURE_SEMANTICS_MISMATCH",
+                variant="restore_or_match",
+                message="The recorded preprocessing semantics are invalid or inconsistent.",
+                details={"check": "preprocessing"},
+            )
         if scaler_state is not None and scaler_state != task_state["scaler_state"]:
-            raise ValueError("Task state/scaler mismatch")
+            raise refusal(
+                ValueError("Task state/scaler mismatch"),
+                "FEATURE_SEMANTICS_MISMATCH",
+                variant="restore_or_match",
+                message="The recorded scaler semantics are invalid or inconsistent.",
+                details={"check": "scaler"},
+            )
         scaler_state = task_state["scaler_state"]
         saved_units = task_state.get("feature_semantics")
         if unit_state is not None and unit_state != saved_units:
-            raise ValueError("Task state/units mismatch")
+            raise refusal(
+                ValueError("Task state/units mismatch"),
+                "FEATURE_SEMANTICS_MISMATCH",
+                variant="restore_or_match",
+                message="The recorded units semantics are invalid or inconsistent.",
+                details={"check": "units"},
+            )
         unit_state = saved_units
     elif set_type != "train":
         raise ValueError("Classification/forecasting requires saved training task state for val/test/full")
@@ -171,13 +191,25 @@ def prepare_task(
             if saved_covariates is None:
                 saved_covariates = resolve_covariates(None, features, target_features)
             if covariates is not None and resolved_covariates != saved_covariates:
-                raise ValueError("Covariates differ from the saved training declaration")
+                raise refusal(
+                    ValueError("Covariates differ from the saved training declaration"),
+                    "FEATURE_SEMANTICS_MISMATCH",
+                    variant="restore_or_match",
+                    message="The recorded covariates semantics are invalid or inconsistent.",
+                    details={"check": "covariates"},
+                )
             resolved_covariates = saved_covariates
         if routed:
             layout = input_layout(features, target_features, resolved_covariates)
             input_features = [name for name, _, _ in layout]
             if planned_input_width is not None and len(input_features) != planned_input_width:
-                raise ValueError("Forecast input width differs from plan. Replan with the same covariate declaration")
+                raise refusal(
+                    ValueError("Forecast input width differs from plan. Replan with the same covariate declaration"),
+                    "FEATURE_SEMANTICS_MISMATCH",
+                    variant="restore_or_match",
+                    message="The recorded covariates semantics are invalid or inconsistent.",
+                    details={"check": "covariates"},
+                )
             static = [
                 i
                 for i, (_, source_col, _) in enumerate(layout)
@@ -201,7 +233,13 @@ def prepare_task(
         if preprocessing:
             fitted = fit_scaler(df[numeric].to_numpy(), numeric)
             if scaler_state is not None and scaler_state != fitted:
-                raise ValueError("Provided scaler differs from training observations")
+                raise refusal(
+                    ValueError("Provided scaler differs from training observations"),
+                    "FEATURE_SEMANTICS_MISMATCH",
+                    variant="restore_or_match",
+                    message="The recorded scaler semantics are invalid or inconsistent.",
+                    details={"check": "scaler"},
+                )
             scaler_state = fitted
         elif scaler_state is not None:
             raise ValueError("Scaler requires standard-v1")
@@ -232,19 +270,43 @@ def prepare_task(
             )
     validate_task_state(task_state, task)
     if roles != task_state["roles"] or window_size != task_state["window_size"]:
-        raise ValueError("Task state feature/role/window mismatch")
+        raise refusal(
+            ValueError("Task state feature/role/window mismatch"),
+            "FEATURE_SEMANTICS_MISMATCH",
+            variant="restore_or_match",
+            message="The recorded task state semantics are invalid or inconsistent.",
+            details={"check": "task_state"},
+        )
     if training is not None and _training_hash(training, roles) != task_state["training_sha256"]:
-        raise ValueError("Task state training source mismatch")
+        raise refusal(
+            ValueError("Task state training source mismatch"),
+            "FEATURE_SEMANTICS_MISMATCH",
+            variant="restore_or_match",
+            message="The recorded source semantics are invalid or inconsistent.",
+            details={"check": "source"},
+        )
     if (
         training is not None
         and (task == "classification" or (task == "representation" and labels is not None))
         and sorted(set(_labels(training, id_col, label_col).values())) != task_state["classes"]
     ):
-        raise ValueError("Task state training class mapping mismatch")
+        raise refusal(
+            ValueError("Task state training class mapping mismatch"),
+            "FEATURE_SEMANTICS_MISMATCH",
+            variant="restore_or_match",
+            message="The recorded task state semantics are invalid or inconsistent.",
+            details={"check": "task_state"},
+        )
     if task == "forecasting" and (
         n_pred_steps != task_state["n_pred_steps"] or list(target_features) != task_state["target_features"]
     ):
-        raise ValueError("Task state forecast target/horizon mismatch")
+        raise refusal(
+            ValueError("Task state forecast target/horizon mismatch"),
+            "FEATURE_SEMANTICS_MISMATCH",
+            variant="restore_or_match",
+            message="The recorded targets semantics are invalid or inconsistent.",
+            details={"check": "targets"},
+        )
     if task == "classification" or (task == "representation" and labels is not None):
         mapping = {c: i for i, c in enumerate(task_state["classes"])}
         if not set(labels.values()).issubset(mapping):

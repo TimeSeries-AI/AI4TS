@@ -8,7 +8,9 @@ from __future__ import annotations
 import copy
 from pathlib import Path
 
-from ...refusals import stated
+from ai4ts.refusals import refusal
+
+from ..contracts.entries import forward_failure
 from ..preparation.registry import file_sha256
 from .sources import ROLES, declaration
 
@@ -73,18 +75,38 @@ def temporal_context(result, csv_path, roles=None):
     if supplied and (
         set(supplied) != {"path", "result_sha256", "derived_sha256"} or supplied["result_sha256"] != digest
     ):
-        raise ValueError("Temporal result reference changed")
+        raise refusal(
+            ValueError("Temporal result reference changed"),
+            "RESULT_BINDING_MISMATCH",
+            variant="bound",
+            message="The temporal evidence differs from its bound reference.",
+            details={"field": "temporal", "check": "reference"},
+        )
     # A supervised verifier/producer may validate a prior derived source without
     # spawning grandchildren that could outlive its own deadline.
     verified = temporal_artifacts._verify(root) if temporal_artifacts._IN_WORKER else inspect_temporal_result(root)
     if verified["status"] != "success":
-        raise ValueError("Temporal result verification failed: " + verified.get("error", "unknown"))
+        raise forward_failure(
+            ValueError("Temporal result verification failed: " + verified.get("error", "unknown")), verified
+        )
     if file_sha256(csv_path) != verified["derived_sha256"] or (
         supplied and supplied["derived_sha256"] != verified["derived_sha256"]
     ):
-        raise ValueError("Temporal result is bound to a different derived CSV")
+        raise refusal(
+            ValueError("Temporal result is bound to a different derived CSV"),
+            "RESULT_BINDING_MISMATCH",
+            variant="bound",
+            message="The temporal evidence differs from its bound input.",
+            details={"field": "temporal", "check": "input"},
+        )
     if file_sha256(result_path) != digest:
-        raise ValueError("Temporal result changed while reading")
+        raise refusal(
+            ValueError("Temporal result changed while reading"),
+            "RESULT_BINDING_MISMATCH",
+            variant="bound",
+            message="The temporal evidence differs from its bound read.",
+            details={"field": "temporal", "check": "read"},
+        )
     reference = {"path": str(root), "result_sha256": digest, "derived_sha256": verified["derived_sha256"]}
     if verified.get("schema") == DATE_PARTS_SCHEMA:
         if roles is not None:
@@ -92,9 +114,12 @@ def temporal_context(result, csv_path, roles=None):
                 raise ValueError("Unsupported derived roles")
             timestamp = verified["timestamp_col"]
             if roles.get("timestamp_col") not in (None, timestamp):
-                raise stated(
+                raise refusal(
                     ValueError("Timestamp role conflicts with verified date-part composition"),
-                    "Omit --timestamp to inherit the verified timestamp or pass the timestamp_col from result.json.",
+                    "PLAN_OVERRIDE_MISMATCH",
+                    variant="inherit",
+                    message="The current timestamp_col differs from the verified declaration.",
+                    details={"check": "timestamp", "field": "timestamp_col"},
                 )
             roles = dict(roles, timestamp_col=timestamp)
         role_hints = {"timestamp_col": verified["timestamp_col"]}
@@ -122,9 +147,12 @@ def temporal_context(result, csv_path, roles=None):
             or not set(features).issubset(bound_roles["feature_cols"])
             or any(requested[k] != bound_roles[k] for k in ROLES if k != "feature_cols")
         ):
-            raise stated(
+            raise refusal(
                 ValueError("Derived roles conflict with verified temporal semantics"),
-                "Compare the declared role flags to the result.json roles; omit redundant overrides.",
+                "PLAN_OVERRIDE_MISMATCH",
+                variant="inherit",
+                message="The current roles differs from the verified declaration.",
+                details={"check": "roles", "field": "roles"},
             )
         bound_roles = requested
     semantics = verified["feature_semantics"]

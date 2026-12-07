@@ -12,6 +12,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from ai4ts.refusals import refusal
+
 from ...refusals import stated
 from ..contracts.entries import Clarification
 from ..contracts.fingerprints import content_sha256
@@ -57,10 +59,21 @@ def _confirmed(value, source):
     # Analysis plans include execution identity in their content hash.
     if value.get("schema") == "timeseries-analysis-plan-v1":
         body = {k: v for k, v in value.items() if k != "sha256"}
-    if value.get("sha256") != content_sha256(body) or value.get("source", {}).get("sha256") != source["sha256"]:
-        raise stated(
+    if value.get("sha256") != content_sha256(body):
+        raise refusal(
             ValueError("Confirmed plan does not match its content/source"),
-            "Supply a verified --confirmed-plan from this source or declare the confirmed roles explicitly.",
+            "PLAN_CHANGED",
+            variant="bound_or_unknown",
+            details={"plan_kind": "confirmed", "check": "digest"},
+            message="The confirmed plan content differs from its recorded digest.",
+        )
+    if value.get("source", {}).get("sha256") != source["sha256"]:
+        raise refusal(
+            ValueError("Confirmed plan does not match its content/source"),
+            "PLAN_OVERRIDE_MISMATCH",
+            variant="inherit",
+            details={"field": "confirmed_plan", "check": "source"},
+            message="The current source differs from the confirmed plan source.",
         )
     if not value.get("roles"):
         raise stated(
@@ -155,9 +168,12 @@ def _partition(source, roles, times, split_plan, csv_path):
     donor = declaration(split_plan)
     validate_ingestion_plan(donor, csv_path)
     if donor["roles"] != roles or donor["split"]["policy"] not in ("entity", "chronological", "entity_chronological"):
-        raise stated(
+        raise refusal(
             ValueError("Prior split roles/policy conflict with physical-time preprocessing"),
-            "Match --sample-id, --timestamp and --features to the verified --split-plan.",
+            "PLAN_OVERRIDE_MISMATCH",
+            variant="inherit",
+            message="The current roles/policy differs from the verified declaration.",
+            details={"check": "split", "field": "roles/policy"},
         )
     assignment = {row: role for role, rows in donor["split"]["rows"].items() for row in rows}
     if set(assignment) != set(source.index):

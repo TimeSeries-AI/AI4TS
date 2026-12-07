@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from ai4ts.refusals import refusal
+
 from ..contracts import entries
 from ..contracts.constants import CLAF_TARGET_SYMBOL, COL_NAME_SAMPLE_ID, COL_NAME_TIMESTAMP, RESERVED_COLUMNS
 from ..contracts.limits import MAX_SOURCE_SAMPLE_CELL_BYTES, MAX_SOURCE_SAMPLE_ROWS
@@ -126,14 +128,26 @@ def account_columns(csv_path, frame=None, *, roles=None, composition=None, task=
     bound_entity = composition.get("sample_id_col")
     declared_entity = roles.get("sample_id_col") or bound_entity
     if composition.get("single_series") and declared_entity:
-        raise ValueError(
-            "The composition binds all rows to one timeline. Omit --sample-id here, "
-            "or recompose with --sample-id to bind the intended entity column."
+        raise refusal(
+            ValueError(
+                "The composition binds all rows to one timeline. Omit --sample-id here, "
+                "or recompose with --sample-id to bind the intended entity column."
+            ),
+            "PLAN_OVERRIDE_MISMATCH",
+            variant="inherit",
+            message="The current sample_id_col differs from the verified declaration.",
+            details={"check": "entity", "field": "sample_id_col"},
         )
     if bound_entity is not None and declared_entity != bound_entity:
-        raise ValueError(
-            f"The composition binds rows to {bound_entity!r} entities. "
-            "Use that column or recompose with the intended --sample-id."
+        raise refusal(
+            ValueError(
+                f"The composition binds rows to {bound_entity!r} entities. "
+                "Use that column or recompose with the intended --sample-id."
+            ),
+            "PLAN_OVERRIDE_MISMATCH",
+            variant="inherit",
+            message="The current sample_id_col differs from the verified declaration.",
+            details={"check": "entity", "field": "sample_id_col"},
         )
     numeric = [name for name in header if pd.api.types.is_numeric_dtype(frame[name])]
     clocks = {name: value for name in header if (value := _clock(raw[name])) is not None}

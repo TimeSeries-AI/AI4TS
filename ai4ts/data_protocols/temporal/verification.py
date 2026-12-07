@@ -10,6 +10,7 @@ import math
 
 import pandas as pd
 
+from ...refusals import refusal
 from ..metadata.feature_semantics import prepare_feature_semantics
 from ..metadata.semantic_identity import verified_result_identity
 from ..preparation.registry import file_sha256
@@ -31,7 +32,14 @@ def _verify_data(root):
     required = {"source.csv", "plan.json", "data.csv", "lineage.jsonl", "report.md", "execution.json"}
     _require(required.issubset(saved["files"]), "Incomplete artifact inventory")
     for name, digest in saved["files"].items():
-        _require(file_sha256(_read(root, name)) == digest, "Artifact hash mismatch: " + name)
+        if file_sha256(_read(root, name)) != digest:
+            raise refusal(
+                ValueError("Artifact hash mismatch: " + name),
+                "ARTIFACT_DIGEST_MISMATCH",
+                variant="recover",
+                details={"check": "temporal_artifact"},
+                message="A temporal artifact differs from its manifest.",
+            )
     plan = _json(root, "plan.json")
     validate_temporal_plan(plan, _read(root, "source.csv"), verify=True)
     identity = verified_result_identity(saved, plan, TEMPORAL_RESULT_VERSIONS[0], plan.get("implementation"))

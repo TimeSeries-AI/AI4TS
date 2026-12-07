@@ -144,9 +144,19 @@ def create_analysis_plan(
         # explicitly selected. Unknown, invalid and other-kind tiers fail closed.
         if diagnostic_compute_seconds is not None:
             if kind != "diagnostics":
-                raise ValueError("Diagnostic compute budget applies only to diagnostics")
+                raise refusal(
+                    ValueError("Diagnostic compute budget applies only to diagnostics"),
+                    "RESOURCE_DECLARATION_INVALID",
+                    variant="correct_request",
+                    details={"check": "kind"},
+                )
             if type(diagnostic_compute_seconds) is not int or diagnostic_compute_seconds not in (60, 120):
-                raise ValueError("Diagnostic compute budget must be 60 or 120 seconds")
+                raise refusal(
+                    ValueError("Diagnostic compute budget must be 60 or 120 seconds"),
+                    "RESOURCE_DECLARATION_INVALID",
+                    variant="correct_request",
+                    details={"check": "tier"},
+                )
             request["diagnostic_compute_seconds"] = diagnostic_compute_seconds
         plan["source"] = inspect_csv(csv_path, max_bytes=MAX_ANALYSIS_CSV_BYTES, _legacy=True)
         derived = None
@@ -168,9 +178,12 @@ def create_analysis_plan(
             plan[key] = derived["reference"]
             if derived["split"]:
                 if split_policy is not None and split_policy != derived["split"]["policy"]:
-                    raise stated(
+                    raise refusal(
                         ValueError("Inherited analysis split policy override conflict"),
-                        "Remove --split-policy to inherit the verified policy.",
+                        "PLAN_OVERRIDE_MISMATCH",
+                        variant="inherit",
+                        message="The current split_policy differs from the verified declaration.",
+                        details={"check": "split", "field": "split_policy"},
                     )
                 split_policy = derived["split"]["policy"]
         if kind not in ("diagnostics", "forecast-baselines"):
@@ -226,9 +239,12 @@ def create_analysis_plan(
             if scope_plan is not None:
                 validate_ingestion_plan(scope_plan, csv_path)
                 if roles != scope_plan["roles"]:
-                    raise stated(
+                    raise refusal(
                         ValueError("Analysis roles differ from the existing split plan"),
-                        "Match --features, --timestamp and --sample-id to the original --scope-plan.",
+                        "PLAN_OVERRIDE_MISMATCH",
+                        variant="inherit",
+                        message="The current roles differs from the verified declaration.",
+                        details={"check": "roles", "field": "roles"},
                     )
                 if inherited and scope_plan["split"] != inherited:
                     raise stated(
@@ -491,8 +507,11 @@ def validate_analysis_plan(plan, csv_path):
         raise PlanNotReady(plan, "analysis")
     rebuilt = create_analysis_plan(csv_path, **plan["request"])
     if rebuilt != plan:
-        raise stated(
+        raise refusal(
             ValueError("Analysis source, roles, scope, parameters or identity changed; generate a new plan"),
-            "Run ai4ts-cli analyze plan with the current source and confirmed scope.",
+            "PLAN_CHANGED",
+            variant="bound_or_unknown",
+            message="The analysis plan differs from its recorded content or replay.",
+            details={"plan_kind": "analysis", "path": "plan.json", "check": "replay"},
         )
     return plan

@@ -11,6 +11,8 @@ from pathlib import Path
 
 import numpy as np
 
+from ai4ts.refusals import refusal
+
 
 def state_sha256(state: dict) -> str:
     """Hash a finite JSON state independently of file formatting."""
@@ -68,9 +70,21 @@ def validate_scaler(state: dict, feature_columns=None, training_sha=None) -> dic
         or len(fingerprint) != 64
         or any(c not in "0123456789abcdef" for c in fingerprint)
     ):
-        raise ValueError("Invalid scaler training fingerprint")
+        raise refusal(
+            ValueError("Invalid scaler training fingerprint"),
+            "FEATURE_SEMANTICS_MISMATCH",
+            variant="restore_or_match",
+            message="The recorded scaler semantics are invalid or inconsistent.",
+            details={"check": "scaler"},
+        )
     if training_sha is not None and fingerprint != training_sha:
-        raise ValueError("Scaler training source mismatch")
+        raise refusal(
+            ValueError("Scaler training source mismatch"),
+            "FEATURE_SEMANTICS_MISMATCH",
+            variant="restore_or_match",
+            message="The recorded scaler semantics are invalid or inconsistent.",
+            details={"check": "scaler"},
+        )
     state_sha256(state)
     return state
 
@@ -108,7 +122,13 @@ def transform_values(values, state: dict, inverse=False):
     validate_scaler(state)
     values = np.asarray(values, dtype=np.float64)
     if values.ndim < 1 or values.shape[-1] != len(state["feature_columns"]):
-        raise ValueError("Scaler/input feature length mismatch")
+        raise refusal(
+            ValueError("Scaler/input feature length mismatch"),
+            "RESULT_BINDING_MISMATCH",
+            variant="bound",
+            message="The scaler evidence differs from its bound feature length.",
+            details={"field": "scaler", "check": "feature_length"},
+        )
     mean, scale = np.asarray(state["mean"]), np.asarray(state["scale"])
     return values * scale + mean if inverse else (values - mean) / scale
 

@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from ai4ts.refusals import refusal
+
 from ...refusals import stated
 from ..contracts.entries import asked, blocked
 from ..contracts.fingerprints import content_sha256
@@ -31,9 +33,12 @@ def _selection(csv_path, supplied, preview, arguments):
         )
     digest = record.pop("sha256", None)
     if digest is not None and digest != content_sha256(record):
-        raise stated(
+        raise refusal(
             ValueError("Time selection content changed; confirm material differences"),
-            "Restore the exact saved --time-selection or reconfirm material changes with --time-basis and --time-confirmation.",
+            "TIME_SELECTION_MISMATCH",
+            variant="restore_or_match",
+            message="The time selection differs from the recorded digest.",
+            details={"field": "digest"},
         )
     if record.get("kind") not in ("observation_index", "regular_grid"):
         raise Clarification(
@@ -60,9 +65,12 @@ def _selection(csv_path, supplied, preview, arguments):
         )
     context = record.get("context", {})
     if not isinstance(context, dict) or context.get("task", task) != task:
-        raise stated(
+        raise refusal(
             ValueError("Time choice belongs to a different task context"),
-            "Supply a --time-selection for the intended task or explicitly reconfirm with --time-basis and --time-confirmation.",
+            "TIME_SELECTION_MISMATCH",
+            variant="restore_or_match",
+            message="The time selection differs from the recorded task.",
+            details={"field": "task"},
         )
     context = dict(context, task=task)
     index = record["kind"] == "observation_index"
@@ -89,32 +97,44 @@ def _selection(csv_path, supplied, preview, arguments):
         "anomaly_rate": arguments["anomaly_rate"] if task == "anomaly_detection" else None,
     }
     if context.get("operation", operation) != operation:
-        raise stated(
+        raise refusal(
             ValueError("Time selection operation context changed; confirm material differences"),
-            "Inspect --time-selection and reconfirm the operation and its consequences before using it.",
+            "TIME_SELECTION_MISMATCH",
+            variant="restore_or_match",
+            message="The time selection differs from the recorded context.",
+            details={"field": "context"},
         )
     context["operation"] = operation
     current = preview["source"]["sha256"]
     role_hash = preview["roles_sha256"]
     if record.get("roles_sha256", role_hash) != role_hash:
-        raise stated(
+        raise refusal(
             ValueError("Time selection roles changed"),
-            "Restore the confirmed roles or reconfirm --time-selection for the new roles.",
+            "TIME_SELECTION_MISMATCH",
+            variant="restore_or_match",
+            message="The time selection differs from the recorded roles.",
+            details={"field": "roles"},
         )
     origin = record.get("origin_source_sha256", current)
     previous = record.get("input_sha256", current)
     if origin != current:
         if temporal_result is None:
-            raise stated(
+            raise refusal(
                 ValueError("Changed input requires the verified temporal transition from the original decision"),
-                "Pass the verified derived directory with --result.",
+                "TIME_SELECTION_MISMATCH",
+                variant="restore_or_match",
+                message="The time selection differs from the recorded transition.",
+                details={"field": "transition"},
             )
         reference = preview["derived_reference"]
         temporal = declaration(Path(reference["path"]) / "plan.json")
         if temporal["source"]["sha256"] != origin or previous not in {origin, current}:
-            raise stated(
+            raise refusal(
                 ValueError("Time selection origin/input does not match the verified temporal transition"),
-                "Check --time-selection against the original source and select its matching verified --result.",
+                "TIME_SELECTION_MISMATCH",
+                variant="restore_or_match",
+                message="The time selection differs from the recorded origin.",
+                details={"field": "origin"},
             )
         expected = record.get("grid")
         actual = temporal["request"]
@@ -124,9 +144,12 @@ def _selection(csv_path, supplied, preview, arguments):
                 or actual["mode"] != expected["mode"]
                 or _duration(actual["frequency"]) != _duration(expected["frequency"])
             ):
-                raise stated(
+                raise refusal(
                     ValueError("Verified transformation differs from the confirmed grid"),
-                    "Compare --time-selection to the result.json grid and use the matching --result.",
+                    "TIME_SELECTION_MISMATCH",
+                    variant="restore_or_match",
+                    message="The time selection differs from the recorded grid.",
+                    details={"field": "grid"},
                 )
             expected_anchor = (
                 pd.Timestamp("1970-01-01T00:00:00Z")
@@ -137,31 +160,46 @@ def _selection(csv_path, supplied, preview, arguments):
                 expected_anchor.tzinfo is None
                 or int(expected_anchor.tz_convert("UTC").as_unit("ns").value) != temporal["origin_ns"]
             ):
-                raise stated(
+                raise refusal(
                     ValueError("Verified transformation uses another grid origin"),
-                    "Check the grid origin in --time-selection against result.json.",
+                    "TIME_SELECTION_MISMATCH",
+                    variant="restore_or_match",
+                    message="The time selection differs from the recorded grid origin.",
+                    details={"field": "grid_origin"},
                 )
             if (actual.get("reducers") or None) != (expected.get("reducers") or None) or (
                 actual.get("drop_columns") or None
             ) != (expected.get("drop_columns") or None):
-                raise stated(
+                raise refusal(
                     ValueError("Verified aggregation/exclusion differs from the confirmed choice"),
-                    "Check reducers and excluded columns in --time-selection against result.json.",
+                    "TIME_SELECTION_MISMATCH",
+                    variant="restore_or_match",
+                    message="The time selection differs from the recorded aggregation.",
+                    details={"field": "aggregation"},
                 )
         elif actual["mode"] != "normalize":
-            raise stated(
+            raise refusal(
                 ValueError("Observation-index choice does not authorize a grid transformation"),
-                "Use the original --input with its saved --time-selection, or explicitly confirm the new grid.",
+                "TIME_SELECTION_MISMATCH",
+                variant="restore_or_match",
+                message="The time selection differs from the recorded representation.",
+                details={"field": "representation"},
             )
         if actual.get("timezone") != record.get("timezone"):
-            raise stated(
+            raise refusal(
                 ValueError("Verified timezone differs from the confirmed interpretation"),
-                "Use the verified --result matching the timezone in --time-selection.",
+                "TIME_SELECTION_MISMATCH",
+                variant="restore_or_match",
+                message="The time selection differs from the recorded timezone.",
+                details={"field": "timezone"},
             )
     elif previous != current:
-        raise stated(
+        raise refusal(
             ValueError("Time selection input does not match this source"),
-            "Use the original --input for --time-selection or supply the verified --result transition.",
+            "TIME_SELECTION_MISMATCH",
+            variant="restore_or_match",
+            message="The time selection differs from the recorded source.",
+            details={"field": "source"},
         )
     record.update(
         schema="timeseries-time-selection-v1",
@@ -239,9 +277,12 @@ def create_time_selection_plan(csv_path, supplied, legacy_arguments, *, _descrip
         value["roles"] = preview["roles"]
         index = selected["kind"] == "observation_index"
         if not index and request["allow_irregular"]:
-            raise stated(
+            raise refusal(
                 ValueError("allow_irregular=True conflicts with regular_grid"),
-                "Remove --allow_irregular to use the confirmed --time-basis regular_grid.",
+                "TIME_SELECTION_MISMATCH",
+                variant="restore_or_match",
+                message="The time selection differs from the recorded allow irregular.",
+                details={"field": "allow_irregular"},
             )
         if any(group["duplicate_rows"] for group in preview["entities"]):
             raise stated(

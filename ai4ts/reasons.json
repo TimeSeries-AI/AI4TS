@@ -1010,6 +1010,581 @@
         }
       },
       "protects": "An operation consumes a plan for its own task and semantics."
+    },
+    "ARTIFACT_DIGEST_MISMATCH": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "STATE",
+      "definition": "A tool-produced artifact does not match its recorded digest.",
+      "groups": [
+        "fingerprints_bindings"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "check": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "expected_sha256": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "actual_sha256": {
+            "type": "string",
+            "maxLength": 64
+          }
+        }
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/cli/derived_input.py",
+      "fix_variants": {
+        "recover": {
+          "when": "condition at this site",
+          "fix": "Restore the original artifact bytes matching the receipt, or obtain approval for an amendment/new analysis if they cannot be recovered; never reuse old evidence.",
+          "requires_approval": true
+        }
+      },
+      "protects": "Only the original artifacts bound by the receipt may support downstream evidence."
+    },
+    "FEATURE_SEMANTICS_MISMATCH": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "STATE",
+      "definition": "Recorded feature, units, covariates, scaler or training-state semantics disagree with their bound source or declaration.",
+      "groups": [
+        "fingerprints_bindings"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "check": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "field": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "column": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/data_protocols/metadata/feature_semantics.py",
+      "fix_variants": {
+        "restore_or_match": {
+          "when": "recorded feature/state mismatch",
+          "fix": "use the matching original saved state and input, or obtain approval to restore exact state or amend/retrain; do not change feature semantics silently.",
+          "requires_approval": true
+        }
+      },
+      "protects": "Inputs retain their original feature order, measurement meaning, preprocessing and forecast-time availability."
+    },
+    "PLAN_CHANGED": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "STATE",
+      "definition": "A saved plan fails its content seal or replay against the bound declarations and source.",
+      "groups": [
+        "fingerprints_bindings"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "plan_kind": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "path": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "check": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/data_protocols/preparation/ingestion_plans.py",
+      "fix_variants": {
+        "bound_or_unknown": {
+          "when": "confirmed/evidence-bound or unknown phase",
+          "fix": "restore original bound plan/inputs or obtain approval for an amendment.",
+          "requires_approval": true
+        }
+      },
+      "protects": "The plan being executed is the exact plan that was produced and reviewed."
+    },
+    "PLAN_OVERRIDE_MISMATCH": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "STATE",
+      "definition": "A current override conflicts with a verified plan or derived-result declaration.",
+      "groups": [
+        "fingerprints_bindings"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "check": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "field": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "option": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/data_protocols/preparation/pipeline.py",
+      "fix_variants": {
+        "inherit": {
+          "when": "conflicting current override",
+          "fix": "omit the conflicting override and use the original --plan, --confirmed-plan or --result. For split inheritance omit --split_policy/--split-policy; for composition entities use the bound --sample-id.",
+          "requires_approval": false
+        }
+      },
+      "protects": "Preparation inherits the original task, roles, time/entity interpretation and evaluation boundaries."
+    },
+    "PRODUCER_IDENTITY_INVALID": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "STATE",
+      "definition": "Recorded producer/legacy implementation identity is missing, malformed, or incompatible with the replayed code.",
+      "groups": [
+        "fingerprints_bindings"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "path": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/analysis/artifacts.py",
+      "fix_variants": {
+        "recover": {
+          "when": "condition at this site",
+          "fix": "Use the recorded supported producer environment and original artifact; if unavailable obtain approval to restore or regenerate an amended study. Installation requires approval.",
+          "requires_approval": true
+        }
+      },
+      "protects": "Replay must use the recorded semantic implementation rather than guess provenance."
+    },
+    "RESULT_BINDING_MISMATCH": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "STATE",
+      "definition": "A saved derived result, registry, receipt or evaluation position mapping disagrees with its source or parent identity.",
+      "groups": [
+        "fingerprints_bindings"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "check": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "field": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/data_protocols/preparation/composition.py",
+      "fix_variants": {
+        "bound": {
+          "when": "condition at this site",
+          "fix": "Supply the matching verified result and parent receipts; restore bound artifacts or amend the study only with approval.",
+          "requires_approval": true
+        }
+      },
+      "protects": "Derived rows and predictions refer to the actual source observations, entities and targets they claim."
+    },
+    "SOURCE_CHANGED": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "STATE",
+      "definition": "The original source is absent at its recorded location, changed during reading, or disagrees with a recorded fingerprint.",
+      "groups": [
+        "fingerprints_bindings"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "check": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "stage": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/data_protocols/preparation/composition.py",
+      "fix_variants": {
+        "during_read": {
+          "when": "change observed during a read before output publication",
+          "fix": "Rerun the same local deterministic read against the named stable input. Preserve any bound source fingerprint; if it no longer matches, obtain approval to restore or amend the study.",
+          "requires_approval": false
+        },
+        "bound": {
+          "when": "recorded fingerprint mismatch",
+          "fix": "restore exact source bytes or ask for a new approved analysis.",
+          "requires_approval": true
+        }
+      },
+      "protects": "Results and windows describe one stable set of source bytes."
+    },
+    "TIME_SELECTION_MISMATCH": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "STATE",
+      "definition": "The saved time decision or its transition is incompatible with the verified source or operation.",
+      "groups": [
+        "fingerprints_bindings"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/data_protocols/temporal/selection.py",
+      "fix_variants": {
+        "restore_or_match": {
+          "when": "condition at this site",
+          "fix": "Supply the exact matching verified --result and --time-selection; restore damaged recorded decisions or obtain approval to amend them. No automatic change of time representation.",
+          "requires_approval": true
+        }
+      },
+      "protects": "Time representation, origin, frequency, reducers and source lineage remain those the user confirmed."
+    },
+    "COMPOSITION_RECEIPT_INVALID": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "STATE",
+      "definition": "A tool-produced composition receipt contains invalid clock, source or entity declarations on replay.",
+      "groups": [
+        "fingerprints_bindings"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "check": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "path": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/data_protocols/preparation/composition.py",
+      "fix_variants": {
+        "restore": {
+          "when": "recorded receipt replay",
+          "fix": "restore the exact original result.json and its bound inputs; if unavailable obtain approval for a new composition study.",
+          "requires_approval": true
+        }
+      },
+      "protects": "The saved composition retains the original source identity and declared clock/series interpretation."
+    },
+    "COMPOSITION_OPTIONS_INVALID": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "USAGE",
+      "definition": "Explicit compose/reader options or duplicate paths are incompatible without inspecting source content.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "check": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "maxItems": 20
+          },
+          "options_total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/data_protocols/preparation/composition.py",
+      "fix_variants": {
+        "rerun": {
+          "when": "condition at this site",
+          "fix": "Rerun ai4ts-cli data compose with --date-parts YEAR,MONTH,DAY,HOUR or --timestamp-column (one clock), at most one timestamp reading and one entity interpretation. Correct the rejected option using details.check.",
+          "requires_approval": false
+        }
+      },
+      "protects": "One clock, one entity interpretation and a distinct output column are declared."
+    },
+    "COMPOSITION_DECLARATION_INVALID": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "An unbound library composition request contains invalid clock, source or entity declarations.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "check": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "field": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/data_protocols/preparation/composition.py",
+      "fix_variants": {
+        "correct": {
+          "when": "unbound library request",
+          "fix": "validate and resubmit supported compose_sources arguments for the same local draft, without editing source/declaration files.",
+          "requires_approval": false
+        }
+      },
+      "protects": "Composition uses an explicit consistent clock and series declaration."
+    },
+    "RESOURCE_OPTIONS_INVALID": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "USAGE",
+      "definition": "An explicit resource-related option is out of the supported range or combination, independent of data.",
+      "groups": [
+        "resource_bounds"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "option": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "actual": {
+            "type": [
+              "integer",
+              "string"
+            ]
+          },
+          "minimum": {
+            "type": "integer"
+          }
+        }
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/cli/analyze.py",
+      "fix_variants": {
+        "rerun": {
+          "when": "condition at this site",
+          "fix": "Rerun with the supported option value within the original bound; do not spend additional compute.",
+          "requires_approval": false
+        }
+      },
+      "protects": "Resource requests are bounded and meaningful for the chosen operation."
+    },
+    "CONTEXT_LENGTH_INVALID": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "The declared context/window cannot contain a complete sample or is outside its valid range.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "actual": {
+            "type": "integer"
+          },
+          "minimum": {
+            "type": "integer"
+          }
+        }
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/data_protocols/contracts/validation.py",
+      "fix_variants": {
+        "rerun": {
+          "when": "condition at this site",
+          "fix": "Rerun the draft with a supported --context-len on data convert or --window_size/--n_pred_steps on data plan; do not amend a confirmed plan.",
+          "requires_approval": false
+        }
+      },
+      "protects": "Samples are not silently truncated or given invalid history/horizon."
+    },
+    "RESOURCE_DECLARATION_INVALID": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "A supplied analysis request declares a diagnostic compute tier outside supported bounds or for an inapplicable analysis kind.",
+      "groups": [
+        "resource_bounds"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "check": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "kind": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "requested_seconds": {
+            "type": "integer"
+          }
+        }
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/data_protocols/profiling/analysis_plans.py",
+      "fix_variants": {
+        "correct_request": {
+          "when": "unbound user request",
+          "fix": "validate the requested diagnostic compute tier (60 or 120 seconds) and resubmit the draft via the public planning function.",
+          "requires_approval": false
+        }
+      },
+      "protects": "Diagnostic workers run only within their supported compute-tier contract."
+    },
+    "UNIT_EVIDENCE_MISSING": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "The supplied units lack source evidence or user confirmation.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "column": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/data_protocols/metadata/feature_semantics.py",
+      "fix_variants": {
+        "choice": {
+          "when": "this recorded condition",
+          "fix": "user confirms the actual unit or supplies original source evidence through --units; otherwise leave unknown.",
+          "requires_approval": true
+        }
+      },
+      "protects": "Units are not assigned without evidence of their physical meaning."
+    },
+    "COVARIATE_EVIDENCE_MISSING": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "The declared covariate role is not supported by source or user-confirmed evidence.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "column": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/data_protocols/metadata/feature_semantics.py",
+      "fix_variants": {
+        "choice": {
+          "when": "this recorded condition",
+          "fix": "user confirms actual availability and supplies a source/user-confirmed evidence reference in --covariates.",
+          "requires_approval": true
+        }
+      },
+      "protects": "A feature is known at forecast time only when this availability is established."
     }
   }
 }

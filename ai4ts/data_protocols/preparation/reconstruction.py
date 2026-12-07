@@ -11,6 +11,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from ai4ts.refusals import refusal
+
 from .registry import WindowRegistry
 
 
@@ -35,7 +37,13 @@ def reconstruct_from_predictions(
     dict mapping original_sample_id → np.ndarray of shape [original_length, n_features]
     """
     if predictions.shape != (registry.n_windows, registry.window_size, registry.n_features):
-        raise ValueError("Prediction shape does not match registry windows, steps and features")
+        raise refusal(
+            ValueError("Prediction shape does not match registry windows, steps and features"),
+            "RESULT_BINDING_MISMATCH",
+            variant="bound",
+            message="The reconstruction evidence differs from its bound prediction shape.",
+            details={"field": "reconstruction", "check": "prediction_shape"},
+        )
 
     result = {}
     for sample_id in registry.original_sample_ids:
@@ -95,7 +103,13 @@ def reconstruct_semantic_csv(
     original = pd.read_csv(source_csv, dtype=str, keep_default_na=False)
     numeric = pd.read_csv(source_csv)[registry.feature_columns].apply(pd.to_numeric, errors="raise")
     if list(original.columns) != registry.columns or len(original) != registry.source_row_count:
-        raise ValueError("Source layout differs from registry")
+        raise refusal(
+            ValueError("Source layout differs from registry"),
+            "RESULT_BINDING_MISMATCH",
+            variant="bound",
+            message="The reconstruction evidence differs from its bound layout.",
+            details={"field": "reconstruction", "check": "layout"},
+        )
     for entry in registry.entries:
         for step, row in enumerate(entry.row_indices):
             for feature, column in enumerate(registry.feature_columns):

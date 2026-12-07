@@ -21,6 +21,8 @@ from sklearn.metrics import (
     silhouette_score,
 )
 
+from ai4ts.refusals import refusal
+
 from .receipts import SAMPLE_TEST_ARTIFACTS as SAMPLE_TEST_ARTIFACTS  # noqa: PLC0414
 from .receipts import check_artifacts, confirmatory_evidence, read_receipts, read_run, write_text
 from .sample_data import VERSIONS, create_plan, load_split, role_keys, validate_source
@@ -169,7 +171,13 @@ def read_tables(path, positions, methods, receipt):
         float_precision="round_trip",
     )
     if rows["sample"].tolist() != list(positions.ids) or rows.pop("truth").tolist() != _truth(positions):
-        raise ValueError("Stored sample keys or truth do not match the source.")
+        raise refusal(
+            ValueError("Stored sample keys or truth do not match the source."),
+            "RESULT_BINDING_MISMATCH",
+            variant="bound",
+            message="The samples evidence differs from its bound truth.",
+            details={"field": "samples", "check": "truth"},
+        )
     tables = {}
     columns = {"sample"}
     for method in methods:

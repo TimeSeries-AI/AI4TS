@@ -10,9 +10,11 @@ import json
 
 import numpy as np
 
+from ai4ts.refusals import refusal
+
 from ...refusals import stated
 from ..contracts import entries
-from ..contracts.entries import PlanNotReady, blocked, entry
+from ..contracts.entries import PlanNotReady, blocked, entry, forward_failure
 from ..contracts.fingerprints import content_sha256
 from ..contracts.limits import (
     MAX_MERGE_SOURCES,
@@ -330,7 +332,13 @@ def _create(
         )
         for item in items:
             if file_sha256(item["path"]) != item["facts"]["sha256"]:
-                raise ValueError("Source changed while planning")
+                raise refusal(
+                    ValueError("Source changed while planning"),
+                    "SOURCE_CHANGED",
+                    variant="during_read",
+                    message="The source changed before the local read completed.",
+                    details={"check": "during_read", "stage": "merge"},
+                )
     except Clarification as error:
         result.update(status="needs_clarification", unresolved=[str(error)], **entries.asked(error))
     except (ValueError, TypeError, KeyError, OSError, OverflowError) as error:
@@ -399,17 +407,23 @@ def validate_merge_plan(plan, *, snapshots=None, verify=False):
     """
     remedy = "Run ai4ts-cli data merge plan with the verified sources and confirmed settings."
     if plan.get("schema") != PLAN_SCHEMA:
-        raise stated(
+        raise refusal(
             ValueError(f"Merge plan/source/parent/implementation changed. {remedy}"),
-            "Run ai4ts-cli data merge plan with the verified sources and confirmed settings.",
+            "PLAN_CHANGED",
+            variant="bound_or_unknown",
+            message="The merge plan differs from its recorded content or replay.",
+            details={"plan_kind": "merge", "path": "plan.json", "check": "replay"},
         )
     if plan.get("status") != "ready":
         raise PlanNotReady(plan, "merge")
     identity = preparation_plan_identity(plan, MERGE_SEMANTICS, MERGE_RESULT_VERSIONS, remedy, verify)
     if _create(**plan["request"], snapshots=snapshots, _identity=identity) != plan:
-        raise stated(
+        raise refusal(
             ValueError(f"Merge plan/source/parent/implementation changed. {remedy}"),
-            "Run ai4ts-cli data merge plan with the verified sources and confirmed settings.",
+            "PLAN_CHANGED",
+            variant="bound_or_unknown",
+            message="The merge plan differs from its recorded content or replay.",
+            details={"plan_kind": "merge", "path": "plan.json", "check": "replay"},
         )
     return plan
 
@@ -439,14 +453,34 @@ def merge_context(result, csv_path, roles=None):
     if supplied and (
         set(supplied) != {"path", "result_sha256", "derived_sha256"} or supplied["result_sha256"] != digest
     ):
-        raise ValueError("Merge reference changed")
+        raise refusal(
+            ValueError("Merge reference changed"),
+            "RESULT_BINDING_MISMATCH",
+            variant="bound",
+            message="The merge evidence differs from its bound reference.",
+            details={"field": "merge", "check": "reference"},
+        )
     verified = _verify(root) if temporal_artifacts._IN_WORKER else inspect_merge_result(root)
     if verified["status"] != "success" or file_sha256(csv_path) != verified["derived_sha256"]:
-        raise ValueError("Merge result verification/source binding failed: " + verified.get("error", "unknown"))
+        raise forward_failure(
+            ValueError("Merge result verification/source binding failed: " + verified.get("error", "unknown")), verified
+        )
     if supplied and supplied["derived_sha256"] != verified["derived_sha256"]:
-        raise ValueError("Merge derived identity changed")
+        raise refusal(
+            ValueError("Merge derived identity changed"),
+            "RESULT_BINDING_MISMATCH",
+            variant="bound",
+            message="The merge evidence differs from its bound derived identity.",
+            details={"field": "merge", "check": "derived_identity"},
+        )
     if file_sha256(root / "result.json") != digest:
-        raise ValueError("Merge result changed while reading")
+        raise refusal(
+            ValueError("Merge result changed while reading"),
+            "RESULT_BINDING_MISMATCH",
+            variant="bound",
+            message="The merge evidence differs from its bound read.",
+            details={"field": "merge", "check": "read"},
+        )
     bound = verified["roles"]
     if roles is not None:
         requested = dict(copy.deepcopy(bound), **roles)
@@ -457,9 +491,12 @@ def merge_context(result, csv_path, roles=None):
             or not set(requested["feature_cols"]).issubset(bound["feature_cols"])
             or any(requested[k] != bound[k] for k in bound if k != "feature_cols")
         ):
-            raise stated(
+            raise refusal(
                 ValueError("Merge derived roles conflict"),
-                "Compare the declared role flags to result.json and use the verified merged roles.",
+                "PLAN_OVERRIDE_MISMATCH",
+                variant="inherit",
+                message="The current roles differs from the verified declaration.",
+                details={"check": "roles", "field": "roles"},
             )
         bound = requested
     semantics = verified["feature_semantics"]

@@ -15,6 +15,7 @@ from sklearn.model_selection import (
 )
 
 from ai4ts.data_protocols.preparation.registry import file_sha256
+from ai4ts.refusals import refusal
 
 from . import CLASSIFICATION_PROTOCOL_VERSION, CLUSTERING_PROTOCOL_VERSION
 from .receipts import read_json
@@ -214,7 +215,13 @@ def validate_source(source, plan):
     """Authenticate both source files and reproduce the planned split."""
     task = plan["protocol"]
     if plan["version"] != VERSIONS.get(task) or file_sha256(source) != plan["source_sha256"]:
-        raise ValueError("Sample source or protocol version does not match the plan.")
+        raise refusal(
+            ValueError("Sample source or protocol version does not match the plan."),
+            "RESULT_BINDING_MISMATCH",
+            variant="bound",
+            message="The sample_plan evidence differs from its bound source.",
+            details={"field": "sample_plan", "check": "source"},
+        )
     actual = create_plan(
         source,
         task,
@@ -225,11 +232,23 @@ def validate_source(source, plan):
         embargo=plan.get("embargo", _LEGACY_EMBARGO),
     )
     if actual["values_sha256"] != plan["values_sha256"]:
-        raise ValueError("Sample values SHA-256 mismatch. Restore the bound NPY file.")
+        raise refusal(
+            ValueError("Sample values SHA-256 mismatch. Restore the bound NPY file."),
+            "SOURCE_CHANGED",
+            variant="bound",
+            message="The source differs from its recorded fingerprint.",
+            details={"check": "digest", "stage": "samples"},
+        )
     if actual != plan:
-        raise ValueError(
-            "Sample split does not match the bound source and settings. "
-            "Restore the matching manifest and plan to verify role boundaries and existing receipts."
+        raise refusal(
+            ValueError(
+                "Sample split does not match the bound source and settings. "
+                "Restore the matching manifest and plan to verify role boundaries and existing receipts."
+            ),
+            "RESULT_BINDING_MISMATCH",
+            variant="bound",
+            message="The sample_plan evidence differs from its bound split.",
+            details={"field": "sample_plan", "check": "split"},
         )
 
 

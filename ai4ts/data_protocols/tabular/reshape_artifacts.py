@@ -320,6 +320,11 @@ def _work(request):
             return _produce(Path(request["source"]), request["plan"], Path(request["output"]))
         return _verify(Path(request["source"]))
     except Exception as error:  # noqa: BLE001 - report worker failures as a failed result
-        return {"status": "failed", "error": f"{type(error).__name__}: {error}"}
+        from ..contracts.entries import entry
+
+        result = {"status": "failed", "error": f"{type(error).__name__}: {error}"}
+        if getattr(error, "reason", None):
+            result.update(entry(error))
+        return result
     finally:
         _IN_WORKER = before

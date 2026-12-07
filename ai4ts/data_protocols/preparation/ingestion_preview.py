@@ -9,6 +9,8 @@ import hashlib
 import json
 import math
 
+from ai4ts.refusals import refusal
+
 from ...refusals import stated
 from ..contracts.limits import (
     MAX_WINDOW_CELLS,
@@ -194,7 +196,13 @@ def verify_prepared_plan(plan, role, result):
         or sum(e.pad_length for e in registry.entries) != expected["padding_steps"]
         or registry_mapping_sha256(registry) != expected["mapping_sha256"]
     ):
-        raise ValueError(f"Prepared {role} shape/window/padding/source mapping differs from plan")
+        raise refusal(
+            ValueError(f"Prepared {role} shape/window/padding/source mapping differs from plan"),
+            "RESULT_BINDING_MISMATCH",
+            variant="bound",
+            message="The preparation evidence differs from its bound mapping.",
+            details={"field": "preparation", "check": "mapping"},
+        )
 
 
 def render_ingestion_preview(plan):

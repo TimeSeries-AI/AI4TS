@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 
 from ai4ts.data_protocols.preparation.registry import file_sha256
+from ai4ts.refusals import refusal
 
 from . import FORECAST_PROTOCOL_VERSION
 from .positions import POSITION_KEYS
@@ -119,7 +120,13 @@ def table_receipt(path, positions):
 
 def check_table_receipt(path, positions, receipt):
     if receipt != table_receipt(path, positions):
-        raise ValueError(f"{_schema(positions).name} protocol receipt mismatch for {path.name}.")
+        raise refusal(
+            ValueError(f"{_schema(positions).name} protocol receipt mismatch for {path.name}."),
+            "RESULT_BINDING_MISMATCH",
+            variant="bound",
+            message="The evaluation evidence differs from its bound protocol.",
+            details={"field": "evaluation", "check": "protocol"},
+        )
 
 
 def read_tables(path, positions, methods, *, receipt=None):
@@ -153,7 +160,13 @@ def read_tables(path, positions, methods, *, receipt=None):
                 equal_nan=True,
             )
         if not valid:
-            raise ValueError(f"Source alignment or truth mismatch in {path.name} column {column}.")
+            raise refusal(
+                ValueError(f"Source alignment or truth mismatch in {path.name} column {column}."),
+                "RESULT_BINDING_MISMATCH",
+                variant="bound",
+                message="The evaluation evidence differs from its bound alignment.",
+                details={"field": "evaluation", "check": "alignment"},
+            )
     shape = positions.truth.shape
     return {
         name: prediction_table(

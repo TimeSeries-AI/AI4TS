@@ -141,9 +141,12 @@ def create_reshape_plan(
                     "Pass a verified reshape plan.json from this source to --confirmed-plan.",
                 )
             if prior.get("source", {}).get("sha256") != file_sha256(csv_path):
-                raise stated(
+                raise refusal(
                     ValueError("Confirmed reshape plan belongs to another source"),
-                    "Use the --input bound to --confirmed-plan or declare the confirmed roles for this source anew.",
+                    "PLAN_OVERRIDE_MISMATCH",
+                    variant="inherit",
+                    message="The current confirmed_plan differs from the verified declaration.",
+                    details={"check": "source", "field": "confirmed_plan"},
                 )
             previous = prior["request"]
             roles = previous["roles"] if roles is None else roles
@@ -173,7 +176,13 @@ def create_reshape_plan(
             )
         source, roles, facts, times = _read_long(csv_path, roles, timezone)
         if initial != facts:
-            raise ValueError("Source changed while planning")
+            raise refusal(
+                ValueError("Source changed while planning"),
+                "SOURCE_CHANGED",
+                variant="during_read",
+                message="The source changed before the local read completed.",
+                details={"check": "during_read", "stage": "reshape"},
+            )
         if variables is None:
             plan["candidates"] = list(dict.fromkeys(source[roles["variable_col"]]))
             raise Clarification(
@@ -338,7 +347,13 @@ def create_reshape_plan(
             },
         )
         if file_sha256(csv_path) != facts["sha256"]:
-            raise ValueError("Source changed while planning")
+            raise refusal(
+                ValueError("Source changed while planning"),
+                "SOURCE_CHANGED",
+                variant="during_read",
+                message="The source changed before the local read completed.",
+                details={"check": "during_read", "stage": "reshape"},
+            )
     except Clarification as error:
         plan.update(status="needs_clarification", unresolved=[str(error)], **asked(error))
     except (ValueError, TypeError, KeyError, OSError, OverflowError) as error:
@@ -399,8 +414,11 @@ def validate_reshape_plan(plan, csv_path, *, verify=False):
     remedy = "Run ai4ts-cli data reshape plan with the current source and confirmed settings."
     identity = preparation_plan_identity(plan, RESHAPE_SEMANTICS, RESHAPE_RESULT_VERSIONS, remedy, verify)
     if create_reshape_plan(csv_path, **plan["request"], _identity=identity) != plan:
-        raise stated(
+        raise refusal(
             ValueError(f"Reshape plan/source/implementation changed. {remedy}"),
-            "Run ai4ts-cli data reshape plan with the current source and confirmed settings.",
+            "PLAN_CHANGED",
+            variant="bound_or_unknown",
+            message="The reshape plan differs from its recorded content or replay.",
+            details={"plan_kind": "reshape", "path": "plan.json", "check": "replay"},
         )
     return plan

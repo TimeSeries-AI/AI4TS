@@ -11,6 +11,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from ai4ts.data_protocols.preparation.registry import file_sha256
+from ai4ts.refusals import refusal
 
 
 def read_json(path):
@@ -62,7 +63,13 @@ def check_artifacts(output, manifest, *, ignore=()):
     actual = artifact_hashes(output, ("manifest.json", *ignore))
     for name in sorted(expected.keys() | actual.keys()):
         if expected.get(name) != actual.get(name):
-            raise ValueError(f"Artifact hash mismatch for {name}. Restore the run artifacts or use a new run.")
+            raise refusal(
+                ValueError(f"Artifact hash mismatch for {name}. Restore the run artifacts or use a new run."),
+                "ARTIFACT_DIGEST_MISMATCH",
+                variant="recover",
+                message="A run artifact differs from its recorded digest.",
+                details={"check": "run_artifact"},
+            )
 
 
 def read_run(output):
@@ -81,10 +88,32 @@ def read_run(output):
         raise ValueError("Selection is incomplete. Repeat the original backtest select command with --resume.")
     state = read_json(output / "run.json")
     source = Path(state["source"])
-    if file_sha256(source) != manifest["source_sha256"]:
-        raise ValueError("Source SHA-256 mismatch. Restore the original source CSV.")
+    try:
+        source_digest = file_sha256(source)
+    except FileNotFoundError as error:
+        raise refusal(
+            error,
+            "SOURCE_CHANGED",
+            variant="bound",
+            details={"check": "missing", "stage": "run"},
+            message="The source recorded in the run no longer exists.",
+        )
+    if source_digest != manifest["source_sha256"]:
+        raise refusal(
+            ValueError("Source SHA-256 mismatch. Restore the original source CSV."),
+            "SOURCE_CHANGED",
+            variant="bound",
+            message="The source differs from its recorded fingerprint.",
+            details={"check": "digest", "stage": "run"},
+        )
     if file_sha256(output / "plan.json") != manifest["plan_sha256"]:
-        raise ValueError("Plan SHA-256 mismatch. Restore the bound plan.json.")
+        raise refusal(
+            ValueError("Plan SHA-256 mismatch. Restore the bound plan.json."),
+            "PLAN_CHANGED",
+            variant="bound_or_unknown",
+            message="The run plan differs from its recorded content or replay.",
+            details={"plan_kind": "run", "path": "plan.json", "check": "digest"},
+        )
     return _test_view(output, manifest)[0], source, read_json(output / "plan.json")
 
 
@@ -120,7 +149,13 @@ def write_manifest(
 def _receipt(run, name, digest):
     raw = (run / name).read_bytes()
     if sha256(raw).hexdigest() != digest:
-        raise ValueError(f"Artifact hash mismatch for {name}. Restore the original {name} listed in manifest.json.")
+        raise refusal(
+            ValueError(f"Artifact hash mismatch for {name}. Restore the original {name} listed in manifest.json."),
+            "ARTIFACT_DIGEST_MISMATCH",
+            variant="recover",
+            message="A run artifact differs from its recorded digest.",
+            details={"check": "run_artifact"},
+        )
     return json.loads(raw)
 
 
@@ -247,7 +282,13 @@ def confirmatory_evidence(output, manifest):
     protocol = _protocol(manifest)
     hashes = _test_hashes(directory, _TEST_ARTIFACTS[protocol])
     if hashes != attempt["artifacts"]:
-        raise ValueError("Test artifact hash mismatch. Restore the confirmatory artifacts.")
+        raise refusal(
+            ValueError("Test artifact hash mismatch. Restore the confirmatory artifacts."),
+            "ARTIFACT_DIGEST_MISMATCH",
+            variant="recover",
+            message="The confirmatory artifact inventory differs from its receipt.",
+            details={"check": "test_artifacts"},
+        )
     receipt = manifest.get(f"{protocol}_protocol", {}).get("test")
     if attempt.get("directory") and receipt and receipt.get("table_sha256") not in hashes.values():
         receipt = None

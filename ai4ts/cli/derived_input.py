@@ -9,6 +9,8 @@ from shlex import quote
 
 import click
 
+from ai4ts.refusals import refusal
+
 from ..refusals import stated
 
 RESULTS = ("temporal_result", "reshape_result", "merge_result")
@@ -94,10 +96,16 @@ def resolve_temporal_handoff(input_path, results):
         from .agent_contract import CommandError
 
         # A saved result changed after it was written: a state of the files, not a malformed invocation.
-        raise CommandError(
-            f"SHA-256 mismatch for {source}: data.csv differs from its result.json. "
-            f"Restore or regenerate the result, then use {option}.",
-            category="STATE",
+        raise refusal(
+            CommandError(
+                f"SHA-256 mismatch for {source}: data.csv differs from its result.json. "
+                f"Restore or regenerate the result, then use {option}.",
+                category="STATE",
+            ),
+            "ARTIFACT_DIGEST_MISMATCH",
+            variant="recover",
+            message="The derived CSV differs from its recorded result digest.",
+            details={"path": "data.csv"},
         )
     results["temporal_result"] = str(root)
     return {"notices": [f"Resolved {option} from --input."]}

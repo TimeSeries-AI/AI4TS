@@ -27,6 +27,7 @@ import numpy as np
 import pandas as pd
 
 from ai4ts._deprecations import warn_deprecated_import
+from ai4ts.refusals import refusal
 
 from ..profiling.dataset import SchemaMapping
 from .forecast_windows import validate_window_phase, validate_window_stride
@@ -185,36 +186,90 @@ def prepare_for_pypots(
         validate_ingestion_plan(ingestion_plan, csv_path)
         params = ingestion_plan["parameters"]
         if task != ingestion_plan["request"]["task"] or set_type not in ingestion_plan["preview"]:
-            raise ValueError("Plan/task/split mismatch")
+            raise refusal(
+                ValueError("Plan/task/split mismatch"),
+                "PLAN_OVERRIDE_MISMATCH",
+                variant="inherit",
+                message="The current task/role differs from the verified declaration.",
+                details={"check": "task", "field": "task/role"},
+            )
         if schema_mapping is not None and schema_mapping != ingestion_plan["roles"]:
             raise ValueError("Plan/column role override conflict")
         if window_size is not None and window_size != params["window_size"]:
-            raise ValueError("Plan/window override conflict")
+            raise refusal(
+                ValueError("Plan/window override conflict"),
+                "PLAN_OVERRIDE_MISMATCH",
+                variant="inherit",
+                message="The current window_size differs from the verified declaration.",
+                details={"check": "window", "field": "window_size"},
+            )
         planned_stride = params.get("window_stride", 1)
         if window_stride is not None and window_stride != planned_stride:
-            raise ValueError("Plan/window stride override conflict")
+            raise refusal(
+                ValueError("Plan/window stride override conflict"),
+                "PLAN_OVERRIDE_MISMATCH",
+                variant="inherit",
+                message="The current window_stride differs from the verified declaration.",
+                details={"check": "window", "field": "window_stride"},
+            )
         window_stride = planned_stride
         planned_phase = params.get("window_phase", "split")
         if window_phase is not None and window_phase != planned_phase:
-            raise ValueError("Plan/window phase override conflict")
+            raise refusal(
+                ValueError("Plan/window phase override conflict"),
+                "PLAN_OVERRIDE_MISMATCH",
+                variant="inherit",
+                message="The current window_phase differs from the verified declaration.",
+                details={"check": "window", "field": "window_phase"},
+            )
         window_phase = planned_phase
         if missing_rate != params["missing_rate"] or seed != params["seed"]:
-            raise ValueError("Plan/masking override conflict")
+            raise refusal(
+                ValueError("Plan/masking override conflict"),
+                "PLAN_OVERRIDE_MISMATCH",
+                variant="inherit",
+                message="The current missing_rate/seed differs from the verified declaration.",
+                details={"check": "mask", "field": "missing_rate/seed"},
+            )
         if n_pred_steps is not None and n_pred_steps != params["horizon"]:
-            raise ValueError("Plan/horizon override conflict")
+            raise refusal(
+                ValueError("Plan/horizon override conflict"),
+                "PLAN_OVERRIDE_MISMATCH",
+                variant="inherit",
+                message="The current n_pred_steps differs from the verified declaration.",
+                details={"check": "horizon", "field": "n_pred_steps"},
+            )
         if target_features is not None and target_features != params["targets"]:
-            raise ValueError("Plan/target override conflict")
+            raise refusal(
+                ValueError("Plan/target override conflict"),
+                "PLAN_OVERRIDE_MISMATCH",
+                variant="inherit",
+                message="The current target_features differs from the verified declaration.",
+                details={"check": "target", "field": "target_features"},
+            )
         planned_covariates = ingestion_plan["request"].get("covariates")
         if planned_covariates is not None:
             if covariates is not None and covariates != planned_covariates:
-                raise ValueError("Plan/covariate override conflict")
+                raise refusal(
+                    ValueError("Plan/covariate override conflict"),
+                    "PLAN_OVERRIDE_MISMATCH",
+                    variant="inherit",
+                    message="The current covariates differs from the verified declaration.",
+                    details={"check": "covariate", "field": "covariates"},
+                )
             covariates = planned_covariates
         planned_input_width = ingestion_plan["preview"][set_type]["X_shape"][-1]
         expected_rows = ingestion_plan["split"]["rows"].get(set_type)
         if row_indices is not None and row_indices != expected_rows:
             raise ValueError("Plan/source row override conflict")
         if split_info is not None and any(split_info.get(k) != v for k, v in ingestion_plan["split"].items()):
-            raise ValueError("Plan/split override conflict")
+            raise refusal(
+                ValueError("Plan/split override conflict"),
+                "PLAN_OVERRIDE_MISMATCH",
+                variant="inherit",
+                message="The current split differs from the verified declaration.",
+                details={"check": "split", "field": "split"},
+            )
         schema_mapping, window_size = ingestion_plan["roles"], params["window_size"]
         allow_irregular = params["allow_irregular"]
         row_indices, split_info = expected_rows, dict(ingestion_plan["split"], role=set_type)

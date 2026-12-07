@@ -94,6 +94,90 @@ def _to_utc(stamp, raw, zone):
     return stamp.tz_convert("UTC").as_unit("ns").isoformat().removesuffix("+00:00") + "Z"
 
 
+def composition_problem(error, check):
+    error.composition_check = check
+    return error
+
+
+def composition_refusal(error, *, verifying):
+    """A recorded replay is not an unbound declaration."""
+    return refusal(
+        error,
+        "COMPOSITION_RECEIPT_INVALID" if verifying else "COMPOSITION_DECLARATION_INVALID",
+        variant="restore" if verifying else "correct",
+        details={"check": error.composition_check},
+    )
+
+
+def composition_clock(
+    date_parts, zone_name, timestamp, timestamp_column, sample_id, source_entity, single_series, timestamp_rule
+):
+    """Shared option predicates, also applied to the original stored clock."""
+    columns = []
+    if (date_parts is None) == (timestamp_column is None):
+        raise composition_problem(ValueError("Provide exactly one of --date-parts and --timestamp-column"), "clock")
+    if timestamp_rule is not None and (
+        timestamp_column is None
+        or len(timestamp_rule) != 1
+        or timestamp_rule.get("epoch_unit", "s") not in formats.EPOCH_UNITS
+        or not str(timestamp_rule.get("format", "x")).strip()
+    ):
+        raise composition_problem(
+            ValueError("Declare one of --timestamp-format or --epoch-unit (s, ms, us, ns) with --timestamp-column"),
+            "reading",
+        )
+    if date_parts is not None:
+        columns = [c for c in date_parts if c]
+        if (
+            not 4 <= len(date_parts) <= len(DATE_PARTS)
+            or not all(date_parts[:4])
+            or len(set(columns)) != len(columns)
+            or (len(date_parts) > 4 and not date_parts[-1])
+        ):
+            raise composition_problem(
+                ValueError("Declare distinct year,month,day,hour[,minute[,second]] columns in that order"), "clock"
+            )
+        if not zone_name:
+            raise _timezone_undeclared("Declare --timezone for naive date parts")
+    if not isinstance(timestamp, str) or not timestamp.strip():
+        raise composition_problem(ValueError("Choose a nonempty output timestamp column"), "output_name")
+    try:
+        zone = ZoneInfo(zone_name) if zone_name else None
+    except (ValueError, ZoneInfoNotFoundError) as error:
+        raise composition_problem(ValueError(f"Unknown IANA timezone: {zone_name}"), "timezone") from error
+
+    if sum((sample_id is not None, source_entity is not None, bool(single_series))) > 1:
+        raise composition_problem(
+            ValueError(
+                "Composition needs one entity interpretation to keep observations on their timeline. "
+                "Use only one of --sample-id, --source-entity or --single-series."
+            ),
+            "entity",
+        )
+    return columns, zone
+
+
+def unique_source(path, seen):
+    if path in seen:
+        raise composition_problem(ValueError(f"Duplicate source CSV: {path}"), "duplicate_source")
+    seen.add(path)
+
+
+def validate_composition_options(
+    sources, date_parts, zone_name, timestamp, timestamp_column, sample_id, source_entity, single_series, timestamp_rule
+):
+    """Invocation preflight only; do not treat an unsafe source as a duplicate."""
+    composition_clock(
+        date_parts, zone_name, timestamp, timestamp_column, sample_id, source_entity, single_series, timestamp_rule
+    )
+    seen = set()
+    for source in sources:
+        path = Path(source).absolute()
+        if path.is_symlink() or not path.is_file():
+            return  # The original source guard owns this failure.
+        unique_source(path.resolve(), seen)
+
+
 def _compose(
     sources,
     date_parts,
@@ -110,46 +194,14 @@ def _compose(
     verifying=False,
 ):
     readings = {name: value_readings.validate(rule) for name, rule in (value_readings_by_column or {}).items()}
-    if (date_parts is None) == (timestamp_column is None):
-        raise ValueError("Provide exactly one of --date-parts and --timestamp-column")
-    if timestamp_rule is not None and (
-        timestamp_column is None
-        or len(timestamp_rule) != 1
-        or timestamp_rule.get("epoch_unit", "s") not in formats.EPOCH_UNITS
-        or not str(timestamp_rule.get("format", "x")).strip()
-    ):
-        raise ValueError("Declare one of --timestamp-format or --epoch-unit (s, ms, us, ns) with --timestamp-column")
-    if date_parts is not None:
-        columns = [c for c in date_parts if c]
-        if (
-            not 4 <= len(date_parts) <= len(DATE_PARTS)
-            or not all(date_parts[:4])
-            or len(set(columns)) != len(columns)
-            or (len(date_parts) > 4 and not date_parts[-1])
-        ):
-            raise stated(
-                ValueError("Declare distinct year,month,day,hour[,minute[,second]] columns in that order"),
-                "Set --date-parts YEAR,MONTH,DAY,HOUR[,MINUTE[,SECOND]] using actual, distinct header names.",
-            )
-        if not zone_name:
-            raise _timezone_undeclared("Declare --timezone for naive date parts")
-    if not isinstance(timestamp, str) or not timestamp.strip():
-        raise stated(
-            ValueError("Choose a nonempty output timestamp column"), "Supply a nonempty name with --timestamp."
-        )
     try:
-        zone = ZoneInfo(zone_name) if zone_name else None
-    except (ValueError, ZoneInfoNotFoundError) as error:
-        raise stated(
-            ValueError(f"Unknown IANA timezone: {zone_name}"),
-            "Set --timezone to the CSV's actual IANA zone, for example Asia/Shanghai for local Shanghai time.",
-        ) from error
-
-    if sum((sample_id is not None, source_entity is not None, bool(single_series))) > 1:
-        raise ValueError(
-            "Composition needs one entity interpretation to keep observations on their timeline. "
-            "Use only one of --sample-id, --source-entity or --single-series."
+        columns, zone = composition_clock(
+            date_parts, zone_name, timestamp, timestamp_column, sample_id, source_entity, single_series, timestamp_rule
         )
+    except ValueError as error:
+        if getattr(error, "composition_check", None):
+            raise composition_refusal(error, verifying=verifying)
+        raise
     bindings, header, seen = [], None, set()
     seen_times = set()
     total_rows = total_bytes = 0
@@ -158,9 +210,11 @@ def _compose(
         if path.is_symlink() or not path.is_file():
             raise ValueError(f"Missing or unsafe source CSV: {path}")
         path = path.resolve()
-        if path in seen:
-            raise stated(ValueError(f"Duplicate source CSV: {path}"), "Remove the repeated --input for this path.")
-        seen.add(path)
+        try:
+            unique_source(path, seen)
+        except ValueError as error:
+            raise composition_refusal(error, verifying=verifying)
+
         total_bytes += path.stat().st_size
         enforce_limit(
             total_bytes, MAX_CSV_BYTES, "Combined composition input", "bytes", REDUCE_SOURCE, budget="csv_bytes"
@@ -256,10 +310,18 @@ def _compose(
                 "Check that the --input CSV has observations after the header.",
             )
         if file_sha256(path) != digest:
-            raise ValueError(f"Source changed during composition: {path}")
+            raise refusal(
+                ValueError(f"Source changed during composition: {path}"),
+                "SOURCE_CHANGED",
+                variant="during_read",
+                message="The source changed before the local read completed.",
+                details={"check": "during_read", "stage": "composition"},
+            )
         bindings.append({"path": str(path), "sha256": digest, "rows": total_rows - start, "output_start": start})
     if not bindings:
-        raise ValueError("Provide at least one input CSV")
+        raise composition_refusal(
+            composition_problem(ValueError("Provide at least one input CSV"), "source_count"), verifying=verifying
+        )
     clock = (
         {"date_parts": list(date_parts)}
         if timestamp_column is None
@@ -375,13 +437,25 @@ def verify_composition(root, data, saved):
     enforce_limit(data.stat().st_size, MAX_CSV_BYTES, "Composed CSV", "bytes", REDUCE_SOURCE, budget="csv_bytes")
     digest = file_sha256(data)
     if digest != saved["derived_sha256"]:
-        raise ValueError("Composition output hash differs")
+        raise refusal(
+            ValueError("Composition output hash differs"),
+            "ARTIFACT_DIGEST_MISMATCH",
+            variant="recover",
+            message="The composition output differs from its recorded digest.",
+            details={"path": "data.csv"},
+        )
     with data.open(encoding="utf-8", newline="") as stream:
         reader = csv.reader(stream, strict=True)
 
         def require_row(expected):
             if next(reader, None) != expected:
-                raise ValueError("Composition output row or timestamp differs from source")
+                raise refusal(
+                    ValueError("Composition output row or timestamp differs from source"),
+                    "RESULT_BINDING_MISMATCH",
+                    variant="bound",
+                    message="The composition evidence differs from its bound rows.",
+                    details={"field": "composition", "check": "rows"},
+                )
 
         verified = _compose(
             [source["path"] for source in saved["sources"]],
@@ -398,8 +472,20 @@ def verify_composition(root, data, saved):
             verifying=True,
         )
         if next(reader, None) is not None:
-            raise ValueError("Composition output has extra rows")
+            raise refusal(
+                ValueError("Composition output has extra rows"),
+                "RESULT_BINDING_MISMATCH",
+                variant="bound",
+                message="The composition evidence differs from its bound rows.",
+                details={"field": "composition", "check": "rows"},
+            )
     verified["derived_sha256"] = digest
     if verified != saved or file_sha256(data) != digest:
-        raise ValueError("Composition source identity or row mapping differs")
+        raise refusal(
+            ValueError("Composition source identity or row mapping differs"),
+            "RESULT_BINDING_MISMATCH",
+            variant="bound",
+            message="The composition evidence differs from its bound mapping.",
+            details={"field": "composition", "check": "mapping"},
+        )
     return _response(verified, root)

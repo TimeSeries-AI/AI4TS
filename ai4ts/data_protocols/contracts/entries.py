@@ -57,6 +57,31 @@ def entry(error):
     return core.stored([core.from_error(error, ORIGIN)])
 
 
+def forward_failure(error, result):
+    """Carry a verifier's structured refusal across the local worker boundary.
+
+    Keep the original exception text for existing library callers.
+    """
+    for item in result.get("diagnostics", ()):
+        if item.get("origin") == ORIGIN and item.get("reason") and item.get("severity") == "error":
+            for key in (
+                "origin",
+                "category",
+                "reason",
+                "target",
+                "protects",
+                "fix",
+                "requires_approval",
+                "fix_commands",
+                "details",
+            ):
+                if key in item:
+                    setattr(error, key, item[key])
+            error.diagnostic_message = item["message"]
+            break
+    return error
+
+
 def blocked(value, error):
     """Mark a new plan or preview blocked by ``error``, with its text and its structured entry."""
     value.update(status="blocked", errors=[str(error)], **entry(error))
