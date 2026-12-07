@@ -209,7 +209,11 @@ def _settle(response):
     # legacy step promotion for other groups until their producers migrate.
     registry = core.load_registry(Path(__file__).resolve().parents[1] / "reasons.json")
     entry = registry["reasons"].get(primary.get("reason"), {})
-    owned = "fix_commands" in primary or "fingerprints_bindings" in entry.get("groups", ())
+    owned = (
+        "fix_commands" in primary
+        or bool({"fingerprints_bindings", "splits_leakage"}.intersection(entry.get("groups", ())))
+        or primary.get("details", {}).get("limit") == "post_training_forecast_steps"
+    )
     if primary["category"] != "INTERNAL" and not owned and primary["origin"] == TOOL:
         primary["fix_commands"] = [
             {key: step[key] for key in ("command", "argv", "requires_approval")} for step in response.next_steps

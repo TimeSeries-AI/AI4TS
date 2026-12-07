@@ -177,24 +177,44 @@ def _partition(source, roles, times, split_plan, csv_path):
         )
     assignment = {row: role for role, rows in donor["split"]["rows"].items() for row in rows}
     if set(assignment) != set(source.index):
-        raise ValueError("Prior split must cover every original row")
+        raise refusal(
+            ValueError("Prior split must cover every original row"),
+            "SPLIT_COVERAGE_INVALID",
+            variant="bound",
+            details={"check": "coverage", "expected_rows": len(source), "actual_rows": len(assignment)},
+        )
     boundaries = {}
     groups = source.groupby(roles["sample_id_col"], sort=False) if roles["sample_id_col"] else [("0", source)]
     for entity, group in groups:
         present = {assignment[row] for row in group.index}
         if donor["split"]["policy"] == "entity":
             if len(present) != 1:
-                raise ValueError("Entity isolation was lost")
+                raise refusal(
+                    ValueError("Entity isolation was lost"),
+                    "RECORDED_SPLIT_ENTITY_ISOLATION_INVALID",
+                    variant="restore",
+                    details={"roles": sorted(present)[:20], "roles_total": len(present)},
+                )
             boundaries[str(entity)] = {"entity_role": next(iter(present))}
         else:
             if present != {"train", "val", "test"}:
-                raise ValueError("Temporal split requires all three roles per entity")
+                raise refusal(
+                    ValueError("Temporal split requires all three roles per entity"),
+                    "SPLIT_COVERAGE_INVALID",
+                    variant="bound",
+                    details={"check": "entity_roles"},
+                )
             boundaries[str(entity)] = {
                 role: min(times[row] for row in group.index if assignment[row] == role) for role in ("val", "test")
             }
             for row in group.index:
                 if assignment[row] != _role(times[row], boundaries[str(entity)]):
-                    raise ValueError("Prior physical-time split is not chronological")
+                    raise refusal(
+                        ValueError("Prior physical-time split is not chronological"),
+                        "RECORDED_SPLIT_CHRONOLOGY_INVALID",
+                        variant="restore",
+                        details={"role": assignment[row]},
+                    )
     return donor, assignment, boundaries
 
 

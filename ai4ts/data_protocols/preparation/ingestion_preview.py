@@ -137,9 +137,12 @@ def _preview(source, roles, task, parameters, split, temporal_result=None):
             for n, position in spans
         )
         if task == "forecasting" and phase == "aligned" and not windows:
-            raise stated(
+            raise refusal(
                 ValueError(f"No aligned forecast windows in {role}; use a shorter window or smaller stride"),
-                "Keep the split and alignment. Review --window_size or --window-stride if the task permits a change.",
+                "FORECAST_WINDOWS_MISSING",
+                variant="choice",
+                details={"role": role, "window": length, "horizon": horizon, "stride": stride},
+                message="No complete aligned forecast windows exist for the declared evaluation role.",
             )
         input_cells = windows * length * features
         target_cells = windows * horizon * targets

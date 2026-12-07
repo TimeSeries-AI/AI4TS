@@ -55,7 +55,16 @@ class PredictionTable:
 
 def _check_table(positions, table):
     if table.positions_sha256 != positions.sha256 or table.values.shape != positions.truth.shape:
-        raise ValueError(f"Prediction table does not match {_schema(positions).name.lower()} evaluation positions.")
+        raise refusal(
+            ValueError(f"Prediction table does not match {_schema(positions).name.lower()} evaluation positions."),
+            "EVALUATION_POSITIONS_MISMATCH",
+            variant="bound",
+            details={
+                "check": "table_binding",
+                "expected_count": int(positions.truth.size),
+                "actual_count": int(table.values.size),
+            },
+        )
     if not np.isfinite(table.values[positions.mask]).all():
         if _schema(positions) != FORECAST_TABLE_SCHEMA:
             raise ValueError("Predictions must be finite at every scorable position.")

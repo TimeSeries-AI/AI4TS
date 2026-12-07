@@ -75,7 +75,12 @@ class SamplePredictionTable:
 def _check_table(positions, table):
     count = len(positions.ids)
     if table.positions_sha256 != positions.sha256 or table.predictions.shape != (count,):
-        raise ValueError("Predictions must match the evaluation positions.")
+        raise refusal(
+            ValueError("Predictions must match the evaluation positions."),
+            "EVALUATION_POSITIONS_MISMATCH",
+            variant="bound",
+            details={"check": "table_binding", "expected_count": count, "actual_count": int(table.predictions.size)},
+        )
     if not np.isin(table.predictions, np.arange(positions.prediction_count)).all():
         raise ValueError("Predicted codes must be within the declared class or cluster range.")
     classification = positions.table_schema.name == "classification"

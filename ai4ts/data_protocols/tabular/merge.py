@@ -98,9 +98,11 @@ def _create(
             budget="declaration_bytes",
         )
         if preserve_split is not False:
-            raise stated(
+            raise refusal(
                 ValueError("Preserving input evaluation splits is unsupported; merge is unsplit"),
-                "Keep the original evaluation split; merge only if a separate unsplit workflow is explicitly intended.",
+                "SPLIT_POLICY_UNSUPPORTED",
+                variant="choice",
+                details={"operation": "merge"},
             )
         if join is None:
             raise Clarification(

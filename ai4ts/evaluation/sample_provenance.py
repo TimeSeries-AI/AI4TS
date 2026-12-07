@@ -7,6 +7,8 @@ from collections import defaultdict
 from itertools import pairwise
 from math import ceil
 
+from ai4ts.refusals import refusal
+
 
 class SampleInputError(ValueError):
     """Sample evaluation input with a concrete fix for CLI callers."""
@@ -75,18 +77,28 @@ def chronological_roles(timelines, starts, length, provided, validation_fraction
         else:
             for left, right in pairwise(windows):
                 if provided[left] != provided[right] and starts[right] - starts[left] < length:
-                    raise SampleInputError(
-                        f"Supplied train and test windows overlap on timeline {timelines[left]!r}. "
-                        "A window's observations must belong to one role.",
-                        "Remove the supplied split for chronological planning, or supply disjoint windows.",
+                    raise refusal(
+                        SampleInputError(
+                            f"Supplied train and test windows overlap on timeline {timelines[left]!r}. "
+                            "A window's observations must belong to one role.",
+                            "Remove the supplied split for chronological planning, or supply disjoint windows.",
+                        ),
+                        "SPLIT_ISOLATION_INVALID",
+                        variant="redesign",
+                        details={"check": "window_overlap", "window": length},
                     )
             pool = [index for index in windows if provided[index] == "train"]
             test = [index for index in windows if provided[index] == "test"]
             if embargo and pool and test and starts[pool[-1]] >= starts[test[0]]:
-                raise SampleInputError(
-                    f"Supplied test windows precede training windows on timeline {timelines[windows[0]]!r}. "
-                    "Chronological evaluation holds out the future.",
-                    "Assign all supplied training windows before the first test window, or omit the supplied split.",
+                raise refusal(
+                    SampleInputError(
+                        f"Supplied test windows precede training windows on timeline {timelines[windows[0]]!r}. "
+                        "Chronological evaluation holds out the future.",
+                        "Assign all supplied training windows before the first test window, or omit the supplied split.",
+                    ),
+                    "SPLIT_ISOLATION_INVALID",
+                    variant="redesign",
+                    details={"check": "chronology", "train_end": starts[pool[-1]], "test_start": starts[test[0]]},
                 )
         cut = len(pool) - ceil(len(pool) * validation_fraction)
         train, val = pool[:cut], pool[cut:]
@@ -102,10 +114,20 @@ def chronological_roles(timelines, starts, length, provided, validation_fraction
         roles["test"].extend(test)
 
     if not all(roles.values()):
-        raise SampleInputError(
-            "Window provenance requires nonempty train, validation and test roles after purging "
-            "so evaluation uses separate observations.",
-            f"Supply more windows or adjust split fractions so earlier window starts can stay "
-            f"at least {length + embargo} positions before the next role.",
+        raise refusal(
+            SampleInputError(
+                "Window provenance requires nonempty train, validation and test roles after purging "
+                "so evaluation uses separate observations.",
+                f"Supply more windows or adjust split fractions so earlier window starts can stay "
+                f"at least {length + embargo} positions before the next role.",
+            ),
+            "SPLIT_SUPPORT_TOO_SHORT",
+            variant="choice",
+            details={
+                "unit": "windows",
+                "measured": 0,
+                "minimum": 1,
+                "role": next(role for role, values in roles.items() if not values),
+            },
         )
     return {role: sorted(indices) for role, indices in roles.items()}, sorted(purged)

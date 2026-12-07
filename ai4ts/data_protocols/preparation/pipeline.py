@@ -42,6 +42,7 @@ from .source_data import read_source
 from .source_splits import (
     split_by_sample_id as split_by_sample_id,
 )
+from .source_splits import split_option_problem
 from .source_splits import (
     split_source_rows as split_source_rows,
 )
@@ -276,8 +277,11 @@ def prepare_for_pypots(
         n_pred_steps, target_features = params["horizon"], params["targets"]
         if ingestion_plan.get("feature_semantics") and unit_state is None:
             unit_state = ingestion_plan["feature_semantics"]
-    if set_type not in ("train", "val", "test", "full") or not np.isfinite(missing_rate) or not 0 <= missing_rate <= 1:
-        raise ValueError("Invalid split role or artificial missing rate")
+    if field := split_option_problem(set_type, missing_rate):
+        error = ValueError("Invalid split role or artificial missing rate")
+        if ingestion_plan is not None:
+            raise refusal(error, "SPLIT_COVERAGE_INVALID", variant="bound", details={"check": field})
+        raise refusal(error, "SPLIT_DECLARATION_INVALID", variant="correct", details={"check": "range", "field": field})
     if task in ("classification", "forecasting", "clustering", "anomaly_detection", "representation"):
         from .task_data import prepare_task
 

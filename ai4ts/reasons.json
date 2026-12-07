@@ -57,7 +57,8 @@
               "output_cells",
               "output_rows",
               "source_cells",
-              "window_cells"
+              "window_cells",
+              "post_training_forecast_steps"
             ]
           },
           "measured": {
@@ -74,7 +75,8 @@
               "references",
               "results",
               "rows",
-              "sources"
+              "sources",
+              "steps"
             ]
           },
           "stride_search": {
@@ -106,7 +108,7 @@
         "scope_limit": {
           "when": "no such fit and source/compute scope exceeds its bound",
           "requires_approval": true,
-          "fix": "user approves changing scope, method or budget."
+          "fix": "Ask the user to approve a change of scope or method. For post_training_forecast_steps, choose a split or evaluation window of at most 128 post-training steps via ai4ts-cli data plan, or another forecasting workflow without this cap."
         },
         "artifact_limit": {
           "when": "bound artifact exceeds its limit",
@@ -1585,6 +1587,533 @@
         }
       },
       "protects": "A feature is known at forecast time only when this availability is established."
+    },
+    "EVALUATION_POSITIONS_MISMATCH": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "STATE",
+      "definition": "Prediction positions do not uniquely agree with the evaluation registry.",
+      "groups": [
+        "splits_leakage"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "check": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "expected_count": {
+            "type": "integer"
+          },
+          "actual_count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "check"
+        ]
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/evaluation/positions.py",
+      "fix_variants": {
+        "bound": {
+          "when": "condition at this site",
+          "requires_approval": true,
+          "fix": "restore predictions and registry from the same run; if missing ask before new scoring."
+        }
+      },
+      "protects": "Scores compare predictions and truth at the exact same positions."
+    },
+    "FORECAST_WINDOWS_MISSING": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "No valid complete forecast positions with scorable held-out truth exist for the declared window/horizon/split.",
+      "groups": [
+        "splits_leakage"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "window": {
+            "type": "integer"
+          },
+          "horizon": {
+            "type": "integer"
+          },
+          "stride": {
+            "type": "integer"
+          }
+        }
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/data_protocols/preparation/ingestion_preview.py",
+      "fix_variants": {
+        "choice": {
+          "when": "condition at this site",
+          "requires_approval": true,
+          "fix": "ask whether to supply more observations or amend --window_size, --n_pred_steps or --window-stride via data plan; preserve partition isolation."
+        }
+      },
+      "protects": "Scores compare complete forecast windows to observed truth within the intended role."
+    },
+    "HELDOUT_READING_UNSAFE": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "A causal query or declared future table includes target/held-out readings unavailable at prediction time.",
+      "groups": [
+        "splits_leakage"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "column": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "role": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "row": {
+            "type": "integer"
+          }
+        }
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/data_protocols/preparation/covariates.py",
+      "fix_variants": {
+        "draft": {
+          "when": "condition at this site",
+          "requires_approval": true,
+          "fix": "user approves removal of unavailable target values from query/future source; regenerate only from permissible inputs."
+        }
+      },
+      "protects": "Imputation and forecasting use only information available at the decision time."
+    },
+    "RECORDED_SPLIT_CHRONOLOGY_INVALID": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "STATE",
+      "definition": "A recorded physical-time split is not chronological on replay.",
+      "groups": [
+        "splits_leakage"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "entity": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "role": {
+            "type": "string",
+            "maxLength": 256
+          }
+        }
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/data_protocols/temporal/sources.py",
+      "fix_variants": {
+        "restore": {
+          "when": "condition at this site",
+          "requires_approval": true,
+          "fix": "restore original split and physical-time result; if no matching copy ask about a new approved split."
+        }
+      },
+      "protects": "Inherited train/test roles preserve past/future order."
+    },
+    "RECORDED_SPLIT_ENTITY_ISOLATION_INVALID": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "STATE",
+      "definition": "A recorded split replay loses required entity isolation.",
+      "groups": [
+        "splits_leakage"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "entity": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "roles": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          "roles_total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "roles",
+          "roles_total"
+        ]
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/data_protocols/temporal/sources.py",
+      "fix_variants": {
+        "restore": {
+          "when": "condition at this site",
+          "requires_approval": true,
+          "fix": "restore original verified split and transformation; if impossible ask before a new split."
+        }
+      },
+      "protects": "An inherited split does not leak entities after transformation."
+    },
+    "SPLIT_COVERAGE_INVALID": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "STATE",
+      "definition": "The saved split does not assign the required source rows once to nonempty permitted roles.",
+      "groups": [
+        "splits_leakage"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "expected_rows": {
+            "type": "integer"
+          },
+          "actual_rows": {
+            "type": "integer"
+          },
+          "check": {
+            "type": "string",
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "check"
+        ]
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/data_protocols/preparation/source_splits.py",
+      "fix_variants": {
+        "bound": {
+          "when": "condition at this site",
+          "requires_approval": true,
+          "fix": "restore the original verified split plan. If impossible, user approves a new split through data plan; do not reuse scores."
+        }
+      },
+      "protects": "Every observation contributes to the intended disjoint evaluation role."
+    },
+    "SPLIT_ISOLATION_INVALID": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "The supplied evaluation split violates entity, observation-window, chronological or embargo isolation.",
+      "groups": [
+        "splits_leakage"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "check": {
+            "type": "string",
+            "maxLength": 256,
+            "known": [
+              "entity_overlap",
+              "window_overlap",
+              "chronology",
+              "embargo"
+            ]
+          },
+          "timeline": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "roles": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          "roles_total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "train_end": {
+            "type": "integer"
+          },
+          "test_start": {
+            "type": "integer"
+          },
+          "window": {
+            "type": "integer"
+          },
+          "embargo": {
+            "type": "integer"
+          },
+          "minimum": {
+            "type": "integer"
+          },
+          "entity": {
+            "type": "string",
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "check"
+        ]
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/data_protocols/preparation/source_splits.py",
+      "fix_variants": {
+        "redesign": {
+          "when": "invalid supplied split",
+          "requires_approval": true,
+          "fix": "obtain user approval for a split with isolated roles, correct chronology and required embargo; record the approved split in data plan or the sample source manifest. Do not reuse affected scores."
+        }
+      },
+      "protects": "Held-out roles remain separate from training observations and respect the declared dependence and time direction."
+    },
+    "SPLIT_POLICY_UNSUPPORTED": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "The requested transformation or partition policy cannot preserve the declared evaluation boundaries.",
+      "groups": [
+        "splits_leakage"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "policy": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "operation": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "boundary": {
+            "type": "string",
+            "maxLength": 256
+          }
+        }
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/data_protocols/preparation/source_splits.py",
+      "fix_variants": {
+        "choice": {
+          "when": "condition at this site",
+          "requires_approval": true,
+          "fix": "user chooses a compatible policy/grid or a separate unsplit analysis; for temporal aggregation declare --frequency and --origin only after approval."
+        }
+      },
+      "protects": "Transformations and sampling do not combine observations across protected role boundaries."
+    },
+    "SPLIT_ROLES_MISSING": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "The supplied split does not include required train/test roles.",
+      "groups": [
+        "splits_leakage"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "roles": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          "roles_total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "required_roles": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          "required_roles_total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "roles",
+          "roles_total",
+          "required_roles",
+          "required_roles_total"
+        ]
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/evaluation/sample_data.py",
+      "fix_variants": {
+        "declare": {
+          "when": "condition at this site",
+          "requires_approval": true,
+          "fix": "Obtain approval for the supplied train/test split with all required roles, or report that the evaluation cannot be performed; record the split in the sample manifest."
+        }
+      },
+      "protects": "Evaluation has actual separate training and test roles."
+    },
+    "SPLIT_SUPPORT_TOO_SHORT": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "The source and selected partition constraints cannot provide enough evaluation observations or entities.",
+      "groups": [
+        "splits_leakage"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "measured": {
+            "type": "integer"
+          },
+          "minimum": {
+            "type": "integer"
+          },
+          "unit": {
+            "type": "string",
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "unit"
+        ]
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/data_protocols/preparation/source_splits.py",
+      "fix_variants": {
+        "choice": {
+          "when": "condition at this site",
+          "requires_approval": true,
+          "fix": "ask whether to supply more observations/entities, narrow the study, or report the planned comparison as infeasible. Any split redesign needs approval; no silent reuse."
+        }
+      },
+      "protects": "Each required role has enough independent data to evaluate the agreed task."
+    },
+    "TRAINING_CLASS_MISSING": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "A held-out label class is absent from the training classes.",
+      "groups": [
+        "splits_leakage"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "classes": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          "classes_total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "role",
+          "classes",
+          "classes_total"
+        ]
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/evaluation/sample_data.py",
+      "fix_variants": {
+        "choice": {
+          "when": "condition at this site",
+          "requires_approval": true,
+          "fix": "report the unsupported class or ask for an approved new training/split design. Never move held-out rows into training."
+        }
+      },
+      "protects": "A classifier is not evaluated as if it learned a class it never observed."
+    },
+    "SPLIT_DECLARATION_INVALID": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "An unbound preparation/evaluation request contains an invalid role, split fraction or mask rate.",
+      "groups": [
+        "splits_leakage"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "check": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "field": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "minimum": {
+            "type": "number"
+          },
+          "maximum": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "check",
+          "field"
+        ]
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/data_protocols/preparation/source_splits.py",
+      "fix_variants": {
+        "correct": {
+          "when": "unbound request",
+          "requires_approval": false,
+          "fix": "validate and resubmit the original draft request with supported roles, fractions and rates; no alteration of a recorded split."
+        }
+      },
+      "protects": "Partition and mask declarations are admissible before preparing or evaluating data."
     }
   }
 }

@@ -500,9 +500,19 @@ def create_ingestion_plan(
                 train_ids = {sid for sid, _ in _groups(training, roles)}
                 known = {labels[sid] for sid in train_ids}
                 if set(labels.values()) - known:
-                    raise stated(
+                    raise refusal(
                         ValueError("Unknown training class in validation/test"),
-                        "Inspect the --label values and the original training split for the unseen class. Keep evaluation rows isolated.",
+                        "TRAINING_CLASS_MISSING",
+                        variant="choice",
+                        details={
+                            "role": "val/test",
+                            "classes": [
+                                r
+                                for r in sorted(map(str, set(labels.values()) - known))[:20]
+                                if len(str(r).encode("utf-8")) <= 128
+                            ],
+                            "classes_total": len(set(labels.values()) - known),
+                        },
                     )
         if task == "anomaly_detection" and roles["label_col"]:
             truth = pd.to_numeric(source[roles["label_col"]].replace("", np.nan), errors="raise")

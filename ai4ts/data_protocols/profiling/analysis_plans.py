@@ -433,8 +433,32 @@ def create_analysis_plan(
                     partitions = {
                         name: [i for i in group.index if i in set(indices)] for name, indices in split["rows"].items()
                     }
-                    if not all(partitions.values()) or len(partitions["val"]) + len(partitions["test"]) > 128:
-                        raise ValueError("Nonempty splits and at most 128 post-training forecast steps required")
+                    if not all(partitions.values()):
+                        raise refusal(
+                            ValueError("Nonempty splits and at most 128 post-training forecast steps required"),
+                            "SPLIT_SUPPORT_TOO_SHORT",
+                            variant="choice",
+                            message="The forecast comparison has an empty evaluation partition.",
+                            details={
+                                "role": next(role for role, indices in partitions.items() if not indices),
+                                "measured": 0,
+                                "minimum": 1,
+                                "unit": "rows",
+                            },
+                        )
+                    if len(partitions["val"]) + len(partitions["test"]) > 128:
+                        raise refusal(
+                            ValueError("Nonempty splits and at most 128 post-training forecast steps required"),
+                            "RESOURCE_LIMIT_EXCEEDED",
+                            variant="scope_limit",
+                            message="The forecast comparison exceeds the 128-step post-training limit.",
+                            details={
+                                "limit": "post_training_forecast_steps",
+                                "measured": len(partitions["val"]) + len(partitions["test"]),
+                                "maximum": 128,
+                                "unit": "steps",
+                            },
+                        )
                     entity["partitions"] = partitions
                     entity["origin_row"] = partitions["train"][-1]
                     entity["validation_fh"] = list(range(1, len(partitions["val"]) + 1))

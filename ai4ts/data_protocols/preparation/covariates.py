@@ -247,9 +247,11 @@ def _prepare_frames(
     if supplied_future:
         actual = _frame_columns(future, "Future")
         if actual.intersection(target_features):
-            raise stated(
+            raise refusal(
                 ValueError("Future cannot contain target columns"),
-                "Remove the --targets columns from the --future CSV.",
+                "HELDOUT_READING_UNSAFE",
+                variant="draft",
+                details={},
             )
         if actual - history_columns:
             raise stated(
@@ -263,9 +265,11 @@ def _prepare_frames(
                 "Include the named columns in --future using data available at forecast time.",
             )
         if actual.difference(future_columns):
-            raise stated(
+            raise refusal(
                 ValueError("Future may contain only the timestamp, any declared identifier and known covariates"),
-                "Keep only the timestamp, entity identifier if declared, and known covariates in --future.",
+                "HELDOUT_READING_UNSAFE",
+                variant="draft",
+                details={},
             )
         future = _normalize(future[future_columns], keys, numeric, "Future", single_series)
         sizes = future.groupby(sample_id_col, sort=False).size()

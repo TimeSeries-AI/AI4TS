@@ -415,9 +415,12 @@ def prepare_task(
                 target[: len(target_rows)] = sample[end : end + len(target_rows), indices]
                 future.append(target)
         if window_phase == "aligned" and not history:
-            raise stated(
+            raise refusal(
                 ValueError(f"No aligned forecast windows in {set_type}; use a shorter window or smaller stride"),
-                "Keep the split and alignment. Review --window_size or --window-stride if the task permits a change.",
+                "FORECAST_WINDOWS_MISSING",
+                variant="choice",
+                details={"role": set_type, "window": window_size, "horizon": n_pred_steps, "stride": window_stride},
+                message="No complete aligned forecast windows exist for the declared evaluation role.",
             )
         original, targets = np.stack(history), np.stack(future)
         registry.target_features, registry.n_pred_steps = list(target_features), n_pred_steps

@@ -13,6 +13,7 @@ import pandas as pd
 from ai4ts._deprecations import warn_deprecated_import
 from ai4ts.data_protocols.preparation.pipeline import prepare_for_pypots
 from ai4ts.data_protocols.preparation.scaling import fit_scaler, state_sha256, validate_scaler
+from ai4ts.refusals import refusal
 
 from . import IMPUTATION_PROTOCOL_VERSION
 from .scoring import summarize_errors
@@ -278,7 +279,12 @@ def check_causal_queries(source, plan, positions, queries):
             raise ValueError("Causal imputation query contains a reading after its cutoff or in padding.")
         for feature, group in targets.loc[targets["entity"] == entity].groupby("feature"):
             if not np.isnan(values[..., full.features.index(feature)][np.isin(rows, group["time_row"])]).all():
-                raise ValueError("Causal imputation query contains a held-out reading.")
+                raise refusal(
+                    ValueError("Causal imputation query contains a held-out reading."),
+                    "HELDOUT_READING_UNSAFE",
+                    variant="draft",
+                    details={},
+                )
     return {"queries": len(endpoints), "cutoff": "passed", "held_out": "passed"}
 
 

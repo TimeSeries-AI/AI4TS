@@ -347,9 +347,11 @@ def create_temporal_plan(
                 and "entity_role" not in boundary
                 and any((cut - anchor) % step for cut in boundary.values())
             ):
-                raise stated(
+                raise refusal(
                     ValueError("Existing split boundary falls inside an aggregation bucket"),
-                    "Inspect --split-plan and choose --frequency and --origin so every split boundary is also a bucket boundary.",
+                    "SPLIT_POLICY_UNSUPPORTED",
+                    variant="choice",
+                    details={"operation": "aggregate", "boundary": "split"},
                 )
             group = {
                 "entity": str(entity),
