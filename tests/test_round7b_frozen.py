@@ -119,3 +119,33 @@ def test_frozen_ast_coverage():
         assert not coverage_problems(
             (PACKAGE / path).read_text(), set(REGISTRY["reasons"]) | set(core.CORE_REASONS), required_lines=raises
         ), path
+
+
+def test_read_only_recovery_evidence(tmp_path):
+    root = tmp_path / "run"
+    root.mkdir()
+    manifest = _receipt_run(root)
+    manifest.update(selection_status="incomplete")
+    receipts.write_json(root / "manifest.json", manifest)
+    assert not receipts.selection_resume_allowed(root, manifest)
+    receipts.write_json(root / "run.json", {"identity": {"budget_seconds": 30}, "commands": [["backtest", "select"]]})
+    (root / "progress.jsonl").write_text(json.dumps({"budget_seconds_used": 10}) + "\n")
+    before = receipts.artifact_hashes(root)
+    assert receipts.selection_resume_allowed(root, manifest)
+    assert before == receipts.artifact_hashes(root)
+
+    manifest["selection_status"] = "completed"
+    manifest["artifacts"] = receipts.artifact_hashes(root, ("manifest.json",))
+    receipts.write_json(root / "manifest.json", manifest)
+    attempt = receipts.begin_test(root, mode="first")
+    receipts.fail_test(root, attempt, RuntimeError("Failed before metrics."))
+    manifest = receipts.read_json(root / "manifest.json")
+    before = (root / "manifest.json").read_bytes()
+    _, state = receipts.inspect_test_state(root, manifest)
+    assert state["retry_allowed"] and not state["used"]
+    assert (root / "manifest.json").read_bytes() == before
+    journal = root / ".selection-commit.json"
+    journal.write_text("Unsettled selection commit.")
+    assert receipts.inspect_test_state(root, manifest) == (None, None)
+    assert journal.read_text() == "Unsettled selection commit."
+    assert (root / "manifest.json").read_bytes() == before

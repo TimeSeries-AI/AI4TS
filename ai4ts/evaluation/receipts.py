@@ -87,7 +87,8 @@ def _receipt_version_error(manifest, error):
     )
 
 
-def _selection_incomplete_error(output, manifest, error):
+def selection_resume_allowed(output, manifest):
+    """Read-only proof of an unused holdout and remaining recorded selection budget."""
     # Only grant the resume recovery if existing records establish an unused
     # holdout and remaining recorded budget. Unknown evidence is blocked.
     resumable = False
@@ -121,10 +122,14 @@ def _selection_incomplete_error(output, manifest, error):
                 )
     except (OSError, ValueError, TypeError, KeyError, IndexError, OverflowError):
         pass
+    return resumable
+
+
+def _selection_incomplete_error(output, manifest, error):
     return refusal(
         error,
         "SELECTION_NOT_DONE",
-        variant="resume" if resumable else "blocked",
+        variant="resume" if selection_resume_allowed(output, manifest) else "blocked",
         details={"stage": "selection", "path": "manifest.json"},
     )
 
@@ -354,6 +359,17 @@ def _test_view(output, manifest):
         "retry_allowed": bool(attempts) and not used,
         "attempts": attempts,
     }
+
+
+def inspect_test_state(output, manifest):
+    """Return the effective manifest and test state without recovering or writing any files.
+
+    Callers must authenticate their recorded artifact inventory. A pending
+    selection commit is not safe to use as recovery evidence.
+    """
+    if (output / _SELECTION_JOURNAL).exists():
+        return None, None
+    return _test_view(output, manifest)
 
 
 def test_state(output):
