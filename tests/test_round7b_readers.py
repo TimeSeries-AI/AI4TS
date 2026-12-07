@@ -204,3 +204,16 @@ def test_csv_parse_and_access_failures(tmp_path, monkeypatch):
         details={"path": source.name, "error": "EACCES"},
     )
     assert source.read_bytes() == before
+
+
+def test_role_column_preview_respects_byte_bound(tmp_path):
+    source = tmp_path / "source.csv"
+    columns = [f"CLAF_TARGET_{i}_" + "測" * 100 for i in range(20)]
+    source.write_text(",".join(columns) + "\n" + ",".join("1" for _ in columns) + "\n")
+    _cli(
+        ["data", "convert", source, "--mode", "table"],
+        "TABLE_ROLE_COLUMNS_UNSUPPORTED",
+        "layout",
+        1,
+        {"columns": [name[:48] for name in columns[:5]], "columns_total": len(columns)},
+    )
