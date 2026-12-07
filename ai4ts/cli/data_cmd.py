@@ -16,7 +16,7 @@ import click
 
 from ..refusals import classified, refusal, shown, stated
 from .agent_contract import publish
-from .derived_input import resolve_temporal_handoff
+from .derived_input import refuse_result_manifest, resolve_temporal_handoff
 from .json_output import JsonCommand, cli_diagnostics, emit_json_result, json_option, record_option, summary_requested
 from .merge import merge
 from .plan import data_plan, data_plan_summary
@@ -61,7 +61,10 @@ def _verify_result(result, seconds):
         "merge_result": inspect_merge_result,
     }.get(result_option(result_manifest(Path(result).absolute())))
     if verify is None:
-        raise click.UsageError(f"{result} has no result.json from data compose, temporal run, reshape or merge.")
+        refuse_result_manifest(
+            Path(result).absolute(),
+            click.UsageError(f"{result} has no result.json from data compose, temporal run, reshape or merge."),
+        )
     from .resource_options import validate_worker_seconds
 
     validate_worker_seconds(seconds, "inspect")

@@ -23,6 +23,25 @@ def flag(name):
     return "--result" if name in RESULTS else "--" + name.replace("_", "-")
 
 
+def refuse_result_manifest(root, problem):
+    """Classify a named result manifest without changing permissive handoff detection."""
+    manifest = root / "result.json"
+    if manifest.is_file():
+        try:
+            with manifest.open("rb") as stream:
+                stream.read(1)
+        except OSError as error:
+            raise refusal(
+                problem, "FILE_INACCESSIBLE", variant="restore_access", details={"path": "result.json"}
+            ) from error
+    raise refusal(
+        problem,
+        "DECLARATION_INVALID",
+        variant="recover",
+        details={"field": "result_kind", "path": "result.json"},
+    )
+
+
 def derived_result_option(
     *accepted, help="Verified result directory to use as the source; its kind is read from result.json"
 ):
@@ -46,21 +65,7 @@ def derived_result_option(
                         + " or ".join(LABELS[name] for name in accepted)
                         + "."
                     )
-                    manifest = root / "result.json"
-                    if manifest.is_file():
-                        try:
-                            with manifest.open("rb") as stream:
-                                stream.read(1)
-                        except OSError as error:
-                            raise refusal(
-                                problem, "FILE_INACCESSIBLE", variant="restore_access", details={"path": "result.json"}
-                            ) from error
-                    raise refusal(
-                        problem,
-                        "DECLARATION_INVALID",
-                        variant="recover",
-                        details={"field": "result_kind", "path": "result.json"},
-                    )
+                    refuse_result_manifest(root, problem)
                 kwargs[kind] = result
             return function(*args, **kwargs)
 

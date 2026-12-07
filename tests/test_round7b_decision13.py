@@ -63,3 +63,40 @@ def test_first_verifier_failure(tmp_path, kind, fault):
     assert_produced(response, REGISTRY, reason, variant)
     assert "checks" not in response["data"]
     assert before == {p: p.read_bytes() for p in root.rglob("*") if p.is_file()}
+
+
+@pytest.mark.parametrize("fault", ["malformed", "unsupported", "absent", "denied"])
+def test_named_result_manifest_refusal(tmp_path, monkeypatch, fault):
+    from pathlib import Path
+
+    from ai4ts.derived_sources import result_manifest
+
+    manifest = tmp_path / "result.json"
+    if fault != "absent":
+        manifest.write_text("{" if fault == "malformed" else '{"schema": "unsupported"}')
+    before = {p: p.read_bytes() for p in tmp_path.iterdir()}
+    if fault == "denied":
+        original = Path.open
+
+        def denied(path, *args, **kwargs):
+            if path == manifest:
+                raise PermissionError(13, "Permission denied", str(path))
+            return original(path, *args, **kwargs)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "open", denied)
+            assert result_manifest(tmp_path) is None
+            human = CliRunner().invoke(cli, ["data", "inspect", "--result", str(tmp_path)])
+            machine = CliRunner().invoke(cli, ["data", "inspect", "--result", str(tmp_path), "--json"])
+    else:
+        human = CliRunner().invoke(cli, ["data", "inspect", "--result", str(tmp_path)])
+        machine = CliRunner().invoke(cli, ["data", "inspect", "--result", str(tmp_path), "--json"])
+    assert human.exit_code == machine.exit_code == 1, (human.output, machine.output, machine.exception)
+    reply = json.loads(machine.stdout)
+    if fault == "denied":
+        assert_produced(reply, REGISTRY, "FILE_INACCESSIBLE", "restore_access", details={"path": "result.json"})
+    else:
+        assert_produced(
+            reply, REGISTRY, "DECLARATION_INVALID", "recover", details={"field": "result_kind", "path": "result.json"}
+        )
+    assert before == {p: p.read_bytes() for p in tmp_path.iterdir()}
