@@ -157,7 +157,16 @@ def test_a_reading_question_is_answered_with_the_reading_option(tmp_path):
         tmp_path, "data", "compose", "--input", source, "--timestamp-column", "clock", "--readings", readings,
         "--reading", "units", rule, "--output", tmp_path / "twice",
     )  # fmt: skip
-    assert code == 2 and refused["diagnostics"][0]["category"] == "USAGE" and not (tmp_path / "twice").exists()
+    assert code == 1
+    assert refused["diagnostics"][0]["category"] == "INPUT"
+    assert refused["diagnostics"][0]["reason"] == "VALUE_READING_INVALID"
+    human = CliRunner().invoke(
+        cli,
+        ["data", "compose", "--input", str(source), "--timestamp-column", "clock", "--readings", str(readings),
+         "--reading", "units", rule, "--output", str(tmp_path / "twice")],
+    )  # fmt: skip
+    assert human.exit_code == 1 and "more than one reading" in human.output
+    assert not (tmp_path / "twice").exists()
 
 
 def test_consuming_a_plan_that_is_not_ready_is_refused_with_its_open_entries(tmp_path):

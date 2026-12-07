@@ -27,9 +27,18 @@ def _read_readings(path, pairs=()):
                 details={"field": "readings"},
                 message="The supplied readings declaration is not a JSON object.",
             )
+    file_columns = set(value)
     for column, text in pairs:
         if column in value:
-            raise click.UsageError(f"Column {column!r} has more than one reading in --reading and --readings.")
+            problem = click.UsageError(f"Column {column!r} has more than one reading in --reading and --readings.")
+            if column in file_columns:
+                raise refusal(
+                    problem,
+                    "VALUE_READING_INVALID",
+                    variant="recover",
+                    details={"column": column[:128], "field": "duplicate_reading"},
+                )
+            raise problem
         try:
             rule = json.loads(text)
         except ValueError as error:
