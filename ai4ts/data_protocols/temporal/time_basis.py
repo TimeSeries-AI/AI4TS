@@ -231,6 +231,7 @@ def preview_time_basis(
                 raise stated(
                     ValueError("A grid requires regularize or aggregate semantics"),
                     "Use --grid-mode regularize or --grid-mode aggregate according to the confirmed operation.",
+                    requires_approval=False,
                 )
             grid_plan = create_temporal_plan(
                 csv_path,

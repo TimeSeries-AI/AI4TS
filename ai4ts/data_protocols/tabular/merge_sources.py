@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-from ...refusals import stated
+from ...refusals import refusal, stated
 from ..contracts.limits import (
     MAX_CSV_BYTES,
     MAX_DECLARATION_BYTES,
@@ -53,7 +53,13 @@ def safe_path(value):
     """Reject symlinks in the complete explicitly supplied local path."""
     path = Path(value).absolute()
     if any(p.is_symlink() for p in (path, *path.parents)):
-        raise ValueError("Source/result path symlinks are unsupported")
+        raise refusal(
+            ValueError("Source/result path symlinks are unsupported"),
+            "SOURCE_PATH_UNSAFE",
+            variant="rerun",
+            details={"path": path.name[:128], "check": "symlink"},
+            message="The selected source or result path contains a symbolic link.",
+        )
     return path.resolve()
 
 
@@ -67,7 +73,8 @@ def _parents(sources):
         if len(refs) > 1:
             raise stated(
                 ValueError("Choose one derived parent per source"),
-                "Keep one of temporal_result or reshape_result in the source entry in --sources.",
+                "Obtain approval to correct --sources to one temporal_result or reshape_result parent per entry.",
+                requires_approval=True,
             )
         if not refs:
             continue
@@ -111,13 +118,15 @@ def _inputs(sources, snapshots=None):
         if not isinstance(item, dict) or set(item) - FIELDS:
             raise stated(
                 ValueError("Unsupported source declaration fields"),
-                "Check each --sources entry for unsupported keys against ai4ts-cli data merge plan --help and the merge source schema.",
+                "Obtain approval to correct unsupported --sources keys to the documented schema; preserve actual parents and roles.",
+                requires_approval=True,
             )
         source_id = item.get("source_id")
         if not isinstance(source_id, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,63}", source_id):
             raise stated(
                 ValueError("source_id must be a safe unique identifier"),
-                "Use a distinct source_id in --sources that starts with a letter and contains at most 64 letters, digits, underscores or hyphens.",
+                "Obtain approval to correct source_id in --sources to a unique safe identifier.",
+                requires_approval=True,
             )
         path = safe_path(snapshots[source_id] if snapshots is not None else item["path"])
         roles = item.get("roles")
@@ -152,7 +161,13 @@ def _inputs(sources, snapshots=None):
             entity = str(frame.at[row, roles["sample_id_col"]]) if roles["sample_id_col"] else "0"
             key = (entity, times[row])
             if key in index:
-                raise ValueError(f"Duplicate physical key in {source_id}: rows {index[key]} and {row}")
+                raise refusal(
+                    ValueError(f"Duplicate physical key in {source_id}: rows {index[key]} and {row}"),
+                    "SOURCE_TIMESTAMP_MISMATCH",
+                    variant="choice",
+                    details={"entity": entity[:128], "rows": [int(index[key]), int(row)], "rows_total": 2},
+                    message="The source contains a duplicate physical key.",
+                )
             index[key] = int(row)
         prepared.append(
             {

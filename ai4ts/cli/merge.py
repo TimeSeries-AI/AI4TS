@@ -40,7 +40,8 @@ def plan(sources, join, primary, entity_meaning, single_series, preserve_split, 
         if set(declared) != {"sources"}:
             raise stated(
                 ValueError('Sources JSON must contain only "sources"'),
-                'Set --sources to a JSON object whose only key is "sources".',
+                'Obtain approval to correct --sources to a JSON object whose only key is "sources".',
+                requires_approval=True,
             )
         value = create_merge_plan(declared["sources"], join, primary, entity_meaning, single_series, preserve_split)
         folder = write_merge_plan(value, output)

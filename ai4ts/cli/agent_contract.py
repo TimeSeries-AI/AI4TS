@@ -115,18 +115,15 @@ def _step(text):
 def _preparation(step=None):
     """The refusal of a plan that waits for a time grid; its recovery is the temporal plan command, into a fresh output."""
     commands = [{"command": step["command"], "argv": step["argv"], "requires_approval": False}] if step else None
+    fields = core.reason_fields(
+        core.load_registry(Path(__file__).resolve().parents[1] / "reasons.json"),
+        "TIME_GRID_PREPARATION_REQUIRED",
+        variant="prepare",
+    )
     return core.diagnostic(
-        TOOL,
-        "INPUT",
-        "This plan needs the source on an explicit time grid first.",
-        reason="TIME_GRID_PREPARATION_REQUIRED",
-        protects="Windows are cut from a verified time grid, not from guessed gaps or cadences.",
-        fix=(
-            "Prepare the time grid with ai4ts-cli data temporal plan and run, inspect the result, then pass its "
-            "--result and the saved --time-selection to data plan."
-        ),
-        requires_approval=False,
+        message="This plan needs the source on an explicit time grid first.",
         fix_commands=commands,
+        **fields,
     )
 
 
@@ -211,7 +208,11 @@ def _settle(response):
     entry = registry["reasons"].get(primary.get("reason"), {})
     owned = (
         "fix_commands" in primary
-        or bool({"fingerprints_bindings", "splits_leakage", "dependence"}.intersection(entry.get("groups", ())))
+        or bool(
+            {"fingerprints_bindings", "splits_leakage", "dependence", "reader_refusals"}.intersection(
+                entry.get("groups", ())
+            )
+        )
         or (
             primary.get("reason") == "RESOURCE_LIMIT_EXCEEDED"
             and primary.get("details", {}).get("stride_search") == "found"

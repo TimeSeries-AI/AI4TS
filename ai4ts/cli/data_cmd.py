@@ -93,7 +93,9 @@ def inspect(file, result, seconds, all_columns, sample_id, timestamp):
     try:
         suffix = Path(file).suffix
         if suffix.lower() != ".csv":
-            raise stated(ValueError(f"Unsupported file extension: {suffix}"), "Pass a .csv file.")
+            raise stated(
+                ValueError(f"Unsupported file extension: {suffix}"), "Pass a .csv file.", requires_approval=False
+            )
         with cli_diagnostics():
             reference = {"temporal_result": None}
             resolve_temporal_handoff(file, reference)

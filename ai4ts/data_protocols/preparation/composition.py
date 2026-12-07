@@ -13,8 +13,10 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import pandas as pd
 
-from ...refusals import refusal, stated
+from ...refusals import refusal
+from ...tsa_cli_core import from_error
 from ..contracts.csv_records import csv_header, csv_records
+from ..contracts.entries import forward_failure
 from ..contracts.limits import MAX_CSV_BYTES, MAX_DECLARATION_BYTES, MAX_SOURCE_CELLS, REDUCE_SOURCE, enforce_limit
 from ..temporal import formats
 from . import values as value_readings
@@ -35,19 +37,43 @@ def _utc_timestamp(values, zone):
     for part, value in values:
         value = value.strip()
         if not INTEGER.fullmatch(value):
-            raise ValueError(f"Expected an integer {part} date part")
+            raise refusal(
+                ValueError(f"Expected an integer {part} date part"),
+                "TIMESTAMP_UNREADABLE",
+                variant="repair_clock",
+                details={"check": "calendar_component", "part": part},
+                message="A calendar component is not an integer.",
+            )
         parts[part] = int(value)
     try:
         wall_time = datetime(**parts)
     except ValueError as error:
-        raise ValueError(f"Invalid date parts: {error}") from error
+        raise refusal(
+            ValueError(f"Invalid date parts: {error}"),
+            "TIMESTAMP_UNREADABLE",
+            variant="repair_clock",
+            details={"check": "calendar_component"},
+            message="The supplied calendar components do not form a valid date and time.",
+        ) from error
     first, second = wall_time.replace(tzinfo=zone, fold=0), wall_time.replace(tzinfo=zone, fold=1)
     instant = first.astimezone(UTC)
     if first.utcoffset() != second.utcoffset():
         alternate = second.astimezone(UTC)
         if all(t.astimezone(zone).replace(tzinfo=None) == wall_time for t in (instant, alternate)):
-            raise ValueError(f"Ambiguous local time {wall_time} in {zone.key}")
-        raise ValueError(f"Nonexistent local time {wall_time} in {zone.key}")
+            raise refusal(
+                ValueError(f"Ambiguous local time {wall_time} in {zone.key}"),
+                "LOCAL_TIME_INVALID",
+                variant="resolve_local_time",
+                details={"check": "fold", "timezone": zone.key},
+                message="The local timestamp is ambiguous.",
+            )
+        raise refusal(
+            ValueError(f"Nonexistent local time {wall_time} in {zone.key}"),
+            "LOCAL_TIME_INVALID",
+            variant="resolve_local_time",
+            details={"check": "gap", "timezone": zone.key},
+            message="The local timestamp does not exist.",
+        )
     return instant.isoformat(timespec="seconds").removesuffix("+00:00") + "Z"
 
 
@@ -56,7 +82,13 @@ def _normalize_timestamp(raw, zone, rule=None):
         try:
             stamp = formats.parse([raw], rule).iloc[0]
         except (ValueError, TypeError, OverflowError) as error:
-            raise ValueError(f"Timestamp {raw!r} does not fit {formats.describe(rule)}") from error
+            raise refusal(
+                ValueError(f"Timestamp {raw!r} does not fit {formats.describe(rule)}"),
+                "TIMESTAMP_UNREADABLE",
+                variant="repair_clock",
+                details={"check": "format"},
+                message="The timestamp does not fit the declared representation.",
+            ) from error
         return _to_utc(stamp, raw, zone)
     try:
         value = raw.strip()
@@ -64,9 +96,15 @@ def _normalize_timestamp(raw, zone, rule=None):
             raise ValueError
         stamp = pd.to_datetime(value, format="ISO8601")
     except ValueError as error:
-        raise ValueError(
-            f"Invalid timestamp {raw!r}; use an ISO 8601 date and time, or declare how to read it with "
-            "--timestamp-format or --epoch-unit"
+        raise refusal(
+            ValueError(
+                f"Invalid timestamp {raw!r}; use an ISO 8601 date and time, or declare how to read it with "
+                "--timestamp-format or --epoch-unit"
+            ),
+            "TIMESTAMP_UNREADABLE",
+            variant="repair_clock",
+            details={"check": "format"},
+            message="The source timestamp cannot be parsed without a declared reading.",
         ) from error
     return _to_utc(stamp, raw, zone)
 
@@ -90,7 +128,13 @@ def _to_utc(stamp, raw, zone):
         try:
             stamp = stamp.tz_localize(zone, ambiguous="raise", nonexistent="raise")
         except Exception as error:
-            raise ValueError(f"Invalid, ambiguous or nonexistent local timestamp {raw!r}: {error}") from error
+            raise refusal(
+                ValueError(f"Invalid, ambiguous or nonexistent local timestamp {raw!r}: {error}"),
+                "LOCAL_TIME_INVALID",
+                variant="resolve_local_time",
+                details={"check": "interpretation", "timezone": zone.key},
+                message="The local timestamp cannot be resolved in the declared zone.",
+            ) from error
     return stamp.tz_convert("UTC").as_unit("ns").isoformat().removesuffix("+00:00") + "Z"
 
 
@@ -208,7 +252,13 @@ def _compose(
     for source in sources:
         path = Path(source).absolute()
         if path.is_symlink() or not path.is_file():
-            raise ValueError(f"Missing or unsafe source CSV: {path}")
+            raise refusal(
+                ValueError(f"Missing or unsafe source CSV: {path}"),
+                "SOURCE_PATH_UNSAFE",
+                variant="rerun",
+                details={"path": path.name[:128], "check": "file_kind"},
+                message="The selected source is missing or unsafe.",
+            )
         path = path.resolve()
         try:
             unique_source(path, seen)
@@ -226,41 +276,89 @@ def _compose(
             if header is None:
                 header = current
                 if timestamp in header and timestamp != timestamp_column:
-                    raise ValueError("Output timestamp column already exists. Choose a new name with --timestamp")
+                    raise refusal(
+                        ValueError("Output timestamp column already exists. Choose a new name with --timestamp"),
+                        "OUTPUT_ROLE_OCCUPIED",
+                        variant="naming",
+                        details={"column": timestamp[:128], "role": "timestamp"},
+                        message="The output time column collides with a source column.",
+                    )
                 if timestamp_column is None:
                     missing = [c for c in columns if c not in header]
                     if missing:
-                        raise stated(
+                        raise refusal(
                             ValueError(f"Missing date-part columns: {missing}"),
-                            "Correct --date-parts to match the CSV headers.",
+                            "SOURCE_COLUMNS_MISSING",
+                            variant="select_columns",
+                            details={
+                                "check": "column_absent",
+                                "columns": [str(name)[:48] for name in missing[:5]],
+                                "columns_total": len(missing),
+                            },
+                            message="The declared date components are absent from the source.",
                         )
                     indices = [(part, header.index(col)) for part, col in zip(DATE_PARTS, date_parts) if col]
                     output_header = [*header, timestamp]
                 else:
                     if timestamp_column not in header:
-                        raise ValueError(f"Set --timestamp-column to a source header; {timestamp_column!r} is missing")
+                        raise refusal(
+                            ValueError(f"Set --timestamp-column to a source header; {timestamp_column!r} is missing"),
+                            "SOURCE_COLUMNS_MISSING",
+                            variant="select_columns",
+                            details={"check": "column_absent", "columns": [timestamp_column[:128]], "columns_total": 1},
+                            message="The declared timestamp column is absent.",
+                        )
                     time_index = header.index(timestamp_column)
                     output_header = header.copy()
                     output_header[time_index] = timestamp
                 if sample_id is not None and (sample_id not in header or sample_id == timestamp_column):
-                    raise ValueError("Set --sample-id to a source entity column distinct from the timestamp")
+                    raise refusal(
+                        ValueError("Set --sample-id to a source entity column distinct from the timestamp"),
+                        "COLUMN_ROLES_INVALID",
+                        variant="rerun",
+                        details={"check": "sample_id", "column": sample_id[:128]},
+                        message="The declared entity role is not a distinct source column.",
+                    )
                 entity_index = header.index(sample_id) if sample_id is not None else None
                 if unknown := sorted(set(readings) - set(header)):
-                    raise ValueError(f"Value readings name columns that are not in the source header: {unknown}")
+                    raise refusal(
+                        ValueError(f"Value readings name columns that are not in the source header: {unknown}"),
+                        "SOURCE_COLUMNS_MISSING",
+                        variant="select_columns",
+                        details={
+                            "check": "column_absent",
+                            "columns": [str(name)[:48] for name in unknown[:5]],
+                            "columns_total": len(unknown),
+                        },
+                        message="The readings refer to absent source columns.",
+                    )
                 if reserved := sorted(set(readings) & {timestamp_column, sample_id, *(date_parts or ())} - {None}):
-                    raise ValueError(
-                        f"Value readings apply to measurements, not to clock or entity columns: {reserved}"
+                    raise refusal(
+                        ValueError(f"Value readings apply to measurements, not to clock or entity columns: {reserved}"),
+                        "VALUE_READING_INVALID",
+                        variant="recover",
+                        details={"field": "role"},
+                        message="A measurement reading refers to a clock or entity column.",
                     )
                 read_at = {header.index(name): rule for name, rule in readings.items()}
                 if source_entity is not None:
                     if not source_entity.strip() or source_entity in output_header:
-                        raise ValueError("Use --source-entity with a new nonempty column name to preserve source data")
+                        raise refusal(
+                            ValueError("Use --source-entity with a new nonempty column name to preserve source data"),
+                            "OUTPUT_ROLE_OCCUPIED",
+                            variant="naming",
+                            details={"column": source_entity[:128], "role": "source_entity"},
+                            message="The source entity output name is empty or occupied.",
+                        )
                     output_header.append(source_entity)
                 emit(output_header)
             elif current != header:
-                raise stated(
+                raise refusal(
                     ValueError(f"Composition inputs must have exactly the same ordered columns: {path}"),
-                    "Align the CSV headers and their order before supplying the inputs together.",
+                    "COMPOSITION_HEADERS_MISMATCH",
+                    variant="rerun",
+                    details={"path": path.name[:128]},
+                    message="Composition inputs differ in ordered headers.",
                 )
             start = total_rows
             for row in csv_records(reader, len(header)):
@@ -278,7 +376,11 @@ def _compose(
                         try:
                             row[index] = value_readings.apply(row[index], rule)
                         except ValueError as error:
-                            raise ValueError(f"Column {header[index]!r}: {error}") from error
+                            contextual = ValueError(f"Column {header[index]!r}: {error}")
+                            detail = from_error(error, "ai4ts-cli")
+                            if detail.get("reason") == "MEASUREMENT_UNREADABLE":
+                                detail.setdefault("details", {})["column"] = header[index][:128]
+                            raise forward_failure(contextual, {"diagnostics": [detail]}) from error
                     if timestamp_column is None:
                         value = _utc_timestamp(((part, row[i]) for part, i in indices), zone)
                         row.append(value)
@@ -291,23 +393,49 @@ def _compose(
                         row.append(entity)
                     if sample_id is not None or source_entity is not None or single_series:
                         if entity == "" and not verifying:
-                            raise ValueError("Entity value is empty. Restore it to keep the row on its source timeline")
+                            raise refusal(
+                                ValueError("Entity value is empty. Restore it to keep the row on its source timeline"),
+                                "ENTITY_VALUE_MISSING",
+                                variant="recover",
+                                details={"column": sample_id[:128] if sample_id else "entity"},
+                                message="The source entity value is empty.",
+                            )
                         key = (entity, value)
                         if key in seen_times:
-                            raise ValueError(
-                                f"Duplicate composition timestamp {value} in entity {entity!r}. "
-                                "A timeline needs one row per instant. Resolve the listed observations in the source."
+                            raise refusal(
+                                ValueError(
+                                    f"Duplicate composition timestamp {value} in entity {entity!r}. "
+                                    "A timeline needs one row per instant. Resolve the listed observations in the source."
+                                ),
+                                "SOURCE_TIMESTAMP_MISMATCH",
+                                variant="choice",
+                                details={"entity": str(entity)[:128], "timestamp": str(value)[:128]},
+                                message="The composition contains a duplicate entity-time key.",
                             )
                         seen_times.add(key)
                 except (ValueError, OverflowError) as error:
                     if hasattr(error, "questions"):
                         raise  # a question for the whole column, not a refusal of one row
-                    raise ValueError(f"{path.name}, source row {total_rows - start - 1}: {error}") from error
+                    contextual = ValueError(f"{path.name}, source row {total_rows - start - 1}: {error}")
+                    detail = from_error(error, "ai4ts-cli")
+                    if detail.get("reason") in {
+                        "MEASUREMENT_UNREADABLE",
+                        "TIMESTAMP_UNREADABLE",
+                        "LOCAL_TIME_INVALID",
+                        "ENTITY_VALUE_MISSING",
+                    }:
+                        detail.setdefault("details", {})["row"] = total_rows - start - 1
+                    if detail.get("reason") in {"TIMESTAMP_UNREADABLE", "LOCAL_TIME_INVALID"} and timestamp_column:
+                        detail.setdefault("details", {})["column"] = timestamp_column[:128]
+                    raise forward_failure(contextual, {"diagnostics": [detail]}) from error
                 emit(row)
         if total_rows == start:
-            raise stated(
+            raise refusal(
                 ValueError(f"CSV must contain data: {path}"),
-                "Check that the --input CSV has observations after the header.",
+                "CSV_ROWS_MISSING",
+                variant="rerun",
+                details={"path": path.name, "row_count": 0},
+                message="A composition input has no observations.",
             )
         if file_sha256(path) != digest:
             raise refusal(
@@ -368,7 +496,9 @@ def compose_sources(
     if timestamp is None:
         timestamp = "timestamp" if timestamp_column is None else timestamp_column
     if output is None:
-        raise ValueError("Choose a composition --output directory")
+        raise composition_refusal(
+            composition_problem(ValueError("Choose a composition --output directory"), "output"), verifying=False
+        )
     root = Path(output).absolute()
     if root.exists() or root.is_symlink():
         raise refusal(

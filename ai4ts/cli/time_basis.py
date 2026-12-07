@@ -90,7 +90,8 @@ def selection_from_options(
     ):
         raise stated(
             ValueError("Grid options require an explicit regular_grid choice"),
-            "If a grid was confirmed, supply --time-basis regular_grid and --time-confirmation REASON.",
+            "Rerun with --time-basis regular_grid and the actual --time-confirmation.",
+            requires_approval=False,
         )
     return {
         "kind": kind,
@@ -111,6 +112,7 @@ def reducers_from_option(value):
         raise stated(
             ValueError("reducers must be unique feature=method pairs"),
             "Use --reducers FEATURE=mean,OTHER_FEATURE=last with distinct column names.",
+            requires_approval=False,
         )
     return dict(pairs)
 

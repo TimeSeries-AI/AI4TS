@@ -21,7 +21,8 @@ def read_confirmed_plan(input_path, plan_path):
         if content_sha256(declared) != digest or prior.get("source", {}).get("sha256") != file_sha256(input_path):
             raise stated(
                 ValueError("Confirmed fields do not match this source/plan"),
-                "Provide a source-matching --confirmed-plan or declare the confirmed roles directly.",
+                "Supply the original matching --confirmed-plan.",
+                requires_approval=False,
             )
     return prior
 

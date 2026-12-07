@@ -20,7 +20,13 @@ def _read_readings(path, pairs=()):
         with open(path, encoding="utf-8") as stream:
             value = json.load(stream)
         if not isinstance(value, dict):
-            raise TypeError("--readings must be a JSON object mapping each column to its reading")
+            raise refusal(
+                TypeError("--readings must be a JSON object mapping each column to its reading"),
+                "VALUE_READING_INVALID",
+                variant="recover",
+                details={"field": "readings"},
+                message="The supplied readings declaration is not a JSON object.",
+            )
     for column, text in pairs:
         if column in value:
             raise click.UsageError(f"Column {column!r} has more than one reading in --reading and --readings.")
@@ -114,6 +120,14 @@ def compose(
                 )
             except ValueError as error:
                 if check := getattr(error, "composition_check", None):
+                    if check == "timezone":
+                        raise refusal(
+                            click.UsageError(str(error)),
+                            "TIMEZONE_INVALID",
+                            variant="rerun",
+                            details={"option": "--timezone", "timezone": str(timezone)[:128]},
+                            message="The explicitly supplied timezone is unsupported.",
+                        ) from error
                     raise refusal(
                         click.UsageError(str(error)),
                         "COMPOSITION_OPTIONS_INVALID",
@@ -183,6 +197,7 @@ def plan(**args):
                 raise stated(
                     ValueError("reducers must be unique feature=method pairs"),
                     "Use --reducers FEATURE=mean,OTHER_FEATURE=last with distinct column names.",
+                    requires_approval=False,
                 )
             reducers = dict(pairs)
         value = create_temporal_plan(

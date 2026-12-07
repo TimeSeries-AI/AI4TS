@@ -116,7 +116,10 @@ def test_composition_option_and_library_replay_boundary(tmp_path, case, check):
     else:
         sources.append(source)
     command = ["data", "compose", "--output", output, *[arg for file in sources for arg in ("--input", file)], *args]
-    _cli(command, "COMPOSITION_OPTIONS_INVALID", "rerun", 2, {"check": check})
+    if case == "timezone":
+        _cli(command, "TIMEZONE_INVALID", "rerun", 2, {"option": "--timezone", "timezone": opts["timezone"]})
+    else:
+        _cli(command, "COMPOSITION_OPTIONS_INVALID", "rerun", 2, {"check": check})
     _library(
         lambda: compose_sources(sources, output=output, **opts),
         "COMPOSITION_DECLARATION_INVALID",

@@ -71,7 +71,10 @@ def _run(*args):
 
 def _named(response, column):
     data = response.get("data", {})
-    texts = [item.get("message", "") for item in response.get("diagnostics", [])]
+    diagnostics = response.get("diagnostics", [])
+    if any(item.get("details", {}).get("column") == column for item in diagnostics):
+        return True
+    texts = [item.get("message", "") for item in diagnostics]
     texts += data.get("column_account", {}).get("questions", [])
     return any(re.search(rf"\b{re.escape(column)}\b", text) for text in texts)
 

@@ -19,7 +19,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from ...refusals import stated
+from ...refusals import refusal
 from ..temporal import formats
 from .column_account import protocol_profile_roles
 
@@ -183,7 +183,13 @@ def analyze_dataset(
         Lightweight profile describing the dataset.
     """
     if (csv_path is None) == (temporal_result is None):
-        raise ValueError("Supply exactly one of --input and --result")
+        raise refusal(
+            ValueError("Supply exactly one of --input and --result"),
+            "SOURCE_SELECTION_INVALID",
+            variant="correct",
+            details={"check": "source_count"},
+            message="The request does not identify exactly one source.",
+        )
     context = None
     if temporal_result is not None:
         from ..temporal.results import temporal_context
@@ -201,14 +207,21 @@ def analyze_dataset(
     with open(csv_path, encoding="utf-8-sig", newline="") as source:
         columns = next(csv.reader(source), [])
     if not columns or len(set(columns)) != len(columns) or any(not name.strip() for name in columns):
-        raise stated(
+        raise refusal(
             ValueError("CSV must have unique nonempty columns"),
-            "Inspect the CSV header for empty or repeated column names.",
+            "CSV_UNREADABLE",
+            variant="repair_csv",
+            details={"check": "header"},
+            message="The source header has missing or repeated names.",
         )
     df = pd.read_csv(csv_path)
     if df.empty:
-        raise stated(
-            ValueError("CSV must contain data"), "Check that the --input CSV has observations after the header."
+        raise refusal(
+            ValueError("CSV must contain data"),
+            "CSV_ROWS_MISSING",
+            variant="rerun",
+            details={"row_count": 0},
+            message="The source contains no observations.",
         )
 
     if schema_mapping is None:
@@ -221,9 +234,12 @@ def analyze_dataset(
     roles = [c for c in (sample_id_col, timestamp_col, label_col) if c is not None]
     selected = roles + feature_cols
     if len(set(selected)) != len(selected) or not set(selected).issubset(df.columns) or not feature_cols:
-        raise stated(
+        raise refusal(
             ValueError("Column roles must be distinct, present, and include numeric features"),
-            "Check the declared role names against the CSV header and use distinct numeric measurement features.",
+            "COLUMN_ROLES_INVALID",
+            variant="rerun",
+            details={"check": "source_roles"},
+            message="The source roles are missing, overlapping or lack measurement features.",
         )
     numeric_cols = _parse_feature_values(df, csv_path, roles, feature_cols, categorical_columns)
 

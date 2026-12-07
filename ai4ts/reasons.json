@@ -1392,6 +1392,11 @@
           "when": "condition at this site",
           "fix": "Rerun ai4ts-cli data compose with --date-parts YEAR,MONTH,DAY,HOUR or --timestamp-column (one clock), at most one timestamp reading and one entity interpretation. Correct the rejected option using details.check.",
           "requires_approval": false
+        },
+        "source_selection": {
+          "when": "direct data profile source option conflict",
+          "requires_approval": false,
+          "fix": "Rerun ai4ts-cli data profile with exactly one of --input and --result naming the intended source."
         }
       },
       "protects": "One clock, one entity interpretation and a distinct output column are declared."
@@ -2975,6 +2980,1347 @@
         }
       },
       "retired": false
+    },
+    "CSV_UNREADABLE": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "The supplied CSV cannot be read as unambiguous records with a unique nonempty header and consistent field count.",
+      "protects": "Each source value belongs to the actual declared column and observation.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "check": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "row": {
+            "type": "integer"
+          },
+          "expected": {
+            "type": "integer"
+          },
+          "actual": {
+            "type": "integer"
+          },
+          "columns_total": {
+            "type": "integer"
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "maxItems": 20
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/contracts/csv_records.py",
+      "retired": false,
+      "fix_variants": {
+        "repair_csv": {
+          "when": "malformed supplied CSV",
+          "requires_approval": true,
+          "fix": "obtain approval to repair the source CSV header, quoting, delimiter or encoding; rerun the original reader with the corrected file. Never silently change observations or roles."
+        }
+      }
+    },
+    "SOURCE_COLUMNS_MISSING": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "Required source measurement, feature, variable or role columns are absent or no selected numeric feature exists.",
+      "protects": "The declared task uses actual available measurement columns, not guessed features or roles.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "check": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "columns_total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "role": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "candidate_columns_total": {
+            "type": "integer"
+          },
+          "candidate_columns": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "maxItems": 20
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "maxItems": 20
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/contracts/validation.py",
+      "retired": false,
+      "fix_variants": {
+        "select_columns": {
+          "when": "missing required measurements",
+          "requires_approval": false,
+          "fix": "rerun with the actual available intended feature/role names on the originating reader or pass the intended numeric source. Do not edit input or change a confirmed declaration."
+        }
+      }
+    },
+    "CSV_ROWS_MISSING": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "The selected CSV/history contains no observations.",
+      "protects": "No analysis is performed on a header or empty observation population.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "row_count": {
+            "type": "integer"
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/contracts/validation.py",
+      "retired": false,
+      "fix_variants": {
+        "rerun": {
+          "when": "condition at this site",
+          "requires_approval": false,
+          "fix": "Rerun with the intended existing nonempty CSV; never add artificial rows."
+        }
+      }
+    },
+    "ARRAY_LABEL_COUNT_MISMATCH": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "The supplied sample IDs or feature names do not match the corresponding array dimension.",
+      "protects": "Every axis label identifies exactly one actual item.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "axis": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "expected": {
+            "type": "integer"
+          },
+          "actual": {
+            "type": "integer"
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/contracts/validation.py",
+      "retired": false,
+      "fix_variants": {
+        "rerun": {
+          "when": "condition at this site",
+          "requires_approval": false,
+          "fix": "Supply the intended already-named array and matching existing names/IDs; do not modify source or declaration files."
+        }
+      }
+    },
+    "ARRAY_SHAPE_INVALID": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "An input array has no observations or an unsupported rank for the selected conversion mode.",
+      "protects": "Array axes preserve the distinction between samples, time and features.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "shape_total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "shape": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 20
+          },
+          "expected_rank": {
+            "type": "integer"
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/contracts/validation.py",
+      "retired": false,
+      "fix_variants": {
+        "rerun": {
+          "when": "condition at this site",
+          "requires_approval": false,
+          "fix": "Rerun data convert with --mode table for 2D or --mode samples for 3D, or supply the intended array already named by the user."
+        }
+      }
+    },
+    "ARRAY_VALUES_INVALID": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "The selected numeric measurement array contains nonnumeric or infinite values unsupported by the reader.",
+      "protects": "Measurements are finite numbers or explicitly recognized missing values.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "column": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "dtype": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "row": {
+            "type": "integer"
+          },
+          "check": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/contracts/validation.py",
+      "retired": false,
+      "fix_variants": {
+        "recover": {
+          "when": "condition at this site",
+          "requires_approval": true,
+          "fix": "Obtain approval before repairing numeric/missing source values or changing their reading; rerun with the corrected input."
+        }
+      }
+    },
+    "SOURCE_FORMAT_UNSUPPORTED": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "The selected source format or array representation is not supported by this reader.",
+      "protects": "The tool does not guess a reader or data layout.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "ndim": {
+            "type": "integer"
+          },
+          "expected_format": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/contracts/validation.py",
+      "retired": false,
+      "fix_variants": {
+        "rerun": {
+          "when": "condition at this site",
+          "requires_approval": false,
+          "fix": "Rerun with the intended already named supported file, or data convert with its actual mode into new output."
+        }
+      }
+    },
+    "ARRAY_KEY_MISSING": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "The requested NPZ key is not present.",
+      "protects": "Conversion reads the intended array rather than guessing among arrays.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "candidates_total": {
+            "type": "integer"
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "maxItems": 20
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/file_conversion.py",
+      "retired": false,
+      "fix_variants": {
+        "rerun": {
+          "when": "condition at this site",
+          "requires_approval": false,
+          "fix": "Rerun ai4ts-cli data convert with --key naming the actual array in the supplied NPZ."
+        }
+      }
+    },
+    "TABLE_ROLE_COLUMNS_UNSUPPORTED": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "Table conversion contains entity/time/label roles that cannot be preserved in feature-only table mode.",
+      "protects": "Conversion cannot silently remove source role information.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "columns_total": {
+            "type": "integer"
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "maxItems": 20
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/file_conversion.py",
+      "retired": false,
+      "fix_variants": {
+        "layout": {
+          "when": "condition at this site",
+          "requires_approval": false,
+          "fix": "use data convert --mode samples if the agreed layout includes those roles, or use --mode table with the intended feature-only CSV."
+        }
+      }
+    },
+    "FILE_INACCESSIBLE": {
+      "form": "diagnostic",
+      "category": "ENVIRONMENT",
+      "definition": "A file exists but cannot be opened or read.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 1024
+          },
+          "error": {
+            "type": "string",
+            "maxLength": 64
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/contracts/validation.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "reader_refusals"
+      ],
+      "protects": "Readers use the actual readable source bytes rather than substituting or editing the observations.",
+      "fix_variants": {
+        "restore_access": {
+          "when": "the existing file cannot be opened or read",
+          "requires_approval": true,
+          "fix": "The file exists but this process cannot read it. Ask the user to restore read access, or pass a readable copy that they name."
+        }
+      },
+      "retired": false
+    },
+    "COVARIATE_DECLARATION_INVALID": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "The supplied forecast covariate declaration has missing/unknown fields or incompatible roles/kinds.",
+      "protects": "Known, static and observed covariates have explicit roles and are not targets.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "column": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "field": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "allowed_total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "allowed": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "maxItems": 20
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/metadata/feature_semantics.py",
+      "retired": false,
+      "fix_variants": {
+        "recover": {
+          "when": "condition at this site",
+          "requires_approval": true,
+          "fix": "Obtain approval to correct the covariate declaration JSON; supply it through --covariates to data export-tsfm or data plan."
+        }
+      }
+    },
+    "UNIT_DECLARATION_INVALID": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "A supplied unit declaration is malformed or names features outside the selected feature set.",
+      "protects": "Units attach to the intended measurements and not arbitrary columns.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "column": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "field": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/metadata/feature_semantics.py",
+      "retired": false,
+      "fix_variants": {
+        "recover": {
+          "when": "condition at this site",
+          "requires_approval": true,
+          "fix": "Obtain approval to correct the unit declaration JSON; provide the corrected --units file on the original planning command."
+        }
+      }
+    },
+    "CLOCK_CADENCE_MISMATCH": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "Observed times do not fit the declared regular cadence/grid or the expected next future grid.",
+      "protects": "Regular-time analysis does not silently snap irregular observations or fabricate future instants.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "column": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "entity": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "expected_frequency": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "check": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/preparation/covariates.py",
+      "retired": false,
+      "fix_variants": {
+        "choice": {
+          "when": "condition at this site",
+          "requires_approval": true,
+          "fix": "confirm actual cadence; user chooses compatible --frequency/--origin on data temporal plan or explicitly chooses observation_index with --time-confirmation on data plan."
+        }
+      }
+    },
+    "FREQUENCY_INVALID": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "The declared duration/frequency cannot be represented or is unsupported by the physical-time operation.",
+      "protects": "Time-grid durations are positive and representable, without overflow.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "unit": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/preparation/covariates.py",
+      "retired": false,
+      "fix_variants": {
+        "rerun": {
+          "when": "condition at this site",
+          "requires_approval": false,
+          "fix": "Rerun with a supported --frequency or --expected-frequency value; do not change a recorded cadence."
+        }
+      }
+    },
+    "FUTURE_TABLE_MISMATCH": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "The supplied future table does not match the declared known-covariate columns, entity set or horizon.",
+      "protects": "The future table supplies exactly the authorized features and forecast steps for the actual entities.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "check": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "columns_total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "missing_entities_total": {
+            "type": "integer"
+          },
+          "missing_entities": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "maxItems": 20
+          },
+          "extra_entities_total": {
+            "type": "integer"
+          },
+          "extra_entities": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "maxItems": 20
+          },
+          "entity": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "expected_rows": {
+            "type": "integer"
+          },
+          "actual_rows": {
+            "type": "integer"
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "maxItems": 20
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/preparation/covariates.py",
+      "retired": false,
+      "fix_variants": {
+        "replace_table": {
+          "when": "invalid supplied future table",
+          "requires_approval": true,
+          "fix": "obtain approval to repair the future table or change the design; rerun data export-tsfm with the matching --future file. Do not invent future observations."
+        }
+      }
+    },
+    "FUTURE_COVARIATES_MISSING": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "Required forecast-time known covariates have no supplied future table.",
+      "protects": "Forecasts use only known future covariates, not guessed inputs.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "columns_total": {
+            "type": "integer"
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "maxItems": 20
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/preparation/covariates.py",
+      "retired": false,
+      "fix_variants": {
+        "rerun": {
+          "when": "condition at this site",
+          "requires_approval": false,
+          "fix": "Rerun data export-tsfm with the intended existing --future table containing the required forecast-time values."
+        }
+      }
+    },
+    "COLUMN_ROLES_INVALID": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "Declared roles overlap, are unsupported, or do not form an admissible ordered feature/target subset.",
+      "protects": "Clock, entity, label and measurement roles are kept distinct; targets are not leaked as inputs.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "column": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "role": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "check": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "candidates_total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "maxItems": 20
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/preparation/covariates.py",
+      "retired": false,
+      "fix_variants": {
+        "rerun": {
+          "when": "condition at this site",
+          "requires_approval": false,
+          "fix": "Rerun data plan with valid --features/--target_features or data reshape plan with distinct valid role flags."
+        }
+      }
+    },
+    "STATIC_COVARIATE_CHANGED": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "A declared static covariate varies within an entity.",
+      "protects": "Static features do not conceal time-varying information.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "column": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "entity": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/preparation/covariates.py",
+      "retired": false,
+      "fix_variants": {
+        "choice": {
+          "when": "condition at this site",
+          "requires_approval": true,
+          "fix": "user corrects source records or declares the actual time-varying role in --covariates."
+        }
+      }
+    },
+    "FREQUENCY_REQUIRED": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "Source history does not supply enough intervals to infer the required frequency.",
+      "protects": "The forecast calendar is not inferred from insufficient observations.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "entity": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "interval_count": {
+            "type": "integer"
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/preparation/covariates.py",
+      "retired": false,
+      "fix_variants": {
+        "rerun": {
+          "when": "condition at this site",
+          "requires_approval": false,
+          "fix": "Rerun data export-tsfm with the actual supported --frequency; no source edits or invented clock."
+        }
+      }
+    },
+    "SOURCE_TIMESTAMP_MISMATCH": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "More than one source observation occupies the same entity/time or measurement key without a resolved policy.",
+      "protects": "Each time/measurement key maps to one defensible reading.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "entity": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "column": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "rows_total": {
+            "type": "integer"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 20
+          },
+          "timestamp": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/preparation/covariates.py",
+      "retired": false,
+      "fix_variants": {
+        "choice": {
+          "when": "condition at this site",
+          "requires_approval": true,
+          "fix": "user resolves original duplicate observations, or explicitly selects --duplicate-policy on data temporal plan or data reshape plan where supported; composition itself does not deduplicate."
+        }
+      }
+    },
+    "TIMESTAMP_UNREADABLE": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "A source physical timestamp or calendar component cannot be read under the declared clock representation.",
+      "protects": "Every actual observation instant is read without guessing a timestamp or coercing calendar parts.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "check": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "part": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "row": {
+            "type": "integer"
+          },
+          "reading": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "column": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/preparation/covariates.py",
+      "retired": false,
+      "fix_variants": {
+        "repair_clock": {
+          "when": "unreadable source clock",
+          "requires_approval": true,
+          "fix": "obtain approval to repair source timestamps/date parts or amend their reading. Normalize with data compose using --date-parts and --timezone, or --timestamp-column with confirmed --timestamp-format/--epoch-unit; never invent dates."
+        }
+      }
+    },
+    "ENTITY_VALUE_MISSING": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "An entity/sample identifier is empty or missing.",
+      "protects": "Every observation remains on its actual source timeline or sample.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "column": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "row": {
+            "type": "integer"
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/preparation/covariates.py",
+      "retired": false,
+      "fix_variants": {
+        "recover": {
+          "when": "condition at this site",
+          "requires_approval": true,
+          "fix": "Obtain approval to repair the actual missing source identifier; rerun the original reader. Never invent an entity."
+        }
+      }
+    },
+    "COMPOSITION_HEADERS_MISMATCH": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "Composition inputs do not have identical ordered headers.",
+      "protects": "Concatenation does not silently align different measurement meanings or orders.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "columns_total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "maxItems": 20
+          },
+          "expected_columns_total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "expected_columns": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "maxItems": 20
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/preparation/composition.py",
+      "retired": false,
+      "fix_variants": {
+        "rerun": {
+          "when": "condition at this site",
+          "requires_approval": false,
+          "fix": "Rerun data compose with the intended existing CSV inputs having identical ordered headers; do not edit the CSVs."
+        }
+      }
+    },
+    "OUTPUT_ROLE_OCCUPIED": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "An output column name collides with an existing role or measurement name.",
+      "protects": "Derived output does not overwrite existing source roles or columns.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "column": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "role": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/preparation/composition.py",
+      "retired": false,
+      "fix_variants": {
+        "naming": {
+          "when": "condition at this site",
+          "requires_approval": false,
+          "fix": "choose a distinct output name with the appropriate composition or reshape flag without changing the underlying role."
+        }
+      }
+    },
+    "VALUE_READING_INVALID": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "The declaration of a measurement reading has unsupported keys, incompatible types or applies to a nonmeasurement column.",
+      "protects": "One explicit valid reading interprets each measurement, not the clock or identifier.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "column": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "field": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "allowed_total": {
+            "type": "integer"
+          },
+          "allowed": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "maxItems": 20
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/preparation/composition.py",
+      "retired": false,
+      "fix_variants": {
+        "recover": {
+          "when": "condition at this site",
+          "requires_approval": true,
+          "fix": "Obtain approval before changing the reading declaration file; pass the corrected --readings or --reading to the original command."
+        }
+      }
+    },
+    "SOURCE_PATH_UNSAFE": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "A user-selected source/result path is unsafe, linked, or fails the required file/directory kind.",
+      "protects": "Readers do not follow untrusted links or escape the declared input boundary.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "check": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/preparation/composition.py",
+      "retired": false,
+      "fix_variants": {
+        "rerun": {
+          "when": "condition at this site",
+          "requires_approval": false,
+          "fix": "Supply the intended regular file or verified result directory directly; do not follow or alter links."
+        }
+      }
+    },
+    "LOCAL_TIME_INVALID": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "A source timestamp is ambiguous, nonexistent or has inconsistent timezone awareness under the declared interpretation.",
+      "protects": "Each clock value maps to its actual physical instant, with a consistent source timezone interpretation.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "check": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "row": {
+            "type": "integer"
+          },
+          "column": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "timezone": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/preparation/composition.py",
+      "retired": false,
+      "fix_variants": {
+        "resolve_local_time": {
+          "when": "source local-time interpretation invalid",
+          "requires_approval": true,
+          "fix": "obtain actual offset-aware instants or approval to correct the source clock, then normalize with data compose. Never silently choose a fold, shift a gap or mix interpretations."
+        }
+      }
+    },
+    "MEASUREMENT_UNREADABLE": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "A measurement cell does not match its declared boolean/numeric/missing reading.",
+      "protects": "Invalid source cells are not silently converted into numbers or missing values.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "column": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "row": {
+            "type": "integer"
+          },
+          "reading": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/preparation/values.py",
+      "retired": false,
+      "fix_variants": {
+        "recover": {
+          "when": "condition at this site",
+          "requires_approval": true,
+          "fix": "Obtain approval to repair the source cell or amend its reading; record a confirmed --reading/--readings and rerun the reader. Do not invent missing values."
+        }
+      }
+    },
+    "UNIT_MISMATCH": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "Source records or explicit declarations contain incompatible units for the same measurement.",
+      "protects": "Values of different physical units are not silently combined.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "variable": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "units_total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "units": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "maxItems": 20
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/tabular/reshape_source.py",
+      "retired": false,
+      "fix_variants": {
+        "choice": {
+          "when": "condition at this site",
+          "requires_approval": true,
+          "fix": "user resolves source unit inconsistencies or approves a separately documented conversion before data reshape plan."
+        }
+      }
+    },
+    "VARIABLE_NAME_MISSING": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "A long-table measurement variable name is empty.",
+      "protects": "Each long-table reading maps to a named output measurement.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "column": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "row": {
+            "type": "integer"
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/tabular/reshape_source.py",
+      "retired": false,
+      "fix_variants": {
+        "recover": {
+          "when": "condition at this site",
+          "requires_approval": true,
+          "fix": "Obtain approval to restore the actual measurement variable name in the source; rerun data reshape plan."
+        }
+      }
+    },
+    "DECLARATION_INVALID": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "A supplied JSON declaration lacks the required object, supported schema or necessary role fields.",
+      "protects": "Declarations have an explicit supported structure before a reader uses them.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "path": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "expected_schema": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/temporal/sources.py",
+      "retired": false,
+      "fix_variants": {
+        "recover": {
+          "when": "condition at this site",
+          "requires_approval": true,
+          "fix": "Obtain approval to repair the supplied JSON declaration or obtain its original valid copy; rerun with that declaration."
+        }
+      }
+    },
+    "SOURCE_FILE_MISSING": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "A source file supplied to an unbound reader does not exist.",
+      "protects": "The reader uses the intended existing observations, not a fabricated replacement.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/contracts/validation.py",
+      "retired": false,
+      "fix_variants": {
+        "matching": {
+          "when": "condition at this site",
+          "requires_approval": false,
+          "fix": "Pass the intended existing source file to the original reader; do not fabricate or replace source observations."
+        }
+      }
+    },
+    "SOURCE_SELECTION_INVALID": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "An unbound reader request supplies no source or mutually incompatible source references.",
+      "protects": "A reader has exactly one explicit source identity.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "check": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/profiling/dataset.py",
+      "retired": false,
+      "fix_variants": {
+        "correct": {
+          "when": "condition at this site",
+          "requires_approval": false,
+          "fix": "Supply exactly one of the supported source references for the same reader request; do not change a bound record."
+        }
+      }
+    },
+    "TIMEZONE_INVALID": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "USAGE",
+      "definition": "The explicitly supplied timezone name is not a recognized IANA zone.",
+      "protects": "Naive source times are interpreted only in a supported actual timezone.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "option": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "timezone": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/cli/temporal.py",
+      "retired": false,
+      "fix_variants": {
+        "rerun": {
+          "when": "condition at this site",
+          "requires_approval": false,
+          "fix": "Rerun ai4ts-cli data compose with the valid IANA --timezone for the source."
+        }
+      }
     }
   }
 }

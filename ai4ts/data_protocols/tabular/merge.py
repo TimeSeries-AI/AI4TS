@@ -79,7 +79,9 @@ def _create(
     try:
         if not isinstance(sources, list) or len(sources) < 2:
             raise stated(
-                ValueError("Declare at least two wide sources"), "Supply 2 to 4 wide source entries in --sources."
+                ValueError("Declare at least two wide sources"),
+                "Obtain approval to correct --sources to contain 2–4 actual wide source entries.",
+                requires_approval=True,
             )
         enforce_limit(
             len(sources),
@@ -117,7 +119,8 @@ def _create(
         if any(not isinstance(s, dict) for s in sources):
             raise stated(
                 ValueError("Each source must be an object"),
-                "In --sources, supply an array of JSON objects under the sources key.",
+                "Obtain approval to correct --sources to an array of source objects under the sources key.",
+                requires_approval=True,
             )
         for source in request["sources"]:
             source["path"] = str(safe_path(source["path"]))
@@ -125,13 +128,16 @@ def _create(
         ids = [s.get("source_id") for s in sources]
         if len(set(ids)) != len(ids):
             raise stated(
-                ValueError("source_id values must be unique"), "Assign a distinct source_id to each entry in --sources."
+                ValueError("source_id values must be unique"),
+                "Obtain approval to correct repeated source_id declarations in --sources to distinct actual source identities.",
+                requires_approval=True,
             )
         primary = primary if primary is not None else ids[0]
         if primary not in ids:
             raise stated(
                 ValueError("Primary source must be declared"),
-                "Set --primary to a source_id in the --sources declaration.",
+                "Obtain approval to correct --primary to the intended source_id in --sources.",
+                requires_approval=True,
             )
         items = _inputs(sources, snapshots)
         main = next(s for s in items if s["source_id"] == primary)
@@ -187,15 +193,19 @@ def _create(
             ):
                 raise stated(
                     ValueError(f"Explicit metadata projection conflict in {sid}"),
-                    "Correct retain_columns and drop_columns in the named --sources entry so every metadata column has one decision.",
+                    "Obtain approval to correct retain_columns/drop_columns in --sources, assigning each metadata column one disposition.",
+                    requires_approval=True,
                 )
             if sid == primary:
                 retained = keep
             for feature in roles["feature_cols"]:
                 if feature in feature_sources:
-                    raise stated(
+                    raise refusal(
                         ValueError("Output feature names conflict; explicitly project variables"),
-                        "Select distinct source columns in roles.feature_cols in the --sources entries.",
+                        "COLUMN_ROLES_INVALID",
+                        variant="rerun",
+                        details={"check": "output_feature", "column": str(feature)[:128]},
+                        message="Projected source features have conflicting output names.",
                     )
                 feature_sources[feature] = sid
                 units[feature] = item["semantics"]["units"][feature] if item["semantics"] else "unknown"
@@ -214,7 +224,13 @@ def _create(
         structure = [main["roles"][k] for k in ("sample_id_col", "timestamp_col") if main["roles"][k]]
         columns = [*structure, *feature_sources, *retained]
         if len(set(columns)) != len(columns):
-            raise ValueError("Output feature/role/retained metadata names conflict")
+            raise refusal(
+                ValueError("Output feature/role/retained metadata names conflict"),
+                "OUTPUT_ROLE_OCCUPIED",
+                variant="naming",
+                details={"column": next(str(c)[:128] for c in columns if columns.count(c) > 1)},
+                message="An output column name conflicts with a retained role or feature.",
+            )
         keys = set(main["index"])
         if join == "outer":
             for item in items:

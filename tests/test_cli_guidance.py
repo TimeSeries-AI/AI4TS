@@ -147,7 +147,13 @@ def test_temporal_preparation_suggests_an_executable_plan_command(tmp_path):
     assert response["status"] == "error"
     assert response["diagnostics"][0]["reason"] == "TIME_GRID_PREPARATION_REQUIRED"
     assert response["data"]["status"] == "needs_preparation"
-    (step,) = response["diagnostics"][0]["fix_commands"]
+    from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
+
+    # The command is generated from the actual plan; the fixed recovery
+    # metadata must exactly match the registered variant.
+    diagnostic = dict(response["diagnostics"][0])
+    (step,) = diagnostic.pop("fix_commands")
+    assert_produced(diagnostic, REGISTRY, "TIME_GRID_PREPARATION_REQUIRED", "prepare")
     assert step["requires_approval"] is False and step["argv"][1:4] == ["data", "temporal", "plan"]
     command = step["argv"][1:]
     assert not Path(command[command.index("--output") + 1]).exists()
@@ -191,8 +197,8 @@ def test_diagnostics_deduplicate_warnings_on_stderr(capsys):
         (["data", "convert", "source.csv", "--format", "csv"], "Use --format npy for CSV/NPZ"),
         (["data", "convert", "source.csv", "--key", "x"], "Remove --key"),
         (["data", "convert", "source.csv", "--mode", "table", "--scaler", "standard"], "Omit --scaler"),
-        (["data", "convert", "source.npz", "--key", "unknown"], "Set --key to the intended array"),
-        (["data", "convert", "source.npz", "--key", "x", "--mode", "samples"], "use --mode table"),
+        (["data", "convert", "source.npz", "--key", "unknown"], "--key naming the actual array"),
+        (["data", "convert", "source.npz", "--key", "x", "--mode", "samples"], "--mode table for 2D"),
         (
             ["data", "plan", "--task", "imputation", "--result", "."],
             "Use a result from data compose or data temporal run or data reshape or data merge",

@@ -11,14 +11,14 @@ import numpy as np
 
 from ai4ts.data_protocols.metadata.semantic_identity import verified_result_identity
 
-from ..refusals import refusal, stated
+from ..refusals import refusal
 from .artifacts import ANALYSIS_RESULT_VERSIONS, SCHEMA, _validate, read_json, sha, write_json
 from .capabilities import CATALOG
 
 
 def _require(condition, message, fix=None):
     if not condition:
-        raise stated(ValueError(message), fix) if fix else ValueError(message)
+        raise ValueError(message)
 
 
 def _same(actual, expected, message):

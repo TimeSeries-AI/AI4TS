@@ -9,7 +9,7 @@ from shlex import quote
 
 import click
 
-from ..refusals import shown
+from ..refusals import refusal, shown
 from .derived_input import derived_result_option, resolve_temporal_handoff
 from .json_output import (
     OptionalJsonCommand,
@@ -50,7 +50,13 @@ def data_profile(input_path, temporal_result, task, sample_id, timestamp):
         from ai4ts.data_protocols.temporal.results import temporal_context
 
         if (input_path is None) == (temporal_result is None):
-            raise ValueError("Supply exactly one of --input and --result to identify the profiled source")
+            raise refusal(
+                click.UsageError("Supply exactly one of --input and --result to identify the profiled source"),
+                "COMPOSITION_OPTIONS_INVALID",
+                variant="source_selection",
+                details={"check": "source_count"},
+                message="The invocation does not identify exactly one source.",
+            )
         supplied = {key: name for key, name in (("sample_id_col", sample_id), ("timestamp_col", timestamp)) if name}
         context = None
         source = input_path

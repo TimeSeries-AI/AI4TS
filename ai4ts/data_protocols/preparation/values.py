@@ -7,6 +7,8 @@ import re
 
 import pandas as pd
 
+from ...refusals import refusal
+
 BOOLEAN_PAIRS = (("yes", "no"), ("true", "false"), ("y", "n"), ("t", "f"), ("on", "off"))
 # Simplest first: a reading that converts every cell like an earlier one adds no choice and is dropped.
 SEPARATED = ({"thousands": ",", "decimal": "."}, {"decimal": ","}, {"thousands": ".", "decimal": ","})
@@ -108,9 +110,21 @@ def _token(text):
 
 def validate(rule):
     if not isinstance(rule, dict) or not rule or set(rule) - RULE_KEYS:
-        raise ValueError(f"A value reading uses only {', '.join(sorted(RULE_KEYS))}; got {rule!r}")
+        raise refusal(
+            ValueError(f"A value reading uses only {', '.join(sorted(RULE_KEYS))}; got {rule!r}"),
+            "VALUE_READING_INVALID",
+            variant="recover",
+            details={"field": "reading", "allowed": sorted(RULE_KEYS), "allowed_total": len(RULE_KEYS)},
+            message="The measurement reading declaration is invalid.",
+        )
     if "boolean" in rule and set(rule) - {"boolean", "missing"}:
-        raise ValueError("A boolean reading cannot also declare number separators")
+        raise refusal(
+            ValueError("A boolean reading cannot also declare number separators"),
+            "VALUE_READING_INVALID",
+            variant="recover",
+            details={"field": "boolean"},
+            message="Boolean and numeric separator readings conflict.",
+        )
     return rule
 
 
@@ -123,14 +137,32 @@ def apply(cell, rule):
         for label, value in (("true", "1"), ("false", "0")):
             if text in rule["boolean"][label]:
                 return value
-        raise ValueError(f"{cell!r} is neither a declared true nor false value")
+        raise refusal(
+            ValueError(f"{cell!r} is neither a declared true nor false value"),
+            "MEASUREMENT_UNREADABLE",
+            variant="recover",
+            details={"reading": "boolean"},
+            message="The cell does not match the declared boolean reading.",
+        )
     if "thousands" in rule or "decimal" in rule:
         number = _number(text, rule.get("thousands"), rule.get("decimal", "."))
         if number is None:
-            raise ValueError(f"{cell!r} does not fit the declared number separators")
+            raise refusal(
+                ValueError(f"{cell!r} does not fit the declared number separators"),
+                "MEASUREMENT_UNREADABLE",
+                variant="recover",
+                details={"reading": "number_separators"},
+                message="The cell does not match the declared numeric separators.",
+            )
         return number
     if not _PLAIN.match(text):
-        raise ValueError(f"{cell!r} is neither a number nor a declared missing value")
+        raise refusal(
+            ValueError(f"{cell!r} is neither a number nor a declared missing value"),
+            "MEASUREMENT_UNREADABLE",
+            variant="recover",
+            details={"reading": "number_or_missing"},
+            message="The cell does not match the declared number or missing-value reading.",
+        )
     return text
 
 

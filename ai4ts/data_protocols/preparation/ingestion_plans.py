@@ -132,8 +132,12 @@ def _inspect_csv(
         for n, _ in enumerate(csv_records(reader, len(columns)), 1):
             enforce_limit(n * len(columns), MAX_SOURCE_CELLS, "CSV source", "cells", cell_remedy, budget="source_cells")
     if not n:
-        raise stated(
-            ValueError("CSV must contain data"), "Check that the --input CSV has observations after the header."
+        raise refusal(
+            ValueError("CSV must contain data"),
+            "CSV_ROWS_MISSING",
+            variant="rerun",
+            details={"row_count": 0},
+            message="The source has no observations.",
         )
     frame = pd.read_csv(path)
     facts = {"sha256": file_sha256(path), "bytes": size, "rows": n, "columns": columns}
@@ -453,10 +457,7 @@ def create_ingestion_plan(
                 details={"field": "sample_id"},
             )
         if task == "classification" and not roles["label_col"]:
-            raise stated(
-                ValueError("Classification requires a confirmed sample label"),
-                "Set --label to the source column containing one label per sample.",
-            )
+            raise ValueError("Classification requires a confirmed sample label")
         if task == "forecasting" and (
             roles["label_col"]
             or not targets
@@ -466,6 +467,7 @@ def create_ingestion_plan(
             raise stated(
                 ValueError("Forecast targets must be an ordered numeric feature subset, not a label"),
                 "Use --target_features with unique numeric columns from --features and omit --label.",
+                requires_approval=False,
             )
         if clustering_model not in ("VaDER", "CRLI"):
             raise ValueError("Unsupported clustering model")
@@ -473,6 +475,7 @@ def create_ingestion_plan(
             raise stated(
                 ValueError("anomaly_rate must be in (0,1)"),
                 "Use --anomaly_rate with a confirmed rate strictly between 0 and 1.",
+                requires_approval=False,
             )
         sampling = _sampling(source, roles)
         split = (

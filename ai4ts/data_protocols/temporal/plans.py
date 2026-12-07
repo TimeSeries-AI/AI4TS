@@ -188,6 +188,7 @@ def create_temporal_plan(
             raise stated(
                 ValueError("Unsupported duplicate policy"),
                 "Use --duplicate-policy error, keep-first or keep-last according to the confirmed duplicate policy.",
+                requires_approval=False,
             )
         source, roles, observed, times = _source(csv_path, roles, timezone)
         if observed["sha256"] != facts["sha256"]:
@@ -206,12 +207,14 @@ def create_temporal_plan(
             raise stated(
                 ValueError("normalize does not accept frequency or reducers"),
                 "Remove --frequency and --reducers for --mode normalize.",
+                requires_approval=False,
             )
         anchor = pd.Timestamp("1970-01-01T00:00:00Z") if origin == "epoch" else pd.Timestamp(origin)
         if anchor.tzinfo is None or pd.isna(anchor):
             raise stated(
                 ValueError("origin must be epoch or an explicit timezone-aware instant"),
                 "Set --origin to epoch or an explicit offset-aware timestamp.",
+                requires_approval=False,
             )
         anchor = int(anchor.tz_convert("UTC").as_unit("ns").value)
         if mode == "aggregate" and reducers is None:
@@ -228,12 +231,14 @@ def create_temporal_plan(
         ):
             raise stated(
                 ValueError("reducers must name every selected feature with mean, sum or last"),
-                "Correct --reducers to include one mean, sum or last entry for every --features column.",
+                "Rerun with one supported mean, sum or last --reducers entry per --features column.",
+                requires_approval=False,
             )
         if mode != "aggregate" and reducers:
             raise stated(
                 ValueError("reducers require aggregate mode"),
-                "Remove --reducers for regularization or choose the aggregate mode only if aggregation is intended.",
+                "Remove --reducers for --mode regularize.",
+                requires_approval=False,
             )
         dropped = drop_columns or []
         special = [roles[k] for k in ROLES if k != "feature_cols" and roles[k] is not None]
@@ -245,7 +250,8 @@ def create_temporal_plan(
         ):
             raise stated(
                 ValueError("drop_columns may only explicitly exclude non-role metadata"),
-                "Use --drop-columns only for explicitly excluded non-role metadata, or remove the flag.",
+                "Remove role columns from --drop-columns; retain the declared role mapping.",
+                requires_approval=False,
             )
         output_columns = [c for c in source.columns if c not in dropped]
         metadata = [c for c in source.columns if c not in special + roles["feature_cols"] + dropped]
@@ -265,9 +271,12 @@ def create_temporal_plan(
             for row in ordered:
                 by_time.setdefault(times[row], []).append(row)
             if duplicate_policy == "error" and any(len(rows) > 1 for rows in by_time.values()):
-                raise stated(
+                raise refusal(
                     ValueError(f"Duplicate physical timestamps in entity {entity!r}; declare a duplicate policy"),
-                    "Inspect this entity's rows and use --duplicate-policy keep-first or keep-last only after confirming which reading to keep.",
+                    "SOURCE_TIMESTAMP_MISMATCH",
+                    variant="choice",
+                    details={"entity": str(entity)[:128]},
+                    message="The entity has duplicate physical instants.",
                 )
             retained = [rows[-1] if duplicate_policy == "keep-last" else rows[0] for rows in by_time.values()]
             discarded = [
@@ -285,9 +294,12 @@ def create_temporal_plan(
                 )
             low, high = times[retained[0]], times[retained[-1]]
             if mode == "regularize" and any((times[i] - anchor) % step for i in retained):
-                raise stated(
+                raise refusal(
                     ValueError("Observation is off the declared grid; no rounding or snapping performed"),
-                    "Check --frequency and --origin against the original timestamp values before confirming the grid.",
+                    "CLOCK_CADENCE_MISMATCH",
+                    variant="choice",
+                    details={"check": "off_grid", "entity": str(entity)[:128]},
+                    message="An observation is outside the declared grid.",
                 )
             first = low if mode == "regularize" else anchor + ((low - anchor) // step) * step if step else low
             last = high if mode == "regularize" else anchor + ((high - anchor) // step) * step if step else high

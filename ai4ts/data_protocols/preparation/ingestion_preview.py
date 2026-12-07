@@ -11,7 +11,6 @@ import math
 
 from ai4ts.refusals import refusal
 
-from ...refusals import stated
 from ..contracts.limits import (
     MAX_WINDOW_CELLS,
     SEPARATE_ENTITIES,
@@ -117,9 +116,12 @@ def _preview(source, roles, task, parameters, split, temporal_result=None):
             if len(group) < minimum:
                 raise ValueError(f"Entity {sid!r} {role} too short: need at least {minimum} rows")
             if task in INDEPENDENT and len(group) > length:
-                raise stated(
+                raise refusal(
                     ValueError("Sample exceeds training window; truncation is forbidden"),
-                    "If the window size was explicit, increase --window_size to cover the entire longest sample without truncation.",
+                    "CONTEXT_LENGTH_INVALID",
+                    variant="rerun",
+                    details={"field": "window_size", "actual": length, "minimum": len(group)},
+                    message="The context would truncate a complete sample.",
                 )
             position = original.index.get_loc(group.index[0]) if phase == "aligned" else 0
             spans.append((len(group), position))

@@ -7,12 +7,13 @@ Input data validation utilities for the TimeSeries AI data protocol.
 
 from __future__ import annotations
 
+import errno
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from ...refusals import stated
+from ...refusals import refusal, stated
 from ..tabular.array_operations import ensure_sample_id, ensure_timestamp, get_feature_type, separate_features
 from .constants import COL_NAME_SAMPLE_ID, COL_NAME_TIMESTAMP, RESERVED_COLUMNS
 from .enums import ColumnRole
@@ -46,24 +47,75 @@ def validate_csv_file(path: str | Path) -> pd.DataFrame:
     """
     path = Path(path)
     if not path.exists():
-        raise ValidationError(f"File not found: {path}")
+        raise refusal(
+            ValidationError(f"File not found: {path}"),
+            "SOURCE_FILE_MISSING",
+            variant="matching",
+            details={"path": path.name[:128]},
+            message="The selected source file does not exist.",
+        )
     if path.suffix.lower() not in (".csv",):
-        raise stated(ValidationError(f"Unsupported file extension: {path.suffix}"), "Pass a .csv file.")
+        raise refusal(
+            ValidationError(f"Unsupported file extension: {path.suffix}"),
+            "SOURCE_FORMAT_UNSUPPORTED",
+            variant="rerun",
+            details={"format": path.suffix[:128], "expected_format": ".csv"},
+            message="The input file extension is unsupported.",
+        )
 
     try:
         df = pd.read_csv(path)
     except Exception as e:  # noqa: BLE001 - report any CSV parse failure as a validation error
-        raise stated(
-            ValidationError(f"Failed to parse CSV file: {e}"),
-            "Check the reported CSV location, delimiter, quoting and encoding.",
-        )
+        error = ValidationError(f"Failed to parse CSV file: {e}")
+        if isinstance(e, OSError) and not isinstance(e, (FileNotFoundError, IsADirectoryError)):
+            # A filesystem access failure is not evidence of malformed CSV.
+            # stat() may itself be denied; PermissionError is positive evidence
+            # of an access problem without requiring another successful stat().
+            exists = isinstance(e, PermissionError)
+            if not exists:
+                try:
+                    exists = path.is_file()
+                except OSError:
+                    pass
+            if exists:
+                details = {"path": path.name}
+                if name := errno.errorcode.get(e.errno):
+                    details["error"] = name
+                raise refusal(
+                    error,
+                    "FILE_INACCESSIBLE",
+                    variant="restore_access",
+                    details=details,
+                    message="The existing file cannot be opened or read.",
+                )
+        if isinstance(e, (pd.errors.ParserError, pd.errors.EmptyDataError, UnicodeError)):
+            raise refusal(
+                error,
+                "CSV_UNREADABLE",
+                variant="repair_csv",
+                details={"check": "parse"},
+                message="The supplied CSV cannot be parsed.",
+            )
+        # Preserve the existing behavior for other exceptions, including a
+        # vanished file or directory; they are not evidence of access failure.
+        raise stated(error, "Check the reported CSV location, delimiter, quoting and encoding.")
 
     if df.empty:
-        raise stated(
-            ValidationError("CSV file contains no data rows."), "Check that the CSV has observations after the header."
+        raise refusal(
+            ValidationError("CSV file contains no data rows."),
+            "CSV_ROWS_MISSING",
+            variant="rerun",
+            details={"row_count": 0},
+            message="The CSV has no observation rows.",
         )
     if len(df.columns) < 1:
-        raise stated(ValidationError("CSV file must have at least one column."), "Check the CSV header and delimiter.")
+        raise refusal(
+            ValidationError("CSV file must have at least one column."),
+            "CSV_UNREADABLE",
+            variant="repair_csv",
+            details={"check": "header"},
+            message="The CSV has no columns.",
+        )
 
     return df
 
@@ -102,39 +154,81 @@ def validate_numpy_array(
         If array shape is invalid or data is empty.
     """
     if arr.ndim not in (2, 3):
-        raise ValidationError(
-            f"Expected 2D (timesteps, features) or 3D (samples, timesteps, features) array, "
-            f"got {arr.ndim}D with shape {arr.shape}."
+        raise refusal(
+            ValidationError(
+                f"Expected 2D (timesteps, features) or 3D (samples, timesteps, features) array, "
+                f"got {arr.ndim}D with shape {arr.shape}."
+            ),
+            "ARRAY_SHAPE_INVALID",
+            variant="rerun",
+            details={"shape": list(arr.shape)[:20], "shape_total": arr.ndim},
+            message="The array rank is unsupported.",
         )
 
     # Check for non-NaN numeric content (NaN itself is numeric/float)
     if not np.issubdtype(arr.dtype, np.number):
-        raise ValidationError(f"Array must be numeric, got dtype {arr.dtype}.")
+        raise refusal(
+            ValidationError(f"Array must be numeric, got dtype {arr.dtype}."),
+            "ARRAY_VALUES_INVALID",
+            variant="recover",
+            details={"check": "dtype", "dtype": str(arr.dtype)[:128]},
+            message="The array dtype is not numeric.",
+        )
 
     if arr.ndim == 2:
         if arr.shape[0] == 0 or arr.shape[1] == 0:
-            raise ValidationError(f"Array must not be empty, got shape {arr.shape}.")
+            raise refusal(
+                ValidationError(f"Array must not be empty, got shape {arr.shape}."),
+                "ARRAY_SHAPE_INVALID",
+                variant="rerun",
+                details={"shape": list(arr.shape), "shape_total": arr.ndim, "expected_rank": 2},
+                message="The array is empty.",
+            )
 
         n_features = arr.shape[1]
         if feature_names is None:
             feature_names = [f"feat_{i}" for i in range(n_features)]
         elif len(feature_names) != n_features:
-            raise ValidationError(f"feature_names length ({len(feature_names)}) != array columns ({n_features}).")
+            raise refusal(
+                ValidationError(f"feature_names length ({len(feature_names)}) != array columns ({n_features})."),
+                "ARRAY_LABEL_COUNT_MISMATCH",
+                variant="rerun",
+                details={"axis": "features", "expected": n_features, "actual": len(feature_names)},
+                message="The feature name count differs from the array width.",
+            )
         df = pd.DataFrame(arr, columns=feature_names)
         return df, feature_names
 
     # 3D array: (n_samples, timesteps, features)
     n_samples, n_timesteps, n_features = arr.shape
     if n_samples == 0 or n_timesteps == 0 or n_features == 0:
-        raise ValidationError(f"Array must not be empty, got shape {arr.shape}.")
+        raise refusal(
+            ValidationError(f"Array must not be empty, got shape {arr.shape}."),
+            "ARRAY_SHAPE_INVALID",
+            variant="rerun",
+            details={"shape": list(arr.shape), "shape_total": arr.ndim, "expected_rank": 3},
+            message="The array is empty.",
+        )
 
     if feature_names is None:
         feature_names = [f"feat_{i}" for i in range(n_features)]
     elif len(feature_names) != n_features:
-        raise ValidationError(f"feature_names length ({len(feature_names)}) != array features ({n_features}).")
+        raise refusal(
+            ValidationError(f"feature_names length ({len(feature_names)}) != array features ({n_features})."),
+            "ARRAY_LABEL_COUNT_MISMATCH",
+            variant="rerun",
+            details={"axis": "features", "expected": n_features, "actual": len(feature_names)},
+            message="The feature name count differs from the array width.",
+        )
 
     if sample_ids is not None and len(sample_ids) != n_samples:
-        raise ValidationError(f"sample_ids length ({len(sample_ids)}) != number of samples ({n_samples}).")
+        raise refusal(
+            ValidationError(f"sample_ids length ({len(sample_ids)}) != number of samples ({n_samples})."),
+            "ARRAY_LABEL_COUNT_MISMATCH",
+            variant="rerun",
+            details={"axis": "samples", "expected": n_samples, "actual": len(sample_ids)},
+            message="The sample identifier count differs from the array size.",
+        )
 
     frames = []
     for i in range(n_samples):
@@ -174,7 +268,13 @@ def validate_dataframe(
         If data fails structural validation.
     """
     if df.empty:
-        raise ValidationError("DataFrame is empty.")
+        raise refusal(
+            ValidationError("DataFrame is empty."),
+            "CSV_ROWS_MISSING",
+            variant="rerun",
+            details={"row_count": 0},
+            message="The table has no observation rows.",
+        )
 
     # Ensure required columns exist (auto-add if missing)
     df = ensure_sample_id(df)
@@ -184,9 +284,12 @@ def validate_dataframe(
     numeric_feats, string_feats, int_feats, claf_targets = separate_features(df)
 
     if len(numeric_feats) == 0:
-        raise stated(
+        raise refusal(
             ValidationError("No numeric feature columns found. At least one is required."),
-            "Check the CSV values and include at least one numeric measurement column.",
+            "SOURCE_COLUMNS_MISSING",
+            variant="select_columns",
+            details={"check": "no_numeric_feature"},
+            message="The table has no numeric measurement column.",
         )
 
     # Build column descriptors
@@ -243,12 +346,15 @@ def validate_dataframe(
         if n_samples > 1:
             max_len = max(n_timesteps_per_sample)
             if max_len > config.ts_context_len:
-                raise stated(
+                raise refusal(
                     ValidationError(
                         f"Sample with {max_len} timesteps exceeds ts_context_len={config.ts_context_len}. "
                         "For multi-sample datasets, each sample must fit within the context window."
                     ),
-                    "Set --context-len to at least the stated sample length for --mode samples.",
+                    "CONTEXT_LENGTH_INVALID",
+                    variant="rerun",
+                    details={"field": "ts_context_len", "actual": config.ts_context_len, "minimum": max_len},
+                    message="The sample length exceeds the context window.",
                 )
 
     return TimeSeriesMetadata(
@@ -295,15 +401,33 @@ def validate_processing_config(
         If config is incompatible with the data.
     """
     if config.ts_context_len < 2:
-        raise stated(ValidationError("ts_context_len must be >= 2."), "Set --context-len to an integer of at least 2.")
+        raise refusal(
+            ValidationError("ts_context_len must be >= 2."),
+            "CONTEXT_LENGTH_INVALID",
+            variant="rerun",
+            details={"field": "ts_context_len", "actual": config.ts_context_len, "minimum": 2},
+            message="The context length is below the supported minimum.",
+        )
 
     if config.forecasting_horizon < 1:
-        raise ValidationError("forecasting_horizon must be >= 1.")
+        raise refusal(
+            ValidationError("forecasting_horizon must be >= 1."),
+            "CONTEXT_LENGTH_INVALID",
+            variant="rerun",
+            details={"field": "forecasting_horizon", "actual": config.forecasting_horizon, "minimum": 1},
+            message="The forecasting horizon is below the supported minimum.",
+        )
 
     # Check forecasting features exist
     if config.forecasting_features is not None:
         unknown = set(config.forecasting_features) - set(metadata.numeric_feature_names)
         if unknown:
-            raise ValidationError(f"Unknown forecasting features: {unknown}")
+            raise refusal(
+                ValidationError(f"Unknown forecasting features: {unknown}"),
+                "SOURCE_COLUMNS_MISSING",
+                variant="select_columns",
+                details={"check": "column_absent", "role": "forecasting_features"},
+                message="Declared forecasting features are absent.",
+            )
 
     return config

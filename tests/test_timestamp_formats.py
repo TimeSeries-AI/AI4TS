@@ -91,7 +91,11 @@ def test_compose_records_and_replays_the_declared_reading(tmp_path):
     )
     assert wrong["status"] == "error" and "does not fit" in wrong["diagnostics"][0]["message"]
     undeclared = _run(*compose, "--input", slash, "--timezone", "UTC", "--output", tmp_path / "undeclared")
-    assert "--timestamp-format" in undeclared["diagnostics"][0]["message"]
+    diagnostic = undeclared["diagnostics"][0]
+    assert diagnostic["reason"] == "TIMESTAMP_UNREADABLE"
+    assert diagnostic["details"]["column"] == "clock"
+    assert "--timestamp-format" in diagnostic["fix"]
+    assert diagnostic["requires_approval"] is True
 
 
 @pytest.mark.parametrize(

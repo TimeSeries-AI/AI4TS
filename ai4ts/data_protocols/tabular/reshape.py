@@ -129,7 +129,13 @@ def create_reshape_plan(
     )
     try:
         if Path(csv_path).is_symlink():
-            raise ValueError("Source symlinks are unsupported")
+            raise refusal(
+                ValueError("Source symlinks are unsupported"),
+                "SOURCE_PATH_UNSAFE",
+                variant="rerun",
+                details={"path": Path(csv_path).name, "check": "symlink"},
+                message="The selected source is a symbolic link.",
+            )
         initial = inspect_csv(csv_path, _legacy=True)
         plan["source"] = initial
         prior = declaration(confirmed_plan) if confirmed_plan is not None else None
@@ -139,6 +145,7 @@ def create_reshape_plan(
                 raise stated(
                     ValueError("Invalid confirmed reshape plan"),
                     "Pass a verified reshape plan.json from this source to --confirmed-plan.",
+                    requires_approval=False,
                 )
             if prior.get("source", {}).get("sha256") != file_sha256(csv_path):
                 raise refusal(
@@ -173,6 +180,7 @@ def create_reshape_plan(
             raise stated(
                 ValueError("Unsupported duplicate policy"),
                 "Use --duplicate-policy error, keep-first or keep-last according to the confirmed duplicate policy.",
+                requires_approval=False,
             )
         source, roles, facts, times = _read_long(csv_path, roles, timezone)
         if initial != facts:
@@ -200,16 +208,21 @@ def create_reshape_plan(
             raise stated(
                 ValueError("Select distinct nonempty variable names"),
                 "Use one --feature for each distinct nonempty variable.",
+                requires_approval=False,
             )
         if not set(variables).issubset(set(source[roles["variable_col"]])):
-            raise stated(
+            raise refusal(
                 ValueError("Selected variables are absent from the source"),
-                "Use --feature values from the source's --variable column.",
+                "SOURCE_COLUMNS_MISSING",
+                variant="select_columns",
+                details={"check": "column_absent", "role": "variable"},
+                message="Selected measurement variables are absent.",
             )
         if not isinstance(drops, list) or len(set(drops)) != len(drops):
             raise stated(
                 ValueError("drop_columns must be a list of unique source columns"),
                 "Repeat --drop-column once per unique source column to be excluded.",
+                requires_approval=False,
             )
         structural = {roles[k] for k in ("variable_col", "value_col", "unit_col") if roles[k]}
         special = {value for value in roles.values() if value}
@@ -217,6 +230,7 @@ def create_reshape_plan(
             raise stated(
                 ValueError("Only non-role metadata columns can be explicitly dropped"),
                 "Remove role names from --drop-column.",
+                requires_approval=False,
             )
         metadata = [
             c
@@ -226,14 +240,26 @@ def create_reshape_plan(
         prefix = [roles[k] for k in ("sample_id_col", "timestamp_col") if roles[k]]
         columns = prefix + variables + metadata
         if len(set(columns)) != len(columns):
-            raise ValueError("Variable names conflict with output role or metadata headers")
+            raise refusal(
+                ValueError("Variable names conflict with output role or metadata headers"),
+                "OUTPUT_ROLE_OCCUPIED",
+                variant="naming",
+                details={"column": next(str(c)[:128] for c in columns if columns.count(c) > 1)},
+                message="A variable name conflicts with an output role or metadata column.",
+            )
         selected = source[roles["variable_col"]].isin(variables)
         numeric = pd.to_numeric(source.loc[selected, roles["value_col"]].replace("", np.nan), errors="raise").astype(
             float
         )
         raw = source.loc[selected, roles["value_col"]]
         if np.isinf(numeric).any() or (numeric.isna() & raw.ne("")).any():
-            raise ValueError("Nonempty readings must be finite numbers")
+            raise refusal(
+                ValueError("Nonempty readings must be finite numbers"),
+                "ARRAY_VALUES_INVALID",
+                variant="recover",
+                details={"check": "finite", "column": roles["value_col"][:128]},
+                message="A nonempty measurement is not a finite number.",
+            )
         entities, keys, excluded = {}, {}, []
         chosen_names = set(variables)
         for index in source.index:
@@ -273,9 +299,17 @@ def create_reshape_plan(
             measurements, retained = {}, []
             for variable, indexes in keys[key].items():
                 if len(indexes) > 1 and policy == "error":
-                    raise stated(
+                    raise refusal(
                         ValueError(f"Duplicate measurement key: {entity}/{variable}"),
-                        "Check the cited entity and variable. Use --duplicate-policy keep-first or keep-last only if the retained reading is confirmed.",
+                        "SOURCE_TIMESTAMP_MISMATCH",
+                        variant="choice",
+                        details={
+                            "entity": str(entity)[:128],
+                            "column": str(variable)[:128],
+                            "rows": [int(i) for i in indexes[:20]],
+                            "rows_total": len(indexes),
+                        },
+                        message="The source has duplicate measurement keys.",
                     )
                 chosen = indexes[-1] if policy == "keep-last" else indexes[0]
                 measurements[variable] = {"source_rows": indexes, "selected_row": chosen}
@@ -292,7 +326,8 @@ def create_reshape_plan(
                 if len(labels) != 1:
                     raise stated(
                         ValueError(f"Conflicting metadata or label {column}; explicitly drop non-role metadata"),
-                        "Resolve conflicting source values. Use --drop-column only if the cited column is confirmed non-role metadata.",
+                        "Obtain approval to resolve conflicting metadata/label readings; use --drop-column only for approved non-role metadata.",
+                        requires_approval=True,
                     )
                 values[column] = next(iter(labels))
             rows.append({"entity": entity, "time_ns": key[1], "measurements": measurements, "metadata": values})

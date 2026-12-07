@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from ...refusals import stated
+from ...refusals import refusal
 from .registry import WindowEntry, WindowRegistry
 
 # Samples with uniform length at or below this threshold skip sliding windows
@@ -85,15 +85,32 @@ def _determine_strategy(
     if is_classification:
         # Classification: pad to max_len, never window
         if requested_window_size is not None and requested_window_size < max_len:
-            raise stated(
+            raise refusal(
                 ValueError("Classification window cannot truncate samples"),
-                "Choose --window_size at least as long as the longest input sample.",
+                "CONTEXT_LENGTH_INVALID",
+                variant="rerun",
+                details={
+                    "field": "window_size",
+                    "minimum": max_len,
+                    **({"actual": requested_window_size} if type(requested_window_size) is int else {}),
+                },
+                message="The context would truncate a complete sample.",
             )
         return "pad_only", requested_window_size or max_len
 
     if requested_window_size is not None:
         if not isinstance(requested_window_size, int) or requested_window_size < 1:
-            raise stated(ValueError("Window size must be a positive integer"), "Use a positive integer --window_size.")
+            raise refusal(
+                ValueError("Window size must be a positive integer"),
+                "CONTEXT_LENGTH_INVALID",
+                variant="rerun",
+                details={
+                    "field": "window_size",
+                    "minimum": 1,
+                    **({"actual": requested_window_size} if type(requested_window_size) is int else {}),
+                },
+                message="The window declaration is not a positive integer.",
+            )
         return ("direct" if max_len <= requested_window_size else "sliding_window"), requested_window_size
 
     # Auto-determine

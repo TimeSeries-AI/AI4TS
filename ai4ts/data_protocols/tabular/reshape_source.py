@@ -12,7 +12,6 @@ import pandas as pd
 
 from ai4ts.refusals import refusal
 
-from ...refusals import stated
 from ..metadata.feature_semantics import prepare_feature_semantics
 from ..preparation.ingestion_plans import inspect_csv
 from ..preparation.registry import file_sha256
@@ -24,7 +23,13 @@ ROLES = ("sample_id_col", "timestamp_col", "variable_col", "value_col", "unit_co
 def _read_long(path, roles, timezone):
     path = Path(path)
     if path.is_symlink():
-        raise ValueError("Source symlinks are unsupported")
+        raise refusal(
+            ValueError("Source symlinks are unsupported"),
+            "SOURCE_PATH_UNSAFE",
+            variant="rerun",
+            details={"path": path.name[:128], "check": "symlink"},
+            message="The selected source is a symbolic link.",
+        )
     facts = inspect_csv(path, _legacy=True)
     if not isinstance(roles, dict):
         raise Clarification(
@@ -34,7 +39,13 @@ def _read_long(path, roles, timezone):
             details={"layout": "long"},
         )
     if set(roles) - set(ROLES):
-        raise ValueError("Unsupported long-table roles")
+        raise refusal(
+            ValueError("Unsupported long-table roles"),
+            "COLUMN_ROLES_INVALID",
+            variant="rerun",
+            details={"check": "long_table_roles"},
+            message="The long-table role declaration is unsupported.",
+        )
     roles = {key: copy.deepcopy(roles.get(key)) for key in ROLES}
     if any(not roles[key] for key in ("timestamp_col", "variable_col", "value_col")):
         raise Clarification(
@@ -45,20 +56,38 @@ def _read_long(path, roles, timezone):
         )
     columns = [value for value in roles.values() if value is not None]
     if any(not isinstance(c, str) for c in columns) or len(set(columns)) != len(columns):
-        raise stated(
+        raise refusal(
             ValueError("Role columns must be distinct strings"),
-            "Use different source columns for --timestamp, --variable, --value and any other role flags.",
+            "COLUMN_ROLES_INVALID",
+            variant="rerun",
+            details={"check": "role_names"},
+            message="The long-table role names overlap or are invalid.",
         )
     if not set(columns).issubset(facts["columns"]):
-        raise stated(
+        raise refusal(
             ValueError("Role names must be source columns"),
-            "Check --timestamp, --variable, --value and any other declared role against the CSV header.",
+            "SOURCE_COLUMNS_MISSING",
+            variant="select_columns",
+            details={"check": "column_absent", "role": "long_table"},
+            message="Required long-table role columns are absent.",
         )
     source = pd.read_csv(path, dtype=str, keep_default_na=False, encoding="utf-8-sig")
     if roles["sample_id_col"] and source[roles["sample_id_col"]].str.strip().eq("").any():
-        raise ValueError("Entity identifiers cannot be empty")
+        raise refusal(
+            ValueError("Entity identifiers cannot be empty"),
+            "ENTITY_VALUE_MISSING",
+            variant="recover",
+            details={"column": roles["sample_id_col"][:128]},
+            message="A source entity identifier is empty.",
+        )
     if source[roles["variable_col"]].str.strip().eq("").any():
-        raise ValueError("Measurement variable names cannot be empty")
+        raise refusal(
+            ValueError("Measurement variable names cannot be empty"),
+            "VARIABLE_NAME_MISSING",
+            variant="recover",
+            details={"column": roles["variable_col"][:128]},
+            message="A measurement variable name is empty.",
+        )
     times = _timestamps(source[roles["timestamp_col"]], timezone)
     if file_sha256(path) != facts["sha256"]:
         raise refusal(
@@ -79,11 +108,31 @@ def _units(source, roles, rows, variables, supplied, source_sha):
         labels = [source.at[index, roles["unit_col"]] for index in selected] if roles["unit_col"] else []
         known = set(labels) - {""}
         if len(known) > 1:
-            raise ValueError(f"Conflicting source units for {variable}")
+            raise refusal(
+                ValueError(f"Conflicting source units for {variable}"),
+                "UNIT_MISMATCH",
+                variant="choice",
+                details={
+                    "variable": str(variable)[:128],
+                    "units": [str(v)[:64] for v in sorted(known)[:5]],
+                    "units_total": len(known),
+                },
+                message="Source records disagree on the measurement unit.",
+            )
         value = next(iter(known), "unknown")
         explicit = declared["units"][variable] if declared else "unknown"
         if known and explicit not in ("unknown", value):
-            raise ValueError(f"Explicit unit conflicts with source unit for {variable}")
+            raise refusal(
+                ValueError(f"Explicit unit conflicts with source unit for {variable}"),
+                "UNIT_MISMATCH",
+                variant="choice",
+                details={
+                    "variable": str(variable)[:128],
+                    "units": [str(value)[:64], str(explicit)[:64]],
+                    "units_total": 2,
+                },
+                message="The explicit unit conflicts with source records.",
+            )
         if known and "" in labels and explicit != value:
             raise Clarification(
                 f"Confirm blank-unit records for {variable}; other records declare {value}",

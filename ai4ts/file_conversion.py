@@ -1,4 +1,4 @@
-from .refusals import stated
+from .refusals import refusal
 
 """File-format conversion dispatch with lazy numerical dependencies."""
 
@@ -29,22 +29,40 @@ def convert_file(source, out_path, fmt, *, mode, key, context_len, scaler, missi
 
         table = pd.read_csv(source)
         if any(name in RESERVED_COLUMNS or CLAF_TARGET_SYMBOL in name for name in table.columns):
-            raise stated(
+            raise refusal(
                 ValueError("Table mode requires feature columns only. Remove role columns or use samples mode."),
-                "Use --mode samples to preserve CSV role columns.",
+                "TABLE_ROLE_COLUMNS_UNSUPPORTED",
+                variant="layout",
+                details={
+                    "columns": [str(n)[:64] for n in table.columns if n in RESERVED_COLUMNS or CLAF_TARGET_SYMBOL in n][
+                        :20
+                    ],
+                    "columns_total": sum(n in RESERVED_COLUMNS or CLAF_TARGET_SYMBOL in n for n in table.columns),
+                },
+                message="Table mode cannot preserve the source role columns.",
             )
         array = table.to_numpy()
         if array.dtype.kind not in "biuf":
-            raise stated(
+            raise refusal(
                 ValueError("Table mode requires numeric CSV columns."),
-                "Use --mode table with a numeric feature-only CSV.",
+                "ARRAY_VALUES_INVALID",
+                variant="recover",
+                details={"check": "dtype", "dtype": str(array.dtype)[:128]},
+                message="Table mode requires numeric columns.",
             )
     elif ext == ".npz":
         with np.load(source, allow_pickle=False) as archive:
             if key not in archive.files:
-                raise stated(
+                raise refusal(
                     ValueError(f"Array key {key!r} not found in NPZ. Available keys: {', '.join(archive.files)}"),
-                    "Set --key to the intended array from the listed keys.",
+                    "ARRAY_KEY_MISSING",
+                    variant="rerun",
+                    details={
+                        "key": str(key)[:128],
+                        "candidates": [str(n)[:48] for n in archive.files[:5]],
+                        "candidates_total": len(archive.files),
+                    },
+                    message="The requested array key is absent from the NPZ.",
                 )
             array = archive[key]
     else:
@@ -52,11 +70,12 @@ def convert_file(source, out_path, fmt, *, mode, key, context_len, scaler, missi
 
     expected_rank = {"table": 2, "samples": 3}.get(mode)
     if expected_rank is not None and array.ndim != expected_rank:
-        raise stated(
+        raise refusal(
             ValueError(f"{mode} mode requires {expected_rank} dimensions, got {array.ndim}."),
-            "For a 3D samples array, use --mode samples, or supply a 2D table."
-            if expected_rank == 2
-            else "For a 2D table, use --mode table, or supply a 3D sample array.",
+            "ARRAY_SHAPE_INVALID",
+            variant="rerun",
+            details={"shape": list(array.shape)[:20], "shape_total": array.ndim, "expected_rank": expected_rank},
+            message="The array rank differs from the requested layout.",
         )
 
     if fmt == "npy":
@@ -73,9 +92,12 @@ def convert_file(source, out_path, fmt, *, mode, key, context_len, scaler, missi
                 array, strip_anchors=False, strip_padding=False, inverse_scale=False
             )
         else:
-            raise stated(
+            raise refusal(
                 ValueError(f"Unsupported array shape {array.shape}."),
-                "Use an array shaped [steps, features] or [samples, steps, features] for --format csv.",
+                "SOURCE_FORMAT_UNSUPPORTED",
+                variant="rerun",
+                details={"ndim": array.ndim, "expected_format": "csv"},
+                message="The array rank is unsupported for CSV output.",
             )
         frame.to_csv(out_path, index=False)
     return array.shape

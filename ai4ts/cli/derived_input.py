@@ -75,7 +75,8 @@ def resolve_input(input_path, **results):
     if not derived.is_file():
         raise stated(
             click.UsageError(f"{option} has no derived CSV at {derived}. Supply a completed result directory"),
-            "Pass the directory containing both result.json and data.csv to the same result flag.",
+            "Supply the complete verified result directory to the original result option; never treat its derived CSV as raw.",
+            requires_approval=False,
         )
     return str(derived)
 

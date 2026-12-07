@@ -7,18 +7,27 @@ from __future__ import annotations
 
 import csv
 
-from ...refusals import stated
+from ...refusals import refusal
 
 
 def csv_header(reader):
     try:
         columns = next(reader, [])
     except csv.Error as error:
-        raise ValueError(f"Invalid CSV: {error}") from error
+        raise refusal(
+            ValueError(f"Invalid CSV: {error}"),
+            "CSV_UNREADABLE",
+            variant="repair_csv",
+            details={"check": "parse"},
+            message="The CSV header cannot be parsed.",
+        ) from error
     if not columns or any(not c.strip() for c in columns) or len(set(columns)) != len(columns):
-        raise stated(
+        raise refusal(
             ValueError("CSV must have unique nonempty columns"),
-            "Inspect the CSV header for empty or repeated column names.",
+            "CSV_UNREADABLE",
+            variant="repair_csv",
+            details={"check": "header"},
+            message="The CSV header has missing or repeated column names.",
         )
     return columns
 
@@ -28,10 +37,19 @@ def csv_records(reader, width):
     try:
         for row in reader:
             if len(row) != width:
-                raise stated(
+                raise refusal(
                     ValueError("CSV rows must have the header width"),
-                    "Inspect the CSV for incorrect field counts or quoting.",
+                    "CSV_UNREADABLE",
+                    variant="repair_csv",
+                    details={"check": "row_width", "expected": width, "actual": len(row)},
+                    message="A CSV row differs from the header width.",
                 )
             yield row
     except csv.Error as error:
-        raise ValueError(f"Invalid CSV: {error}") from error
+        raise refusal(
+            ValueError(f"Invalid CSV: {error}"),
+            "CSV_UNREADABLE",
+            variant="repair_csv",
+            details={"check": "parse"},
+            message="A CSV record cannot be parsed.",
+        ) from error

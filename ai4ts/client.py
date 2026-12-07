@@ -224,7 +224,8 @@ class TimeSeriesAI:
         if self.chat_session_id is None:
             raise stated(
                 ValueError("Chat session is not initialized. Call learn or restore first."),
-                "Use the ID from ai4ts-cli service learn or ai4ts-cli service restore with --session-id.",
+                "Obtain approval before ai4ts-cli service learn or restore; use the returned actual --session-id. Never invent an ID.",
+                requires_approval=True,
             )
 
     def _post_to_endpoint(self, route, data, **options):
@@ -270,11 +271,9 @@ class TimeSeriesAI:
         result = self._post("init_chat", headers={"Accept": "application/json"}, json=session_config)
         session_id = result.get("chat_session_id") if isinstance(result, dict) else None
         if not isinstance(session_id, str) or not session_id.strip():
-            raise stated(
-                RuntimeError("Service did not return a session ID"),
-                "Inspect the service endpoint with ai4ts-cli config show and check the service status.",
-                category="ENVIRONMENT",
-            )
+            error = RuntimeError("Service did not return a session ID")
+            error.category = "ENVIRONMENT"
+            raise error
         self.chat_session_id = session_id
         self.max_file_size_in_mb = result.get("max_file_size_in_mb")
         return self._post_to_endpoint("learn", data)

@@ -14,7 +14,6 @@ import pandas as pd
 
 from ai4ts.refusals import refusal
 
-from ...refusals import stated
 from ..contracts.entries import Clarification
 from ..contracts.fingerprints import content_sha256
 from ..contracts.limits import (
@@ -32,9 +31,12 @@ def declaration(value):
     if isinstance(value, (str, Path)):
         path = Path(value)
         if path.is_symlink() or not path.is_file():
-            raise stated(
+            raise refusal(
                 ValueError("Invalid declaration file"),
-                "Check the selected JSON declaration's path, size and file type.",
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "file", "path": path.name[:128]},
+                message="The supplied declaration is not a safe regular JSON file.",
             )
         enforce_limit(
             path.stat().st_size,
@@ -46,9 +48,12 @@ def declaration(value):
         )
         value = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(value, dict):
-        raise stated(
+        raise refusal(
             ValueError("A JSON object declaration is required"),
-            "Supply a JSON object in the selected declaration file.",
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "object"},
+            message="The declaration is not a JSON object.",
         )
     return json.loads(json.dumps(value, allow_nan=False))
 
@@ -76,9 +81,12 @@ def _confirmed(value, source):
             message="The current source differs from the confirmed plan source.",
         )
     if not value.get("roles"):
-        raise stated(
+        raise refusal(
             ValueError("Prior plan has no confirmed roles"),
-            "Supply a source-matching --confirmed-plan with roles or declare the confirmed roles explicitly.",
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "roles"},
+            message="The supplied prior plan lacks confirmed roles.",
         )
     return value
 
@@ -86,39 +94,66 @@ def _confirmed(value, source):
 def _duration(value):
     match = re.fullmatch(r"([1-9][0-9]*)\s*(s|sec|seconds?|min|minutes?|h|hours?)", str(value))
     if not match:
-        raise stated(
+        raise refusal(
             ValueError("frequency must be a positive integer duration in seconds, minutes or hours"),
-            "Set --frequency to a positive fixed duration such as 5min.",
+            "FREQUENCY_INVALID",
+            variant="rerun",
+            details={"field": "frequency"},
+            message="The physical frequency is not a positive fixed duration.",
         )
     factor = 3600 if match[2].startswith("h") else 60 if match[2].startswith("min") else 1
     nanos = int(match[1]) * factor * 1_000_000_000
     if nanos > np.iinfo(np.int64).max:
-        raise stated(
+        raise refusal(
             ValueError("frequency overflows supported physical time"),
-            "Correct --frequency to a fixed duration representable within the source time span.",
+            "FREQUENCY_INVALID",
+            variant="rerun",
+            details={"field": "frequency"},
+            message="The physical frequency exceeds the supported time range.",
         )
     return nanos
 
 
 def _timestamps(values, timezone):
     if pd.to_numeric(values.replace("", np.nan), errors="coerce").notna().any():
-        raise ValueError(
-            "Numeric epoch timestamps are read only after normalization. "
-            + formats.normalising_hint(values, values.name or "TIME")
+        raise refusal(
+            ValueError(
+                "Numeric epoch timestamps are read only after normalization. "
+                + formats.normalising_hint(values, values.name or "TIME")
+            ),
+            "TIMESTAMP_UNREADABLE",
+            variant="repair_clock",
+            details={"check": "epoch", "column": str(values.name or "TIME")[:128]},
+            message="The source epoch timestamps have not been normalized.",
         )
     if not values.astype(str).str.strip().str.match(formats.ISO).all():
-        raise ValueError(
-            "Physical timestamps must be ISO 8601. " + formats.normalising_hint(values, values.name or "TIME")
+        raise refusal(
+            ValueError(
+                "Physical timestamps must be ISO 8601. " + formats.normalising_hint(values, values.name or "TIME")
+            ),
+            "TIMESTAMP_UNREADABLE",
+            variant="repair_clock",
+            details={"check": "format", "column": str(values.name or "TIME")[:128]},
+            message="The physical timestamps are not ISO 8601.",
         )
     stamps = [pd.Timestamp(value) for value in values]
     if any(pd.isna(stamp) for stamp in stamps):
-        raise stated(
+        raise refusal(
             ValueError("Invalid or empty physical timestamp"),
-            "Inspect the declared timestamp column for missing or unparseable clock values.",
+            "TIMESTAMP_UNREADABLE",
+            variant="repair_clock",
+            details={"check": "missing", "column": str(values.name or "TIME")[:128]},
+            message="A physical timestamp is invalid or empty.",
         )
     naive = [stamp.tzinfo is None for stamp in stamps]
     if any(naive) and not all(naive):
-        raise ValueError("Mixed timezone-aware and naive timestamps are unsupported")
+        raise refusal(
+            ValueError("Mixed timezone-aware and naive timestamps are unsupported"),
+            "LOCAL_TIME_INVALID",
+            variant="resolve_local_time",
+            details={"check": "mixed_awareness", "column": str(values.name or "TIME")[:128]},
+            message="The source mixes offset-aware and naive timestamps.",
+        )
     if all(naive):
         if not timezone:
             raise Clarification(
@@ -131,9 +166,12 @@ def _timestamps(values, timezone):
         try:
             stamps = [stamp.tz_localize(timezone, ambiguous="raise", nonexistent="raise") for stamp in stamps]
         except Exception as error:
-            raise stated(
+            raise refusal(
                 ValueError(f"Invalid/ambiguous/nonexistent timezone interpretation: {error}"),
-                "Inspect --timezone and the affected timestamps for invalid zones or daylight-saving gaps and folds.",
+                "LOCAL_TIME_INVALID",
+                variant="resolve_local_time",
+                details={"check": "interpretation", "timezone": str(timezone)[:128]},
+                message="The local timestamps cannot be resolved under the declared timezone.",
             ) from error
     return [int(stamp.tz_convert("UTC").as_unit("ns").value) for stamp in stamps]
 
@@ -148,7 +186,13 @@ def _source(csv_path, roles, timezone):
 
     path = Path(csv_path)
     if path.is_symlink():
-        raise ValueError("Source symlinks are unsupported")
+        raise refusal(
+            ValueError("Source symlinks are unsupported"),
+            "SOURCE_PATH_UNSAFE",
+            variant="rerun",
+            details={"path": path.name[:128], "check": "symlink"},
+            message="The selected source is a symbolic link.",
+        )
     source, roles, facts = read_analysis_source(path, roles, max_bytes=None)
     if not roles["timestamp_col"]:
         raise Clarification(

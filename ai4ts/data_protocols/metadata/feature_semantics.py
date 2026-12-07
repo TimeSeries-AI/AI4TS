@@ -10,7 +10,6 @@ import unicodedata
 
 from ai4ts.refusals import refusal
 
-from ...refusals import stated
 from ..preparation.scaling import state_sha256
 
 
@@ -33,7 +32,13 @@ def _label(value, limit=64):
         or len(value) > limit
         or any(unicodedata.category(c).startswith("C") or c in "\n\r" for c in value)
     ):
-        raise ValueError("Unit labels must be nonempty, bounded, single-line strings")
+        raise refusal(
+            ValueError("Unit labels must be nonempty, bounded, single-line strings"),
+            "UNIT_DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "label"},
+            message="The supplied unit label is invalid.",
+        )
 
 
 def _unit_origin_valid(declaration):
@@ -58,7 +63,13 @@ def validate_feature_semantics(state, feature_columns=None, source_sha256=None):
         The validated description, without modifying it.
     """
     if not isinstance(state, dict) or type(state.get("version")) is not int or state["version"] != 1:
-        raise ValueError("Unsupported feature semantics")
+        raise refusal(
+            ValueError("Unsupported feature semantics"),
+            "SOURCE_FORMAT_UNSUPPORTED",
+            variant="rerun",
+            details={"expected_format": "feature-semantics-v1"},
+            message="The semantic declaration has an unsupported representation.",
+        )
     features = state.get("feature_columns")
     if (
         not isinstance(features, list)
@@ -85,7 +96,13 @@ def validate_feature_semantics(state, feature_columns=None, source_sha256=None):
         )
     units = state.get("units")
     if not isinstance(units, dict) or set(units) != set(features):
-        raise ValueError("Feature semantics units must match selected features")
+        raise refusal(
+            ValueError("Feature semantics units must match selected features"),
+            "UNIT_DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "units"},
+            message="The declared units do not match the selected feature set.",
+        )
     for label in units.values():
         _label(label)
     declaration = state.get("declaration", {})
@@ -139,18 +156,30 @@ def prepare_feature_semantics(feature_units, features, source_sha256, unit_state
     """
     _hash(source_sha256)
     if unit_state is not None:
-        validate_feature_semantics(unit_state, features)
+        _validate_recorded_semantics(unit_state, features)
     if feature_units is None:
         if unit_state is None:
             return None
         result = copy.deepcopy(unit_state)
         result.update(source_sha256=source_sha256, inherited_from_sha256=state_sha256(unit_state))
-        return validate_feature_semantics(result, features, source_sha256)
+        return _validate_recorded_semantics(result, features, source_sha256)
     if not isinstance(feature_units, dict):
-        raise ValueError("feature_units must be a mapping")  # noqa: TRY004 - preserve the public exception type
+        raise refusal(
+            ValueError("feature_units must be a mapping"),
+            "UNIT_DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "feature_units"},
+            message="The unit declaration is not a mapping.",
+        )
     if isinstance(feature_units.get("units"), dict):
         if set(feature_units) - {"units", "origin", "source_sha256", "reference"}:
-            raise ValueError("Unknown unit declaration fields")
+            raise refusal(
+                ValueError("Unknown unit declaration fields"),
+                "UNIT_DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "declaration"},
+                message="The unit declaration contains unknown fields.",
+            )
         declared = feature_units["units"]
         declaration = {k: v for k, v in feature_units.items() if k != "units"}
         declaration.setdefault("origin", "user-confirmed")
@@ -167,9 +196,12 @@ def prepare_feature_semantics(feature_units, features, source_sha256, unit_state
         declared = feature_units
         declaration = {"origin": "user-confirmed", "source_sha256": source_sha256}
     if set(declared) - set(features):
-        raise stated(
+        raise refusal(
             ValueError("Unit declaration names an unselected feature"),
-            "Match the --units declaration keys to the selected measurements.",
+            "UNIT_DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "units"},
+            message="The unit declaration refers to an unselected feature.",
         )
     for feature, label in declared.items():
         _label(label)
@@ -202,6 +234,21 @@ def prepare_feature_semantics(feature_units, features, source_sha256, unit_state
         raise
 
 
+def _validate_recorded_semantics(state, features=None, source_sha256=None):
+    try:
+        return validate_feature_semantics(state, features, source_sha256)
+    except ValueError as error:
+        if getattr(error, "reason", None) in {"UNIT_DECLARATION_INVALID", "SOURCE_FORMAT_UNSUPPORTED"}:
+            raise refusal(
+                error,
+                "FEATURE_SEMANTICS_MISMATCH",
+                variant="restore_or_match",
+                message="The recorded feature semantics are invalid or inconsistent.",
+                details={"check": "units"},
+            )
+        raise
+
+
 def validate_semantic_binding(state, digest, features=None, source_sha256=None):
     """Validate a description/hash pair; both absent denotes legacy data.
 
@@ -223,7 +270,7 @@ def validate_semantic_binding(state, digest, features=None, source_sha256=None):
     """
     if state is None and digest is None:
         return None
-    validate_feature_semantics(state, features, source_sha256)
+    _validate_recorded_semantics(state, features, source_sha256)
     if state_sha256(state) != digest:
         raise refusal(
             ValueError("Feature semantics binding mismatch"),
@@ -237,17 +284,39 @@ def validate_semantic_binding(state, digest, features=None, source_sha256=None):
 
 def resolve_covariates(declaration, features, targets, *, saved=False):
     """Check a declaration against the selected non-target features and fill explicit defaults."""
+    try:
+        return _resolve_covariates(declaration, features, targets, saved=saved)
+    except ValueError as error:
+        if saved and getattr(error, "reason", None) == "COVARIATE_DECLARATION_INVALID":
+            raise refusal(
+                error,
+                "FEATURE_SEMANTICS_MISMATCH",
+                variant="restore_or_match",
+                details={"check": "covariates"},
+                message="The recorded covariate semantics are invalid or inconsistent.",
+            )
+        raise
+
+
+def _resolve_covariates(declaration, features, targets, *, saved):
     columns = [column for column in features if column not in targets]
     if declaration is None and not saved:
         declaration = {}
     if not isinstance(declaration, dict):
-        raise stated(
-            ValueError("Covariates must be a mapping"), "Use a --covariates JSON object keyed by covariate name."
+        raise refusal(
+            ValueError("Covariates must be a mapping"),
+            "COVARIATE_DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "covariates"},
+            message="The covariate declaration is not a mapping.",
         )
     if set(declaration).difference(columns) or (saved and set(declaration) != set(columns)):
-        raise stated(
+        raise refusal(
             ValueError("Covariates must name selected non-target features"),
-            "Match --covariates keys to confirmed --features outside --targets.",
+            "COVARIATE_DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "columns"},
+            message="The covariate declaration does not match selected non-target features.",
         )
 
     resolved = {}
@@ -258,14 +327,38 @@ def resolve_covariates(declaration, features, targets, *, saved=False):
             continue
         item = declaration[column]
         if not isinstance(item, dict) or not {"role", "kind"}.issubset(item):
-            raise ValueError(f"Covariate {column!r} requires role and kind")
+            raise refusal(
+                ValueError(f"Covariate {column!r} requires role and kind"),
+                "COVARIATE_DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "role_kind", "column": str(column)[:128]},
+                message="The covariate lacks its role and kind.",
+            )
         if set(item) - {"role", "kind", "evidence"}:
-            raise ValueError(f"Unknown covariate fields for {column!r}")
+            raise refusal(
+                ValueError(f"Unknown covariate fields for {column!r}"),
+                "COVARIATE_DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "fields", "column": str(column)[:128]},
+                message="The covariate declaration contains unknown fields.",
+            )
         role, kind = item["role"], item["kind"]
         if role not in ("past", "known", "static"):
-            raise ValueError(f"Invalid covariate role for {column!r}")
+            raise refusal(
+                ValueError(f"Invalid covariate role for {column!r}"),
+                "COVARIATE_DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "role", "column": str(column)[:128]},
+                message="The covariate role is unsupported.",
+            )
         if kind not in ("numeric", "categorical"):
-            raise ValueError(f"Invalid covariate kind for {column!r}")
+            raise refusal(
+                ValueError(f"Invalid covariate kind for {column!r}"),
+                "COVARIATE_DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "kind", "column": str(column)[:128]},
+                message="The covariate kind is unsupported.",
+            )
         resolved[column] = {"role": role, "kind": kind}
         if role != "past" or "evidence" in item:
             evidence = item.get("evidence")
@@ -284,7 +377,13 @@ def resolve_covariates(declaration, features, targets, *, saved=False):
             try:
                 _label(evidence["reference"], 256)
             except ValueError as error:
-                raise ValueError(f"Invalid covariate evidence reference for {column!r}") from error
+                raise refusal(
+                    ValueError(f"Invalid covariate evidence reference for {column!r}"),
+                    "COVARIATE_DECLARATION_INVALID",
+                    variant="recover",
+                    details={"field": "evidence_reference", "column": str(column)[:128]},
+                    message="The covariate evidence reference is invalid.",
+                ) from error
             resolved[column]["evidence"] = evidence.copy()
     return resolved
 

@@ -12,7 +12,9 @@ from ..contracts.limits import MAX_FORECAST_WINDOW_CELLS, enforce_limit, tempora
 def validate_window_stride(task, stride):
     if type(stride) is not int or stride < 1:
         raise stated(
-            ValueError("window_stride must be a positive integer"), "Set --window-stride to an integer of at least 1."
+            ValueError("window_stride must be a positive integer"),
+            "Set --window-stride to an integer of at least 1.",
+            requires_approval=False,
         )
     if stride != 1 and task != "forecasting":
         raise ValueError("window_stride is only supported for forecasting")
@@ -23,6 +25,7 @@ def validate_window_phase(task, phase):
         raise stated(
             ValueError("window_phase must be 'split' or 'aligned'"),
             "Set --window-phase split or --window-phase aligned.",
+            requires_approval=False,
         )
     if phase == "aligned" and task != "forecasting":
         raise ValueError("window_phase is only supported for forecasting")

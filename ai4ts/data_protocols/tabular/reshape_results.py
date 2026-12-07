@@ -69,7 +69,15 @@ def reshape_context(result, csv_path, roles=None):
     root = Path(supplied["path"] if supplied else result).absolute()
     path = root / "result.json"
     if root.is_symlink() or path.is_symlink() or not path.is_file():
-        raise ValueError("Missing or unsafe reshape result")
+        raise refusal(
+            ValueError("Missing or unsafe reshape result"),
+            "RESULT_BINDING_MISMATCH" if supplied else "SOURCE_PATH_UNSAFE",
+            variant="bound" if supplied else "rerun",
+            details={"field": "reshape", "check": "file_kind"}
+            if supplied
+            else {"path": "result.json", "check": "file_kind"},
+            message="The selected reshape result record is missing or unsafe.",
+        )
     digest = file_sha256(path)
     fields = {"path", "result_sha256", "source_sha256", "derived_sha256"}
     if supplied and (set(supplied) != fields or supplied["result_sha256"] != digest):

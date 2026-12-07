@@ -8,6 +8,8 @@ from itertools import product
 
 import pandas as pd
 
+from ai4ts.refusals import refusal
+
 ISO = re.compile(r"^\d{4}-\d{2}-\d{2}(?:[T ]|$)")
 EPOCH_UNITS = ("s", "ms", "us", "ns")
 COMPOSE = "ai4ts-cli data compose"
@@ -65,11 +67,23 @@ def parse(raw, rule):
     if "epoch_unit" in rule:
         numbers = pd.to_numeric(values, errors="raise")
         if not (numbers == numbers.round()).all():
-            raise ValueError(f"Unix timestamps in {rule['epoch_unit']} must be whole numbers.")
+            raise refusal(
+                ValueError(f"Unix timestamps in {rule['epoch_unit']} must be whole numbers."),
+                "TIMESTAMP_UNREADABLE",
+                variant="repair_clock",
+                details={"check": "epoch"},
+                message="The declared epoch reading requires whole numbers.",
+            )
         return pd.to_datetime(numbers.astype("int64"), unit=rule["epoch_unit"], utc=True)
     fmt = rule.get("format", "ISO8601")
     if fmt == "ISO8601" and not values.str.match(ISO).all():
-        raise ValueError("Timestamps are not ISO 8601 dates and times.")
+        raise refusal(
+            ValueError("Timestamps are not ISO 8601 dates and times."),
+            "TIMESTAMP_UNREADABLE",
+            variant="repair_clock",
+            details={"check": "format"},
+            message="The source timestamps do not match ISO 8601.",
+        )
     return pd.to_datetime(values, format=fmt, errors="raise")
 
 
@@ -93,7 +107,13 @@ def strict(raw, column):
             raise ValueError
         return pd.to_datetime(values.astype(str).str.strip(), format="ISO8601", utc=True)
     except ValueError as error:
-        raise ValueError(
-            f"Timestamps in {column!r} are not ISO 8601, and reading them by guess can swap days and months or "
-            f"misread Unix time. {normalising_hint(values, column)}"
+        raise refusal(
+            ValueError(
+                f"Timestamps in {column!r} are not ISO 8601, and reading them by guess can swap days and months or "
+                f"misread Unix time. {normalising_hint(values, column)}"
+            ),
+            "TIMESTAMP_UNREADABLE",
+            variant="repair_clock",
+            details={"check": "format", "column": str(column)[:128]},
+            message="The source timestamps cannot be read without an explicit representation.",
         ) from error

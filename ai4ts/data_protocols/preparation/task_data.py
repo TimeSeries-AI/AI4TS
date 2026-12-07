@@ -12,7 +12,6 @@ import pandas as pd
 
 from ai4ts.refusals import refusal
 
-from ...refusals import stated
 from ..metadata.feature_semantics import (
     prepare_feature_semantics,
     resolve_covariates,
@@ -173,9 +172,12 @@ def prepare_task(
     if task in ("classification", "clustering", "representation"):
         window_size = max(map(len, samples)) if window_size is None else window_size
         if any(len(s) > window_size for s in samples):
-            raise stated(
+            raise refusal(
                 ValueError("Sample exceeds training window; truncation is forbidden"),
-                "If the window size was explicit, increase --window_size to cover the entire longest sample without truncation.",
+                "CONTEXT_LENGTH_INVALID",
+                variant="rerun",
+                details={"field": "window_size", "actual": window_size, "minimum": max(map(len, samples))},
+                message="The context would truncate a complete sample.",
             )
     if type(window_size) is not int or window_size < 1:
         raise ValueError("Task requires a positive history/window size")

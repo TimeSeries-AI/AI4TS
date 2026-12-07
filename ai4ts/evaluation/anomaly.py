@@ -105,7 +105,13 @@ def _build_plan(
     for entity, refs in entities.items():
         optional = {"train_truth", "time_grid"} if mode == "point" else set()
         if set(refs) - optional != set(SOURCE_ROLES[mode]):
-            raise ValueError(f"Source roles do not match {mode} for {entity}.")
+            raise refusal(
+                ValueError(f"Source roles do not match {mode} for {entity}."),
+                "COLUMN_ROLES_INVALID",
+                variant="rerun",
+                details={"check": "anomaly_source_roles"},
+                message="The source roles do not match the declared anomaly mode.",
+            )
         for name, ref in refs.items():
             if name == "time_grid":
                 continue

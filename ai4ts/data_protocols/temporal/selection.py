@@ -12,7 +12,6 @@ import pandas as pd
 
 from ai4ts.refusals import refusal
 
-from ...refusals import stated
 from ..contracts.entries import asked, blocked
 from ..contracts.fingerprints import content_sha256
 from ..preparation.registry import file_sha256
@@ -27,9 +26,12 @@ def _selection(csv_path, supplied, preview, arguments):
     temporal_result = arguments.get("temporal_result")
     record = declaration(supplied)
     if record.get("schema", "timeseries-time-selection-v1") != "timeseries-time-selection-v1":
-        raise stated(
+        raise refusal(
             ValueError("Unsupported time selection schema"),
-            "Supply the time_selection object written by ai4ts-cli data plan or redeclare with --time-basis and --time-confirmation.",
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "schema", "expected_schema": "timeseries-time-selection-v1"},
+            message="The time-selection declaration schema is unsupported.",
         )
     digest = record.pop("sha256", None)
     if digest is not None and digest != content_sha256(record):
@@ -59,9 +61,12 @@ def _selection(csv_path, supplied, preview, arguments):
             target="--time-confirmation",
         )
     if len(record["reason"]) > 2000:
-        raise stated(
+        raise refusal(
             ValueError("Time confirmation exceeds bounded text length"),
-            "Shorten --time-confirmation or the reason in --time-selection.",
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "reason"},
+            message="The time confirmation text exceeds its bound.",
         )
     context = record.get("context", {})
     if not isinstance(context, dict) or context.get("task", task) != task:
@@ -233,9 +238,12 @@ def create_time_selection_plan(csv_path, supplied, legacy_arguments, *, _descrip
         declared = request["time_selection"]
         grid = declared.get("grid") or {}
         if not isinstance(grid, dict):
-            raise stated(
+            raise refusal(
                 ValueError("Grid declaration must be an object"),
-                "Correct the grid object inside --time-selection or redeclare with --time-basis and --time-confirmation.",
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "grid"},
+                message="The time-selection grid declaration is not an object.",
             )
         # After verified aggregation the output is already labelled on the grid;
         # do not propose aggregation for a second time just to inspect its clock.
@@ -285,9 +293,12 @@ def create_time_selection_plan(csv_path, supplied, legacy_arguments, *, _descrip
                 details={"field": "allow_irregular"},
             )
         if any(group["duplicate_rows"] for group in preview["entities"]):
-            raise stated(
+            raise refusal(
                 ValueError("Duplicate instants require a separately confirmed temporal duplicate policy"),
-                "Use ai4ts-cli data temporal plan --duplicate-policy with an explicitly confirmed policy.",
+                "SOURCE_TIMESTAMP_MISMATCH",
+                variant="choice",
+                details={},
+                message="Duplicate source instants lack a separately confirmed policy.",
             )
         if not index and not grid.get("frequency"):
             raise Clarification(

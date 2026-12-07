@@ -180,7 +180,8 @@ def data_plan(
         except ImportError as error:
             raise stated(
                 click.ClickException("Installed AI4TS lacks ingestion plans; install matching packages"),
-                "Run ai4ts-cli version and use the AI4TS environment that provides data plan.",
+                "Use an installation providing the required AI4TS data plan capability; user approves installation or version change.",
+                requires_approval=True,
             ) from error
         description = {}
         plan = create_ingestion_plan(

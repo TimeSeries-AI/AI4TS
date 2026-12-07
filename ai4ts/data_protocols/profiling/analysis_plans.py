@@ -228,12 +228,14 @@ def create_analysis_plan(
             raise stated(
                 ValueError("Selected source rows must be unique, ordered and in bounds"),
                 "Use bounds within the source row count for --rows START:STOP.",
+                requires_approval=False,
             )
         if scope != "descriptive_all":
             if scope not in ("train", "val", "test"):
                 raise stated(
                     ValueError("A source-bound existing split plan is required"),
-                    "Set --scope-plan to the original source-matching ingestion plan for the requested --scope.",
+                    "Supply original source-matching ingestion --scope-plan for requested --scope.",
+                    requires_approval=False,
                 )
             inherited = derived["split"] if derived else None
             if scope_plan is not None:
@@ -250,24 +252,28 @@ def create_analysis_plan(
                     raise stated(
                         ValueError("Explicit analysis scope conflicts with inherited partitions"),
                         "Preserve inherited partitions and pick the intended --scope.",
+                        requires_approval=False,
                     )
                 inherited = scope_plan["split"]
             if inherited is None:
                 raise stated(
                     ValueError("A source-bound existing split plan is required"),
-                    "Set --scope-plan to the original source-matching ingestion plan for the requested --scope.",
+                    "Supply original source-matching ingestion --scope-plan for requested --scope.",
+                    requires_approval=False,
                 )
             allowed = set(inherited["rows"][scope])
             selected = [i for i in selected if i in allowed]
         if not selected:
             raise stated(
                 ValueError("Selected analysis scope is empty"),
-                "Inspect the source and --scope-plan for rows in the requested --scope. Adjust --rows only within that same authorized scope.",
+                "User decides whether to supply actual nonempty authorized scope or report no evidence; no expansion into held-out rows.",
+                requires_approval=True,
             )
         if period is not None and (type(period) is not int or period < 2):
             raise stated(
                 ValueError("Period must be an integer >= 2"),
                 "Set --period to a confirmed integer of at least 2 observations.",
+                requires_approval=False,
             )
         if period_range is not None and (
             len(period_range) != 2
@@ -278,6 +284,7 @@ def create_analysis_plan(
             raise stated(
                 ValueError("Period range must be two increasing positive seconds"),
                 "Pass --period-range with two increasing positive durations, for example 30min,2h if supported by the data.",
+                requires_approval=False,
             )
         units = prepare_feature_semantics(
             feature_units,
@@ -328,7 +335,8 @@ def create_analysis_plan(
             ):
                 raise stated(
                     ValueError("Unknown or duplicate diagnostic method"),
-                    "Run ai4ts-cli analyze capabilities --json and pass distinct supported names to --methods.",
+                    "Inspect ai4ts-cli analyze capabilities --json and pass distinct supported --methods to the same draft.",
+                    requires_approval=False,
                 )
             if "stl" in requested and period is None:
                 require(
@@ -378,6 +386,7 @@ def create_analysis_plan(
                 raise stated(
                     ValueError("Baseline comparison requires the full explicitly supplied source"),
                     "Omit --rows and use the source-bound evaluation partitions.",
+                    requires_approval=False,
                 )
             if split_policy not in ("chronological", "entity_chronological"):
                 require(
@@ -408,6 +417,7 @@ def create_analysis_plan(
                 raise stated(
                     ValueError("Targets must be an ordered unique subset of selected features"),
                     "Pass --targets as a unique ordered subset of --features.",
+                    requires_approval=False,
                 )
             requested = candidates if candidates is not None else ["last-value", "seasonal-naive"]
             if (
@@ -417,7 +427,8 @@ def create_analysis_plan(
             ):
                 raise stated(
                     ValueError("Unsupported baseline candidates"),
-                    "Use --candidates last-value,seasonal-naive for the supported comparison.",
+                    "Obtain approval before changing candidate set; use --candidates last-value,seasonal-naive for the supported comparison.",
+                    requires_approval=True,
                 )
             if "seasonal-naive" in requested and seasonal_period is None:
                 require(
@@ -432,11 +443,13 @@ def create_analysis_plan(
                 raise stated(
                     ValueError("Seasonal period must be an integer >= 2"),
                     "Use a confirmed --seasonal-period of at least 2 observations.",
+                    requires_approval=False,
                 )
             if any(not g["time"]["valid"] or g["time"]["regular_step_seconds"] is None for g in plan["groups"]):
                 raise stated(
                     ValueError("Baselines require valid, ordered, regular timestamps per entity"),
-                    "Check the --timestamp column per entity with ai4ts-cli data time-basis and verify the result before using it.",
+                    "Inspect actual cadence with data time-basis; obtain approval for a regular-grid preparation or report the baseline unsupported.",
+                    requires_approval=True,
                 )
             if not plan["unresolved"]:
                 split = (

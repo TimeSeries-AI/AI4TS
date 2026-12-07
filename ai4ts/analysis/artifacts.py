@@ -35,7 +35,8 @@ def read_json(path, limit=8 * 1024 * 1024):
     if path.is_symlink() or not path.is_file() or path.stat().st_size > limit:
         raise stated(
             ValueError("Missing, linked or oversized analysis JSON"),
-            "Inspect the selected JSON path, its size and whether it is a symlink.",
+            "Pass the intended existing regular analysis JSON within its size bound; do not restore or edit evidence.",
+            requires_approval=False,
         )
     return json.loads(path.read_text(encoding="utf-8"), parse_constant=lambda value: _bad_constant(value))
 
@@ -73,7 +74,8 @@ def create_plan(csv_path, **request):
     if missing:
         error = stated(
             ImportError("Optional backend missing for: " + ", ".join(missing)),
-            "Run ai4ts-cli analyze capabilities --json and use an environment where the requested backend is available.",
+            "Use the supported backend environment identified by ai4ts-cli analyze capabilities --json; user approves any installation or environment change.",
+            requires_approval=True,
         )
         error.details = {"methods": missing}
         result["status"] = "blocked"

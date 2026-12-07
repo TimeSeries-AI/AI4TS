@@ -56,6 +56,20 @@
       1
     ],
     [
+      "_resolve_covariates",
+      "refusal",
+      "FEATURE_SEMANTICS_MISMATCH",
+      "85f72f3ca4d48bc33c15",
+      1
+    ],
+    [
+      "_validate_recorded_semantics",
+      "refusal",
+      "FEATURE_SEMANTICS_MISMATCH",
+      "de84bae62872d75b2db4",
+      1
+    ],
+    [
       "prepare_feature_semantics",
       "refusal",
       "FEATURE_SEMANTICS_MISMATCH",
@@ -66,7 +80,7 @@
       "resolve_covariates",
       "refusal",
       "FEATURE_SEMANTICS_MISMATCH",
-      "85f72f3ca4d48bc33c15",
+      "1b647800ae57b9ebefed",
       1
     ],
     [
@@ -162,6 +176,20 @@
       "refusal",
       "SOURCE_CHANGED",
       "0e0230da6538f5852732",
+      1
+    ],
+    [
+      "compose_sources",
+      "composition_problem",
+      "composition_problem",
+      "40e8e898784059ebed01",
+      1
+    ],
+    [
+      "compose_sources",
+      "composition_refusal",
+      "composition_refusal",
+      "40e8e898784059ebed01",
       1
     ],
     [
@@ -667,6 +695,13 @@
       "reshape_context",
       "refusal",
       "RESULT_BINDING_MISMATCH",
+      "2cb1e2461d23fa41f351",
+      1
+    ],
+    [
+      "reshape_context",
+      "refusal",
+      "RESULT_BINDING_MISMATCH",
       "a2f89f46fbc55f9f4c66",
       1
     ],
@@ -736,7 +771,21 @@
       "temporal_context",
       "refusal",
       "RESULT_BINDING_MISMATCH",
+      "591894ebd5b98e355565",
+      1
+    ],
+    [
+      "temporal_context",
+      "refusal",
+      "RESULT_BINDING_MISMATCH",
       "8f5077e58f5008025f49",
+      1
+    ],
+    [
+      "temporal_context",
+      "refusal",
+      "RESULT_BINDING_MISMATCH",
+      "90294c5b32bccb01c60c",
       1
     ]
   ],
