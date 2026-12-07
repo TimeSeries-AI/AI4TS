@@ -1,0 +1,640 @@
+{
+  "analysis/artifacts.py": [
+    ["_bad_constant", "ValueError", "none", 1],
+    ["_execute", "FileExistsError", "OUTPUT_OCCUPIED", 1],
+    ["_execute", "RuntimeError", "none", 1],
+    ["_execute", "ValueError", "PLAN_KIND_MISMATCH", 1],
+    ["_execute", "ValueError", "SOURCE_CHANGED", 1],
+    ["_validate", "ValueError", "PRODUCER_IDENTITY_INVALID", 3],
+    ["read_json", "ValueError", "none", 1]
+  ],
+  "analysis/plan_files.py": [
+    ["read_confirmed_plan", "ValueError", "none", 1],
+    ["write_analysis_plan", "FileExistsError", "OUTPUT_OCCUPIED", 1]
+  ],
+  "analysis/statistical_tests.py": [
+    ["_ccf", "ValueError", "none", 1],
+    ["_seasonal_trend", "ValueError", "none", 1],
+    ["_trend_bins", "ValueError", "STATISTICAL_PARAMETER_INVALID", 1],
+    ["_trend_bins", "ValueError", "STATISTICAL_SUPPORT_TOO_SHORT", 1],
+    ["_trend_bins", "ValueError", "none", 1],
+    ["evidence", "ValueError", "none", 1],
+    ["run_test", "ValueError", "RESOURCE_LIMIT_EXCEEDED", 1],
+    ["run_test", "ValueError", "STATISTICAL_PARAMETER_INVALID", 6],
+    ["run_test", "ValueError", "STATISTICAL_SUPPORT_TOO_SHORT", 4],
+    ["run_test", "ValueError", "none", 3]
+  ],
+  "analysis/verify.py": [
+    ["_baselines", "ValueError", "CONFIRMATORY_RESULT_MISSING", 1],
+    ["_baselines", "ValueError", "SELECTION_CHANGED", 3],
+    ["_baselines", "ValueError", "TEST_ALREADY_USED", 1],
+    ["_ledger", "ValueError", "ANALYSIS_CALL_ORDER_INVALID", 1],
+    ["_ledger", "ValueError", "SELECTION_CHANGED", 2],
+    ["_ledger", "ValueError", "TEST_ALREADY_USED", 1],
+    ["_require", "ValueError", "<dynamic>", 1],
+    ["_resource_bound", "ValueError", "RESOURCE_LIMIT_EXCEEDED", 1],
+    ["inspect_analysis", "ValueError", "OUTPUT_OCCUPIED", 1],
+    ["verify_analysis", "ValueError", "ANALYSIS_RECORD_INVALID", 2],
+    ["verify_analysis", "ValueError", "ARTIFACT_DIGEST_MISMATCH", 1]
+  ],
+  "cli/agent_contract.py": [
+    ["ContractContext.invoke", "CommandError", "<dynamic>", 1],
+    ["ContractGroup.main", "SystemExit", "none", 1]
+  ],
+  "cli/analyze.py": [
+    ["plan.action", "click.UsageError", "RESOURCE_OPTIONS_INVALID", 1],
+    ["plan.action", "click.UsageError", "none", 2]
+  ],
+  "cli/data_cmd.py": [
+    ["convert", "click.BadParameter", "none", 2],
+    ["convert", "click.ClickException", "none", 2],
+    ["convert", "click.UsageError", "none", 2],
+    ["export_tsfm.action", "click.UsageError", "RESOURCE_OPTIONS_INVALID", 1],
+    ["inspect", "ValueError", "none", 1],
+    ["inspect", "click.ClickException", "none", 1],
+    ["inspect", "click.UsageError", "none", 2],
+    ["validate", "click.ClickException", "none", 1]
+  ],
+  "cli/derived_input.py": [
+    ["refuse_result_manifest", "<value problem>", "DECLARATION_INVALID", 1],
+    ["refuse_result_manifest", "<value problem>", "FILE_INACCESSIBLE", 1],
+    ["resolve_input", "<value problem>", "ANALYSIS_ARTIFACT_MISSING", 1],
+    ["resolve_input", "<value problem>", "DECLARATION_INVALID", 1],
+    ["resolve_input", "click.UsageError", "none", 3],
+    ["resolve_temporal_handoff", "CommandError", "ARTIFACT_DIGEST_MISMATCH", 1]
+  ],
+  "cli/profile.py": [
+    ["data_profile", "click.ClickException", "none", 1],
+    ["data_profile.action", "click.UsageError", "COMPOSITION_OPTIONS_INVALID", 1]
+  ],
+  "cli/resource_options.py": [
+    ["validate_worker_seconds", "click.UsageError", "RESOURCE_OPTIONS_INVALID", 1]
+  ],
+  "cli/temporal.py": [
+    ["_read_readings", "<value problem>", "<dynamic>", 1],
+    ["_read_readings", "<value problem>", "VALUE_READING_INVALID", 1],
+    ["_read_readings", "TypeError", "VALUE_READING_INVALID", 1],
+    ["_read_readings", "click.BadParameter", "none", 2],
+    ["compose.action", "<bare>", "none", 1],
+    ["compose.action", "click.UsageError", "COMPOSITION_OPTIONS_INVALID", 1],
+    ["compose.action", "click.UsageError", "TIMEZONE_INVALID", 1],
+    ["plan.action", "ValueError", "none", 1]
+  ],
+  "client.py": [
+    ["TimeSeriesAI._post", "RuntimeError", "none", 1],
+    ["TimeSeriesAI._post_to_endpoint", "ValueError", "UPLOAD_LIMIT_EXCEEDED", 1],
+    ["TimeSeriesAI._require_session", "ValueError", "none", 1],
+    ["TimeSeriesAI.learn", "<value error>", "<dynamic>", 1],
+    ["_account_request", "ValueError", "none", 6],
+    ["get_account_profile", "ValueError", "none", 2],
+    ["login_account", "ValueError", "none", 6]
+  ],
+  "data_protocols/contracts/csv_records.py": [
+    ["csv_header", "ValueError", "CSV_UNREADABLE", 2],
+    ["csv_records", "ValueError", "CSV_UNREADABLE", 2]
+  ],
+  "data_protocols/contracts/entries.py": [
+    ["Clarification.__init__", "TypeError", "none", 1]
+  ],
+  "data_protocols/contracts/limits.py": [
+    ["enforce_limit", "LimitExceeded", "RESOURCE_LIMIT_EXCEEDED", 1]
+  ],
+  "data_protocols/contracts/validation.py": [
+    ["validate_csv_file", "<value error>", "<dynamic>", 1],
+    ["validate_csv_file", "<value error>", "CSV_UNREADABLE", 1],
+    ["validate_csv_file", "<value error>", "FILE_INACCESSIBLE", 1],
+    ["validate_csv_file", "ValidationError", "CSV_ROWS_MISSING", 1],
+    ["validate_csv_file", "ValidationError", "CSV_UNREADABLE", 1],
+    ["validate_csv_file", "ValidationError", "SOURCE_FILE_MISSING", 1],
+    ["validate_csv_file", "ValidationError", "SOURCE_FORMAT_UNSUPPORTED", 1],
+    ["validate_dataframe", "ValidationError", "CONTEXT_LENGTH_INVALID", 1],
+    ["validate_dataframe", "ValidationError", "CSV_ROWS_MISSING", 1],
+    ["validate_dataframe", "ValidationError", "SOURCE_COLUMNS_MISSING", 1],
+    ["validate_numpy_array", "ValidationError", "ARRAY_LABEL_COUNT_MISMATCH", 3],
+    ["validate_numpy_array", "ValidationError", "ARRAY_SHAPE_INVALID", 3],
+    ["validate_numpy_array", "ValidationError", "ARRAY_VALUES_INVALID", 1],
+    ["validate_processing_config", "ValidationError", "CONTEXT_LENGTH_INVALID", 2],
+    ["validate_processing_config", "ValidationError", "SOURCE_COLUMNS_MISSING", 1]
+  ],
+  "data_protocols/metadata/feature_semantics.py": [
+    ["_hash", "ValueError", "FEATURE_SEMANTICS_MISMATCH", 1],
+    ["_label", "ValueError", "UNIT_DECLARATION_INVALID", 1],
+    ["_resolve_covariates", "ValueError", "<dynamic>", 1],
+    ["_resolve_covariates", "ValueError", "COVARIATE_DECLARATION_INVALID", 7],
+    ["_validate_recorded_semantics", "<bare>", "none", 1],
+    ["_validate_recorded_semantics", "<value error>", "FEATURE_SEMANTICS_MISMATCH", 1],
+    ["prepare_feature_semantics", "<bare>", "none", 1],
+    ["prepare_feature_semantics", "<value error>", "UNIT_EVIDENCE_MISSING", 1],
+    ["prepare_feature_semantics", "ValueError", "FEATURE_SEMANTICS_MISMATCH", 1],
+    ["prepare_feature_semantics", "ValueError", "UNIT_DECLARATION_INVALID", 3],
+    ["prepare_feature_semantics", "ValueError", "UNIT_EVIDENCE_MISSING", 1],
+    ["resolve_covariates", "<bare>", "none", 1],
+    ["resolve_covariates", "<value error>", "FEATURE_SEMANTICS_MISMATCH", 1],
+    ["validate_covariate_binding", "ValueError", "FEATURE_SEMANTICS_MISMATCH", 1],
+    ["validate_feature_semantics", "ValueError", "FEATURE_SEMANTICS_MISMATCH", 4],
+    ["validate_feature_semantics", "ValueError", "SOURCE_FORMAT_UNSUPPORTED", 1],
+    ["validate_feature_semantics", "ValueError", "UNIT_DECLARATION_INVALID", 1],
+    ["validate_semantic_binding", "ValueError", "FEATURE_SEMANTICS_MISMATCH", 1]
+  ],
+  "data_protocols/metadata/semantic_identity.py": [
+    ["preparation_plan_identity", "ValueError", "PRODUCER_IDENTITY_INVALID", 1],
+    ["preparation_plan_identity", "ValueError", "none", 1],
+    ["require_version", "ValueError", "PRODUCER_IDENTITY_INVALID", 1],
+    ["require_version", "ValueError", "none", 1]
+  ],
+  "data_protocols/preparation/composition.py": [
+    ["_compose", "<bare>", "none", 2],
+    ["_compose", "<value contextual>", "<dynamic>", 2],
+    ["_compose", "<value error>", "<dynamic>", 2],
+    ["_compose", "ValueError", "COLUMN_ROLES_INVALID", 1],
+    ["_compose", "ValueError", "COMPOSITION_HEADERS_MISMATCH", 1],
+    ["_compose", "ValueError", "CSV_ROWS_MISSING", 1],
+    ["_compose", "ValueError", "ENTITY_VALUE_MISSING", 1],
+    ["_compose", "ValueError", "OUTPUT_ROLE_OCCUPIED", 2],
+    ["_compose", "ValueError", "SOURCE_CHANGED", 1],
+    ["_compose", "ValueError", "SOURCE_COLUMNS_MISSING", 3],
+    ["_compose", "ValueError", "SOURCE_PATH_UNSAFE", 1],
+    ["_compose", "ValueError", "SOURCE_TIMESTAMP_MISMATCH", 1],
+    ["_compose", "ValueError", "VALUE_READING_INVALID", 1],
+    ["_compose", "composition_problem", "<dynamic>", 1],
+    ["_normalize_timestamp", "ValueError", "TIMESTAMP_UNREADABLE", 2],
+    ["_normalize_timestamp", "ValueError", "none", 1],
+    ["_to_utc", "ValueError", "LOCAL_TIME_INVALID", 1],
+    ["_to_utc", "_timezone_undeclared", "none", 1],
+    ["_utc_timestamp", "ValueError", "LOCAL_TIME_INVALID", 2],
+    ["_utc_timestamp", "ValueError", "TIMESTAMP_UNREADABLE", 2],
+    ["compose_sources", "FileExistsError", "OUTPUT_OCCUPIED", 1],
+    ["compose_sources", "composition_problem", "<dynamic>", 1],
+    ["composition_clock", "<bare>", "none", 1],
+    ["composition_clock", "ValueError", "none", 7],
+    ["composition_clock", "_timezone_undeclared", "none", 1],
+    ["unique_source", "ValueError", "none", 1],
+    ["verify_composition", "ValueError", "ARTIFACT_DIGEST_MISMATCH", 1],
+    ["verify_composition", "ValueError", "RESULT_BINDING_MISMATCH", 2],
+    ["verify_composition.require_row", "ValueError", "RESULT_BINDING_MISMATCH", 1]
+  ],
+  "data_protocols/preparation/covariates.py": [
+    ["_cadence", "ValueError", "CLOCK_CADENCE_MISMATCH", 3],
+    ["_cadence", "ValueError", "FREQUENCY_INVALID", 2],
+    ["_cadence", "ValueError", "FREQUENCY_REQUIRED", 1],
+    ["_frame_columns", "ValueError", "CSV_UNREADABLE", 1],
+    ["_normalize", "ValueError", "ARRAY_VALUES_INVALID", 2],
+    ["_normalize", "ValueError", "ENTITY_VALUE_MISSING", 1],
+    ["_normalize", "ValueError", "SOURCE_TIMESTAMP_MISMATCH", 1],
+    ["_normalize", "ValueError", "TIMESTAMP_UNREADABLE", 3],
+    ["_parse_offset", "TypeError", "FREQUENCY_INVALID", 1],
+    ["_prepare_frames", "ValueError", "CLOCK_CADENCE_MISMATCH", 1],
+    ["_prepare_frames", "ValueError", "COLUMN_ROLES_INVALID", 3],
+    ["_prepare_frames", "ValueError", "CONTEXT_LENGTH_INVALID", 1],
+    ["_prepare_frames", "ValueError", "CSV_ROWS_MISSING", 1],
+    ["_prepare_frames", "ValueError", "FREQUENCY_INVALID", 1],
+    ["_prepare_frames", "ValueError", "FUTURE_COVARIATES_MISSING", 1],
+    ["_prepare_frames", "ValueError", "FUTURE_TABLE_MISMATCH", 3],
+    ["_prepare_frames", "ValueError", "HELDOUT_READING_UNSAFE", 2],
+    ["_prepare_frames", "ValueError", "SOURCE_COLUMNS_MISSING", 2],
+    ["_read_csv", "ValueError", "SOURCE_CHANGED", 1],
+    ["_validate_static", "ValueError", "STATIC_COVARIATE_CHANGED", 1],
+    ["export_tsfm_frames", "<bare>", "none", 1]
+  ],
+  "data_protocols/preparation/forecast_windows.py": [
+    ["phase_position", "ValueError", "none", 1],
+    ["validate_window_phase", "ValueError", "none", 2],
+    ["validate_window_stride", "ValueError", "none", 2]
+  ],
+  "data_protocols/preparation/ingestion_plans.py": [
+    ["_inspect_csv", "ValueError", "CSV_ROWS_MISSING", 1],
+    ["create_ingestion_plan", "ValueError", "PLAN_OVERRIDE_MISMATCH", 1],
+    ["create_ingestion_plan", "ValueError", "SAMPLE_DEPENDENCE_MISSING", 1],
+    ["create_ingestion_plan", "ValueError", "TRAINING_CLASS_MISSING", 1],
+    ["create_ingestion_plan", "ValueError", "none", 12],
+    ["validate_ingestion_plan", "PlanNotReady", "none", 1],
+    ["validate_ingestion_plan", "ValueError", "PLAN_CHANGED", 2],
+    ["validate_ingestion_plan", "ValueError", "none", 1]
+  ],
+  "data_protocols/preparation/ingestion_preview.py": [
+    ["_preview", "ValueError", "CONTEXT_LENGTH_INVALID", 1],
+    ["_preview", "ValueError", "FORECAST_WINDOWS_MISSING", 1],
+    ["_preview", "ValueError", "none", 1],
+    ["verify_prepared_plan", "ValueError", "RESULT_BINDING_MISMATCH", 1]
+  ],
+  "data_protocols/preparation/pipeline.py": [
+    ["__getattr__", "AttributeError", "none", 1],
+    ["prepare_for_pypots", "<value error>", "SPLIT_COVERAGE_INVALID", 1],
+    ["prepare_for_pypots", "<value error>", "SPLIT_DECLARATION_INVALID", 1],
+    ["prepare_for_pypots", "ValueError", "PLAN_OVERRIDE_MISMATCH", 9],
+    ["prepare_for_pypots", "ValueError", "none", 13]
+  ],
+  "data_protocols/preparation/plan_files.py": [
+    ["read_ingestion_plan", "ValueError", "PLAN_CHANGED", 1],
+    ["read_ingestion_plan", "ValueError", "PLAN_KIND_MISMATCH", 1]
+  ],
+  "data_protocols/preparation/reconstruction.py": [
+    ["reconstruct_from_predictions", "ValueError", "RESULT_BINDING_MISMATCH", 1],
+    ["reconstruct_semantic_csv", "ValueError", "RESULT_BINDING_MISMATCH", 1],
+    ["reconstruct_semantic_csv", "ValueError", "none", 4]
+  ],
+  "data_protocols/preparation/sampling.py": [
+    ["_sampling", "ValueError", "TIMESTAMP_UNREADABLE", 1],
+    ["_steps", "ValueError", "none", 4]
+  ],
+  "data_protocols/preparation/scaling.py": [
+    ["fit_scaler", "ValueError", "none", 2],
+    ["transform_targets", "ValueError", "none", 2],
+    ["transform_values", "ValueError", "RESULT_BINDING_MISMATCH", 1],
+    ["validate_scaler", "ValueError", "FEATURE_SEMANTICS_MISMATCH", 2],
+    ["validate_scaler", "ValueError", "none", 7]
+  ],
+  "data_protocols/preparation/source_data.py": [
+    ["__getattr__", "AttributeError", "none", 1],
+    ["read_source", "ValueError", "ARRAY_VALUES_INVALID", 1],
+    ["read_source", "ValueError", "CLOCK_CADENCE_MISMATCH", 1],
+    ["read_source", "ValueError", "ENTITY_VALUE_MISSING", 1],
+    ["read_source", "ValueError", "SOURCE_COLUMNS_MISSING", 1],
+    ["read_source", "ValueError", "SOURCE_TIMESTAMP_MISMATCH", 1],
+    ["read_source", "ValueError", "TIMESTAMP_UNREADABLE", 1]
+  ],
+  "data_protocols/preparation/source_splits.py": [
+    ["split_by_sample_id", "ValueError", "SPLIT_DECLARATION_INVALID", 1],
+    ["split_by_sample_id", "ValueError", "SPLIT_SUPPORT_TOO_SHORT", 1],
+    ["split_by_sample_id", "ValueError", "none", 2],
+    ["split_source_rows", "ValueError", "SPLIT_POLICY_UNSUPPORTED", 1],
+    ["split_source_rows", "ValueError", "SPLIT_SUPPORT_TOO_SHORT", 1],
+    ["split_source_rows", "ValueError", "none", 2],
+    ["validate_source_split", "ValueError", "SAMPLE_DEPENDENCE_MISSING", 1],
+    ["validate_source_split", "ValueError", "SPLIT_COVERAGE_INVALID", 2],
+    ["validate_source_split", "ValueError", "SPLIT_ISOLATION_INVALID", 1],
+    ["validate_source_split", "ValueError", "SPLIT_POLICY_UNSUPPORTED", 1],
+    ["validate_source_split", "ValueError", "none", 2]
+  ],
+  "data_protocols/preparation/task_data.py": [
+    ["prepare_task", "ValueError", "CONTEXT_LENGTH_INVALID", 1],
+    ["prepare_task", "ValueError", "FEATURE_SEMANTICS_MISMATCH", 10],
+    ["prepare_task", "ValueError", "FORECAST_WINDOWS_MISSING", 1],
+    ["prepare_task", "ValueError", "SAMPLE_DEPENDENCE_MISSING", 1],
+    ["prepare_task", "ValueError", "none", 19]
+  ],
+  "data_protocols/preparation/task_state.py": [
+    ["_labels", "ValueError", "none", 2],
+    ["validate_task_state", "ValueError", "FEATURE_SEMANTICS_MISMATCH", 6],
+    ["validate_task_state", "ValueError", "none", 11]
+  ],
+  "data_protocols/preparation/values.py": [
+    ["apply", "ValueError", "MEASUREMENT_UNREADABLE", 3],
+    ["validate", "ValueError", "VALUE_READING_INVALID", 2]
+  ],
+  "data_protocols/preparation/window_preparation.py": [
+    ["_determine_strategy", "ValueError", "CONTEXT_LENGTH_INVALID", 2]
+  ],
+  "data_protocols/profiling/analysis_plans.py": [
+    ["create_analysis_plan", "ValueError", "PLAN_OVERRIDE_MISMATCH", 2],
+    ["create_analysis_plan", "ValueError", "RESOURCE_DECLARATION_INVALID", 2],
+    ["create_analysis_plan", "ValueError", "RESOURCE_LIMIT_EXCEEDED", 3],
+    ["create_analysis_plan", "ValueError", "SPLIT_SUPPORT_TOO_SHORT", 1],
+    ["create_analysis_plan", "ValueError", "none", 16],
+    ["validate_analysis_plan", "PlanNotReady", "none", 1],
+    ["validate_analysis_plan", "ValueError", "PLAN_CHANGED", 1],
+    ["validate_analysis_plan", "ValueError", "PLAN_KIND_MISMATCH", 1]
+  ],
+  "data_protocols/profiling/analysis_source.py": [
+    ["read_analysis_source", "ValueError", "ARRAY_VALUES_INVALID", 1],
+    ["read_analysis_source", "ValueError", "COLUMN_ROLES_INVALID", 2],
+    ["read_analysis_source", "ValueError", "ENTITY_VALUE_MISSING", 1],
+    ["read_analysis_source", "ValueError", "SOURCE_CHANGED", 1],
+    ["time_profile", "ValueError", "FREQUENCY_INVALID", 1]
+  ],
+  "data_protocols/profiling/column_account.py": [
+    ["account_columns", "ValueError", "PLAN_OVERRIDE_MISMATCH", 2]
+  ],
+  "data_protocols/profiling/dataset.py": [
+    ["analyze_dataset", "ValueError", "COLUMN_ROLES_INVALID", 1],
+    ["analyze_dataset", "ValueError", "CSV_ROWS_MISSING", 1],
+    ["analyze_dataset", "ValueError", "CSV_UNREADABLE", 1],
+    ["analyze_dataset", "ValueError", "SOURCE_SELECTION_INVALID", 1]
+  ],
+  "data_protocols/tabular/merge.py": [
+    ["_create", "Clarification", "ENTITY_MEANING_UNDECLARED", 1],
+    ["_create", "Clarification", "JOIN_UNDECLARED", 1],
+    ["_create", "Clarification", "METADATA_RETENTION_UNDECLARED", 1],
+    ["_create", "Clarification", "SINGLE_SERIES_NOT_CONFIRMED", 1],
+    ["_create", "ValueError", "COLUMN_ROLES_INVALID", 1],
+    ["_create", "ValueError", "OUTPUT_ROLE_OCCUPIED", 1],
+    ["_create", "ValueError", "SOURCE_CHANGED", 1],
+    ["_create", "ValueError", "SPLIT_POLICY_UNSUPPORTED", 1],
+    ["_create", "ValueError", "none", 8],
+    ["merge_context", "ValueError", "<dynamic>", 1],
+    ["merge_context", "ValueError", "PLAN_OVERRIDE_MISMATCH", 1],
+    ["merge_context", "ValueError", "RESULT_BINDING_MISMATCH", 3],
+    ["validate_merge_plan", "PlanNotReady", "none", 1],
+    ["validate_merge_plan", "ValueError", "PLAN_CHANGED", 2]
+  ],
+  "data_protocols/tabular/merge_artifacts.py": [
+    ["_parent_rows", "ValueError", "ANALYSIS_BINDING_MISMATCH", 2],
+    ["_verify", "ValueError", "ARTIFACT_DIGEST_MISMATCH", 1]
+  ],
+  "data_protocols/tabular/merge_sources.py": [
+    ["_inputs", "Clarification", "ROLES_UNDECLARED", 1],
+    ["_inputs", "ValueError", "SOURCE_TIMESTAMP_MISMATCH", 1],
+    ["_inputs", "ValueError", "none", 2],
+    ["_parents", "ValueError", "none", 6],
+    ["safe_path", "ValueError", "SOURCE_PATH_UNSAFE", 1]
+  ],
+  "data_protocols/tabular/plan_files.py": [
+    ["write_reshape_plan", "FileExistsError", "OUTPUT_OCCUPIED", 1]
+  ],
+  "data_protocols/tabular/reshape.py": [
+    ["create_reshape_plan", "Clarification", "VARIABLES_UNDECLARED", 1],
+    ["create_reshape_plan", "ValueError", "ARRAY_VALUES_INVALID", 1],
+    ["create_reshape_plan", "ValueError", "OUTPUT_ROLE_OCCUPIED", 1],
+    ["create_reshape_plan", "ValueError", "PLAN_OVERRIDE_MISMATCH", 1],
+    ["create_reshape_plan", "ValueError", "SOURCE_CHANGED", 2],
+    ["create_reshape_plan", "ValueError", "SOURCE_COLUMNS_MISSING", 1],
+    ["create_reshape_plan", "ValueError", "SOURCE_PATH_UNSAFE", 1],
+    ["create_reshape_plan", "ValueError", "SOURCE_TIMESTAMP_MISMATCH", 1],
+    ["create_reshape_plan", "ValueError", "none", 6],
+    ["validate_reshape_plan", "PlanNotReady", "none", 1],
+    ["validate_reshape_plan", "ValueError", "PLAN_CHANGED", 1],
+    ["validate_reshape_plan", "ValueError", "PLAN_KIND_MISMATCH", 1]
+  ],
+  "data_protocols/tabular/reshape_artifacts.py": [
+    ["_verify", "ValueError", "ANALYSIS_FILE_UNSAFE", 1],
+    ["_verify_data", "ValueError", "ANALYSIS_FILE_UNSAFE", 1],
+    ["_verify_data", "ValueError", "ARTIFACT_DIGEST_MISMATCH", 1]
+  ],
+  "data_protocols/tabular/reshape_results.py": [
+    ["reshape_context", "ValueError", "<dynamic>", 2],
+    ["reshape_context", "ValueError", "PLAN_OVERRIDE_MISMATCH", 1],
+    ["reshape_context", "ValueError", "RESULT_BINDING_MISMATCH", 3],
+    ["reshape_context", "ValueError", "none", 1]
+  ],
+  "data_protocols/tabular/reshape_source.py": [
+    ["_read_long", "Clarification", "ROLES_UNDECLARED", 2],
+    ["_read_long", "ValueError", "COLUMN_ROLES_INVALID", 2],
+    ["_read_long", "ValueError", "ENTITY_VALUE_MISSING", 1],
+    ["_read_long", "ValueError", "SOURCE_CHANGED", 1],
+    ["_read_long", "ValueError", "SOURCE_COLUMNS_MISSING", 1],
+    ["_read_long", "ValueError", "SOURCE_PATH_UNSAFE", 1],
+    ["_read_long", "ValueError", "VARIABLE_NAME_MISSING", 1],
+    ["_units", "Clarification", "UNIT_AMBIGUOUS", 1],
+    ["_units", "ValueError", "UNIT_MISMATCH", 2]
+  ],
+  "data_protocols/temporal/artifact_files.py": [
+    ["_json", "<value error>", "ANALYSIS_ARTIFACT_MISSING", 1],
+    ["_json", "<value error>", "ANALYSIS_RECORD_INVALID", 1],
+    ["_json", "<value error>", "FILE_INACCESSIBLE", 1],
+    ["_read", "ValueError", "ANALYSIS_ARTIFACT_MISSING", 1],
+    ["_read", "ValueError", "ANALYSIS_FILE_UNSAFE", 3],
+    ["_require", "<value error>", "<dynamic>", 1]
+  ],
+  "data_protocols/temporal/artifacts.py": [
+    ["_produce", "ValueError", "none", 1],
+    ["_verify", "ValueError", "ANALYSIS_FILE_UNSAFE", 1],
+    ["supervise", "FileExistsError", "OUTPUT_OCCUPIED", 1],
+    ["supervise", "PlanNotReady", "none", 1],
+    ["supervise", "ValueError", "PLAN_KIND_MISMATCH", 1],
+    ["supervise", "ValueError", "RESOURCE_DECLARATION_INVALID", 1],
+    ["supervise", "ValueError", "none", 2]
+  ],
+  "data_protocols/temporal/formats.py": [
+    ["parse", "ValueError", "TIMESTAMP_UNREADABLE", 2],
+    ["strict", "ValueError", "TIMESTAMP_UNREADABLE", 1],
+    ["strict", "ValueError", "none", 1]
+  ],
+  "data_protocols/temporal/plan_files.py": [
+    ["write_temporal_plan", "FileExistsError", "OUTPUT_OCCUPIED", 1]
+  ],
+  "data_protocols/temporal/plans.py": [
+    ["create_temporal_plan", "Clarification", "GRID_FREQUENCY_UNDECLARED", 1],
+    ["create_temporal_plan", "Clarification", "REDUCERS_UNDECLARED", 1],
+    ["create_temporal_plan", "Clarification", "ROLES_UNDECLARED", 1],
+    ["create_temporal_plan", "Clarification", "TEMPORAL_MODE_UNDECLARED", 1],
+    ["create_temporal_plan", "ValueError", "CLOCK_CADENCE_MISMATCH", 1],
+    ["create_temporal_plan", "ValueError", "FEATURE_SEMANTICS_MISMATCH", 1],
+    ["create_temporal_plan", "ValueError", "SOURCE_TIMESTAMP_MISMATCH", 1],
+    ["create_temporal_plan", "ValueError", "SPLIT_POLICY_UNSUPPORTED", 1],
+    ["create_temporal_plan", "ValueError", "none", 13],
+    ["validate_temporal_plan", "PlanNotReady", "none", 1],
+    ["validate_temporal_plan", "ValueError", "PLAN_CHANGED", 1],
+    ["validate_temporal_plan", "ValueError", "PLAN_KIND_MISMATCH", 1]
+  ],
+  "data_protocols/temporal/results.py": [
+    ["temporal_context", "ValueError", "<dynamic>", 3],
+    ["temporal_context", "ValueError", "COLUMN_ROLES_INVALID", 2],
+    ["temporal_context", "ValueError", "PLAN_OVERRIDE_MISMATCH", 2],
+    ["temporal_context", "ValueError", "RESULT_BINDING_MISMATCH", 3]
+  ],
+  "data_protocols/temporal/selection.py": [
+    ["_selection", "Clarification", "GRID_FREQUENCY_UNDECLARED", 1],
+    ["_selection", "Clarification", "TIME_CONSEQUENCES_NOT_CONFIRMED", 1],
+    ["_selection", "Clarification", "TIME_REPRESENTATION_UNDECLARED", 1],
+    ["_selection", "ValueError", "DECLARATION_INVALID", 2],
+    ["_selection", "ValueError", "TIME_SELECTION_MISMATCH", 12],
+    ["create_time_selection_plan", "Clarification", "GRID_FREQUENCY_UNDECLARED", 1],
+    ["create_time_selection_plan", "ValueError", "DECLARATION_INVALID", 1],
+    ["create_time_selection_plan", "ValueError", "SOURCE_TIMESTAMP_MISMATCH", 1],
+    ["create_time_selection_plan", "ValueError", "TIME_SELECTION_MISMATCH", 1]
+  ],
+  "data_protocols/temporal/sources.py": [
+    ["_confirmed", "ValueError", "DECLARATION_INVALID", 1],
+    ["_confirmed", "ValueError", "PLAN_CHANGED", 1],
+    ["_confirmed", "ValueError", "PLAN_OVERRIDE_MISMATCH", 1],
+    ["_duration", "ValueError", "FREQUENCY_INVALID", 2],
+    ["_partition", "ValueError", "PLAN_OVERRIDE_MISMATCH", 1],
+    ["_partition", "ValueError", "RECORDED_SPLIT_CHRONOLOGY_INVALID", 1],
+    ["_partition", "ValueError", "RECORDED_SPLIT_ENTITY_ISOLATION_INVALID", 1],
+    ["_partition", "ValueError", "SPLIT_COVERAGE_INVALID", 2],
+    ["_source", "Clarification", "TIMESTAMP_UNDECLARED", 1],
+    ["_source", "ValueError", "SOURCE_PATH_UNSAFE", 1],
+    ["_timestamps", "Clarification", "TIMEZONE_UNDECLARED", 1],
+    ["_timestamps", "ValueError", "LOCAL_TIME_INVALID", 2],
+    ["_timestamps", "ValueError", "TIMESTAMP_UNREADABLE", 3],
+    ["declaration", "ValueError", "DECLARATION_INVALID", 2]
+  ],
+  "data_protocols/temporal/time_basis.py": [
+    ["_derived", "ValueError", "none", 1],
+    ["preview_time_basis", "Clarification", "GRID_FREQUENCY_UNDECLARED", 1],
+    ["preview_time_basis", "Clarification", "ROLES_UNDECLARED", 1],
+    ["preview_time_basis", "Clarification", "TIMESTAMP_UNDECLARED", 1],
+    ["preview_time_basis", "Clarification", "none", 2],
+    ["preview_time_basis", "PlanBlocked", "none", 1],
+    ["preview_time_basis", "ValueError", "none", 3]
+  ],
+  "data_protocols/temporal/verification.py": [
+    ["_verify_data", "ValueError", "ANALYSIS_FILE_UNSAFE", 1],
+    ["_verify_data", "ValueError", "ARTIFACT_DIGEST_MISMATCH", 1],
+    ["_verify_data", "ValueError", "RESOURCE_LIMIT_EXCEEDED", 1]
+  ],
+  "decisions.py": [],
+  "evaluation/anomaly.py": [
+    ["_build_plan", "ValueError", "COLUMN_ROLES_INVALID", 1],
+    ["_build_plan", "ValueError", "none", 9],
+    ["_load", "ValueError", "SOURCE_CHANGED", 1],
+    ["_load", "ValueError", "none", 2],
+    ["_point_metrics", "ValueError", "VALIDATION_THRESHOLD_MISSING", 1],
+    ["_point_metrics", "ValueError", "none", 1],
+    ["build_positions", "ValueError", "PLAN_CHANGED", 1],
+    ["build_positions", "ValueError", "PLAN_OVERRIDE_MISMATCH", 1],
+    ["build_positions", "ValueError", "none", 4],
+    ["rank_scores", "ValueError", "none", 2],
+    ["score", "ValueError", "none", 2]
+  ],
+  "evaluation/anomaly_bootstrap.py": [
+    ["_block_length", "ValueError", "BOOTSTRAP_BLOCK_INVALID", 1],
+    ["_pretest_length", "ValueError", "BOOTSTRAP_LABELS_INVALID", 1],
+    ["declared_grid", "TypeError", "DEPENDENCE_GRID_INVALID", 1],
+    ["declared_grid", "ValueError", "DEPENDENCE_GRID_INVALID", 3],
+    ["plan_bootstrap", "ValueError", "BOOTSTRAP_BLOCK_INVALID", 1],
+    ["plan_bootstrap", "ValueError", "BOOTSTRAP_BLOCK_REQUIRED", 1],
+    ["plan_bootstrap", "ValueError", "BOOTSTRAP_OPTIONS_INVALID", 1],
+    ["plan_bootstrap", "ValueError", "DEPENDENCE_GRID_INVALID", 1]
+  ],
+  "evaluation/bootstrap.py": [
+    ["bootstrap_settings", "<value error>", "BOOTSTRAP_BLOCK_INVALID", 1],
+    ["bootstrap_settings", "<value error>", "BOOTSTRAP_OPTIONS_INVALID", 1],
+    ["bootstrap_settings", "ValueError", "BOOTSTRAP_OPTIONS_INVALID", 1],
+    ["bootstrap_settings", "ValueError", "BOOTSTRAP_SUPPORT_TOO_SHORT", 1],
+    ["time_grid", "ValueError", "DEPENDENCE_GRID_INVALID", 2]
+  ],
+  "evaluation/classification_bootstrap.py": [
+    ["_time_settings", "SampleInputError", "BOOTSTRAP_BLOCK_INVALID", 1],
+    ["_time_settings", "SampleInputError", "BOOTSTRAP_SUPPORT_TOO_SHORT", 1],
+    ["plan_bootstrap", "SampleInputError", "BOOTSTRAP_BLOCK_INVALID", 1],
+    ["plan_bootstrap", "SampleInputError", "BOOTSTRAP_OPTIONS_INVALID", 1],
+    ["plan_bootstrap", "TypeError", "BOOTSTRAP_OPTIONS_INVALID", 1],
+    ["plan_bootstrap", "ValueError", "BOOTSTRAP_OPTIONS_INVALID", 1],
+    ["plan_bootstrap", "ValueError", "SAMPLE_DEPENDENCE_MISSING", 1]
+  ],
+  "evaluation/imputation.py": [
+    ["ImputationPositions.from_queries", "ValueError", "none", 1],
+    ["ImputationPositions.from_windows", "ValueError", "none", 1],
+    ["__getattr__", "AttributeError", "none", 1],
+    ["build_causal_queries", "ValueError", "none", 4],
+    ["build_positions", "ValueError", "BOOTSTRAP_OPTIONS_INVALID", 1],
+    ["build_positions", "ValueError", "none", 3],
+    ["check_causal_queries", "ValueError", "HELDOUT_READING_UNSAFE", 1],
+    ["check_causal_queries", "ValueError", "none", 2],
+    ["positions_from_mask", "ValueError", "none", 2]
+  ],
+  "evaluation/imputation_bootstrap.py": [
+    ["plan_bootstrap", "ValueError", "BOOTSTRAP_BLOCK_INVALID", 2],
+    ["plan_bootstrap", "ValueError", "BOOTSTRAP_BLOCK_REQUIRED", 1],
+    ["plan_bootstrap", "ValueError", "DEPENDENCE_GRID_INVALID", 1]
+  ],
+  "evaluation/positions.py": [
+    ["__getattr__", "AttributeError", "none", 1],
+    ["_forecast_registry", "ValueError", "EVALUATION_POSITIONS_MISMATCH", 1],
+    ["build_positions", "ValueError", "none", 1],
+    ["build_registry_positions", "ValueError", "EVALUATION_POSITIONS_MISMATCH", 1],
+    ["build_registry_positions", "ValueError", "FORECAST_WINDOWS_MISSING", 2],
+    ["forecast_bootstrap_grid", "ValueError", "none", 1],
+    ["positions_from_registry", "ValueError", "none", 1],
+    ["seasonal_period", "ValueError", "none", 4]
+  ],
+  "evaluation/receipts.py": [
+    ["_apply_selection", "ValueError", "SELECTION_CHANGED", 1],
+    ["_close_test", "ValueError", "CONFIRMATORY_RESULT_MISSING", 1],
+    ["_close_test", "ValueError", "TEST_ATTEMPT_NOT_READY", 2],
+    ["_read_record", "<value error>", "ANALYSIS_ARTIFACT_MISSING", 1],
+    ["_read_record", "<value error>", "ANALYSIS_RECORD_INVALID", 1],
+    ["_read_record", "<value error>", "FILE_INACCESSIBLE", 1],
+    ["_receipt", "<value error>", "ANALYSIS_ARTIFACT_MISSING", 1],
+    ["_receipt", "<value error>", "ANALYSIS_RECORD_INVALID", 1],
+    ["_receipt", "<value error>", "FILE_INACCESSIBLE", 1],
+    ["_receipt", "ValueError", "ARTIFACT_DIGEST_MISMATCH", 1],
+    ["begin_test", "ValueError", "SELECTION_CHANGED", 1],
+    ["begin_test", "ValueError", "TEST_ALREADY_USED", 1],
+    ["begin_test", "ValueError", "TEST_ATTEMPT_DECLARATION_INVALID", 1],
+    ["begin_test", "ValueError", "TEST_ATTEMPT_NOT_READY", 3],
+    ["check_artifacts", "ValueError", "ARTIFACT_DIGEST_MISMATCH", 1],
+    ["commit_selection", "ValueError", "SELECTION_CHANGED", 1],
+    ["commit_selection", "ValueError", "TEST_ALREADY_USED", 1],
+    ["commit_selection", "_selection_incomplete_error", "none", 1],
+    ["confirmatory_evidence", "ValueError", "ARTIFACT_DIGEST_MISMATCH", 1],
+    ["read_receipts", "ValueError", "CONFIRMATORY_RESULT_MISSING", 1],
+    ["read_receipts", "ValueError", "RUN_MANIFEST_MISSING", 1],
+    ["read_receipts", "_receipt_version_error", "none", 1],
+    ["read_receipts", "_selection_incomplete_error", "none", 1],
+    ["read_run", "<value error>", "ANALYSIS_ARTIFACT_MISSING", 1],
+    ["read_run", "<value error>", "SOURCE_CHANGED", 1],
+    ["read_run", "ValueError", "PLAN_CHANGED", 1],
+    ["read_run", "ValueError", "RUN_MANIFEST_MISSING", 1],
+    ["read_run", "ValueError", "SOURCE_CHANGED", 1],
+    ["read_run", "_receipt_version_error", "none", 1],
+    ["read_run", "_selection_incomplete_error", "none", 1]
+  ],
+  "evaluation/sample_data.py": [
+    ["_array", "ValueError", "none", 2],
+    ["_column", "ValueError", "none", 1],
+    ["_entity_roles", "ValueError", "SPLIT_ISOLATION_INVALID", 1],
+    ["_identifiers", "ValueError", "none", 1],
+    ["_labels", "ValueError", "none", 1],
+    ["_source", "<value error>", "<dynamic>", 1],
+    ["create_plan", "SampleInputError", "SPLIT_ISOLATION_INVALID", 1],
+    ["create_plan", "ValueError", "SPLIT_DECLARATION_INVALID", 1],
+    ["create_plan", "ValueError", "SPLIT_ROLES_MISSING", 1],
+    ["create_plan", "ValueError", "none", 6],
+    ["load_split", "ValueError", "none", 1],
+    ["role_keys", "ValueError", "TRAINING_CLASS_MISSING", 1],
+    ["validate_source", "ValueError", "RESULT_BINDING_MISMATCH", 2],
+    ["validate_source", "ValueError", "SOURCE_CHANGED", 1],
+    ["validate_source", "ValueError", "SPLIT_COVERAGE_INVALID", 1]
+  ],
+  "evaluation/sample_provenance.py": [
+    ["chronological_roles", "SampleInputError", "SPLIT_ISOLATION_INVALID", 2],
+    ["chronological_roles", "SampleInputError", "SPLIT_SUPPORT_TOO_SHORT", 1],
+    ["read_provenance", "SampleInputError", "SAMPLE_DEPENDENCE_MISSING", 2],
+    ["read_provenance", "SampleInputError", "none", 2],
+    ["validate_timeline_entities", "SampleInputError", "none", 1]
+  ],
+  "evaluation/samples.py": [
+    ["_align", "ValueError", "none", 1],
+    ["_check_table", "ValueError", "EVALUATION_POSITIONS_MISMATCH", 1],
+    ["_check_table", "ValueError", "none", 3],
+    ["prediction_table_from_rows", "ValueError", "none", 1],
+    ["read_tables", "ValueError", "ANALYSIS_BINDING_MISMATCH", 2],
+    ["read_tables", "ValueError", "RESULT_BINDING_MISMATCH", 1],
+    ["verify_run", "ValueError", "PLAN_KIND_MISMATCH", 1],
+    ["verify_run", "ValueError", "TEST_ALREADY_USED", 1],
+    ["write_tables", "ValueError", "none", 1]
+  ],
+  "evaluation/scoring.py": [
+    ["_metrics", "ValueError", "none", 1],
+    ["block_steps", "ValueError", "BOOTSTRAP_BLOCK_INVALID", 3],
+    ["forecast_selection_winner", "ValueError", "none", 1]
+  ],
+  "evaluation/tables.py": [
+    ["_check_table", "ValueError", "EVALUATION_POSITIONS_MISMATCH", 1],
+    ["_check_table", "ValueError", "none", 3],
+    ["check_table_receipt", "ValueError", "RESULT_BINDING_MISMATCH", 1],
+    ["prediction_table_from_rows", "ValueError", "none", 1],
+    ["read_tables", "ValueError", "ANALYSIS_BINDING_MISMATCH", 1],
+    ["read_tables", "ValueError", "RESULT_BINDING_MISMATCH", 1],
+    ["write_tables", "ValueError", "none", 1]
+  ],
+  "evaluation/verification.py": [
+    ["_forecasts", "ValueError", "ANALYSIS_BINDING_MISMATCH", 2],
+    ["_verify_test", "ValueError", "ANALYSIS_RECORD_INVALID", 2],
+    ["_verify_test", "ValueError", "SELECTION_CHANGED", 1],
+    ["_verify_test", "ValueError", "TEST_ALREADY_USED", 1],
+    ["compare_values", "ValueError", "ANALYSIS_BINDING_MISMATCH", 2],
+    ["verify_run", "ValueError", "CONFIRMATORY_RESULT_MISSING", 2],
+    ["verify_run", "ValueError", "SELECTION_CHANGED", 1]
+  ],
+  "file_conversion.py": [
+    ["convert_file", "ValueError", "ARRAY_KEY_MISSING", 1],
+    ["convert_file", "ValueError", "ARRAY_SHAPE_INVALID", 1],
+    ["convert_file", "ValueError", "ARRAY_VALUES_INVALID", 1],
+    ["convert_file", "ValueError", "SOURCE_FORMAT_UNSUPPORTED", 1],
+    ["convert_file", "ValueError", "TABLE_ROLE_COLUMNS_UNSUPPORTED", 1]
+  ],
+  "refusals.py": [
+    ["require_binding", "ValueError", "ANALYSIS_BINDING_MISMATCH", 1]
+  ],
+  "tsa_cli_core.py": [
+    ["_instantiate", "ValueError", "none", 1],
+    ["_template_fields", "ValueError", "none", 1],
+    ["bounded_refusal_details", "RuntimeError", "none", 2],
+    ["load_child", "ValueError", "none", 9],
+    ["reason_fields", "ValueError", "none", 5],
+    ["write_detail", "<bare>", "none", 1]
+  ]
+}
