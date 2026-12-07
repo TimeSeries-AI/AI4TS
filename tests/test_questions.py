@@ -383,10 +383,13 @@ def test_a_compose_answer_never_starts_from_a_reshaped_result(tmp_path, monkeypa
     asked = next(item for item in response["questions"] if item["reason"] == "VALUE_READING_UNDECLARED")
     # Composing the reshaped file as if it were raw would drop its parent and confirmed units.
     assert "answer" not in asked and all("argv" not in item for item in asked["choices"])
-    # The same for a receipt that cannot be read, and for a link to the result's file.
+    # The same for a receipt that cannot be read, a receipt that is a dangling link, and a link to the result's file.
     (tmp_path / "alias.csv").symlink_to(tmp_path / "wide" / "data.csv")
     (tmp_path / "wide" / "result.json").write_text("{")
-    for path in (tmp_path / "wide" / "data.csv", tmp_path / "alias.csv"):
+    (tmp_path / "dangling").mkdir()
+    (tmp_path / "dangling" / "data.csv").write_bytes((tmp_path / "wide" / "data.csv").read_bytes())
+    (tmp_path / "dangling" / "result.json").symlink_to(tmp_path / "missing.json")
+    for path in (tmp_path / "wide" / "data.csv", tmp_path / "alias.csv", tmp_path / "dangling" / "data.csv"):
         _, response = invoke(tmp_path, "data", "inspect", path, "--timestamp", "time", "--sample-id", "id")
         asked = next(item for item in response["questions"] if item["reason"] == "VALUE_READING_UNDECLARED")
         assert "answer" not in asked and all("argv" not in item for item in asked["choices"]), path
