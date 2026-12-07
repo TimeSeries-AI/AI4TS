@@ -1488,8 +1488,7 @@
           }
         },
         "required": [
-          "option",
-          "actual"
+          "option"
         ]
       },
       "since": "unreleased",
@@ -2045,7 +2044,6 @@
           }
         },
         "required": [
-          "roles",
           "roles_total",
           "required_roles",
           "required_roles_total"
@@ -2133,8 +2131,6 @@
           }
         },
         "required": [
-          "role",
-          "classes",
           "classes_total"
         ]
       },
@@ -2395,8 +2391,7 @@
         },
         "required": [
           "complete_blocks",
-          "minimum",
-          "block"
+          "minimum"
         ]
       },
       "since": "unreleased",
@@ -4610,10 +4605,7 @@
             "type": "string",
             "maxLength": 256
           }
-        },
-        "required": [
-          "view"
-        ]
+        }
       },
       "since": "unreleased",
       "retired": false,

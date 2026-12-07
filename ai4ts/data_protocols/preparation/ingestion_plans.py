@@ -521,9 +521,7 @@ def create_ingestion_plan(
                         details={
                             "role": "val/test",
                             "classes": [
-                                r
-                                for r in sorted(map(str, set(labels.values()) - known))[:20]
-                                if len(str(r).encode("utf-8")) <= 128
+                                r for r in sorted(map(str, set(labels.values()) - known))[:20] if len(str(r)) <= 128
                             ],
                             "classes_total": len(set(labels.values()) - known),
                         },

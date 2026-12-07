@@ -40,7 +40,7 @@ def _safe_file(root, relative, limit=32 * 1024 * 1024):
         details={"path": "complete.json", "check": "path_escape"},
     )
     result = root / path
-    locus = relative if len(relative.encode("utf-8")) <= 256 else "complete.json"
+    locus = relative if len(relative) <= 256 else "complete.json"
     _require(
         all(not p.is_symlink() for p in [result, *result.parents] if p == root or root in p.parents),
         "Linked analysis files are not supported",
@@ -736,7 +736,7 @@ def inspect_analysis(bundle, view="summary", feature=None, entity=None, method=N
         "Unsupported analysis view",
         reason="ANALYSIS_VIEW_INVALID",
         variant="selector",
-        details={"view": view if isinstance(view, str) and len(view.encode("utf-8")) <= 256 else "unsupported"},
+        details={"view": view} if isinstance(view, str) else {},
     )
     selector = {"feature": feature, "entity": entity, "method": method}
     if view != "summary":

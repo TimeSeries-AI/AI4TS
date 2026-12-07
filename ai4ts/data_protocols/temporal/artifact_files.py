@@ -39,7 +39,7 @@ def _read(root, name):
                 variant="restore",
                 details={"path": "result.json", "check": "symlink"},
             )
-    locus = str(relative) if len(str(relative).encode("utf-8")) <= 256 else "result.json"
+    locus = str(relative) if len(str(relative)) <= 256 else "result.json"
     if not path.is_file():
         raise refusal(
             ValueError("Missing or unsafe artifact"),

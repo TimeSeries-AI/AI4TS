@@ -183,7 +183,7 @@ def create_plan(
             "SPLIT_ROLES_MISSING",
             variant="declare",
             details={
-                "roles": [r for r in sorted(map(str, set(provided)))[:20] if len(r.encode("utf-8")) <= 128],
+                "roles": [r for r in sorted(map(str, set(provided)))[:20] if len(r) <= 128],
                 "roles_total": len(set(provided)),
                 "required_roles": ["train", "test"],
                 "required_roles_total": 2,
@@ -307,11 +307,7 @@ def role_keys(source, plan, role):
                     variant="choice",
                     details={
                         "role": role,
-                        "classes": [
-                            r
-                            for r in sorted(map(str, set(role_labels) - codes.keys()))[:20]
-                            if len(r.encode("utf-8")) <= 128
-                        ],
+                        "classes": [r for r in sorted(map(str, set(role_labels) - codes.keys()))[:20] if len(r) <= 128],
                         "classes_total": len(set(role_labels) - codes.keys()),
                     },
                 )
