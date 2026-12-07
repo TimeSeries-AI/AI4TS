@@ -19,11 +19,23 @@ def compare_values(actual, expected, path):
     """Compare recomputed receipt values and identify any differing field."""
     if isinstance(expected, dict) and isinstance(actual, dict):
         if actual.keys() != expected.keys():
-            raise ValueError(f"Metric fields mismatch at {path}.")
+            raise refusal(
+                ValueError(f"Metric fields mismatch at {path}."),
+                "ANALYSIS_BINDING_MISMATCH",
+                variant="restore",
+                details={"check": "metric_fields"},
+                message="The recorded metric fields differ from the recomputed fields.",
+            )
         for key, value in expected.items():
             compare_values(actual[key], value, f"{path}.{key}")
     elif actual != expected:
-        raise ValueError(f"Metric mismatch at {path}: recorded {actual!r}, recomputed {expected!r}.")
+        raise refusal(
+            ValueError(f"Metric mismatch at {path}: recorded {actual!r}, recomputed {expected!r}."),
+            "ANALYSIS_BINDING_MISMATCH",
+            variant="restore",
+            details={"check": "metric"},
+            message="The recorded metric differs from its recomputed value.",
+        )
 
 
 def verify_score(
@@ -63,12 +75,24 @@ def _forecasts(output, manifest, plan, role, raw, period, methods, reference_tab
         for name, expected in references.items():
             table = tables[name]
             if not np.array_equal(table.values, expected.values, equal_nan=True):
-                raise ValueError(f"Baseline forecast mismatch in {path.name} column {name}.")
+                raise refusal(
+                    ValueError(f"Baseline forecast mismatch in {path.name} column {name}."),
+                    "ANALYSIS_BINDING_MISMATCH",
+                    variant="restore",
+                    details={"check": "baseline_forecast"},
+                    message="The recorded baseline forecast differs from the recomputed forecast.",
+                )
             if receipt is None and table.fallback is None:
                 # Legacy CSVs lack fallback codes.
                 tables[name] = expected
             elif not np.array_equal(table.fallback, expected.fallback):
-                raise ValueError(f"Baseline fallback mismatch in {path.name} column {name}.")
+                raise refusal(
+                    ValueError(f"Baseline fallback mismatch in {path.name} column {name}."),
+                    "ANALYSIS_BINDING_MISMATCH",
+                    variant="restore",
+                    details={"check": "baseline_fallback"},
+                    message="The recorded baseline fallback differs from the recomputed fallback.",
+                )
     if receipt is not None:
         check_table_receipt(path, positions, receipt)
     return tables, positions
@@ -264,7 +288,12 @@ def _verify_test(
     grid = None
     if "scheme" in bootstrap:
         if bootstrap["scheme"] != SHARED_TIME_BLOCKS:
-            raise ValueError(f"Unknown forecast bootstrap scheme {bootstrap['scheme']!r}.")
+            raise refusal(
+                ValueError(f"Unknown forecast bootstrap scheme {bootstrap['scheme']!r}."),
+                "ANALYSIS_RECORD_INVALID",
+                variant="restore",
+                details={"field": "bootstrap.scheme", "check": "unsupported"},
+            )
         grid = forecast_bootstrap_grid(None, plan, raw=raw, registry=positions.registry)
         expected = bootstrap_settings(
             grid[1], bootstrap["block_origins"], bootstrap["replicates"], manifest["seed"], require_minimum=False

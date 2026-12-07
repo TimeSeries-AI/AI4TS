@@ -10,7 +10,7 @@ import math
 
 import pandas as pd
 
-from ...refusals import refusal
+from ...refusals import refusal, require_binding
 from ..metadata.feature_semantics import prepare_feature_semantics
 from ..metadata.semantic_identity import verified_result_identity
 from ..preparation.registry import file_sha256
@@ -21,16 +21,33 @@ from .sources import _role, _source, iso
 
 def _verify_data(root):
     if root.is_symlink() or not root.is_dir():
-        raise ValueError("Invalid temporal result directory")
+        raise refusal(
+            ValueError("Invalid temporal result directory"),
+            "ANALYSIS_FILE_UNSAFE",
+            variant="restore",
+            details={"path": ".", "check": "bundle_directory"},
+        )
     from ..preparation.composition import SCHEMA as DATE_PARTS_SCHEMA
     from ..preparation.composition import verify_composition
 
     saved = _json(root, "result.json")
     if saved.get("schema") == DATE_PARTS_SCHEMA:
         return verify_composition(root, _read(root, "data.csv"), saved)
-    _require(saved.get("schema") == RESULT_SCHEMA and saved.get("status") == "success", "Incomplete/unsupported result")
+    _require(
+        saved.get("schema") == RESULT_SCHEMA and saved.get("status") == "success",
+        "Incomplete/unsupported result",
+        reason="ANALYSIS_RECORD_INVALID",
+        variant="restore",
+        details={"field": "schema", "check": "schema_status"},
+    )
     required = {"source.csv", "plan.json", "data.csv", "lineage.jsonl", "report.md", "execution.json"}
-    _require(required.issubset(saved["files"]), "Incomplete artifact inventory")
+    _require(
+        required.issubset(saved["files"]),
+        "Incomplete artifact inventory",
+        reason="ANALYSIS_ARTIFACT_MISSING",
+        variant="restore",
+        details={"path": "result.json", "artifact": "artifact inventory", "check": "artifact_inventory"},
+    )
     for name, digest in saved["files"].items():
         if file_sha256(_read(root, name)) != digest:
             raise refusal(
@@ -43,19 +60,28 @@ def _verify_data(root):
     plan = _json(root, "plan.json")
     validate_temporal_plan(plan, _read(root, "source.csv"), verify=True)
     identity = verified_result_identity(saved, plan, TEMPORAL_RESULT_VERSIONS[0], plan.get("implementation"))
-    _require(saved.get("reshape_result") == plan.get("reshape_result"), "Reshape parent reference differs")
-    _require(saved.get("merge_result") == plan.get("merge_result"), "Merge parent reference differs")
+    require_binding(
+        saved.get("reshape_result") == plan.get("reshape_result"), "Reshape parent reference differs", "reshape_parent"
+    )
+    require_binding(
+        saved.get("merge_result") == plan.get("merge_result"), "Merge parent reference differs", "merge_parent"
+    )
     source, roles, _, times = _source(root / "source.csv", plan["roles"], plan["request"]["timezone"])
     data = pd.read_csv(_read(root, "data.csv"), dtype=str, keep_default_na=False)
-    _require(
-        list(data.columns) == plan["columns"] and len(data) == plan["preview"]["output_rows"], "Derived shape differs"
+    require_binding(
+        list(data.columns) == plan["columns"] and len(data) == plan["preview"]["output_rows"],
+        "Derived shape differs",
+        "shape",
     )
-    _require(file_sha256(root / "data.csv") == saved["derived_sha256"], "Derived source identity differs")
-    _require(
+    require_binding(
+        file_sha256(root / "data.csv") == saved["derived_sha256"], "Derived source identity differs", "derived_identity"
+    )
+    require_binding(
         saved["source_sha256"] == plan["source"]["sha256"]
         and saved["plan_sha256"] == plan["sha256"]
         and saved["roles"] == roles,
         "Result identity/roles differ",
+        "identity_roles",
     )
     mode, step, origin = plan["request"]["mode"], plan["frequency_ns"], plan["origin_ns"]
     group_by_entity = {g["entity"]: g for g in plan["groups"]}
@@ -85,42 +111,62 @@ def _verify_data(root):
                 )
             item = json.loads(line)
             entity = item["entity"]
-            _require(entity in group_by_entity, "Unknown lineage entity")
+            require_binding(entity in group_by_entity, "Unknown lineage entity", "lineage_entity")
             group = group_by_entity[entity]
             label = pd.Timestamp(data.at[number, roles["timestamp_col"]])
-            _require(label.tzinfo is not None, "Derived timestamps need UTC")
+            require_binding(label.tzinfo is not None, "Derived timestamps need UTC", "timestamp_timezone")
             label = int(label.as_unit("ns").value)
             tick = label - step if mode == "aggregate" else label
-            _require(item["row"] == number and item["time"] == iso(label), "Lineage position/time differs")
+            require_binding(
+                item["row"] == number and item["time"] == iso(label),
+                "Lineage position/time differs",
+                "lineage_position_time",
+            )
             rows = expected_members.get((entity, tick), [])
-            _require(item["source_rows"] == rows, "Source membership differs")
+            require_binding(item["source_rows"] == rows, "Source membership differs", "source_membership")
             if roles["sample_id_col"]:
-                _require(data.at[number, roles["sample_id_col"]] == entity, "Entity string differs")
+                require_binding(
+                    data.at[number, roles["sample_id_col"]] == entity, "Entity string differs", "entity_string"
+                )
             seen.append((entity, tick))
             if mode == "aggregate":
-                _require(
+                require_binding(
                     tick >= group["first"] and tick <= group["last"] and (tick - origin) % step == 0,
                     "Bucket is outside its declared grid",
+                    "grid_bucket",
                 )
-                _require(item["interval_start"] == iso(tick) and item["interval_end"] == iso(label), "Interval differs")
-                _require(
+                require_binding(
+                    item["interval_start"] == iso(tick) and item["interval_end"] == iso(label),
+                    "Interval differs",
+                    "interval",
+                )
+                require_binding(
                     item["extends_before_observations"] == (tick < group["original_first"])
                     and item["extends_after_observations"] == (label > group["original_last"]),
                     "Edge scope differs",
+                    "edge_scope",
                 )
                 summary["empty_buckets"] += not bool(rows)
             elif mode == "regularize":
-                _require(group["first"] <= tick <= group["last"] and (tick - origin) % step == 0, "Grid differs")
+                require_binding(
+                    group["first"] <= tick <= group["last"] and (tick - origin) % step == 0, "Grid differs", "grid"
+                )
             else:
-                _require(bool(rows) and tick == times[rows[0]], "Normalized row has no original observation")
+                require_binding(
+                    bool(rows) and tick == times[rows[0]],
+                    "Normalized row has no original observation",
+                    "normalized_source",
+                )
             unknown = [c for c in plan["metadata"] if not rows and c not in group["constants"]]
-            _require(item["metadata_unknown"] == unknown, "Metadata unknown flags differ")
+            require_binding(item["metadata_unknown"] == unknown, "Metadata unknown flags differ", "metadata_unknown")
             for column in plan["metadata"]:
                 value = (
                     source.at[rows[0], column] if rows and mode != "aggregate" else group["constants"].get(column, "")
                 )
-                _require(data.at[number, column] == value, "Metadata differs")
-            _require(set(item["cells"]) == set(roles["feature_cols"]), "Feature support schema differs")
+                require_binding(data.at[number, column] == value, "Metadata differs", "metadata")
+            require_binding(
+                set(item["cells"]) == set(roles["feature_cols"]), "Feature support schema differs", "feature_support"
+            )
             for feature in roles["feature_cols"]:
                 finite = [row for row in rows if math.isfinite(float(source.at[row, feature]))]
                 method = plan["request"]["reducers"][feature] if mode == "aggregate" else "copy"
@@ -138,15 +184,20 @@ def _verify_data(root):
                     contributors = finite
                 actual = float(data.at[number, feature]) if data.at[number, feature] else math.nan
                 if method in ("copy", "last"):
-                    _require(actual == expected or math.isnan(actual) and math.isnan(expected), "Copied value differs")
+                    require_binding(
+                        actual == expected or math.isnan(actual) and math.isnan(expected),
+                        "Copied value differs",
+                        "copied_value",
+                    )
                 else:
-                    _require(
+                    require_binding(
                         math.isnan(actual)
                         and math.isnan(expected)
                         or math.isfinite(actual)
                         and math.isfinite(expected)
                         and math.isclose(actual, expected, rel_tol=1e-12, abs_tol=1e-12),
                         "Aggregate value differs",
+                        "aggregate_value",
                     )
                 reason = None
                 if math.isnan(expected):
@@ -182,9 +233,13 @@ def _verify_data(root):
                     "selected_row": chosen,
                     "unknown_reason": reason,
                 }
-                _require(item["cells"][feature] == expected_cell, "Support/denominator/contributor differs")
+                require_binding(
+                    item["cells"][feature] == expected_cell,
+                    "Support/denominator/contributor differs",
+                    "support_denominator_contributor",
+                )
             role = _role(tick, group["boundary"]) if group["boundary"] else None
-            _require(item["split"] == role, "Inherited role differs")
+            require_binding(item["split"] == role, "Inherited role differs", "inherited_role")
             if role:
                 inherited[role].append(number)
     expected_order = []
@@ -195,7 +250,11 @@ def _verify_data(root):
             else range(group["first"], group["last"] + 1, step)
         )
         expected_order.extend((group["entity"], point) for point in points)
-    _require(seen == expected_order and summary == saved["summary"], "Output coverage/summary differs")
+    require_binding(
+        seen == expected_order and summary == saved["summary"],
+        "Output coverage/summary differs",
+        "output_coverage_summary",
+    )
     if plan["split"]:
         split = _json(root, "split.json")
         expected_split = {
@@ -206,15 +265,21 @@ def _verify_data(root):
             "original_plan_sha256": plan["request"]["split_plan"]["sha256"],
             "split": plan["split"],
         }
-        _require(split == expected_split and inherited == split["split"]["rows"], "Derived split differs")
+        require_binding(
+            split == expected_split and inherited == split["split"]["rows"], "Derived split differs", "derived_split"
+        )
     else:
-        _require(not (root / "split.json").exists(), "Unexpected split on unsplit data")
+        require_binding(not (root / "split.json").exists(), "Unexpected split on unsplit data", "unexpected_split")
     semantics = prepare_feature_semantics(
         None, roles["feature_cols"], saved["derived_sha256"], unit_state=plan["feature_semantics"]
     )
     if semantics:
-        _require(_json(root, "feature-semantics.json") == semantics, "Derived unit lineage differs")
-    _require(saved["split_status"] == ("inherited" if plan["split"] else "unsplit"), "Split status differs")
+        require_binding(
+            _json(root, "feature-semantics.json") == semantics, "Derived unit lineage differs", "unit_lineage"
+        )
+    require_binding(
+        saved["split_status"] == ("inherited" if plan["split"] else "unsplit"), "Split status differs", "split_status"
+    )
     return dict(
         status="success",
         result_status=saved["status"],

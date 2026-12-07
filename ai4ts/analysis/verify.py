@@ -11,21 +11,22 @@ import numpy as np
 
 from ai4ts.data_protocols.metadata.semantic_identity import verified_result_identity
 
-from ..refusals import refusal
+from ..refusals import refusal, require_binding
 from .artifacts import ANALYSIS_RESULT_VERSIONS, SCHEMA, _validate, read_json, sha, write_json
 from .capabilities import CATALOG
 
 
-def _require(condition, message, fix=None):
+def _require(condition, message, *, reason, variant, details):
     if not condition:
-        raise ValueError(message)
+        raise refusal(ValueError(message), reason, variant=variant, details=details)
 
 
-def _same(actual, expected, message):
+def _same(actual, expected, message, check):
     actual, expected = np.asarray(actual), np.asarray(expected)
-    _require(
+    require_binding(
         actual.shape == expected.shape and np.allclose(actual, expected, rtol=1e-10, atol=1e-12, equal_nan=True),
         message,
+        check,
     )
 
 
@@ -34,15 +35,33 @@ def _safe_file(root, relative, limit=32 * 1024 * 1024):
     _require(
         isinstance(relative, str) and not path.is_absolute() and ".." not in path.parts and "\\" not in relative,
         "Analysis path escapes its bundle",
+        reason="ANALYSIS_FILE_UNSAFE",
+        variant="restore",
+        details={"path": "complete.json", "check": "path_escape"},
     )
     result = root / path
+    locus = relative if len(relative.encode("utf-8")) <= 256 else "complete.json"
     _require(
         all(not p.is_symlink() for p in [result, *result.parents] if p == root or root in p.parents),
         "Linked analysis files are not supported",
+        reason="ANALYSIS_FILE_UNSAFE",
+        variant="restore",
+        details={"path": locus, "check": "symlink"},
     )
     _require(
-        result.is_file() and result.stat().st_size <= limit and root.resolve() in result.resolve().parents,
+        result.is_file(),
         "Missing or oversized analysis file",
+        reason="ANALYSIS_ARTIFACT_MISSING",
+        variant="restore",
+        details={"path": locus, "artifact": "analysis file", "check": "file_missing"},
+    )
+    _resource_bound(result.stat().st_size, limit, "artifact_bytes", "bytes", "Missing or oversized analysis file")
+    _require(
+        root.resolve() in result.resolve().parents,
+        "Missing or oversized analysis file",
+        reason="ANALYSIS_FILE_UNSAFE",
+        variant="restore",
+        details={"path": locus, "check": "path_escape"},
     )
     return result
 
@@ -70,12 +89,21 @@ def _numeric_archive(path):
             "bytes",
             "Numeric archive exceeds its uncompressed budget",
         )
-        _require(len({e.filename for e in entries}) == len(entries), "Duplicate numeric archive members")
+        _require(
+            len({e.filename for e in entries}) == len(entries),
+            "Duplicate numeric archive members",
+            reason="ANALYSIS_RECORD_INVALID",
+            variant="restore",
+            details={"field": "arrays", "check": "duplicate_archive_members"},
+        )
     with np.load(path, allow_pickle=False) as archive:
         result = {name: archive[name] for name in archive.files}
     _require(
         all(a.dtype.kind in "bifu" and a.ndim <= 2 and a.size <= 65536 for a in result.values()),
         "Unsupported numeric array type or shape",
+        reason="ANALYSIS_RECORD_INVALID",
+        variant="restore",
+        details={"field": "arrays", "check": "array_type_shape"},
     )
     return result
 
@@ -83,30 +111,39 @@ def _numeric_archive(path):
 def _profile(record, values, rows):
     facts = record["result"]
     finite, missing = np.isfinite(values), np.isnan(values)
-    _require(
+    require_binding(
         facts["observations"] == len(values)
         and facts["finite_observations"] == int(finite.sum())
         and facts["missing_cells"] == int(missing.sum())
         and facts["all_missing"] == (not finite.any()),
         "Profile observation or missing denominator differs",
+        "profile_denominator",
     )
-    _same(facts["missing_rate"], missing.mean(), "Profile missing rate differs")
-    _require(facts["constant"] == bool(finite.any() and np.ptp(values[finite]) == 0), "Constant marker differs")
+    _same(facts["missing_rate"], missing.mean(), "Profile missing rate differs", "profile_missing_rate")
+    require_binding(
+        facts["constant"] == bool(finite.any() and np.ptp(values[finite]) == 0),
+        "Constant marker differs",
+        "constant_marker",
+    )
     if finite.any():
         _same(
-            list(facts["quantiles"].values()), np.quantile(values[finite], [0, 0.25, 0.5, 0.75, 1]), "Quantiles differ"
+            list(facts["quantiles"].values()),
+            np.quantile(values[finite], [0, 0.25, 0.5, 0.75, 1]),
+            "Quantiles differ",
+            "quantiles",
         )
     else:
-        _require(facts["quantiles"] is None, "All-missing quantiles must be unknown")
+        require_binding(facts["quantiles"] is None, "All-missing quantiles must be unknown", "all_missing_quantiles")
     reconstructed = np.zeros(len(values), dtype=bool)
     for run in facts["missing_runs"]:
         start, end = rows.index(run["start_row"]), rows.index(run["end_row"])
-        _require(
+        require_binding(
             end >= start and run["observations"] == end - start + 1 and not reconstructed[start : end + 1].any(),
             "Invalid missing-run mapping",
+            "missing_run_mapping",
         )
         reconstructed[start : end + 1] = True
-    _require(np.array_equal(reconstructed, missing), "Missing-run coverage differs")
+    require_binding(np.array_equal(reconstructed, missing), "Missing-run coverage differs", "missing_run_coverage")
 
 
 def _diagnostic(record, values, temporal, plan, arrays):
@@ -121,66 +158,112 @@ def _diagnostic(record, values, temporal, plan, arrays):
             if method == "acf"
             else {"nlags": nlags, "method": "ywm"}
         )
-        _require(data["parameters"] == expected and data["confidence_intervals"] is None, "Lag parameters differ")
-        _require(
-            data["parameters"]["nlags"] == nlags and numeric[method].shape == (nlags + 1,), "Lag dimensions differ"
+        require_binding(
+            data["parameters"] == expected and data["confidence_intervals"] is None,
+            "Lag parameters differ",
+            "lag_parameters",
         )
-        _require(np.isfinite(numeric[method]).all(), "Nonfinite lag values")
-        _same(numeric[method][0], 1, "Lag zero differs")
+        require_binding(
+            data["parameters"]["nlags"] == nlags and numeric[method].shape == (nlags + 1,),
+            "Lag dimensions differ",
+            "lag_dimensions",
+        )
+        _require(
+            np.isfinite(numeric[method]).all(),
+            "Nonfinite lag values",
+            reason="ANALYSIS_RECORD_INVALID",
+            variant="restore",
+            details={"field": "lag_values", "check": "lag_values"},
+        )
+        _same(numeric[method][0], 1, "Lag zero differs", "lag_zero")
         if method == "acf":
             finite = np.isfinite(values)
             pairs = np.array([int((finite[: len(values) - lag] & finite[lag:]).sum()) for lag in range(nlags + 1)])
-            _require(data["parameters"]["missing"] == "conservative", "Missing policy changed")
-            _same(data["pair_counts"], pairs, "Lag support differs")
-            _same(numeric["pair_counts"], pairs, "Saved lag support differs")
+            require_binding(data["parameters"]["missing"] == "conservative", "Missing policy changed", "missing_policy")
+            _same(data["pair_counts"], pairs, "Lag support differs", "lag_support")
+            _same(numeric["pair_counts"], pairs, "Saved lag support differs", "saved_lag_support")
             for value, expected, count in zip(data["values"], numeric[method], pairs):
-                _require(
+                require_binding(
                     value is None if count < 8 else value is not None and np.isclose(value, expected),
                     "Low-support lag semantics differ",
+                    "low_support_lag",
                 )
         else:
-            _same(data["values"], numeric[method], "PACF record differs from saved array")
+            _same(data["values"], numeric[method], "PACF record differs from saved array", "pacf_saved_array")
     elif method in ("adf", "kpss"):
         expected = (
             {"regression": "c", "maxlag": min(12, len(values) // 4 - 1), "autolag": "AIC"}
             if method == "adf"
             else {"regression": "c", "nlags": min(12, max(1, len(values) // 8))}
         )
-        _require(data["parameters"] == expected, "Statistical test parameters differ")
-        _require(np.isfinite(data["statistic"]) and 0 <= data["pvalue"] <= 1, "Invalid recorded test statistic")
+        require_binding(data["parameters"] == expected, "Statistical test parameters differ", "test_parameters")
+        _require(
+            np.isfinite(data["statistic"]) and 0 <= data["pvalue"] <= 1,
+            "Invalid recorded test statistic",
+            reason="ANALYSIS_RECORD_INVALID",
+            variant="restore",
+            details={"field": "statistic", "check": "test_statistic"},
+        )
         expected_null = "unit root" if method == "adf" else "level stationarity"
-        _require(data["null_hypothesis"] == expected_null, "Statistical null hypothesis differs")
+        require_binding(
+            data["null_hypothesis"] == expected_null, "Statistical null hypothesis differs", "null_hypothesis"
+        )
         if method == "adf":
-            _require(
+            require_binding(
                 data["effective_observations"] == len(values) - data["used_lag"] - 1,
                 "ADF effective observations differ",
+                "adf_observations",
             )
         else:
-            _require(data["effective_observations"] == len(values), "KPSS support differs")
+            require_binding(data["effective_observations"] == len(values), "KPSS support differs", "kpss_support")
     elif method == "stl":
-        _require(data["parameters"]["robust"] is True, "STL robust setting differs")
-        _require(
+        require_binding(data["parameters"]["robust"] is True, "STL robust setting differs", "stl_robust")
+        require_binding(
             all(v.shape == values.shape and np.isfinite(v).all() for v in numeric.values()),
             "STL component shapes differ",
+            "stl_shapes",
         )
-        _same(numeric["trend"] + numeric["seasonal"] + numeric["residual"], values, "STL reconstruction differs")
-        _require(data["parameters"]["period"] == plan["request"]["period"], "STL period differs")
+        _same(
+            numeric["trend"] + numeric["seasonal"] + numeric["residual"],
+            values,
+            "STL reconstruction differs",
+            "stl_reconstruction",
+        )
+        require_binding(data["parameters"]["period"] == plan["request"]["period"], "STL period differs", "stl_period")
         error = np.max(np.abs(values - numeric["trend"] - numeric["seasonal"] - numeric["residual"]))
-        _same(data["reconstruction_max_error"], error, "STL reconstruction error differs")
+        _same(data["reconstruction_max_error"], error, "STL reconstruction error differs", "stl_reconstruction_error")
     elif method == "lombscargle":
         low, high = plan["request"]["period_range"]
-        _require(
+        require_binding(
             data["parameters"]
             == {"floating_mean": True, "normalize": True, "period_range_seconds": [low, high], "frequency_points": 256},
             "Spectral parameters differ",
+            "spectral_parameters",
         )
         expected = np.linspace(2 * np.pi / high, 2 * np.pi / low, 256)
-        _same(numeric["angular_frequency"], expected, "Physical frequency conversion differs")
-        _require(numeric["power"].shape == (256,) and np.isfinite(numeric["power"]).all(), "Invalid spectrum")
-        _same(data["finite_positions"], np.flatnonzero(np.isfinite(values)), "Spectral source mask differs")
+        _same(numeric["angular_frequency"], expected, "Physical frequency conversion differs", "physical_frequency")
+        _require(
+            numeric["power"].shape == (256,) and np.isfinite(numeric["power"]).all(),
+            "Invalid spectrum",
+            reason="ANALYSIS_RECORD_INVALID",
+            variant="restore",
+            details={"field": "spectrum", "check": "spectrum"},
+        )
+        _same(
+            data["finite_positions"],
+            np.flatnonzero(np.isfinite(values)),
+            "Spectral source mask differs",
+            "spectral_source_mask",
+        )
         peak = int(np.argmax(numeric["power"]))
-        _require(data["peak_index"] == peak and data["significance"] is None, "Spectral peak or significance differs")
-        _same(data["candidate_period_seconds"], 2 * np.pi / expected[peak], "Candidate period differs")
+        require_binding(
+            data["peak_index"] == peak and data["significance"] is None,
+            "Spectral peak or significance differs",
+            "spectral_peak",
+        )
+        _same(
+            data["candidate_period_seconds"], 2 * np.pi / expected[peak], "Candidate period differs", "candidate_period"
+        )
 
 
 def _baselines(records, source, plan, arrays):
@@ -204,33 +287,44 @@ def _baselines(records, source, plan, arrays):
                         variant="restore",
                         details={"check": "validation_evidence"},
                     )
-                _require(item["origin_row"] == group["origin_row"], "Forecast origin differs")
-                _same(numeric["train"], truth["train"], "Training context differs")
+                _require(
+                    item["origin_row"] == group["origin_row"],
+                    "Forecast origin differs",
+                    reason="ANALYSIS_CALL_ORDER_INVALID",
+                    variant=None,
+                    details={"check": "forecast_origin"},
+                )
+                _same(numeric["train"], truth["train"], "Training context differs", "training_context")
                 for role in ("val", "test"):
                     mask = np.isfinite(truth[role])
-                    _same(numeric[role + "_truth"], truth[role], "Forecast truth differs")
-                    _require(np.array_equal(numeric[role + "_mask"], mask), "Target mask differs")
+                    _same(numeric[role + "_truth"], truth[role], "Forecast truth differs", "forecast_truth")
+                    require_binding(np.array_equal(numeric[role + "_mask"], mask), "Target mask differs", "target_mask")
                     key = role + "_prediction"
                     if key not in numeric:
                         continue
                     horizon = group["validation_fh" if role == "val" else "test_fh"]
                     period = 1 if item["method"] == "last-value" else plan["request"]["seasonal_period"]
-                    _require(item["parameters"] == {"strategy": "last", "sp": period}, "Baseline parameters differ")
+                    require_binding(
+                        item["parameters"] == {"strategy": "last", "sp": period},
+                        "Baseline parameters differ",
+                        "baseline_parameters",
+                    )
                     expected = truth["train"][-period:][(np.asarray(horizon) - 1) % period]
-                    _same(numeric[key], expected, "Closed-form baseline forecast differs")
+                    _same(numeric[key], expected, "Closed-form baseline forecast differs", "baseline_forecast")
                     facts = item["validation" if role == "val" else "test"]
-                    _require(
+                    require_binding(
                         facts["scored_positions"] == int(mask.sum())
                         and facts["excluded_positions"] == int((~mask).sum()),
                         "Forecast metric denominator differs",
+                        "forecast_denominator",
                     )
                     if mask.any():
                         score = float(np.abs(expected[mask] - truth[role][mask]).mean())
-                        _same(facts["mae"], score, "Forecast MAE differs")
+                        _same(facts["mae"], score, "Forecast MAE differs", "forecast_mae")
                         if role == "val":
                             scores[item["method"]] = score
                     else:
-                        _require(facts["mae"] is None, "No truth cannot have a score")
+                        require_binding(facts["mae"] is None, "No truth cannot have a score", "score_without_truth")
             if len(scores) == len(pair):
                 chosen = min(scores, key=lambda name: (scores[name], name != "last-value"))
                 if not ([i["method"] for i in pair if i["selected"]] == [chosen]):
@@ -277,28 +371,48 @@ def _ledger(ledger, records, plan):
     for index, call in enumerate(ledger):
         key = (call["entity"], call["feature"], call["method"])
         _require(
-            key in by_key and key in conditions and conditions[key]["status"] == "ready", "Call outside applicable plan"
+            key in by_key and key in conditions and conditions[key]["status"] == "ready",
+            "Call outside applicable plan",
+            reason="ANALYSIS_CALL_ORDER_INVALID",
+            variant=None,
+            details={"check": "unplanned_call"},
         )
         operation = call["operation"]
         signature = (key, operation, call.get("split"))
-        _require(signature not in seen, "Repeated analysis call; automatic retries are unsupported")
+        _require(
+            signature not in seen,
+            "Repeated analysis call; automatic retries are unsupported",
+            reason="ANALYSIS_CALL_ORDER_INVALID",
+            variant=None,
+            details={"check": "repeated_call"},
+        )
         seen[signature] = index
         if diagnostic:
-            _require(operation == "statistical_estimation", "Diagnostic call kind differs")
+            require_binding(
+                operation == "statistical_estimation", "Diagnostic call kind differs", "diagnostic_call_kind"
+            )
             continue
         item = by_key[key]
         group = next(g for g in plan["groups"] if g["entity"] == item["entity"])
         if operation == "baseline_prepare":
-            _require(call["training_rows"] == len(group["partitions"]["train"]), "Baseline training cutoff differs")
+            require_binding(
+                call["training_rows"] == len(group["partitions"]["train"]),
+                "Baseline training cutoff differs",
+                "training_cutoff",
+            )
         elif operation == "baseline_predict":
             role = call.get("split")
             _require(
                 role in ("val", "test") and (key, "baseline_prepare", None) in seen,
                 "Predict without prepared training cycle",
+                reason="ANALYSIS_CALL_ORDER_INVALID",
+                variant=None,
+                details={"check": "predict_before_prepare"},
             )
-            _require(
+            require_binding(
                 call["forecast_horizon"] == group["validation_fh" if role == "val" else "test_fh"],
                 "Recorded forecast horizon differs",
+                "forecast_horizon",
             )
             if role == "test" and not (item["selected"] and (key, "selection", None) in seen):
                 raise refusal(
@@ -326,14 +440,30 @@ def _ledger(ledger, records, plan):
                     details={"check": "ledger_evidence"},
                 )
         else:
-            raise ValueError("Forecasting call kind differs")
+            raise refusal(
+                ValueError("Forecasting call kind differs"),
+                "ANALYSIS_CALL_ORDER_INVALID",
+                details={"check": "forecast_call_kind"},
+            )
     for key, item in by_key.items():
         if diagnostic:
             expected = item["method"] != "profile" and item["status"] == "succeeded"
-            _require(not expected or (key, "statistical_estimation", None) in seen, "Missing statistical call ledger")
+            _require(
+                not expected or (key, "statistical_estimation", None) in seen,
+                "Missing statistical call ledger",
+                reason="ANALYSIS_ARTIFACT_MISSING",
+                variant="restore",
+                details={"path": "calls.jsonl", "artifact": "statistical call ledger", "check": "statistical_ledger"},
+            )
         else:
             for role, field in (("val", "validation"), ("test", "test")):
-                _require(not item.get(field) or (key, "baseline_predict", role) in seen, "Missing forecast call ledger")
+                _require(
+                    not item.get(field) or (key, "baseline_predict", role) in seen,
+                    "Missing forecast call ledger",
+                    reason="ANALYSIS_ARTIFACT_MISSING",
+                    variant="restore",
+                    details={"path": "calls.jsonl", "artifact": "forecast call ledger", "check": "forecast_ledger"},
+                )
 
 
 def verify_analysis(bundle):
@@ -341,11 +471,20 @@ def verify_analysis(bundle):
     from ai4ts.data_protocols.profiling.analysis_source import read_analysis_source
 
     root = Path(bundle).absolute()
-    _require(root.is_dir() and not root.is_symlink(), "Analysis bundle must be a real directory")
+    _require(
+        root.is_dir() and not root.is_symlink(),
+        "Analysis bundle must be a real directory",
+        reason="ANALYSIS_FILE_UNSAFE",
+        variant="restore",
+        details={"path": ".", "check": "bundle_directory"},
+    )
     complete = read_json(_safe_file(root, "complete.json"))
     _require(
         complete.get("schema") == SCHEMA and complete.get("status") in ("success", "partial"),
         "Unsupported or incomplete analysis",
+        reason="ANALYSIS_RECORD_INVALID",
+        variant="restore",
+        details={"field": "schema", "check": "schema_status"},
     )
     files = complete["files"]
     if not isinstance(files, dict):
@@ -361,6 +500,9 @@ def verify_analysis(bundle):
             files
         ),
         "Required analysis files are not bound by the manifest",
+        reason="ANALYSIS_ARTIFACT_MISSING",
+        variant="restore",
+        details={"path": "complete.json", "artifact": "manifest inventory", "check": "manifest_inventory"},
     )
     for relative, facts in files.items():
         path = _safe_file(root, relative)
@@ -373,17 +515,26 @@ def verify_analysis(bundle):
                 message="An analysis artifact differs from its manifest.",
             )
     meta, plan, result = [read_json(_safe_file(root, name)) for name in ("analysis.json", "plan.json", "results.json")]
-    _require(meta["schema"] == SCHEMA and meta["status"] == complete["status"], "Analysis outcome differs")
+    require_binding(
+        meta["schema"] == SCHEMA and meta["status"] == complete["status"], "Analysis outcome differs", "outcome"
+    )
     planned = _validate(plan, _safe_file(root, "source.csv"), verify=True)
-    _require(meta["kind"] == plan["request"]["kind"], "Analysis kind differs")
+    require_binding(meta["kind"] == plan["request"]["kind"], "Analysis kind differs", "kind")
     identity = verified_result_identity(meta, planned, ANALYSIS_RESULT_VERSIONS[meta["kind"]][0], planned)
     packages = identity["producer"].get("packages")
-    _require(isinstance(packages, dict), "Missing analysis backend provenance")
     _require(
+        isinstance(packages, dict),
+        "Missing analysis backend provenance",
+        reason="ANALYSIS_RECORD_INVALID",
+        variant="restore",
+        details={"field": "producer.packages", "check": "backend_provenance"},
+    )
+    require_binding(
         meta["source_sha256"] == plan["source"]["sha256"]
         and meta["plan_sha256"] == plan["sha256"]
         and meta["execution_identity"] == plan["request"]["execution_identity"],
         "Analysis binding differs",
+        "identity",
     )
     source, _, _ = read_analysis_source(root / "source.csv", plan["roles"])
     arrays = _numeric_archive(_safe_file(root, "arrays.npz"))
@@ -405,29 +556,39 @@ def verify_analysis(bundle):
     )
     features = plan["roles"]["feature_cols"] if diagnostic else plan["request"]["targets"]
     expected_keys = {(g["entity"], f, m) for g in plan["groups"] for f in features for m in methods}
-    _require(
+    require_binding(
         len(records) == len(expected_keys)
         and {(r["entity"], r["feature"], r["method"]) for r in records} == expected_keys,
         "Method, entity or feature coverage differs",
+        "coverage",
     )
     for item in records:
         group = next(g for g in plan["groups"] if g["entity"] == item["entity"])
         rows = group["time"]["rows"] if diagnostic else group["partitions"]["train"]
         values = source.loc[rows, item["feature"]].to_numpy(dtype=float)
-        _require(
+        require_binding(
             item["row_indices"] == rows
             and item["unit"] == units.get(item["feature"], "unknown")
             and item["finite_observations"] == int(np.isfinite(values).sum()),
             "Record source, unit or denominator differs",
+            "source_unit_denominator",
         )
-        _require(
-            item["method"] in CATALOG and item["backend"] == CATALOG[item["method"]][0], "Backend attribution differs"
+        require_binding(
+            item["method"] in CATALOG and item["backend"] == CATALOG[item["method"]][0],
+            "Backend attribution differs",
+            "backend_attribution",
         )
         package = packages.get(item["backend"])
         if package is not None:
-            _require(item.get("version") == package["version"], "Backend version attribution differs")
+            require_binding(
+                item.get("version") == package["version"], "Backend version attribution differs", "backend_version"
+            )
         _require(
-            item["status"] in ("succeeded", "skipped", "unsupported", "unavailable", "failed"), "Unknown method state"
+            item["status"] in ("succeeded", "skipped", "unsupported", "unavailable", "failed"),
+            "Unknown method state",
+            reason="ANALYSIS_RECORD_INVALID",
+            variant="restore",
+            details={"field": "status", "check": "method_state"},
         )
         if diagnostic:
             condition = next(
@@ -442,10 +603,22 @@ def verify_analysis(bundle):
                 allowed = (
                     ("succeeded", "failed", "unavailable") if condition["status"] == "ready" else (condition["status"],)
                 )
-                _require(item["status"] in allowed, "Diagnostic applicability differs")
-        _require(all(key in arrays for key in item["arrays"].values()), "Missing numeric evidence")
+                require_binding(item["status"] in allowed, "Diagnostic applicability differs", "applicability")
+        _require(
+            all(key in arrays for key in item["arrays"].values()),
+            "Missing numeric evidence",
+            reason="ANALYSIS_ARTIFACT_MISSING",
+            variant="restore",
+            details={"path": "arrays.npz", "artifact": "numeric evidence", "check": "numeric_evidence"},
+        )
         expected_figures = 1 if item["status"] == "succeeded" and item["method"] not in ("adf", "kpss") else 0
-        _require(len(item.get("figures", [])) == expected_figures, "Required figure evidence is missing")
+        _require(
+            len(item.get("figures", [])) == expected_figures,
+            "Required figure evidence is missing",
+            reason="ANALYSIS_ARTIFACT_MISSING",
+            variant="restore",
+            details={"path": "results.json", "artifact": "figure evidence", "check": "figure_evidence"},
+        )
         if diagnostic and item["status"] == "succeeded":
             _diagnostic(item, values, group["time"], plan, arrays)
     if not diagnostic:
@@ -459,6 +632,9 @@ def verify_analysis(bundle):
             for i in ledger
         ),
         "Unexpected analysis computation ledger",
+        reason="ANALYSIS_CALL_ORDER_INVALID",
+        variant=None,
+        details={"check": "computation_ledger"},
     )
     counts = {
         name: sum(i["operation"] == name for i in ledger)
@@ -479,33 +655,48 @@ def verify_analysis(bundle):
         "Baseline call budget exceeded",
     )
     if diagnostic:
-        _require(counts["baseline_prepare"] == counts["baseline_predict"] == 0, "Diagnostics ran forecasting")
+        _require(
+            counts["baseline_prepare"] == counts["baseline_predict"] == 0,
+            "Diagnostics ran forecasting",
+            reason="ANALYSIS_CALL_ORDER_INVALID",
+            variant=None,
+            details={"check": "diagnostic_forecasting"},
+        )
     _ledger(ledger, records, plan)
     for figure in result["figures"]:
-        _require(figure["path"] in files, "Figure is not bound by the manifest")
-        path = _safe_file(root, figure["path"], 8 * 1024 * 1024)
         _require(
+            figure["path"] in files,
+            "Figure is not bound by the manifest",
+            reason="ANALYSIS_ARTIFACT_MISSING",
+            variant="restore",
+            details={"path": "complete.json", "artifact": "figure manifest entry", "check": "figure_manifest"},
+        )
+        path = _safe_file(root, figure["path"], 8 * 1024 * 1024)
+        require_binding(
             path.read_bytes().startswith(b"\x89PNG\r\n\x1a\n") and all(k in arrays for k in figure["arrays"]),
             "Invalid figure evidence binding",
+            "figure_binding",
         )
         matching = [
             r
             for r in records
             if (r["entity"], r["feature"], r["method"]) == (figure["entity"], figure["feature"], figure["method"])
         ]
-        _require(
+        require_binding(
             len(matching) == 1
             and figure["source_rows"] == matching[0]["row_indices"]
             and figure["path"] in matching[0].get("figures", []),
             "Figure source mapping differs",
+            "figure_source_mapping",
         )
     paths = [figure["path"] for figure in result["figures"]]
-    _require(
+    require_binding(
         len(paths) == len(set(paths)) and set(paths) == {p for r in records for p in r.get("figures", [])},
         "Figure coverage differs",
+        "figure_coverage",
     )
     expected_status = "success" if all(i["status"] == "succeeded" for i in records) else "partial"
-    _require(meta["status"] == expected_status, "Overall method outcome differs")
+    require_binding(meta["status"] == expected_status, "Overall method outcome differs", "method_outcome")
     return (
         meta,
         plan,
@@ -540,13 +731,21 @@ def inspect_analysis(bundle, view="summary", feature=None, entity=None, method=N
     dict
         Recorded facts, links and the explicitly limited verification scope.
     """
-    _require(view in ("summary", "feature", "entity", "method"), "Unsupported analysis view")
+    _require(
+        view in ("summary", "feature", "entity", "method"),
+        "Unsupported analysis view",
+        reason="ANALYSIS_VIEW_INVALID",
+        variant="selector",
+        details={"view": view if isinstance(view, str) and len(view.encode("utf-8")) <= 256 else "unsupported"},
+    )
     selector = {"feature": feature, "entity": entity, "method": method}
     if view != "summary":
         _require(
             isinstance(selector[view], str) and bool(selector[view]),
             "An exact view selector is required",
-            "Pair --view feature, entity or method with the matching --feature, --entity or --method argument.",
+            reason="ANALYSIS_VIEW_INVALID",
+            variant="selector",
+            details={"view": view},
         )
     root = Path(bundle).absolute()
     meta, _plan, result, verified = verify_analysis(root)

@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from ...refusals import refusal
 from ..metadata.feature_semantics import prepare_feature_semantics
 from ..metadata.semantic_identity import producer_provenance, verified_result_identity
 from ..preparation.ingestion_plans import inspect_csv
@@ -137,7 +138,12 @@ def _produce(source_path, plan, root):
 
 def _verify_data(root):
     if root.is_symlink() or not root.is_dir():
-        raise ValueError("Invalid reshape result directory")
+        raise refusal(
+            ValueError("Invalid reshape result directory"),
+            "ANALYSIS_FILE_UNSAFE",
+            variant="restore",
+            details={"path": ".", "check": "bundle_directory"},
+        )
     saved = _json(root, "result.json")
     _require(saved.get("schema") == RESULT_SCHEMA and saved.get("status") == "success", "Incomplete/unsupported result")
     required = {
@@ -303,7 +309,12 @@ def _verify_data(root):
 def _verify(root):
     key = str(root.resolve())
     if key in _VERIFY_STACK:
-        raise ValueError("Cyclic reshape references")
+        raise refusal(
+            ValueError("Cyclic reshape references"),
+            "ANALYSIS_FILE_UNSAFE",
+            variant="restore",
+            details={"path": ".", "check": "cyclic_reference"},
+        )
     _VERIFY_STACK.add(key)
     try:
         return _verify_data(root)

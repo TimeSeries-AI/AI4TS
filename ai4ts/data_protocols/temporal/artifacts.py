@@ -241,7 +241,12 @@ def _produce(source_path, plan, root):
 def _verify(root):
     key = str(root.resolve())
     if key in _VERIFY_STACK:
-        raise ValueError("Cyclic temporal source references")
+        raise refusal(
+            ValueError("Cyclic temporal source references"),
+            "ANALYSIS_FILE_UNSAFE",
+            variant="restore",
+            details={"path": ".", "check": "cyclic_reference"},
+        )
     _VERIFY_STACK.add(key)
     try:
         return _verify_data(root)

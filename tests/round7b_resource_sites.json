@@ -131,6 +131,13 @@
       1
     ],
     [
+      "_safe_file",
+      "_resource_bound",
+      "RESOURCE_LIMIT_EXCEEDED",
+      "f08bd42c07aedb105032",
+      1
+    ],
+    [
       "verify_analysis",
       "_resource_bound",
       "RESOURCE_LIMIT_EXCEEDED",
@@ -580,6 +587,13 @@
     ]
   ],
   "evaluation/verification.py": [
+    [
+      "_verify_test",
+      "refusal",
+      "ANALYSIS_RECORD_INVALID",
+      "433f90700887ac239459",
+      1
+    ],
     [
       "_verify_test",
       "refusal",

@@ -4341,6 +4341,312 @@
           "fix": "Rerun ai4ts-cli data compose with the valid IANA --timezone for the source."
         }
       }
+    },
+    "ANALYSIS_ARTIFACT_MISSING": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "STATE",
+      "definition": "A required artifact or ledger is missing from the recorded bundle or its manifest.",
+      "protects": "Every reported result has the required underlying evidence and provenance.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "artifact": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "check": {
+            "type": "string",
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "path",
+          "artifact",
+          "check"
+        ]
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/analysis/verify.py",
+      "groups": [
+        "verification_findings"
+      ],
+      "fix_variants": {
+        "restore": {
+          "when": "recorded condition",
+          "requires_approval": true,
+          "fix": "Restore the exact manifest and missing bound artifact; do not create substitute evidence."
+        }
+      }
+    },
+    "ANALYSIS_BINDING_MISMATCH": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "STATE",
+      "definition": "A stored analysis, derived-result or evaluation record disagrees with replayed identity, parameters, source mapping, summary or recomputed score.",
+      "protects": "The reported analysis and metrics remain reproducible from the exact bound observations, methods, settings and evidence.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "check": {
+            "type": "string",
+            "maxLength": 256,
+            "known": [
+              "adf_observations",
+              "aggregate_value",
+              "all_missing_quantiles",
+              "applicability",
+              "backend_attribution",
+              "backend_version",
+              "baseline",
+              "baseline_fallback",
+              "baseline_forecast",
+              "baseline_parameters",
+              "candidate_period",
+              "constant_marker",
+              "contributor",
+              "copied_value",
+              "coverage",
+              "denominator",
+              "derived_identity",
+              "derived_split",
+              "diagnostic_call_kind",
+              "edge_scope",
+              "entity_string",
+              "feature_support",
+              "figure_binding",
+              "figure_coverage",
+              "figure_source_mapping",
+              "forecast_denominator",
+              "forecast_horizon",
+              "forecast_mae",
+              "forecast_truth",
+              "grid",
+              "grid_bucket",
+              "identity",
+              "identity_roles",
+              "inherited_role",
+              "interval",
+              "kind",
+              "kpss_support",
+              "lag_dimensions",
+              "lag_parameters",
+              "lag_support",
+              "lag_zero",
+              "lineage_entity",
+              "lineage_position_time",
+              "low_support_lag",
+              "merge_parent",
+              "metadata",
+              "metadata_unknown",
+              "method_outcome",
+              "metric",
+              "metric_fields",
+              "missing_policy",
+              "missing_run_coverage",
+              "missing_run_mapping",
+              "normalized_source",
+              "null_hypothesis",
+              "outcome",
+              "output_coverage_summary",
+              "pacf_saved_array",
+              "parameters",
+              "physical_frequency",
+              "profile_denominator",
+              "profile_missing_rate",
+              "quantiles",
+              "reshape_parent",
+              "saved_lag_support",
+              "score_without_truth",
+              "shape",
+              "source_mapping",
+              "source_membership",
+              "source_unit_denominator",
+              "spectral_parameters",
+              "spectral_peak",
+              "spectral_source_mask",
+              "split_status",
+              "statistics",
+              "stl_period",
+              "stl_reconstruction",
+              "stl_reconstruction_error",
+              "stl_robust",
+              "stl_shapes",
+              "summary",
+              "support_denominator_contributor",
+              "target_mask",
+              "test_parameters",
+              "timestamp_timezone",
+              "training_context",
+              "training_cutoff",
+              "unexpected_split",
+              "unit",
+              "unit_lineage"
+            ]
+          },
+          "path": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "field": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "method": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "row": {
+            "type": "integer"
+          },
+          "column": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "expected_number": {
+            "type": "number"
+          },
+          "actual_number": {
+            "type": "number"
+          },
+          "expected_text": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "actual_text": {
+            "type": "string",
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "check"
+        ]
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/analysis/verify.py",
+      "groups": [
+        "verification_findings"
+      ],
+      "fix_variants": {
+        "restore": {
+          "when": "recorded condition",
+          "requires_approval": true,
+          "fix": "Restore the exact original verified bundle, plan and bound evidence, or obtain approval for an amended study if unavailable. Never edit scores or rescore consumed test."
+        }
+      }
+    },
+    "ANALYSIS_CALL_ORDER_INVALID": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "STATE",
+      "definition": "Recorded computation ledger contains an unplanned, repeated, out-of-order or inapplicable call.",
+      "protects": "The approved method executes only the allowed operations and does not retry or score outside its plan.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "call": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "check": {
+            "type": "string",
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "check"
+        ]
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/analysis/verify.py",
+      "groups": [
+        "verification_findings"
+      ],
+      "fix_variants": {}
+    },
+    "ANALYSIS_FILE_UNSAFE": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "STATE",
+      "definition": "A recorded bundle path is linked, escaping, cyclic or not a safe real directory.",
+      "protects": "Verification stays inside the original producer-owned evidence bundle.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "check": {
+            "type": "string",
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "path",
+          "check"
+        ]
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/analysis/verify.py",
+      "groups": [
+        "verification_findings"
+      ],
+      "fix_variants": {
+        "restore": {
+          "when": "recorded condition",
+          "requires_approval": true,
+          "fix": "Use the original unlinked bundle inside its recorded root; do not follow unsafe paths or move evidence without approval."
+        }
+      }
+    },
+    "ANALYSIS_VIEW_INVALID": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "The requested inspection view or selector does not identify a supported single view.",
+      "protects": "A derived view identifies exactly the entity, feature or method it represents.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "view": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "selector": {
+            "type": "string",
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "view"
+        ]
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/analysis/verify.py",
+      "groups": [
+        "verification_findings"
+      ],
+      "fix_variants": {
+        "selector": {
+          "when": "read-only view selection",
+          "requires_approval": false,
+          "fix": "Use ai4ts-cli analyze inspect --view feature, entity or method with its matching --feature, --entity or --method."
+        }
+      }
     }
   }
 }

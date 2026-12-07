@@ -37,3 +37,9 @@ def shown(error):
     text = str(error).rstrip()
     fix = getattr(error, "fix", None)
     return f"{text.rstrip('. ')}. {fix}" if fix else text
+
+
+def require_binding(condition, message, check):
+    """Refuse a recorded replay mismatch without changing the underlying exception."""
+    if not condition:
+        raise refusal(ValueError(message), "ANALYSIS_BINDING_MISMATCH", variant="restore", details={"check": check})
