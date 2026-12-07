@@ -24,7 +24,12 @@ statistics and forecast baselines, and `service` for TimeSeries.AI requests.
 Each command accepts `--help` and `--json`. Explicit JSON output uses the
 [tsa-cli/1 contract](agent-contract.md) and is bounded at 8 KiB. The envelope
 has `status`, `diagnostics` and `next_steps`. Command stages, preview fields
-and artifact references are under `data`.
+and artifact references are under `data`. Invalid explicit options exit 2; invalid supplied documents,
+recorded-state conflicts, and environment errors exit 1. A duplicated inline
+`--reading` is `USAGE`; a conflict between a supplied `--readings` document
+and an inline option reports `VALUE_READING_INVALID` (`INPUT`). Follow the
+producer's outermost diagnostic and approval flag; execute only structured
+recovery commands, not legacy display notes.
 Each artifact entry gives an absolute `path` and a file `sha256`.
 Lists and maps preview up to 12 entries. The `truncated` field identifies
 sections shortened or omitted to fit. Diagnostics go to stderr.

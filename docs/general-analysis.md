@@ -85,7 +85,9 @@ Plan/run/inspect never install packages or call a provider.
 All plans bind source bytes, column order, original rows, entities, roles, scope,
 method parameters, limits and implementation/dependency identities. A relocated
 unchanged source works; changing its contents requires a new plan. An explicit
-`--rows START:STOP` selects original rows without implicit sampling. An existing
+`--rows START:STOP` selects original rows without implicit sampling. Malformed explicit row or period-range syntax exits 2;
+unsupported statistical parameters or insufficient observed support exit 1
+(`STATISTICAL_PARAMETER_INVALID` or `STATISTICAL_SUPPORT_TOO_SHORT` as applicable). An existing
 ingestion `--scope-plan` can bind train/val/test diagnosis. Default whole-source
 diagnosis is descriptive, not isolated model-selection evidence.
 
