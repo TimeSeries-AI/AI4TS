@@ -221,3 +221,33 @@ def test_unreadable_result_is_usage_error(tmp_path):
 def test_command_uses_registered_name_with_module_launcher():
     result = CliRunner().invoke(cli, ["version", "--json"], prog_name="python -m tools.cli")
     assert_response(result, ("version",), "ok", 0)
+
+
+@pytest.mark.parametrize(
+    "fault,reason,code",
+    [
+        ("occupied", "DETAIL_OUTPUT_OCCUPIED", 1),
+        ("inside", "DETAIL_OUTPUT_INVALID", 2),
+    ],
+)
+def test_detail_destination_refusal(tmp_path, monkeypatch, fault, reason, code):
+    from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
+
+    source = tmp_path / "source.csv"
+    source.write_text("x\n1\n")
+    output = tmp_path / "output"
+
+    if fault == "occupied":
+        detail = tmp_path / "detail.json"
+        detail.write_text("original")
+        args = ["analyze", "capabilities"]
+    else:
+        detail = output / "detail.json"
+        args = ["data", "plan", "--task", "forecasting", "--output", str(output), "--input", str(source)]
+    result = CliRunner().invoke(cli, [*args, "--detail-output", str(detail)])
+    assert result.exit_code == code, (result.output, result.exception)
+    response = json.loads(result.stdout)
+    assert_produced(response, REGISTRY, reason, "fresh")
+    if fault == "occupied":
+        assert detail.read_text() == "original"
+    assert not output.exists()
