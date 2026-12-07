@@ -14,6 +14,7 @@ from pathlib import Path
 import click
 
 from .. import tsa_cli_core as core
+from ..derived_sources import temporal_handoff
 
 TOOL = "ai4ts-cli"
 RUN = {"compose": ("data", "compose"), "reshape plan": ("data", "reshape", "plan")}
@@ -154,6 +155,9 @@ def _run(ctx, argv, name, settings):
         raise Unresolved("source")
     option = _flag(_param(target, RUN_INPUT[name]))
     sources = [source] if isinstance(source, (str, Path)) else list(source)
+    if name == "compose" and any(temporal_handoff(item) for item in sources):
+        # A composed result's sources are in its receipt; recomposing the combined file would lose their boundaries.
+        raise Unresolved("composed source")
     # Declarations already made stay made, unless the answer itself sets them (a choice may set a time source).
     carried = {
         mapped: ctx.params[asked]

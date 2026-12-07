@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 from click.testing import CliRunner
+from jsonschema import Draft202012Validator
 
 from ai4ts import decisions
 from ai4ts.cli import cli
@@ -293,6 +294,13 @@ def test_the_open_entries_of_a_legacy_plan_fit_the_details_limit():
     assert check(build("ai4ts-cli", "test", diagnostics=[refusal])) == []
     texts = refusal["details"]["texts"]
     assert texts and all(text == "é" * 300 for text in texts) and refusal["details"]["texts_total"] == 10
+    # Many short texts: as many as the index holds, and the details still match the registered schema.
+    schema = json.loads((Path(decisions.__file__).parent / "reasons.json").read_text())["reasons"]["PLAN_NOT_READY"][
+        "details"
+    ]
+    refusal = from_error(PlanNotReady({"status": "blocked", "errors": ["short"] * 25}, "ingestion"), "ai4ts-cli")
+    Draft202012Validator(schema).validate(refusal["details"])
+    assert len(refusal["details"]["texts"]) == 20 and refusal["details"]["texts_total"] == 25
 
     sealed = {"status": "needs_clarification", "sha256": "a" * 64, "questions": [
         {"origin": "ai4ts-cli", "reason": "VALUE_READING_UNDECLARED", "question": "?", "why": "!",
@@ -317,6 +325,25 @@ def test_an_answer_in_another_command_keeps_the_declared_entity(tmp_path, monkey
     assert code == 0 and response["status"] == "ok" and response["questions"] == []
     receipt = json.loads((Path(response["data"]["result"]) / "result.json").read_text())
     assert receipt["sample_id_col"] == "id"
+
+
+def test_recomposing_the_sources_of_a_composed_result_is_user_guided(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    sources = []
+    for part in range(2):
+        sources += ["--input", tmp_path / f"segment-{part}.csv"]
+        sources[-1].write_text("clock,units\n" + "".join(f"2024-01-02T{6 * part + h:02}:00Z,{h}\n" for h in range(6)))
+    _, composed = invoke(tmp_path, "data", "compose", *sources, "--timestamp-column", "clock", "--output", "out")
+    asked = next(item for item in composed["questions"] if item["reason"] == "SOURCE_SEGMENTS_AMBIGUOUS")
+    separate = next(item for item in asked["choices"] if item["value"] == "separate")
+    assert separate["argv"].count("--input") == 2  # compose itself reruns its own sources
+    data = Path(composed["data"]["result"]) / "data.csv"
+    for argv in (["data", "inspect", data], ["data", "profile", "--input", data],
+                 ["data", "time-basis", "--input", data, "--features", "units"]):  # fmt: skip
+        _, response = invoke(tmp_path, *argv, "--timestamp", "clock")
+        asked = next(item for item in response["questions"] if item["reason"] == "SOURCE_SEGMENTS_AMBIGUOUS")
+        # Another command has only the combined file: recomposing it would lose the source boundaries.
+        assert "answer" not in asked and all("argv" not in item for item in asked["choices"]), argv
 
 
 def test_a_compose_answer_without_a_time_source_is_user_guided(tmp_path, monkeypatch):
