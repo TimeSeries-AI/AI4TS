@@ -215,5 +215,18 @@ def test_role_column_preview_respects_byte_bound(tmp_path):
         "TABLE_ROLE_COLUMNS_UNSUPPORTED",
         "layout",
         1,
-        {"columns": [name[:48] for name in columns[:5]], "columns_total": len(columns)},
+        {"columns": columns[:5], "columns_total": len(columns)},
+    )
+
+
+def test_oversized_role_column_is_omitted_not_cut(tmp_path):
+    source = tmp_path / "source.csv"
+    column = "CLAF_TARGET_" + "x" * 140
+    source.write_text(f"{column}\n1\n")
+    _cli(
+        ["data", "convert", source, "--mode", "table"],
+        "TABLE_ROLE_COLUMNS_UNSUPPORTED",
+        "layout",
+        1,
+        {"columns_total": 1},
     )

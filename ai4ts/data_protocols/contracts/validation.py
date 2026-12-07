@@ -51,7 +51,7 @@ def validate_csv_file(path: str | Path) -> pd.DataFrame:
             ValidationError(f"File not found: {path}"),
             "SOURCE_FILE_MISSING",
             variant="matching",
-            details={"path": path.name[:128]},
+            details={"path": path.name},
             message="The selected source file does not exist.",
         )
     if path.suffix.lower() not in (".csv",):
@@ -59,7 +59,7 @@ def validate_csv_file(path: str | Path) -> pd.DataFrame:
             ValidationError(f"Unsupported file extension: {path.suffix}"),
             "SOURCE_FORMAT_UNSUPPORTED",
             variant="rerun",
-            details={"format": path.suffix[:128], "expected_format": ".csv"},
+            details={"format": path.suffix, "expected_format": ".csv"},
             message="The input file extension is unsupported.",
         )
 
@@ -171,7 +171,7 @@ def validate_numpy_array(
             ValidationError(f"Array must be numeric, got dtype {arr.dtype}."),
             "ARRAY_VALUES_INVALID",
             variant="recover",
-            details={"check": "dtype", "dtype": str(arr.dtype)[:128]},
+            details={"check": "dtype", "dtype": str(arr.dtype)},
             message="The array dtype is not numeric.",
         )
 

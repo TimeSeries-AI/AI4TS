@@ -27,7 +27,7 @@ def _read_long(path, roles, timezone):
             ValueError("Source symlinks are unsupported"),
             "SOURCE_PATH_UNSAFE",
             variant="rerun",
-            details={"path": path.name[:128], "check": "symlink"},
+            details={"path": path.name, "check": "symlink"},
             message="The selected source is a symbolic link.",
         )
     facts = inspect_csv(path, _legacy=True)
@@ -77,7 +77,7 @@ def _read_long(path, roles, timezone):
             ValueError("Entity identifiers cannot be empty"),
             "ENTITY_VALUE_MISSING",
             variant="recover",
-            details={"column": roles["sample_id_col"][:128]},
+            details={"column": roles["sample_id_col"]},
             message="A source entity identifier is empty.",
         )
     if source[roles["variable_col"]].str.strip().eq("").any():
@@ -85,7 +85,7 @@ def _read_long(path, roles, timezone):
             ValueError("Measurement variable names cannot be empty"),
             "VARIABLE_NAME_MISSING",
             variant="recover",
-            details={"column": roles["variable_col"][:128]},
+            details={"column": roles["variable_col"]},
             message="A measurement variable name is empty.",
         )
     times = _timestamps(source[roles["timestamp_col"]], timezone)
@@ -113,8 +113,8 @@ def _units(source, roles, rows, variables, supplied, source_sha):
                 "UNIT_MISMATCH",
                 variant="choice",
                 details={
-                    "variable": str(variable)[:128],
-                    "units": [str(v)[:64] for v in sorted(known)[:5]],
+                    "variable": str(variable),
+                    "units": [str(v) for v in sorted(known)[:5]],
                     "units_total": len(known),
                 },
                 message="Source records disagree on the measurement unit.",
@@ -127,8 +127,8 @@ def _units(source, roles, rows, variables, supplied, source_sha):
                 "UNIT_MISMATCH",
                 variant="choice",
                 details={
-                    "variable": str(variable)[:128],
-                    "units": [str(value)[:64], str(explicit)[:64]],
+                    "variable": str(variable),
+                    "units": [str(value), str(explicit)],
                     "units_total": 2,
                 },
                 message="The explicit unit conflicts with source records.",

@@ -71,9 +71,7 @@ def temporal_context(result, csv_path, roles=None):
             ValueError("Temporal result symlinks are unsupported"),
             "RESULT_BINDING_MISMATCH" if supplied else "SOURCE_PATH_UNSAFE",
             variant="bound" if supplied else "rerun",
-            details={"field": "temporal", "check": "symlink"}
-            if supplied
-            else {"path": root.name[:128], "check": "symlink"},
+            details={"field": "temporal", "check": "symlink"} if supplied else {"path": root.name, "check": "symlink"},
             message="The selected temporal result is a symbolic link.",
         )
     result_path = root / "result.json"

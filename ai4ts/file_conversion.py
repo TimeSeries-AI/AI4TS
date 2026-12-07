@@ -34,9 +34,7 @@ def convert_file(source, out_path, fmt, *, mode, key, context_len, scaler, missi
                 "TABLE_ROLE_COLUMNS_UNSUPPORTED",
                 variant="layout",
                 details={
-                    "columns": [str(n)[:48] for n in table.columns if n in RESERVED_COLUMNS or CLAF_TARGET_SYMBOL in n][
-                        :5
-                    ],
+                    "columns": [str(n) for n in table.columns if n in RESERVED_COLUMNS or CLAF_TARGET_SYMBOL in n][:5],
                     "columns_total": sum(n in RESERVED_COLUMNS or CLAF_TARGET_SYMBOL in n for n in table.columns),
                 },
                 message="Table mode cannot preserve the source role columns.",
@@ -47,7 +45,7 @@ def convert_file(source, out_path, fmt, *, mode, key, context_len, scaler, missi
                 ValueError("Table mode requires numeric CSV columns."),
                 "ARRAY_VALUES_INVALID",
                 variant="recover",
-                details={"check": "dtype", "dtype": str(array.dtype)[:128]},
+                details={"check": "dtype", "dtype": str(array.dtype)},
                 message="Table mode requires numeric columns.",
             )
     elif ext == ".npz":
@@ -58,8 +56,8 @@ def convert_file(source, out_path, fmt, *, mode, key, context_len, scaler, missi
                     "ARRAY_KEY_MISSING",
                     variant="rerun",
                     details={
-                        "key": str(key)[:128],
-                        "candidates": [str(n)[:48] for n in archive.files[:5]],
+                        "key": str(key),
+                        "candidates": [str(n) for n in archive.files[:5]],
                         "candidates_total": len(archive.files),
                     },
                     message="The requested array key is absent from the NPZ.",

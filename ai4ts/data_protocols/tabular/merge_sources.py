@@ -57,7 +57,7 @@ def safe_path(value):
             ValueError("Source/result path symlinks are unsupported"),
             "SOURCE_PATH_UNSAFE",
             variant="rerun",
-            details={"path": path.name[:128], "check": "symlink"},
+            details={"path": path.name, "check": "symlink"},
             message="The selected source or result path contains a symbolic link.",
         )
     return path.resolve()
@@ -165,7 +165,7 @@ def _inputs(sources, snapshots=None):
                     ValueError(f"Duplicate physical key in {source_id}: rows {index[key]} and {row}"),
                     "SOURCE_TIMESTAMP_MISMATCH",
                     variant="choice",
-                    details={"entity": entity[:128], "rows": [int(index[key]), int(row)], "rows_total": 2},
+                    details={"entity": entity, "rows": [int(index[key]), int(row)], "rows_total": 2},
                     message="The source contains a duplicate physical key.",
                 )
             index[key] = int(row)

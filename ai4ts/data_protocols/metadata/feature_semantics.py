@@ -331,7 +331,7 @@ def _resolve_covariates(declaration, features, targets, *, saved):
                 ValueError(f"Covariate {column!r} requires role and kind"),
                 "COVARIATE_DECLARATION_INVALID",
                 variant="recover",
-                details={"field": "role_kind", "column": str(column)[:128]},
+                details={"field": "role_kind", "column": str(column)},
                 message="The covariate lacks its role and kind.",
             )
         if set(item) - {"role", "kind", "evidence"}:
@@ -339,7 +339,7 @@ def _resolve_covariates(declaration, features, targets, *, saved):
                 ValueError(f"Unknown covariate fields for {column!r}"),
                 "COVARIATE_DECLARATION_INVALID",
                 variant="recover",
-                details={"field": "fields", "column": str(column)[:128]},
+                details={"field": "fields", "column": str(column)},
                 message="The covariate declaration contains unknown fields.",
             )
         role, kind = item["role"], item["kind"]
@@ -348,7 +348,7 @@ def _resolve_covariates(declaration, features, targets, *, saved):
                 ValueError(f"Invalid covariate role for {column!r}"),
                 "COVARIATE_DECLARATION_INVALID",
                 variant="recover",
-                details={"field": "role", "column": str(column)[:128]},
+                details={"field": "role", "column": str(column)},
                 message="The covariate role is unsupported.",
             )
         if kind not in ("numeric", "categorical"):
@@ -356,7 +356,7 @@ def _resolve_covariates(declaration, features, targets, *, saved):
                 ValueError(f"Invalid covariate kind for {column!r}"),
                 "COVARIATE_DECLARATION_INVALID",
                 variant="recover",
-                details={"field": "kind", "column": str(column)[:128]},
+                details={"field": "kind", "column": str(column)},
                 message="The covariate kind is unsupported.",
             )
         resolved[column] = {"role": role, "kind": kind}
@@ -381,7 +381,7 @@ def _resolve_covariates(declaration, features, targets, *, saved):
                     ValueError(f"Invalid covariate evidence reference for {column!r}"),
                     "COVARIATE_DECLARATION_INVALID",
                     variant="recover",
-                    details={"field": "evidence_reference", "column": str(column)[:128]},
+                    details={"field": "evidence_reference", "column": str(column)},
                     message="The covariate evidence reference is invalid.",
                 ) from error
             resolved[column]["evidence"] = evidence.copy()

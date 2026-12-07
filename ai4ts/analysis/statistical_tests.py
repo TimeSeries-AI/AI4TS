@@ -239,7 +239,7 @@ def _parameter_details(parameter, value, check, **bounds):
     if type(value) in (int, float) and abs(value) <= 2**53 and np.isfinite(value):
         details["actual"] = value
     else:
-        details["actual_type"] = type(value).__name__[:80]
+        details["actual_type"] = type(value).__name__
     return details
 
 

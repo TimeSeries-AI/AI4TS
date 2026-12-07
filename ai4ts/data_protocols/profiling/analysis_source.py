@@ -79,7 +79,7 @@ def read_analysis_source(csv_path, roles, *, max_bytes=MAX_ANALYSIS_CSV_BYTES):
             ValueError("Entity identifiers cannot be empty"),
             "ENTITY_VALUE_MISSING",
             variant="recover",
-            details={"column": roles["sample_id_col"][:128]},
+            details={"column": roles["sample_id_col"]},
             message="A source entity identifier is empty.",
         )
     if file_sha256(csv_path) != facts["sha256"]:

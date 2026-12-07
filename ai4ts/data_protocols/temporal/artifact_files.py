@@ -75,7 +75,7 @@ def _json(root, name):
             error,
             "ANALYSIS_RECORD_INVALID",
             variant="restore",
-            details={"path": path.name[:256], "field": "json", "check": "decode"},
+            details={"path": path.name, "field": "json", "check": "decode"},
         )
     except OSError as error:
         if isinstance(error, FileNotFoundError):
@@ -83,13 +83,13 @@ def _json(root, name):
                 error,
                 "ANALYSIS_ARTIFACT_MISSING",
                 variant="restore",
-                details={"path": path.name[:256], "artifact": "result artifact", "check": "file_missing"},
+                details={"path": path.name, "artifact": "result artifact", "check": "file_missing"},
             )
         raise refusal(
             error,
             "FILE_INACCESSIBLE",
             variant="restore_access",
-            details={"path": str(path)[:256], "error": type(error).__name__},
+            details={"path": Path(name).as_posix(), "error": type(error).__name__},
         )
 
 

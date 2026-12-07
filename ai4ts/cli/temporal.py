@@ -36,7 +36,7 @@ def _read_readings(path, pairs=()):
                     problem,
                     "VALUE_READING_INVALID",
                     variant="recover",
-                    details={"column": column[:128], "field": "duplicate_reading"},
+                    details={"column": column, "field": "duplicate_reading"},
                 )
             raise problem
         try:
@@ -134,7 +134,7 @@ def compose(
                             click.UsageError(str(error)),
                             "TIMEZONE_INVALID",
                             variant="rerun",
-                            details={"option": "--timezone", "timezone": str(timezone)[:128]},
+                            details={"option": "--timezone", "timezone": str(timezone)},
                             message="The explicitly supplied timezone is unsupported.",
                         ) from error
                     raise refusal(

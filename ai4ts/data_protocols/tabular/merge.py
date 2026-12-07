@@ -211,7 +211,7 @@ def _create(
                         ValueError("Output feature names conflict; explicitly project variables"),
                         "COLUMN_ROLES_INVALID",
                         variant="rerun",
-                        details={"check": "output_feature", "column": str(feature)[:128]},
+                        details={"check": "output_feature", "column": str(feature)},
                         message="Projected source features have conflicting output names.",
                     )
                 feature_sources[feature] = sid
@@ -235,7 +235,7 @@ def _create(
                 ValueError("Output feature/role/retained metadata names conflict"),
                 "OUTPUT_ROLE_OCCUPIED",
                 variant="naming",
-                details={"column": next(str(c)[:128] for c in columns if columns.count(c) > 1)},
+                details={"column": next(str(c) for c in columns if columns.count(c) > 1)},
                 message="An output column name conflicts with a retained role or feature.",
             )
         keys = set(main["index"])

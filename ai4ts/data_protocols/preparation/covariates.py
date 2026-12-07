@@ -61,7 +61,7 @@ def _normalize(frame, keys, numeric, name, single_series):
             ValueError(f"{name} identifiers must be nonempty strings"),
             "ENTITY_VALUE_MISSING",
             variant="recover",
-            details={"column": id_col[:128]},
+            details={"column": id_col},
             message="Source entity identifiers are missing or invalid.",
         )
     raw = frame[time_col]
@@ -73,7 +73,7 @@ def _normalize(frame, keys, numeric, name, single_series):
                 ValueError(f"{name} numeric timestamps require upstream epoch conversion"),
                 "TIMESTAMP_UNREADABLE",
                 variant="repair_clock",
-                details={"check": "epoch", "column": time_col[:128]},
+                details={"check": "epoch", "column": time_col},
                 message="Numeric source timestamps lack upstream epoch normalization.",
             )
         if not raw.str.match(r"[0-9]{4}-[0-9]{2}-[0-9]{2}(?:$|[Tt ])", na=False).all():
@@ -81,7 +81,7 @@ def _normalize(frame, keys, numeric, name, single_series):
                 ValueError(invalid),
                 "TIMESTAMP_UNREADABLE",
                 variant="repair_clock",
-                details={"check": "format", "column": time_col[:128]},
+                details={"check": "format", "column": time_col},
                 message="The source timestamp representation is invalid.",
             )
     if pd.to_datetime(raw, format="ISO8601", errors="coerce", utc=True).isna().any():
@@ -89,7 +89,7 @@ def _normalize(frame, keys, numeric, name, single_series):
             ValueError(invalid),
             "TIMESTAMP_UNREADABLE",
             variant="repair_clock",
-            details={"check": "format", "column": time_col[:128]},
+            details={"check": "format", "column": time_col},
             message="A source timestamp is missing or cannot be parsed.",
         )
     # pandas < 3 reads offset-free values with the first value's UTC offset under format="ISO8601";
@@ -101,7 +101,7 @@ def _normalize(frame, keys, numeric, name, single_series):
             ValueError(f"Duplicate {name.lower()} timestamps within an entity"),
             "SOURCE_TIMESTAMP_MISMATCH",
             variant="choice",
-            details={"column": time_col[:128]},
+            details={"column": time_col},
             message="The source has duplicate timestamps within an entity.",
         )
     for column in frame.columns.difference(keys):
@@ -115,7 +115,7 @@ def _normalize(frame, keys, numeric, name, single_series):
                     ValueError(f"{name} column {column!r} must be real numeric or missing"),
                     "ARRAY_VALUES_INVALID",
                     variant="recover",
-                    details={"check": "numeric", "column": column[:128]},
+                    details={"check": "numeric", "column": column},
                     message="A measurement is neither real numeric nor missing.",
                 ) from error
             if np.isinf(numbers.to_numpy(dtype=float, na_value=np.nan)).any():
@@ -123,7 +123,7 @@ def _normalize(frame, keys, numeric, name, single_series):
                     ValueError(f"{name} column {column!r} contains infinite values"),
                     "ARRAY_VALUES_INVALID",
                     variant="recover",
-                    details={"check": "finite", "column": column[:128]},
+                    details={"check": "finite", "column": column},
                     message="A measurement contains infinity.",
                 )
         frame[column] = values
@@ -196,7 +196,7 @@ def _cadence(context, id_col, time_col, frequency):
                 ValueError(cadence_error),
                 "CLOCK_CADENCE_MISMATCH",
                 variant="choice",
-                details={"check": "inferred_cadence", "column": time_col[:128]},
+                details={"check": "inferred_cadence", "column": time_col},
                 message="History has incompatible inferred cadences.",
             )
         if inferred:
@@ -226,7 +226,7 @@ def _cadence(context, id_col, time_col, frequency):
                 ValueError(cadence_error),
                 "CLOCK_CADENCE_MISMATCH",
                 variant="choice",
-                details={"check": "offset", "column": time_col[:128]},
+                details={"check": "offset", "column": time_col},
                 message="The observed times do not support the declared calendar offset.",
             ) from error
     if not regular:
@@ -234,7 +234,7 @@ def _cadence(context, id_col, time_col, frequency):
             ValueError(cadence_error),
             "CLOCK_CADENCE_MISMATCH",
             variant="choice",
-            details={"check": "cadence", "column": time_col[:128]},
+            details={"check": "cadence", "column": time_col},
             message="History does not have one regular cadence across entities.",
         )
     return offset
@@ -255,7 +255,7 @@ def _validate_static(context, id_col, roles):
                 ValueError(f"Static covariate {column!r} must be constant within entity {conflicts[0]!r}"),
                 "STATIC_COVARIATE_CHANGED",
                 variant="choice",
-                details={"column": column[:128], "entity": str(conflicts[0])[:128]},
+                details={"column": column, "entity": str(conflicts[0])},
                 message="A declared static covariate varies within an entity.",
             )
 
@@ -330,7 +330,7 @@ def _prepare_frames(
             variant="select_columns",
             details={
                 "check": "column_absent",
-                "columns": [str(name)[:48] for name in missing[:5]],
+                "columns": [str(name) for name in missing[:5]],
                 "columns_total": len(missing),
             },
             message="Required history columns are absent.",
@@ -354,7 +354,7 @@ def _prepare_frames(
             ValueError("A future table is required for declared known covariates"),
             "FUTURE_COVARIATES_MISSING",
             variant="rerun",
-            details={"columns": [str(name)[:48] for name in known[:5]], "columns_total": len(known)},
+            details={"columns": [str(name) for name in known[:5]], "columns_total": len(known)},
             message="Required known covariates have no future table.",
         )
     supplied_future = future is not None
@@ -374,7 +374,7 @@ def _prepare_frames(
                 variant="replace_table",
                 details={
                     "check": "columns",
-                    "columns": [str(name)[:48] for name in sorted(actual - history_columns)[:5]],
+                    "columns": [str(name) for name in sorted(actual - history_columns)[:5]],
                     "columns_total": len(actual - history_columns),
                 },
                 message="The future table contains undeclared columns.",
@@ -387,7 +387,7 @@ def _prepare_frames(
                 variant="select_columns",
                 details={
                     "check": "column_absent",
-                    "columns": [str(name)[:48] for name in missing[:5]],
+                    "columns": [str(name) for name in missing[:5]],
                     "columns_total": len(missing),
                 },
                 message="Required future columns are absent.",
@@ -455,7 +455,7 @@ def _prepare_frames(
             ValueError("Future timestamps must continue each entity's history grid"),
             "CLOCK_CADENCE_MISMATCH",
             variant="choice",
-            details={"check": "future_grid", "column": timestamp_col[:128]},
+            details={"check": "future_grid", "column": timestamp_col},
             message="Future timestamps do not continue the history grid.",
         )
     return context, future, roles, offset

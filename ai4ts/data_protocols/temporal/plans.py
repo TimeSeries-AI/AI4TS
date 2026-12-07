@@ -277,7 +277,7 @@ def create_temporal_plan(
                     ValueError(f"Duplicate physical timestamps in entity {entity!r}; declare a duplicate policy"),
                     "SOURCE_TIMESTAMP_MISMATCH",
                     variant="choice",
-                    details={"entity": str(entity)[:128]},
+                    details={"entity": str(entity)},
                     message="The entity has duplicate physical instants.",
                 )
             retained = [rows[-1] if duplicate_policy == "keep-last" else rows[0] for rows in by_time.values()]
@@ -300,7 +300,7 @@ def create_temporal_plan(
                     ValueError("Observation is off the declared grid; no rounding or snapping performed"),
                     "CLOCK_CADENCE_MISMATCH",
                     variant="choice",
-                    details={"check": "off_grid", "entity": str(entity)[:128]},
+                    details={"check": "off_grid", "entity": str(entity)},
                     message="An observation is outside the declared grid.",
                 )
             first = low if mode == "regularize" else anchor + ((low - anchor) // step) * step if step else low

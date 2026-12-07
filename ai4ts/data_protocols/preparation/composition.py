@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import csv
+import errno
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -13,7 +14,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import pandas as pd
 
-from ...refusals import refusal
+from ...refusals import refusal, refusal_details
 from ...tsa_cli_core import from_error
 from ..contracts.csv_records import csv_header, csv_records
 from ..contracts.entries import forward_failure
@@ -189,6 +190,10 @@ def composition_clock(
         zone = ZoneInfo(zone_name) if zone_name else None
     except (ValueError, ZoneInfoNotFoundError) as error:
         raise composition_problem(ValueError(f"Unknown IANA timezone: {zone_name}"), "timezone") from error
+    except OSError as error:
+        if error.errno != errno.ENAMETOOLONG:
+            raise
+        raise composition_problem(ValueError(f"Unknown IANA timezone: {zone_name}"), "timezone") from error
 
     if sum((sample_id is not None, source_entity is not None, bool(single_series))) > 1:
         raise composition_problem(
@@ -256,7 +261,7 @@ def _compose(
                 ValueError(f"Missing or unsafe source CSV: {path}"),
                 "SOURCE_PATH_UNSAFE",
                 variant="rerun",
-                details={"path": path.name[:128], "check": "file_kind"},
+                details={"path": path.name, "check": "file_kind"},
                 message="The selected source is missing or unsafe.",
             )
         path = path.resolve()
@@ -280,7 +285,7 @@ def _compose(
                         ValueError("Output timestamp column already exists. Choose a new name with --timestamp"),
                         "OUTPUT_ROLE_OCCUPIED",
                         variant="naming",
-                        details={"column": timestamp[:128], "role": "timestamp"},
+                        details={"column": timestamp, "role": "timestamp"},
                         message="The output time column collides with a source column.",
                     )
                 if timestamp_column is None:
@@ -292,7 +297,7 @@ def _compose(
                             variant="select_columns",
                             details={
                                 "check": "column_absent",
-                                "columns": [str(name)[:48] for name in missing[:5]],
+                                "columns": [str(name) for name in missing[:5]],
                                 "columns_total": len(missing),
                             },
                             message="The declared date components are absent from the source.",
@@ -305,7 +310,7 @@ def _compose(
                             ValueError(f"Set --timestamp-column to a source header; {timestamp_column!r} is missing"),
                             "SOURCE_COLUMNS_MISSING",
                             variant="select_columns",
-                            details={"check": "column_absent", "columns": [timestamp_column[:128]], "columns_total": 1},
+                            details={"check": "column_absent", "columns": [timestamp_column], "columns_total": 1},
                             message="The declared timestamp column is absent.",
                         )
                     time_index = header.index(timestamp_column)
@@ -316,7 +321,7 @@ def _compose(
                         ValueError("Set --sample-id to a source entity column distinct from the timestamp"),
                         "COLUMN_ROLES_INVALID",
                         variant="rerun",
-                        details={"check": "sample_id", "column": sample_id[:128]},
+                        details={"check": "sample_id", "column": sample_id},
                         message="The declared entity role is not a distinct source column.",
                     )
                 entity_index = header.index(sample_id) if sample_id is not None else None
@@ -327,7 +332,7 @@ def _compose(
                         variant="select_columns",
                         details={
                             "check": "column_absent",
-                            "columns": [str(name)[:48] for name in unknown[:5]],
+                            "columns": [str(name) for name in unknown[:5]],
                             "columns_total": len(unknown),
                         },
                         message="The readings refer to absent source columns.",
@@ -347,7 +352,7 @@ def _compose(
                             ValueError("Use --source-entity with a new nonempty column name to preserve source data"),
                             "OUTPUT_ROLE_OCCUPIED",
                             variant="naming",
-                            details={"column": source_entity[:128], "role": "source_entity"},
+                            details={"column": source_entity, "role": "source_entity"},
                             message="The source entity output name is empty or occupied.",
                         )
                     output_header.append(source_entity)
@@ -357,7 +362,7 @@ def _compose(
                     ValueError(f"Composition inputs must have exactly the same ordered columns: {path}"),
                     "COMPOSITION_HEADERS_MISMATCH",
                     variant="rerun",
-                    details={"path": path.name[:128]},
+                    details={"path": path.name},
                     message="Composition inputs differ in ordered headers.",
                 )
             start = total_rows
@@ -379,7 +384,9 @@ def _compose(
                             contextual = ValueError(f"Column {header[index]!r}: {error}")
                             detail = from_error(error, "ai4ts-cli")
                             if detail.get("reason") == "MEASUREMENT_UNREADABLE":
-                                detail.setdefault("details", {})["column"] = header[index][:128]
+                                detail["details"] = refusal_details(
+                                    detail["reason"], {**detail.get("details", {}), "column": header[index]}
+                                )
                             raise forward_failure(contextual, {"diagnostics": [detail]}) from error
                     if timestamp_column is None:
                         value = _utc_timestamp(((part, row[i]) for part, i in indices), zone)
@@ -397,7 +404,7 @@ def _compose(
                                 ValueError("Entity value is empty. Restore it to keep the row on its source timeline"),
                                 "ENTITY_VALUE_MISSING",
                                 variant="recover",
-                                details={"column": sample_id[:128] if sample_id else "entity"},
+                                details={"column": sample_id if sample_id else "entity"},
                                 message="The source entity value is empty.",
                             )
                         key = (entity, value)
@@ -409,7 +416,7 @@ def _compose(
                                 ),
                                 "SOURCE_TIMESTAMP_MISMATCH",
                                 variant="choice",
-                                details={"entity": str(entity)[:128], "timestamp": str(value)[:128]},
+                                details={"entity": str(entity), "timestamp": str(value)},
                                 message="The composition contains a duplicate entity-time key.",
                             )
                         seen_times.add(key)
@@ -426,7 +433,9 @@ def _compose(
                     }:
                         detail.setdefault("details", {})["row"] = total_rows - start - 1
                     if detail.get("reason") in {"TIMESTAMP_UNREADABLE", "LOCAL_TIME_INVALID"} and timestamp_column:
-                        detail.setdefault("details", {})["column"] = timestamp_column[:128]
+                        detail["details"] = refusal_details(
+                            detail["reason"], {**detail.get("details", {}), "column": timestamp_column}
+                        )
                     raise forward_failure(contextual, {"diagnostics": [detail]}) from error
                 emit(row)
         if total_rows == start:

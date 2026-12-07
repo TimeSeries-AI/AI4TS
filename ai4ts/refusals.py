@@ -8,14 +8,19 @@ from pathlib import Path
 from . import tsa_cli_core as core
 
 
+def refusal_details(reason, details):
+    """Bound optional echoes against the installed registry without cutting values."""
+    return core.bounded_refusal_details(core.load_registry(Path(__file__).with_name("reasons.json")), reason, details)
+
+
 def refusal(error, reason, *, variant=None, details=None, message=None):
-    """State a registered AI4TS refusal at its producing condition."""
+    """State a registered producer refusal while preserving its exception type."""
     return core.registered_error(
         error,
         core.load_registry(Path(__file__).with_name("reasons.json")),
         reason,
         variant=variant,
-        details=details,
+        details=refusal_details(reason, details),
         message=message,
     )
 

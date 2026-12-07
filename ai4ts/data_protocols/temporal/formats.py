@@ -114,6 +114,6 @@ def strict(raw, column):
             ),
             "TIMESTAMP_UNREADABLE",
             variant="repair_clock",
-            details={"check": "format", "column": str(column)[:128]},
+            details={"check": "format", "column": str(column)},
             message="The source timestamps cannot be read without an explicit representation.",
         ) from error

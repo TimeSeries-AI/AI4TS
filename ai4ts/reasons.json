@@ -3362,10 +3362,7 @@
             "type": "string",
             "maxLength": 64
           }
-        },
-        "required": [
-          "path"
-        ]
+        }
       },
       "since": "unreleased",
       "module": "ai4ts/data_protocols/contracts/validation.py",

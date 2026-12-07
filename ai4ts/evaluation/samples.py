@@ -249,7 +249,7 @@ def verify_run(output, *, task=None):
             ValueError(f"Expected a {task} run, received {protocol}."),
             "PLAN_KIND_MISMATCH",
             variant="matching_run",
-            details={"expected_kind": task[:128], "plan_kind": str(protocol)[:128]},
+            details={"expected_kind": task, "plan_kind": str(protocol)},
         )
     check_artifacts(output, manifest)
     validate_source(source, plan)

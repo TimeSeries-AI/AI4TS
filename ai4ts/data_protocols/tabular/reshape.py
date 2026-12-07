@@ -245,7 +245,7 @@ def create_reshape_plan(
                 ValueError("Variable names conflict with output role or metadata headers"),
                 "OUTPUT_ROLE_OCCUPIED",
                 variant="naming",
-                details={"column": next(str(c)[:128] for c in columns if columns.count(c) > 1)},
+                details={"column": next(str(c) for c in columns if columns.count(c) > 1)},
                 message="A variable name conflicts with an output role or metadata column.",
             )
         selected = source[roles["variable_col"]].isin(variables)
@@ -258,7 +258,7 @@ def create_reshape_plan(
                 ValueError("Nonempty readings must be finite numbers"),
                 "ARRAY_VALUES_INVALID",
                 variant="recover",
-                details={"check": "finite", "column": roles["value_col"][:128]},
+                details={"check": "finite", "column": roles["value_col"]},
                 message="A nonempty measurement is not a finite number.",
             )
         entities, keys, excluded = {}, {}, []
@@ -305,8 +305,8 @@ def create_reshape_plan(
                         "SOURCE_TIMESTAMP_MISMATCH",
                         variant="choice",
                         details={
-                            "entity": str(entity)[:128],
-                            "column": str(variable)[:128],
+                            "entity": str(entity),
+                            "column": str(variable),
                             "rows": [int(i) for i in indexes[:20]],
                             "rows_total": len(indexes),
                         },

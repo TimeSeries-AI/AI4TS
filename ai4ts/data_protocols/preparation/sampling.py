@@ -27,7 +27,7 @@ def _sampling(source, roles):
                     ValueError("Numeric timestamps need explicit upstream date/unit conversion"),
                     "TIMESTAMP_UNREADABLE",
                     variant="repair_clock",
-                    details={"check": "epoch", "column": str(column)[:128]},
+                    details={"check": "epoch", "column": str(column)},
                     message="The source numeric timestamps lack explicit upstream conversion.",
                 )
             times = formats.strict(raw, column)

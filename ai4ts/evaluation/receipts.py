@@ -28,21 +28,21 @@ def _read_record(path):
             error,
             "ANALYSIS_RECORD_INVALID",
             variant="restore",
-            details={"path": path.name[:256], "field": "json", "check": "decode"},
+            details={"path": path.name, "field": "json", "check": "decode"},
         )
     except FileNotFoundError as error:
         raise refusal(
             error,
             "ANALYSIS_ARTIFACT_MISSING",
             variant="restore",
-            details={"path": path.name[:256], "artifact": "run record", "check": "file_missing"},
+            details={"path": path.name, "artifact": "run record", "check": "file_missing"},
         )
     except OSError as error:
         raise refusal(
             error,
             "FILE_INACCESSIBLE",
             variant="restore_access",
-            details={"path": str(path)[:256], "error": type(error).__name__},
+            details={"path": path.name, "error": type(error).__name__},
         )
 
 
@@ -96,7 +96,7 @@ def check_artifacts(output, manifest, *, ignore=()):
                 "ARTIFACT_DIGEST_MISMATCH",
                 variant="recover",
                 message="A run artifact differs from its recorded digest.",
-                details={"check": "run_artifact", "path": name[:128]},
+                details={"check": "run_artifact", "path": name},
             )
 
 
@@ -274,7 +274,7 @@ def _receipt(run, name, digest):
             error,
             "FILE_INACCESSIBLE",
             variant="restore_access",
-            details={"path": str(run / name)[:256], "error": type(error).__name__},
+            details={"path": str(name), "error": type(error).__name__},
         )
     if sha256(raw).hexdigest() != digest:
         raise refusal(
@@ -282,7 +282,7 @@ def _receipt(run, name, digest):
             "ARTIFACT_DIGEST_MISMATCH",
             variant="recover",
             message="A run artifact differs from its recorded digest.",
-            details={"check": "run_artifact", "path": name[:128]},
+            details={"check": "run_artifact", "path": name},
         )
     try:
         return json.loads(raw)

@@ -35,7 +35,7 @@ def declaration(value):
                 ValueError("Invalid declaration file"),
                 "DECLARATION_INVALID",
                 variant="recover",
-                details={"field": "file", "path": path.name[:128]},
+                details={"field": "file", "path": path.name},
                 message="The supplied declaration is not a safe regular JSON file.",
             )
         enforce_limit(
@@ -123,7 +123,7 @@ def _timestamps(values, timezone):
             ),
             "TIMESTAMP_UNREADABLE",
             variant="repair_clock",
-            details={"check": "epoch", "column": str(values.name or "TIME")[:128]},
+            details={"check": "epoch", "column": str(values.name or "TIME")},
             message="The source epoch timestamps have not been normalized.",
         )
     if not values.astype(str).str.strip().str.match(formats.ISO).all():
@@ -133,7 +133,7 @@ def _timestamps(values, timezone):
             ),
             "TIMESTAMP_UNREADABLE",
             variant="repair_clock",
-            details={"check": "format", "column": str(values.name or "TIME")[:128]},
+            details={"check": "format", "column": str(values.name or "TIME")},
             message="The physical timestamps are not ISO 8601.",
         )
     stamps = [pd.Timestamp(value) for value in values]
@@ -142,7 +142,7 @@ def _timestamps(values, timezone):
             ValueError("Invalid or empty physical timestamp"),
             "TIMESTAMP_UNREADABLE",
             variant="repair_clock",
-            details={"check": "missing", "column": str(values.name or "TIME")[:128]},
+            details={"check": "missing", "column": str(values.name or "TIME")},
             message="A physical timestamp is invalid or empty.",
         )
     naive = [stamp.tzinfo is None for stamp in stamps]
@@ -151,7 +151,7 @@ def _timestamps(values, timezone):
             ValueError("Mixed timezone-aware and naive timestamps are unsupported"),
             "LOCAL_TIME_INVALID",
             variant="resolve_local_time",
-            details={"check": "mixed_awareness", "column": str(values.name or "TIME")[:128]},
+            details={"check": "mixed_awareness", "column": str(values.name or "TIME")},
             message="The source mixes offset-aware and naive timestamps.",
         )
     if all(naive):
@@ -170,7 +170,7 @@ def _timestamps(values, timezone):
                 ValueError(f"Invalid/ambiguous/nonexistent timezone interpretation: {error}"),
                 "LOCAL_TIME_INVALID",
                 variant="resolve_local_time",
-                details={"check": "interpretation", "timezone": str(timezone)[:128]},
+                details={"check": "interpretation", "timezone": str(timezone)},
                 message="The local timestamps cannot be resolved under the declared timezone.",
             ) from error
     return [int(stamp.tz_convert("UTC").as_unit("ns").value) for stamp in stamps]
@@ -190,7 +190,7 @@ def _source(csv_path, roles, timezone):
             ValueError("Source symlinks are unsupported"),
             "SOURCE_PATH_UNSAFE",
             variant="rerun",
-            details={"path": path.name[:128], "check": "symlink"},
+            details={"path": path.name, "check": "symlink"},
             message="The selected source is a symbolic link.",
         )
     source, roles, facts = read_analysis_source(path, roles, max_bytes=None)

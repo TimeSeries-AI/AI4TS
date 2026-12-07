@@ -43,7 +43,7 @@ def read_source(csv_path, task, schema_mapping, allow_irregular, categorical_col
             ValueError("Sample identifiers cannot be missing"),
             "ENTITY_VALUE_MISSING",
             variant="recover",
-            details={"column": sample_id_col[:128]},
+            details={"column": sample_id_col},
             message="A source sample identifier is missing.",
         )
     if schema.timestamp_col:
@@ -53,7 +53,7 @@ def read_source(csv_path, task, schema_mapping, allow_irregular, categorical_col
                 ValueError("Timestamps cannot be missing"),
                 "TIMESTAMP_UNREADABLE",
                 variant="repair_clock",
-                details={"check": "missing", "column": schema.timestamp_col[:128]},
+                details={"check": "missing", "column": schema.timestamp_col},
                 message="A source timestamp is missing.",
             )
         ts = formats.strict(raw, schema.timestamp_col)
@@ -63,7 +63,7 @@ def read_source(csv_path, task, schema_mapping, allow_irregular, categorical_col
                 ValueError("Duplicate timestamps within a sample"),
                 "SOURCE_TIMESTAMP_MISMATCH",
                 variant="choice",
-                details={"column": schema.timestamp_col[:128]},
+                details={"column": schema.timestamp_col},
                 message="The source has duplicate timestamps within a sample.",
             )
         if not profile.timestamp_info.is_regular and not allow_irregular:
@@ -71,7 +71,7 @@ def read_source(csv_path, task, schema_mapping, allow_irregular, categorical_col
                 ValueError("Irregular sampling requires explicit record-index analysis"),
                 "CLOCK_CADENCE_MISMATCH",
                 variant="choice",
-                details={"check": "irregular", "column": schema.timestamp_col[:128]},
+                details={"check": "irregular", "column": schema.timestamp_col},
                 message="The source is irregularly sampled.",
             )
         df = df.loc[ts.sort_values(kind="stable").index]
