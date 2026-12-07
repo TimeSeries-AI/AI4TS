@@ -2650,13 +2650,328 @@
       "origin": "ai4ts-cli",
       "groups": [
         "resource_bounds",
-        "verification_findings"
+        "verification_findings",
+        "frozen_selection_test_access"
       ],
       "fix_variants": {
         "restore": {
           "when": "recorded condition",
           "requires_approval": true,
           "fix": "Restore a valid original record; if its version is unsupported, ask for a supported environment. Never normalize the old record."
+        }
+      },
+      "retired": false
+    },
+    "CONFIRMATORY_RESULT_MISSING": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "STATE",
+      "definition": "Test use is recorded but the required confirmatory receipt or scored artifacts are unavailable.",
+      "protects": "An already consumed test cannot be silently scored again to replace missing evidence.",
+      "groups": [
+        "frozen_selection_test_access"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "artifact": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "since": "unreleased",
+      "module": "ai4ts/evaluation/receipts.py",
+      "fix_variants": {
+        "recover": {
+          "when": "condition at this site",
+          "requires_approval": true,
+          "fix": "Restore the exact sealed result, or ask the user to report unavailable evidence or approve a new exploratory/untouched-holdout study; never automatically rescore."
+        }
+      },
+      "retired": false
+    },
+    "RUN_MANIFEST_MISSING": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "STATE",
+      "definition": "The run directory lacks the expected selection manifest.",
+      "protects": "Downstream use starts only from a producer-recorded run.",
+      "groups": [
+        "frozen_selection_test_access"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "since": "unreleased",
+      "module": "ai4ts/evaluation/receipts.py",
+      "fix_variants": {
+        "restore": {
+          "when": "condition at this site",
+          "requires_approval": true,
+          "fix": "Restore the exact original manifest and run evidence, or obtain approval to start a separate run if the manifest cannot be recovered. Missing manifest alone does not prove test unused."
+        }
+      },
+      "retired": false
+    },
+    "RUN_RECEIPT_LEGACY": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "STATE",
+      "definition": "The run receipt predates the test-access tracking protocol.",
+      "protects": "An older run is not treated as evidence of unused confirmatory data.",
+      "groups": [
+        "frozen_selection_test_access"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer"
+          },
+          "required_version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "required_version"
+        ]
+      },
+      "since": "unreleased",
+      "module": "ai4ts/evaluation/receipts.py",
+      "fix_variants": {
+        "choice": {
+          "when": "condition at this site",
+          "requires_approval": true,
+          "fix": "Ask for a new run with an untouched holdout; preserve the old run."
+        }
+      },
+      "retired": false
+    },
+    "SELECTION_CHANGED": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "STATE",
+      "definition": "A selection receipt, method or validation evidence disagrees with the frozen selection or its replay.",
+      "protects": "Test and report use exactly the validation-selected method and evidence.",
+      "groups": [
+        "frozen_selection_test_access"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "expected_sha256": {
+            "type": "string"
+          },
+          "actual_sha256": {
+            "type": "string"
+          },
+          "check": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "check"
+        ]
+      },
+      "since": "unreleased",
+      "module": "ai4ts/evaluation/receipts.py",
+      "fix_variants": {
+        "restore": {
+          "when": "condition at this site",
+          "requires_approval": true,
+          "fix": "Restore exact selection and validation artifacts; if impossible ask about reporting inconclusive evidence rather than recomputing selection after test."
+        }
+      },
+      "retired": false
+    },
+    "SELECTION_NOT_DONE": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "STATE",
+      "definition": "Validation selection has not completed.",
+      "protects": "The winner is frozen only after validation selection completes.",
+      "groups": [
+        "frozen_selection_test_access"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "stage": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage"
+        ]
+      },
+      "since": "unreleased",
+      "module": "ai4ts/evaluation/receipts.py",
+      "fix_variants": {
+        "resume": {
+          "when": "recorded incomplete selection, no test use, same budget",
+          "requires_approval": false,
+          "fix": "Repeat the original backtest select command with --resume within the recorded budget."
+        },
+        "blocked": {
+          "when": "no qualifying incomplete selection or budget exhausted",
+          "requires_approval": true,
+          "fix": "Ask before changing the run or budget; no test access."
+        }
+      },
+      "retired": false
+    },
+    "TEST_ALREADY_USED": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "STATE",
+      "definition": "The run is already test-used, or an action would change selection/evaluate an unselected candidate after test.",
+      "protects": "Held-out evidence cannot guide candidate selection or be consumed twice as confirmatory.",
+      "groups": [
+        "frozen_selection_test_access"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "test_access": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "test_access"
+        ]
+      },
+      "since": "unreleased",
+      "module": "ai4ts/evaluation/receipts.py",
+      "fix_variants": {
+        "choice": {
+          "when": "condition at this site",
+          "requires_approval": true,
+          "fix": "Retain the recorded result; ask whether a new exploratory attempt is desired using backtest test --exploratory --reason, never as confirmatory."
+        }
+      },
+      "retired": false
+    },
+    "TEST_ATTEMPT_NOT_READY": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "STATE",
+      "definition": "The requested attempt transition is not permitted by the recorded attempt history.",
+      "protects": "Retry is allowed only for a prior failure before metrics; completion binds the started attempt.",
+      "groups": [
+        "frozen_selection_test_access"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "attempt_id": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage"
+        ]
+      },
+      "since": "unreleased",
+      "module": "ai4ts/evaluation/receipts.py",
+      "fix_variants": {
+        "retry_allowed": {
+          "when": "receipt proves prior failure before metrics and retry is permitted",
+          "requires_approval": true,
+          "fix": "Obtain approval for backtest test --retry."
+        }
+      },
+      "retired": false
+    },
+    "TEST_ATTEMPT_DECLARATION_INVALID": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "An evaluation attempt declaration supplies an unsupported mode or an incompatible reason.",
+      "protects": "A new or exploratory attempt is explicitly identified rather than misrepresented as a retry.",
+      "groups": [
+        "frozen_selection_test_access"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "check": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "check"
+        ]
+      },
+      "since": "unreleased",
+      "module": "ai4ts/evaluation/receipts.py",
+      "fix_variants": {
+        "recover": {
+          "when": "condition at this site",
+          "requires_approval": true,
+          "fix": "Obtain approval for the intended test attempt and declare a compatible mode and reason; preserve the existing receipt."
+        }
+      },
+      "retired": false
+    },
+    "VALIDATION_THRESHOLD_MISSING": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "STATE",
+      "definition": "Point-labelled test scoring lacks the frozen validation threshold.",
+      "protects": "The test does not choose the classification threshold.",
+      "groups": [
+        "frozen_selection_test_access"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "threshold": {
+            "type": "number"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": []
+      },
+      "since": "unreleased",
+      "module": "ai4ts/evaluation/anomaly.py",
+      "fix_variants": {
+        "used_or_unknown": {
+          "when": "test use recorded or unknown",
+          "requires_approval": true,
+          "fix": "Restore the exact frozen threshold or report unavailable test evidence."
         }
       },
       "retired": false

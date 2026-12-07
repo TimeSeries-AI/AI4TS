@@ -195,10 +195,14 @@ def _baselines(records, source, plan, arrays):
             scores = {}
             for item in pair:
                 numeric = {k: arrays[v] for k, v in item["arrays"].items()}
-                if item["status"] == "succeeded":
-                    _require(
-                        item["validation"] is not None and "val_prediction" in numeric,
-                        "Successful baseline lacks validation evidence",
+                if item["status"] == "succeeded" and not (
+                    item["validation"] is not None and "val_prediction" in numeric
+                ):
+                    raise refusal(
+                        ValueError("Successful baseline lacks validation evidence"),
+                        "SELECTION_CHANGED",
+                        variant="restore",
+                        details={"check": "validation_evidence"},
                     )
                 _require(item["origin_row"] == group["origin_row"], "Forecast origin differs")
                 _same(numeric["train"], truth["train"], "Training context differs")
@@ -229,21 +233,39 @@ def _baselines(records, source, plan, arrays):
                         _require(facts["mae"] is None, "No truth cannot have a score")
             if len(scores) == len(pair):
                 chosen = min(scores, key=lambda name: (scores[name], name != "last-value"))
-                _require([i["method"] for i in pair if i["selected"]] == [chosen], "Validation selection differs")
-                _require(
-                    all("test_prediction" not in i["arrays"] for i in pair if i["method"] != chosen),
-                    "Unselected candidate was tested",
-                )
+                if not ([i["method"] for i in pair if i["selected"]] == [chosen]):
+                    raise refusal(
+                        ValueError("Validation selection differs"),
+                        "SELECTION_CHANGED",
+                        variant="restore",
+                        details={"check": "selected_method"},
+                    )
+                if not (all("test_prediction" not in i["arrays"] for i in pair if i["method"] != chosen)):
+                    raise refusal(
+                        ValueError("Unselected candidate was tested"),
+                        "TEST_ALREADY_USED",
+                        variant="choice",
+                        details={"action": "verify_baselines", "test_access": "recorded"},
+                    )
                 winner = next(i for i in pair if i["method"] == chosen)
-                _require(
+                if not (
                     winner["status"] != "succeeded"
-                    or (winner.get("test") is not None and "test_prediction" in winner["arrays"]),
-                    "Successful selected baseline lacks final test evidence",
-                )
+                    or (winner.get("test") is not None and "test_prediction" in winner["arrays"])
+                ):
+                    raise refusal(
+                        ValueError("Successful selected baseline lacks final test evidence"),
+                        "CONFIRMATORY_RESULT_MISSING",
+                        variant="recover",
+                        details={"path": "results.json"},
+                    )
             else:
-                _require(
-                    not any(i["selected"] or i.get("test") for i in pair), "Incomplete comparison cannot select or test"
-                )
+                if any(i["selected"] or i.get("test") for i in pair):
+                    raise refusal(
+                        ValueError("Incomplete comparison cannot select or test"),
+                        "SELECTION_CHANGED",
+                        variant="restore",
+                        details={"check": "incomplete_comparison"},
+                    )
 
 
 def _ledger(ledger, records, plan):
@@ -278,17 +300,31 @@ def _ledger(ledger, records, plan):
                 call["forecast_horizon"] == group["validation_fh" if role == "val" else "test_fh"],
                 "Recorded forecast horizon differs",
             )
-            if role == "test":
-                _require(item["selected"] and (key, "selection", None) in seen, "Test before validation selection")
+            if role == "test" and not (item["selected"] and (key, "selection", None) in seen):
+                raise refusal(
+                    ValueError("Test before validation selection"),
+                    "TEST_ALREADY_USED",
+                    variant="choice",
+                    details={"action": "verify_ledger", "test_access": "recorded"},
+                )
         elif operation == "selection":
             pair = [r for r in records if (r["entity"], r["feature"]) == key[:2]]
-            _require(
-                item["selected"] and all((key[:2] + (r["method"],), "baseline_predict", "val") in seen for r in pair),
-                "Selection before candidate validation",
-            )
-            _require(
-                call["validation"] == {r["method"]: r["validation"] for r in pair}, "Selection ledger evidence differs"
-            )
+            if not (
+                item["selected"] and all((key[:2] + (r["method"],), "baseline_predict", "val") in seen for r in pair)
+            ):
+                raise refusal(
+                    ValueError("Selection before candidate validation"),
+                    "SELECTION_CHANGED",
+                    variant="restore",
+                    details={"check": "ledger_order"},
+                )
+            if not (call["validation"] == {r["method"]: r["validation"] for r in pair}):
+                raise refusal(
+                    ValueError("Selection ledger evidence differs"),
+                    "SELECTION_CHANGED",
+                    variant="restore",
+                    details={"check": "ledger_evidence"},
+                )
         else:
             raise ValueError("Forecasting call kind differs")
     for key, item in by_key.items():

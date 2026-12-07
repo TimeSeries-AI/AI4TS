@@ -249,7 +249,12 @@ def verify_run(output, *, task=None):
         compare_values(result["sample_count"], len(positions.ids), f"{role}.sample_count")
         scores = {row["method"]: row["score"] for row in result["candidates"] if row["status"] == "evaluated"}
         if set(scores) != evaluated:
-            raise ValueError("Test methods differ from the frozen validation methods.")
+            raise refusal(
+                ValueError("Test methods differ from the frozen validation methods."),
+                "TEST_ALREADY_USED",
+                variant="choice",
+                details={"action": "verify_test", "test_access": "recorded"},
+            )
         directory, receipt = (
             confirmatory_evidence(output, manifest)
             if role == "test"

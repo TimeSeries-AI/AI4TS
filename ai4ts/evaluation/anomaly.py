@@ -346,7 +346,12 @@ def _point_metrics(scores, truth, groups, version, threshold, role="test", quant
     event_tp, event_fp, event_total = _event_curve(truth, groups, order, boundaries)
     if threshold is None:
         if role == "test":
-            raise ValueError("Point test scoring requires a frozen validation threshold.")
+            raise refusal(
+                ValueError("Point test scoring requires a frozen validation threshold."),
+                "VALIDATION_THRESHOLD_MISSING",
+                variant="used_or_unknown",
+                details={},
+            )
         threshold = (
             float(np.quantile(scores, quantile))
             if quantile is not None

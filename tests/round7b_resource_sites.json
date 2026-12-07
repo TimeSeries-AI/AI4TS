@@ -569,5 +569,23 @@
       "351e988162834d771657",
       1
     ]
+  ],
+  "evaluation/receipts.py": [
+    [
+      "_receipt_version_error",
+      "refusal",
+      "ANALYSIS_RECORD_INVALID",
+      "4f53cda18c2baa0c0354",
+      1
+    ]
+  ],
+  "evaluation/verification.py": [
+    [
+      "_verify_test",
+      "refusal",
+      "ANALYSIS_RECORD_INVALID",
+      "49e1ee2703e8171fee47",
+      1
+    ]
   ]
 }

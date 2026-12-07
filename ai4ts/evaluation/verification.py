@@ -5,6 +5,7 @@
 import numpy as np
 
 from ai4ts.data_protocols.preparation.registry import WindowRegistry
+from ai4ts.refusals import refusal
 
 from . import FORECAST_PROTOCOL_VERSION
 from .bootstrap import SHARED_TIME_BLOCKS, bootstrap_settings
@@ -83,7 +84,12 @@ def verify_run(output, *, reference_tables=None):
     active = manifest["active_test"]
     attempt = manifest["test_access"][active] if active is not None else None
     if attempt is None and any(entry["status"] == "completed" for entry in manifest["test_access"]):
-        raise ValueError(NO_CONFIRMATORY)
+        raise refusal(
+            ValueError(NO_CONFIRMATORY),
+            "CONFIRMATORY_RESULT_MISSING",
+            variant="recover",
+            details={"path": "manifest.json", "artifact": "test.json"},
+        )
     check_artifacts(output, manifest)
     selection = read_json(output / "selection.json")
     protocol = selection["protocol"]
@@ -101,7 +107,12 @@ def verify_run(output, *, reference_tables=None):
             "manifest.forecast_protocol.val.version",
         )
         if attempt is not None and not attempt.get("sealed_late") and "test" not in manifest["forecast_protocol"]:
-            raise ValueError("Missing test forecast protocol receipt.")
+            raise refusal(
+                ValueError("Missing test forecast protocol receipt."),
+                "CONFIRMATORY_RESULT_MISSING",
+                variant="recover",
+                details={"path": "manifest.json", "artifact": "forecast_protocol.test"},
+            )
     metric = protocol.get("selection_metric", "macro_mae")
     period = protocol["seasonal_period"]["steps"]
     baselines = selection["baselines"]
@@ -166,7 +177,12 @@ def verify_run(output, *, reference_tables=None):
             tables[best["forecast_column"]].values,
             equal_nan=True,
         ):
-            raise ValueError(f"Best trial forecasts differ from selected candidate {row['method']}.")
+            raise refusal(
+                ValueError(f"Best trial forecasts differ from selected candidate {row['method']}."),
+                "SELECTION_CHANGED",
+                variant="restore",
+                details={"check": "trial_forecasts", "path": "selection.json"},
+            )
     winner = forecast_selection_winner(rows, metric, protocol.get("tie_margin", 0))
     compare_values(selection["selected_method"], winner["method"], "selection.selected_method")
     compare_values(
@@ -208,17 +224,34 @@ def _verify_test(
     reference_tables,
 ):
     if attempt["selection_sha256"] != manifest["artifacts"]["selection.json"]:
-        raise ValueError("The test receipt references a different frozen selection.")
+        raise refusal(
+            ValueError("The test receipt references a different frozen selection."),
+            "SELECTION_CHANGED",
+            variant="restore",
+            details={"check": "selection_sha256", "path": "test.json"},
+        )
     directory, _ = confirmatory_evidence(output, manifest)
     report = read_json(directory / "test.json")
     failures = {name: row for name, row in report["non_selected_candidates"].items() if row.get("status") == "failed"}
     non_selected = {row["method"] for row in rows} - set(references) - {winner["method"]}
-    if not failures.keys() <= non_selected or any(
+    if not failures.keys() <= non_selected:
+        raise refusal(
+            ValueError("Unexpected test failure record for a non-selected candidate."),
+            "TEST_ALREADY_USED",
+            variant="choice",
+            details={"action": "verify_test", "test_access": "recorded"},
+        )
+    if any(
         set(row) != {"status", "error_type", "message"}
         or not all(isinstance(row[key], str) for key in ("error_type", "message"))
         for row in failures.values()
     ):
-        raise ValueError("Unexpected test failure record for a non-selected candidate.")
+        raise refusal(
+            ValueError("Unexpected test failure record for a non-selected candidate."),
+            "ANALYSIS_RECORD_INVALID",
+            variant="restore",
+            details={"path": "test.json", "field": "non_selected_candidates", "check": "structure"},
+        )
     methods = [row["method"] for row in rows if row["method"] not in failures]
     tables, positions = _forecasts(output, manifest, plan, "test", raw, period, methods, reference_tables)
     bootstrap = attempt["bootstrap"]
