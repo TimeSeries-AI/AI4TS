@@ -383,6 +383,24 @@ def test_a_compose_answer_never_starts_from_a_reshaped_result(tmp_path, monkeypa
     asked = next(item for item in response["questions"] if item["reason"] == "VALUE_READING_UNDECLARED")
     # Composing the reshaped file as if it were raw would drop its parent and confirmed units.
     assert "answer" not in asked and all("argv" not in item for item in asked["choices"])
+    # The same for a receipt that cannot be read, and for a link to the result's file.
+    (tmp_path / "alias.csv").symlink_to(tmp_path / "wide" / "data.csv")
+    (tmp_path / "wide" / "result.json").write_text("{")
+    for path in (tmp_path / "wide" / "data.csv", tmp_path / "alias.csv"):
+        _, response = invoke(tmp_path, "data", "inspect", path, "--timestamp", "time", "--sample-id", "id")
+        asked = next(item for item in response["questions"] if item["reason"] == "VALUE_READING_UNDECLARED")
+        assert "answer" not in asked and all("argv" not in item for item in asked["choices"]), path
+
+
+def test_a_question_whose_choices_run_nothing_is_user_guided():
+    import click
+
+    from ai4ts.cli.answers import resolve
+    from ai4ts.tsa_cli_core import choice, question
+
+    asked = question("ai4ts-cli", "ENTITY_AMBIGUOUS", "Which?", "Why.", choices=[choice("a"), choice("b")])
+    context = click.Context(click.Command("asking"))
+    assert resolve(asked, {"choices": [{"value": "a"}, {"value": "b"}]}, context, ["asking", "--json"]) == asked
 
 
 def test_a_compose_answer_without_a_time_source_is_user_guided(tmp_path, monkeypatch):

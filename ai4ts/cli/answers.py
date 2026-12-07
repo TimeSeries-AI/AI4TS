@@ -8,13 +8,13 @@ that a choice sets. A question whose actions cannot be expressed as arguments ke
 # SPDX-License-Identifier: Apache-2.0
 
 import json
+import os
 import re
 from pathlib import Path
 
 import click
 
 from .. import tsa_cli_core as core
-from ..derived_sources import result_manifest, result_option
 
 TOOL = "ai4ts-cli"
 RUN = {"compose": ("data", "compose"), "reshape plan": ("data", "reshape", "plan")}
@@ -181,9 +181,9 @@ def _run(ctx, argv, name, settings):
 
 
 def _derived(path):
-    """Whether PATH is the data.csv of a saved result (compose, temporal run, reshape or merge)."""
-    source = Path(path).absolute()
-    return source.name == "data.csv" and result_option(result_manifest(source.parent)) is not None
+    """Whether PATH is, or may be, the data.csv of a saved result: a receipt that cannot be read still counts."""
+    source = Path(path).resolve()
+    return source.name == "data.csv" and os.path.lexists(source.parent / "result.json")
 
 
 def _sets_any(name, settings):
@@ -210,7 +210,7 @@ def resolve(question, full, ctx, argv):
     command = ctx.command
     try:
         actions = {_key(item.get("value")): item.get("action") for item in full.get("choices", ())}
-        choices, settled, unresolved = [], {}, False
+        choices, settled = [], {}
         for item in question.get("choices", ()):
             shown = {key: item[key] for key in ("label", "evidence") if key in item}
             action = actions.get(_key(item.get("value"))) or {}
@@ -222,7 +222,6 @@ def resolve(question, full, ctx, argv):
                 except Unresolved:
                     # No action: the user acts outside this invocation, for example from the original sources.
                     choices.append(core.choice(item["value"], **shown))
-                    unresolved = True
                     continue
                 extra = {"supply": _supply(target, supply, action["value_type"])} if supply else {}
                 choices.append(core.choice(item["value"], argv=_with(base, _args(target, settings)), **shown, **extra))
@@ -236,8 +235,8 @@ def resolve(question, full, ctx, argv):
                 settled[supply] = None
             else:
                 choices.append(core.choice(item["value"], **shown))
-        if unresolved and not any(ACTIONS & choice.keys() for choice in choices):
-            return question
+        if choices and not any(ACTIONS & choice.keys() for choice in choices):
+            return question  # no choice runs anything: the user answers outside the tools
         spec = full.get("answer") or {}
         if choices:
             answer = core.answer("choose", _without(_invocation(command, argv), command, settled))
