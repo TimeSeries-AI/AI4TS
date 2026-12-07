@@ -167,27 +167,32 @@ continues to use its existing verification contract.
 For a wide source containing local calendar fields, declare the column names
 in year, month, day, hour, minute, second order. Minute and second default to
 zero when omitted. Use an empty fifth position if supplying second without
-minute. Set the source's IANA timezone.
+minute. Set the source's IANA timezone. An explicit unknown or malformed
+`--timezone` key is `USAGE` (exit 2).
 
-1. Compose once. Repeat `--input` for station files with the same ordered
-   columns to keep all stations in one result.
+1. Compose once. Repeat `--input` for sensor files with the same ordered
+   columns to keep all sensors in one result.
 2. Inspect the result, then pass only `--result` as the source for
    `data time-basis` and `data plan`. If the recorded timestamps already
    meet the required frequency, omit candidate grid and time selection options.
 
 ```sh
-ai4ts-cli data compose --input station-a.csv --input station-b.csv \
-  --date-parts year,month,day,hour --timezone Asia/Shanghai --sample-id station --output clock
+ai4ts-cli data compose --input sensor-a.csv --input sensor-b.csv \
+  --date-parts year,month,day,hour --timezone Europe/Berlin --sample-id sensor --output clock
 ai4ts-cli data inspect --result clock
 ai4ts-cli data time-basis --result clock \
-  --sample-id station --features temperature,pressure --json
+  --sample-id sensor --features temperature,pressure --json
 ai4ts-cli data plan --result clock --task forecasting \
-  --sample_id station --features temperature,pressure --split_policy entity_chronological \
+  --sample_id sensor --features temperature,pressure --split_policy entity_chronological \
   --window_size 24h --n_pred_steps 6h --target_features temperature --output forecast-plan --json
 ```
 
+For `data inspect --result`, an absent, malformed or unsupported `result.json`
+is `DECLARATION_INVALID` (`INPUT`, exit 1); an unreadable file is
+`FILE_INACCESSIBLE` (`ENVIRONMENT`, exit 1).
+
 Composition copies each record's field values in input order and appends a UTC
-`timestamp` column. One time preview and one plan cover both stations.
+`timestamp` column. One time preview and one plan cover both sensors.
 Use `--timestamp` on the compose command to choose another output column name.
 With several input files, use `--sample-id` to confirm an existing entity
 column, `--source-entity NAME` to add a column numbered in input order for
