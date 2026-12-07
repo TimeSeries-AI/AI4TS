@@ -6,7 +6,7 @@
 import json
 from pathlib import Path
 
-from ...refusals import stated
+from ...refusals import refusal, stated
 from ..contracts.fingerprints import content_sha256
 from .ingestion_preview import render_ingestion_preview
 
@@ -34,9 +34,12 @@ def read_ingestion_plan(plan_path):
     with plan_path.open(encoding="utf-8") as stream:
         plan = json.load(stream)
     if not isinstance(plan, dict) or type(plan.get("version")) is not int or plan["version"] not in (1, 2):
-        raise stated(
+        raise refusal(
             ValueError("Expected a supported AI4TS ingestion plan (version 1 or 2)"),
-            "Pass the plan.json written by ai4ts-cli data plan to --plan.",
+            "PLAN_KIND_MISMATCH",
+            variant="matching",
+            message="The supplied plan does not describe the requested operation or a supported plan kind.",
+            details={"expected_kind": "ingestion"},
         )
     content = {key: item for key, item in plan.items() if key not in ("sha256", "execution_identity")}
     if plan.get("sha256") != content_sha256(content):

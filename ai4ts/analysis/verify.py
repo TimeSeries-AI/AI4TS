@@ -11,7 +11,7 @@ import numpy as np
 
 from ai4ts.data_protocols.metadata.semantic_identity import verified_result_identity
 
-from ..refusals import stated
+from ..refusals import refusal, stated
 from .artifacts import ANALYSIS_RESULT_VERSIONS, SCHEMA, _validate, read_json, sha, write_json
 from .capabilities import CATALOG
 
@@ -491,11 +491,14 @@ def inspect_analysis(bundle, view="summary", feature=None, entity=None, method=N
         facts["missing"] = "No saved evidence matches this selector; a new calculation needs a new plan"
     if output_dir is not None:
         output = Path(output_dir).absolute()
-        _require(
-            root.resolve() not in output.resolve().parents and not output.exists() and not output.is_symlink(),
-            "Choose a new view directory outside the original analysis",
-            "Pass an unused --output directory outside the saved analysis.",
-        )
+        if not (root.resolve() not in output.resolve().parents and not output.exists() and not output.is_symlink()):
+            raise refusal(
+                ValueError("Choose a new view directory outside the original analysis"),
+                "OUTPUT_OCCUPIED",
+                variant="rerun",
+                details={"output_kind": "analysis_view"},
+                message="The requested view destination is occupied or inside the saved analysis.",
+            )
         output.mkdir(parents=True, exist_ok=False)
         write_json(output / "view.json", facts)
         (output / "view.md").write_text(

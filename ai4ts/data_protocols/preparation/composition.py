@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import pandas as pd
 
-from ...refusals import stated
+from ...refusals import refusal, stated
 from ..contracts.csv_records import csv_header, csv_records
 from ..contracts.limits import MAX_CSV_BYTES, MAX_DECLARATION_BYTES, MAX_SOURCE_CELLS, REDUCE_SOURCE, enforce_limit
 from ..temporal import formats
@@ -309,7 +309,13 @@ def compose_sources(
         raise ValueError("Choose a composition --output directory")
     root = Path(output).absolute()
     if root.exists() or root.is_symlink():
-        raise FileExistsError(f"Choose a new composition output directory: {root}")
+        raise refusal(
+            FileExistsError(f"Choose a new composition output directory: {root}"),
+            "OUTPUT_OCCUPIED",
+            variant="rerun",
+            message="The requested output destination already exists.",
+            details={"output_kind": "composition"},
+        )
     root.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=root.parent) as scratch:
         data, manifest = Path(scratch) / "data.csv", Path(scratch) / "result.json"

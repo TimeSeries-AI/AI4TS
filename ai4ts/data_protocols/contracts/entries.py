@@ -9,6 +9,7 @@ only when it is first created. Code never adds, removes or normalizes keys of a 
 
 from ... import tsa_cli_core as core
 from ...decisions import ORIGIN, ask, identity, merge, option  # noqa: F401 - the producers' entry point
+from ...refusals import refusal
 
 
 class Clarification(ValueError):
@@ -66,12 +67,8 @@ class PlanNotReady(ValueError):
 
     def __init__(self, plan, kind):
         super().__init__(f"The {kind} plan is {plan.get('status')}, not ready: it cannot be used.")
-        self.origin, self.category, self.reason = ORIGIN, "STATE", "PLAN_NOT_READY"
-        self.protects = "Only a plan whose declarations are all resolved, and which has no errors, runs."
-        self.fix = "Plan again with the same declarations into a new destination, and answer its questions."
-        # The plan may be bound to reviewed evidence, which this refusal cannot see: the user approves.
-        self.requires_approval = True
-        self.details = open_entries(plan)
+        # A plan consumer cannot prove that an arbitrary saved plan was never confirmed.
+        refusal(self, "PLAN_NOT_READY", variant="bound_or_unknown", details=open_entries(plan))
 
 
 def _within(items, budget=1536):

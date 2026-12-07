@@ -9,7 +9,7 @@ import copy
 
 import pandas as pd
 
-from ...refusals import stated
+from ...refusals import refusal, stated
 from ..contracts import entries
 from ..contracts.entries import PlanNotReady, blocked
 from ..contracts.fingerprints import content_sha256
@@ -451,9 +451,12 @@ def validate_temporal_plan(plan, csv_path, *, verify=False):
         The validated plan.
     """
     if plan.get("schema") != PLAN_SCHEMA:
-        raise stated(
+        raise refusal(
             ValueError("A ready supported temporal plan is required"),
-            "Resolve the temporal plan's errors and unresolved fields and pass the ready file to --plan.",
+            "PLAN_KIND_MISMATCH",
+            variant="matching",
+            message="The supplied plan does not describe the requested operation or a supported plan kind.",
+            details={"expected_kind": "temporal"},
         )
     if plan.get("status") != "ready":
         raise PlanNotReady(plan, "temporal")

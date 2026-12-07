@@ -17,7 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ...refusals import stated
+from ...refusals import refusal, stated
 from ..contracts.entries import PlanNotReady
 from ..metadata.feature_semantics import prepare_feature_semantics
 from ..metadata.semantic_identity import producer_provenance
@@ -278,16 +278,23 @@ def supervise(operation, source, plan, output, timeout, *, kind="temporal"):
         if kind == "temporal" and not plan.get("reshape_result") and not plan.get("merge_result"):
             validate_temporal_plan(plan, source)
         elif plan.get("schema") != f"timeseries-{kind}-plan-v1":
-            raise stated(
+            raise refusal(
                 ValueError("A ready supported preparation plan is required"),
-                "Resolve the saved plan's errors and unresolved fields, then pass its replacement to --plan.",
+                "PLAN_KIND_MISMATCH",
+                variant="matching",
+                message="The supplied plan does not describe the requested operation or a supported plan kind.",
+                details={"expected_kind": "preparation"},
             )
         elif plan.get("status") != "ready":
             raise PlanNotReady(plan, kind)
         root = Path(output).absolute()
         if root.exists() or root.is_symlink():
-            raise stated(
-                FileExistsError("Output exists; choose a new directory"), "Pass an unused directory to --output."
+            raise refusal(
+                FileExistsError("Output exists; choose a new directory"),
+                "OUTPUT_OCCUPIED",
+                variant="rerun",
+                message="The requested output destination already exists.",
+                details={"output_kind": "preparation"},
             )
         root.mkdir(parents=True, exist_ok=False)
     request = {

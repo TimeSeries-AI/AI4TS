@@ -9,7 +9,7 @@ import copy
 
 import numpy as np
 
-from ...refusals import stated
+from ...refusals import refusal, stated
 from ..contracts import entries
 from ..contracts.entries import PlanNotReady, blocked, require
 from ..contracts.fingerprints import content_sha256
@@ -480,9 +480,12 @@ def validate_analysis_plan(plan, csv_path):
         Original validated plan.
     """
     if not isinstance(plan, dict) or plan.get("schema") != SCHEMA:
-        raise stated(
+        raise refusal(
             ValueError("A ready supported analysis plan is required"),
-            "Resolve the analysis plan's errors and unresolved fields and pass the ready file to --plan.",
+            "PLAN_KIND_MISMATCH",
+            variant="matching",
+            message="The supplied plan does not describe the requested operation or a supported plan kind.",
+            details={"expected_kind": "analysis"},
         )
     if plan.get("status") != "ready":
         raise PlanNotReady(plan, "analysis")

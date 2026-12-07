@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from ...refusals import stated
+from ...refusals import refusal, stated
 from ..contracts.entries import PlanNotReady, asked, blocked, entry
 from ..contracts.fingerprints import content_sha256
 from ..contracts.limits import (
@@ -387,9 +387,12 @@ def validate_reshape_plan(plan, csv_path, *, verify=False):
         The validated plan, unchanged.
     """
     if plan.get("schema") != PLAN_SCHEMA:
-        raise stated(
+        raise refusal(
             ValueError("A ready supported reshape plan is required"),
-            "Resolve the reshape plan's errors and unresolved fields and pass the ready file to --plan.",
+            "PLAN_KIND_MISMATCH",
+            variant="matching",
+            message="The supplied plan does not describe the requested operation or a supported plan kind.",
+            details={"expected_kind": "reshape"},
         )
     if plan.get("status") != "ready":
         raise PlanNotReady(plan, "reshape")

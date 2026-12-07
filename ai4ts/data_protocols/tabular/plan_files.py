@@ -6,7 +6,7 @@
 import json
 from pathlib import Path
 
-from ...refusals import stated
+from ...refusals import refusal
 from ..temporal.artifacts import write_json
 from .merge_sources import safe_path
 
@@ -14,7 +14,13 @@ from .merge_sources import safe_path
 def write_reshape_plan(value, output):
     output = Path(output).absolute()
     if output.exists() or output.is_symlink():
-        raise stated(FileExistsError("Choose a new reshape plan directory"), "Pass an unused directory to --output.")
+        raise refusal(
+            FileExistsError("Choose a new reshape plan directory"),
+            "OUTPUT_OCCUPIED",
+            variant="rerun",
+            message="The requested output destination already exists.",
+            details={"output_kind": "reshape_plan"},
+        )
     output.mkdir(parents=True, exist_ok=False)
     write_json(output / "plan.json", value)
     preview = {

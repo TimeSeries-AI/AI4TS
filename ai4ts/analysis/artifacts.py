@@ -17,7 +17,7 @@ from ai4ts.data_protocols.metadata.semantic_identity import is_sha256, producer_
 
 from ..data_protocols.contracts.entries import entry
 from ..data_protocols.temporal import formats
-from ..refusals import stated
+from ..refusals import refusal, stated
 from .capabilities import available_methods, backend_packages, legacy_code_files
 
 SCHEMA = "timeseries-analysis-v1"
@@ -285,13 +285,22 @@ def _report(root, plan, result, meta):
 def _execute(csv_path, plan, output_dir, expected_kind):
     _validate(plan, csv_path)
     if plan["request"]["kind"] != expected_kind:
-        raise stated(
+        raise refusal(
             ValueError("Plan kind does not match the selected analysis operation"),
-            "Supply the matching ready plan.json to --plan.",
+            "PLAN_KIND_MISMATCH",
+            variant="matching",
+            message="The supplied plan does not describe the requested operation or a supported plan kind.",
+            details={"expected_kind": expected_kind},
         )
     output = Path(output_dir).absolute()
     if output.exists() or output.is_symlink():
-        raise stated(FileExistsError("Choose a new analysis output directory"), "Pass an unused directory to --output.")
+        raise refusal(
+            FileExistsError("Choose a new analysis output directory"),
+            "OUTPUT_OCCUPIED",
+            variant="rerun",
+            message="The requested output destination already exists.",
+            details={"output_kind": "analysis"},
+        )
     output.mkdir(parents=True, exist_ok=False)
     started = time.monotonic()
     meta = {

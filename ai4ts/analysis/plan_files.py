@@ -9,7 +9,7 @@ from pathlib import Path
 from ai4ts.data_protocols.contracts.fingerprints import content_sha256
 from ai4ts.data_protocols.preparation.registry import file_sha256
 
-from ..refusals import stated
+from ..refusals import refusal, stated
 from .artifacts import read_json, write_json
 
 
@@ -29,7 +29,13 @@ def read_confirmed_plan(input_path, plan_path):
 def write_analysis_plan(result, output):
     output = Path(output).absolute()
     if output.exists() or output.is_symlink():
-        raise stated(FileExistsError("Choose a new plan directory"), "Pass an unused directory to --output.")
+        raise refusal(
+            FileExistsError("Choose a new plan directory"),
+            "OUTPUT_OCCUPIED",
+            variant="rerun",
+            message="The requested output destination already exists.",
+            details={"output_kind": "analysis_plan"},
+        )
     output.mkdir(parents=True, exist_ok=False)
     write_json(output / "plan.json", result)
     text = [

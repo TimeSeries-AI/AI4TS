@@ -937,11 +937,6 @@
         "lifecycle_confirmation"
       ],
       "fix_variants": {
-        "draft": {
-          "when": "caller proves unconfirmed draft and no bound evidence",
-          "requires_approval": false,
-          "fix": "rerun original planning command with unchanged declarations and fresh --output."
-        },
         "bound_or_unknown": {
           "when": "confirmation/evidence exists or cannot be established",
           "requires_approval": true,
@@ -949,6 +944,72 @@
         }
       },
       "retired": false
+    },
+    "OUTPUT_OCCUPIED": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "STATE",
+      "definition": "An intended output destination is already occupied or within a protected result.",
+      "groups": [
+        "lifecycle_confirmation"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 512
+          },
+          "output_kind": {
+            "type": "string",
+            "maxLength": 64
+          }
+        }
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/analysis/artifacts.py",
+      "fix_variants": {
+        "rerun": {
+          "when": "condition at this site",
+          "fix": "Use an unused --output outside the existing result for the same local step.",
+          "requires_approval": false
+        }
+      },
+      "protects": "Existing artifacts are not overwritten by a new output."
+    },
+    "PLAN_KIND_MISMATCH": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "The supplied plan does not describe the operation or supported plan kind.",
+      "groups": [
+        "lifecycle_confirmation"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "plan_kind": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "expected_kind": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/analysis/artifacts.py",
+      "fix_variants": {
+        "matching": {
+          "when": "wrong user file, unchanged study",
+          "fix": "pass the original matching --plan to the run command.",
+          "requires_approval": false
+        }
+      },
+      "protects": "An operation consumes a plan for its own task and semantics."
     }
   }
 }
