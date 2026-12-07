@@ -11,8 +11,6 @@ import click
 
 from ai4ts.refusals import refusal
 
-from ..refusals import stated
-
 RESULTS = ("temporal_result", "reshape_result", "merge_result")
 LABELS = {
     "temporal_result": "data compose or data temporal run",
@@ -38,14 +36,30 @@ def derived_result_option(
             if result is not None:
                 from ..derived_sources import result_manifest, result_option
 
-                kind = result_option(result_manifest(Path(result).absolute()))
+                root = Path(result).absolute()
+                kind = result_option(result_manifest(root))
                 if kind is None and len(accepted) == 1:
                     kind = accepted[0]  # its own verification reports why the manifest is unusable
                 if kind not in accepted:
-                    raise click.UsageError(
+                    problem = click.UsageError(
                         f"--result {result} is not a result this command reads. Use a result from "
                         + " or ".join(LABELS[name] for name in accepted)
                         + "."
+                    )
+                    manifest = root / "result.json"
+                    if manifest.is_file():
+                        try:
+                            with manifest.open("rb") as stream:
+                                stream.read(1)
+                        except OSError as error:
+                            raise refusal(
+                                problem, "FILE_INACCESSIBLE", variant="restore_access", details={"path": "result.json"}
+                            ) from error
+                    raise refusal(
+                        problem,
+                        "DECLARATION_INVALID",
+                        variant="recover",
+                        details={"field": "result_kind", "path": "result.json"},
                     )
                 kwargs[kind] = result
             return function(*args, **kwargs)
@@ -73,10 +87,18 @@ def resolve_input(input_path, **results):
     if input_path is not None and Path(input_path).resolve() != derived.resolve():
         raise click.UsageError(f"--input must point to {derived} when using {option}, or omit --input")
     if not derived.is_file():
-        raise stated(
-            click.UsageError(f"{option} has no derived CSV at {derived}. Supply a completed result directory"),
-            "Supply the complete verified result directory to the original result option; never treat its derived CSV as raw.",
-            requires_approval=False,
+        from ..derived_sources import result_manifest, result_option
+
+        problem = click.UsageError(f"{option} has no derived CSV at {derived}. Supply a completed result directory")
+        if result_option(result_manifest(Path(result).absolute())) is not None:
+            raise refusal(
+                problem,
+                "ANALYSIS_ARTIFACT_MISSING",
+                variant="restore",
+                details={"path": "data.csv", "artifact": "derived result", "check": "missing"},
+            )
+        raise refusal(
+            problem, "DECLARATION_INVALID", variant="recover", details={"field": "result_kind", "path": "result.json"}
         )
     return str(derived)
 

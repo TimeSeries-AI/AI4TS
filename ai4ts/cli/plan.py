@@ -241,7 +241,7 @@ def data_plan(
         if temporal_result is None and reshape_result is None:
             raise
         message = error.format_message()
-        return emit_json_result(lambda: {"status": "failed", "error": message}, usage=True)
+        return emit_json_result(lambda: {"status": "failed", "error": message}, usage=error.exit_code == 2)
 
     def write_legacy_plan():
         from ai4ts.data_protocols.preparation.plan_files import write_ingestion_plan

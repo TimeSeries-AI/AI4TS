@@ -575,6 +575,15 @@
       1
     ]
   ],
+  "cli/derived_input.py": [
+    [
+      "resolve_input",
+      "refusal",
+      "ANALYSIS_ARTIFACT_MISSING",
+      "69d2f87e7c04b1cafd34",
+      1
+    ]
+  ],
   "data_protocols/tabular/merge_artifacts.py": [
     [
       "_parent_rows",

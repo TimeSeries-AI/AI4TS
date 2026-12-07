@@ -128,7 +128,7 @@ def emit_json_result(action, *, project=None, files=None, observe=False, usage=F
     except Exception as error:  # noqa: BLE001 - report unexpected command failures as a failed JSON summary
         failure = error
         result = {"status": "failed", "error": f"{type(error).__name__}: {shown(error)}"}
-        code = 2 if isinstance(error, click.UsageError) else 1  # as the machine response's category decides
+        code = 2 if getattr(error, "exit_code", None) == 2 else 1  # as the machine response's category decides
         if bounded:
             payload = summarize(result, command, params=ctx.params)
         else:

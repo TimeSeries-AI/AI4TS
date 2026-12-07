@@ -198,7 +198,7 @@ def test_cause_and_remedy_survive_at_exit(monkeypatch):
     }
 
 
-def test_unreadable_result_is_usage_error(tmp_path):
+def test_unreadable_result_is_input_error(tmp_path):
     path = ("data", "plan")
     result = CliRunner().invoke(
         cli,
@@ -213,8 +213,8 @@ def test_unreadable_result_is_usage_error(tmp_path):
             str(tmp_path),
         ],
     )
-    response = assert_response(result, path, "error", 2)
-    assert response["diagnostics"][0]["category"] == "USAGE"
+    response = assert_response(result, path, "error", 1)
+    assert response["diagnostics"][0]["category"] == "INPUT"
     assert "--result" in response["diagnostics"][0]["message"]
 
 
@@ -305,3 +305,36 @@ def test_recovery_is_producer_owned_not_extracted_from_prose(monkeypatch):
     response = assert_response(CliRunner().invoke(cli, ["version", "--json"]), ("version",), "ok", 0)
     assert response["next_steps"] == [explicit]
     assert response["data"]["notes"] == [{"text": guidance}]
+
+
+@pytest.mark.parametrize("fault", ["empty", "wrong_kind", "missing_data", "inaccessible"])
+def test_derived_result_content_refusal(tmp_path, monkeypatch, fault):
+    from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
+
+    root = tmp_path / "result"
+    root.mkdir()
+    manifest = root / "result.json"
+    if fault != "empty":
+        manifest.write_text(
+            json.dumps({"schema": "timeseries-temporal-result-v1" if fault == "missing_data" else "wrong-schema"})
+        )
+    if fault == "inaccessible":
+        original = Path.open
+
+        def deny(self, *args, **kwargs):
+            if self == manifest:
+                raise PermissionError(13, "Permission denied", str(self))
+            return original(self, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "open", deny)
+    args = ["data", "plan", "--task", "forecasting", "--result", str(root), "--output", str(tmp_path / "plan")]
+    for mode in ([], ["--json"]):
+        result = CliRunner().invoke(cli, [*args, *mode])
+        assert result.exit_code == 1, (result.output, result.exception)
+        if mode:
+            reason, variant = {
+                "missing_data": ("ANALYSIS_ARTIFACT_MISSING", "restore"),
+                "inaccessible": ("FILE_INACCESSIBLE", "restore_access"),
+            }.get(fault, ("DECLARATION_INVALID", "recover"))
+            assert_produced(json.loads(result.stdout), REGISTRY, reason, variant)
+    assert not (tmp_path / "plan").exists()

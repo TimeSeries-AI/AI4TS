@@ -8,6 +8,29 @@
       1
     ]
   ],
+  "cli/derived_input.py": [
+    [
+      "resolve_input",
+      "refusal",
+      "DECLARATION_INVALID",
+      "52f7944a39534e380912",
+      1
+    ],
+    [
+      "wrapper",
+      "refusal",
+      "DECLARATION_INVALID",
+      "594bd1ead25483b92d83",
+      1
+    ],
+    [
+      "wrapper",
+      "refusal",
+      "FILE_INACCESSIBLE",
+      "dc5fc2a010a671ff8bca",
+      1
+    ]
+  ],
   "cli/profile.py": [
     [
       "action",
