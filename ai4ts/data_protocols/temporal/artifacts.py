@@ -292,8 +292,8 @@ def supervise(operation, source, plan, output, timeout, *, kind="temporal"):
             details["actual_type"] = "nonfinite"
         raise refusal(
             ValueError(f"Budget must be in (0,{maximum}] seconds"),
-            "RESOURCE_PARAMETER_INVALID",
-            variant="recover",
+            "RESOURCE_DECLARATION_INVALID",
+            variant="correct_timeout",
             details=details,
         )
     root = None

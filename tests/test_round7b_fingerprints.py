@@ -431,7 +431,13 @@ def test_diagnostic_budget_declaration_vs_replay(tmp_path):
     for kind, seconds, check in (("diagnostics", 30, "tier"), ("forecast-baselines", 60, "kind")):
         invalid = create_analysis_plan(source, kind=kind, roles=ROLES, diagnostic_compute_seconds=seconds)
         assert invalid["status"] == "blocked"
-        assert_produced(invalid, REGISTRY, "RESOURCE_DECLARATION_INVALID", "correct_request", details={"check": check})
+        assert_produced(
+            invalid,
+            REGISTRY,
+            "RESOURCE_DECLARATION_INVALID",
+            "correct_request",
+            details={"parameter": "diagnostic_compute_seconds", "check": check},
+        )
         bound = copy.deepcopy(plan)
         bound["request"].update(kind=kind, diagnostic_compute_seconds=seconds)
         _library(lambda bound=bound: validate_analysis_plan(bound, source), "PLAN_CHANGED", "bound_or_unknown")

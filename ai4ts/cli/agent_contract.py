@@ -3,8 +3,6 @@
 # Created by Wenjie Du <wdu@time-series.ai>
 # SPDX-License-Identifier: Apache-2.0
 
-import re
-import shlex
 import sys
 from contextlib import redirect_stdout
 from contextvars import ContextVar
@@ -21,9 +19,6 @@ from .summaries import MAX_STDOUT_BYTES
 TOOL = "ai4ts-cli"
 # Payload keys that a compact response keeps until round 8 declares summary fields.
 SUMMARY_KEYS = ("summary_schema", "stage", "status", "artifacts", "truncated")
-COMMAND = re.compile(r"`((?:ai4ts-cli|pypots-cli|agentictsa) [^`]+)`")
-# A token such as NEW_RESULT_DIR or USER stands for a value only the user knows: such text is a note, not a step.
-PLACEHOLDER = re.compile(r"[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+|USER")
 _active = ContextVar("ai4ts_cli_response", default=None)
 
 
@@ -95,23 +90,6 @@ def diagnostic(error, *, severity="error"):
     return core.from_error(error, TOOL, message=message, target=target, category=category, severity=severity)
 
 
-def _step(text):
-    """A command written in prose becomes a step only when it names no placeholder."""
-    match = COMMAND.search(text)
-    command = match[1] if match else text if text.startswith((f"{TOOL} ", "pypots-cli ", "agentictsa ")) else None
-    if not command:
-        return None
-    try:
-        argv = shlex.split(command)
-    except ValueError:
-        return None
-    if any(PLACEHOLDER.fullmatch(part.split("=", 1)[-1]) for part in argv):
-        return None
-    why = text.replace(match[0], "the command") if match else "Continue with the indicated operation."
-    # shortcut: steps recovered from prose need approval until producers emit typed steps (round 7, semantics phase).
-    return core.step(argv, requires_approval=True, why=why)
-
-
 def _preparation(step=None):
     """The refusal of a plan that waits for a time grid; its recovery is the temporal plan command, into a fresh output."""
     commands = [{"command": step["command"], "argv": step["argv"], "requires_approval": False}] if step else None
@@ -127,7 +105,7 @@ def _preparation(step=None):
     )
 
 
-def publish(data, *, stage=None, error=None, entries=None, observe=False):
+def publish(data, *, stage=None, error=None, entries=None, observe=False, steps=(), preparation=None):
     """Collect data from a command without writing to stdout here.
 
     ENTRIES is the full result whose diagnostics and questions are reported; DATA may be a bounded summary of it.
@@ -141,15 +119,12 @@ def publish(data, *, stage=None, error=None, entries=None, observe=False):
     # data.stage: the command's own lifecycle position (an open enum), independent of the response status.
     if isinstance(stage, str):
         response.data.setdefault("stage", stage)
-    notes = []
-    for text in response.data.pop("next_steps", ()):
-        step = _step(text) if isinstance(text, str) else None
-        if step:
-            response.next_steps.append(step)
-        else:
-            notes.append({"text": str(text)})
-    if notes:
-        response.data["notes"] = notes
+    # Legacy presentation hints are notes, never executable steps. Only callers
+    # supplying explicitly structured steps can populate the contract's argv.
+    response.next_steps.extend(steps)
+    hints = response.data.pop("next_steps", ())
+    if hints:
+        response.data["notes"] = [{"text": str(text)} for text in hints]
 
     # A plan or result that is not ready stores its structured entries; its texts are display only.
     full = entries if isinstance(entries, dict) else data
@@ -169,10 +144,7 @@ def publish(data, *, stage=None, error=None, entries=None, observe=False):
     if error is None and stored:
         response.diagnostics.extend(stored)
     if stage == "needs_preparation":
-        plan = next((step for step in response.next_steps if step["argv"][1:4] == ["data", "temporal", "plan"]), None)
-        if plan:
-            response.next_steps.remove(plan)
-        response.diagnostics.append(_preparation(plan))
+        response.diagnostics.append(_preparation(preparation))
     failed = error is not None or bool(full.get("errors")) or stage in {"blocked", "failed", "partial", "error"}
     if failed and not any(item["severity"] == "error" for item in response.diagnostics):
         response.diagnostics.append(
@@ -195,34 +167,10 @@ def _observations(response):
 
 
 def _settle(response):
-    """An error response carries no next steps: they become the primary error's recovery path, or notes."""
+    """Errors keep producer-owned recovery unchanged, including deliberate absence of a fix."""
     if not response.next_steps or not any(item["severity"] == "error" for item in response.diagnostics):
         return
-    primary = core.primary_error(response.diagnostics)
-    # The migrated fingerprint producers own their reviewed recovery. Retain
-    # legacy step promotion for other groups until their producers migrate.
-    registry = core.load_registry(Path(__file__).resolve().parents[1] / "reasons.json")
-    entry = registry["reasons"].get(primary.get("reason"), {})
-    owned = (
-        "fix_commands" in primary
-        or bool(
-            {"fingerprints_bindings", "splits_leakage", "dependence", "reader_refusals"}.intersection(
-                entry.get("groups", ())
-            )
-        )
-        or (
-            primary.get("reason") == "RESOURCE_LIMIT_EXCEEDED"
-            and primary.get("details", {}).get("stride_search") == "found"
-        )
-        or primary.get("details", {}).get("limit") == "post_training_forecast_steps"
-    )
-    if primary["category"] != "INTERNAL" and not owned and primary["origin"] == TOOL:
-        primary["fix_commands"] = [
-            {key: step[key] for key in ("command", "argv", "requires_approval")} for step in response.next_steps
-        ]
-        primary["requires_approval"] = True
-    else:
-        response.data.setdefault("notes", []).extend({"text": step["command"]} for step in response.next_steps)
+    response.data.setdefault("notes", []).extend({"text": step["command"]} for step in response.next_steps)
     response.next_steps = []
 
 

@@ -12,9 +12,10 @@ from pathlib import Path
 import click
 
 from ..refusals import shown
+from ..tsa_cli_core import step
 from .agent_contract import machine_options, machine_requested, publish
-from .guidance import presentation
-from .summaries import encode, next_steps, summarize
+from .guidance import presentation, temporal_preparation_argv
+from .summaries import encode, inspection_argv, next_steps, summarize
 
 
 def _set_json(ctx, param, value):
@@ -102,7 +103,7 @@ def render_legacy(result, human, command):
 FAILED = {"blocked", "failed", "partial", "error", "needs_preparation"}
 
 
-def emit_json_result(action, *, project=None, files=None, observe=False, usage=False):
+def emit_json_result(action, *, project=None, files=None, observe=False, usage=False, response_diagnostics=None):
     """Render one command result; OBSERVE marks a command that only displays a saved plan or result.
 
     USAGE marks a rejected invocation, which exits 2 as in machine mode.
@@ -134,7 +135,27 @@ def emit_json_result(action, *, project=None, files=None, observe=False, usage=F
             payload = render_legacy(presentation(result, ctx.params), human, command)
     if machine_requested():
         # Structured entries come from the full result: the bounded summary may truncate them.
-        publish(json.loads(payload), stage=result["status"], error=failure, entries=result, observe=observe)
+        entries = dict(result, diagnostics=response_diagnostics) if response_diagnostics and failure is None else result
+        preparation = None
+        steps = []
+        if result["status"] == "needs_preparation":
+            if argv := temporal_preparation_argv(result.get("next_step"), ctx.params):
+                preparation = step(argv, requires_approval=False)
+        elif (
+            result["status"] not in FAILED
+            and not result.get("next_steps")
+            and (argv := inspection_argv(result, command))
+        ):
+            steps.append(step(argv, requires_approval=True, why="Continue with the indicated operation."))
+        publish(
+            json.loads(payload),
+            stage=result["status"],
+            error=failure,
+            entries=entries,
+            observe=observe,
+            steps=steps,
+            preparation=preparation,
+        )
         return
     click.echo(payload)
     if log_run:

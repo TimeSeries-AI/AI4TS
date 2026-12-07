@@ -144,6 +144,8 @@ def reducers_from_option(value):
 def time_basis(**args):
     """Show time structure and coverage for a candidate grid."""
 
+    response_diagnostics = []
+
     def action():
         from ai4ts.data_protocols.contracts.fingerprints import content_sha256
         from ai4ts.data_protocols.temporal.time_basis import preview_time_basis
@@ -195,11 +197,20 @@ def time_basis(**args):
                     retry.extend(["--" + flag.replace("_", "-"), args[flag]])
             # The retry previews the existing clock without requesting another grid.
             value.pop("sha256")
-            value["next_steps"] = [join([*retry, "--json"])]
+            retry.append("--json")
+            value["next_steps"] = [join(retry)]
             value["sha256"] = content_sha256(value)
+            # Supply executable recovery only at this actual preview boundary.
+            # Keep the signed legacy preview and its saved diagnostic unchanged.
+            from ..tsa_cli_core import step
+
+            for entry in value.get("diagnostics", ()):
+                if entry.get("reason") == "RESOURCE_LIMIT_EXCEEDED" and "limit" in entry.get("details", {}):
+                    entry = dict(entry, fix_commands=[step(retry, requires_approval=entry["requires_approval"])])
+                response_diagnostics.append(entry)
         return value
 
-    emit_json_result(action, project=_time_summary)
+    emit_json_result(action, project=_time_summary, response_diagnostics=response_diagnostics)
 
 
 def _support_summary(features):

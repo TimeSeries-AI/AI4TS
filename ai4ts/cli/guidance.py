@@ -1,19 +1,19 @@
 """Display of results and the temporal preparation step; recoveries are stated where refusals are raised."""
 
 from pathlib import Path
-from shlex import join, quote, split
+from shlex import join, quote
 
 
-def temporal_preparation(step, params):
-    """Render the existing approved temporal preparation choice as a command template."""
+def temporal_preparation_argv(step, params):
+    """Build argv directly from the approved structured temporal preparation choice."""
     if not isinstance(step, dict) or step.get("operation") != "temporal":
-        return step
+        return None
     # The temporal planner supports raw input, reshape and merge lineage.
     # A second temporal transformation requires a new verified plan.
     if params.get("temporal_result") or not any(
         params.get(key) for key in ("reshape_result", "merge_result", "input_path")
     ):
-        return step
+        return None
     args = ["ai4ts-cli", "data", "temporal", "plan", "--mode", step["mode"]]
     for key in ("reshape_result", "merge_result", "input_path"):
         if params.get(key):
@@ -35,7 +35,7 @@ def temporal_preparation(step, params):
             args.extend(["--" + key.replace("_", "-"), value])
     from .answers import beside
 
-    return join([*args, "--output", beside(params, "temporal-plan"), "--json"])
+    return [*args, "--output", beside(params, "temporal-plan"), "--json"]
 
 
 def presentation(result, params, *, summary=False):
@@ -66,11 +66,11 @@ def presentation(result, params, *, summary=False):
         if log.is_file():
             shown["error"] += f" Inspect worker diagnostics in {quote(str(log))}."
     if summary and result.get("next_step"):
-        step = temporal_preparation(result["next_step"], params)
-        if isinstance(step, str):
-            planned = split(step)[split(step).index("--output") + 1]
+        argv = temporal_preparation_argv(result["next_step"], params)
+        if argv:
+            planned = argv[argv.index("--output") + 1]
             shown["next_steps"] = [
-                step,
+                join(argv),
                 (
                     f"ai4ts-cli data temporal run --input SOURCE_CSV --plan {quote(planned + '/plan.json')} "
                     "--output NEW_RESULT_DIR --json"

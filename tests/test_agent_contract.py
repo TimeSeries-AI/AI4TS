@@ -251,3 +251,57 @@ def test_detail_destination_refusal(tmp_path, monkeypatch, fault, reason, code):
     if fault == "occupied":
         assert detail.read_text() == "original"
     assert not output.exists()
+
+
+def test_recovery_is_producer_owned_not_extracted_from_prose(monkeypatch):
+    from ai4ts import tsa_cli_core as core
+    from ai4ts.cli.agent_contract import publish
+    from tests.test_tsa_cli_reasons import REGISTRY
+
+    recovery = core.step(
+        ["ai4ts-cli", "data", "plan-summary", "--plan", "original.json", "--json"], requires_approval=True
+    )
+    guidance = "Run `ai4ts-cli data plan-summary --plan other.json --json` instead."
+    entries = [
+        core.diagnostic(
+            message="Resource declaration invalid.",
+            **core.reason_fields(
+                REGISTRY,
+                "RESOURCE_DECLARATION_INVALID",
+                variant="correct_request",
+                details={"parameter": "diagnostic_compute_seconds", "check": "tier"},
+            ),
+        ),
+        core.diagnostic(
+            message="Call order invalid.",
+            **core.reason_fields(REGISTRY, "ANALYSIS_CALL_ORDER_INVALID", details={"check": "call_order"}),
+        ),
+        core.diagnostic(
+            "ai4ts-cli",
+            "STATE",
+            "Binding differs.",
+            reason="PLAN_CHANGED",
+            fix="Restore original evidence.",
+            requires_approval=True,
+            fix_commands=[recovery],
+        ),
+    ]
+    explicit = core.step(["ai4ts-cli", "version", "--json"], requires_approval=False, why="Inspect the version.")
+    for entry in entries:
+
+        def fail(entry=entry):
+            publish({"next_steps": [guidance]}, stage="blocked", entries={"diagnostics": [entry]}, steps=[explicit])
+
+        monkeypatch.setattr(cli.commands["version"], "callback", fail)
+        response = assert_response(CliRunner().invoke(cli, ["version", "--json"]), ("version",), "error", 1)
+        assert response["diagnostics"] == [entry]
+        assert response["next_steps"] == []
+        assert {note["text"] for note in response["data"]["notes"]} == {guidance, explicit["command"]}
+
+    def succeed():
+        publish({"next_steps": [guidance]}, stage="ready", steps=[explicit])
+
+    monkeypatch.setattr(cli.commands["version"], "callback", succeed)
+    response = assert_response(CliRunner().invoke(cli, ["version", "--json"]), ("version",), "ok", 0)
+    assert response["next_steps"] == [explicit]
+    assert response["data"]["notes"] == [{"text": guidance}]

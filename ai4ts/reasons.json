@@ -1538,7 +1538,7 @@
       "origin": "ai4ts-cli",
       "form": "diagnostic",
       "category": "INPUT",
-      "definition": "A supplied analysis request declares a diagnostic compute tier outside supported bounds or for an inapplicable analysis kind.",
+      "definition": "A supplied unbound analysis or worker resource declaration lies outside the supported bounds or applies to an unsupported operation.",
       "groups": [
         "resource_bounds"
       ],
@@ -1555,8 +1555,28 @@
           },
           "requested_seconds": {
             "type": "integer"
+          },
+          "parameter": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "minimum": {
+            "type": "number"
+          },
+          "maximum": {
+            "type": "number"
+          },
+          "actual": {
+            "type": "number"
+          },
+          "actual_type": {
+            "type": "string",
+            "maxLength": 80
           }
-        }
+        },
+        "required": [
+          "parameter"
+        ]
       },
       "since": "unreleased",
       "retired": false,
@@ -1566,9 +1586,14 @@
           "when": "unbound user request",
           "fix": "validate the requested diagnostic compute tier (60 or 120 seconds) and resubmit the draft via the public planning function.",
           "requires_approval": false
+        },
+        "correct_timeout": {
+          "when": "unbound worker timeout outside its finite supported range",
+          "requires_approval": true,
+          "fix": "Supply a supported resource parameter for the existing operation; obtain approval before changing a confirmed budget."
         }
       },
-      "protects": "Diagnostic workers run only within their supported compute-tier contract."
+      "protects": "Local diagnostic and preparation workers execute only within their supported resource contracts."
     },
     "UNIT_EVIDENCE_MISSING": {
       "origin": "ai4ts-cli",
@@ -2597,53 +2622,6 @@
           "when": "condition at this site",
           "requires_approval": true,
           "fix": "Ask before selecting a smaller approved upload or contacting the service again; no automatic upload or scope reduction."
-        }
-      }
-    },
-    "RESOURCE_PARAMETER_INVALID": {
-      "origin": "ai4ts-cli",
-      "form": "diagnostic",
-      "category": "INPUT",
-      "definition": "An unbound library resource parameter is outside the supported resource range.",
-      "protects": "Local workers execute only within valid finite resource bounds.",
-      "groups": [
-        "resource_bounds"
-      ],
-      "details": {
-        "type": "object",
-        "properties": {
-          "parameter": {
-            "type": "string",
-            "maxLength": 80
-          },
-          "minimum": {
-            "type": "number"
-          },
-          "maximum": {
-            "type": "number"
-          },
-          "actual": {
-            "type": "number"
-          },
-          "actual_type": {
-            "type": "string",
-            "maxLength": 80
-          }
-        },
-        "required": [
-          "parameter",
-          "minimum",
-          "maximum"
-        ]
-      },
-      "since": "unreleased",
-      "retired": false,
-      "module": "ai4ts/data_protocols/temporal/artifacts.py",
-      "fix_variants": {
-        "recover": {
-          "when": "condition at this site",
-          "requires_approval": true,
-          "fix": "Supply a supported resource parameter for the existing operation; obtain approval before changing a confirmed budget."
         }
       }
     },

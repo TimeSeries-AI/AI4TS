@@ -171,8 +171,8 @@ def test_resource_producers(tmp_path, monkeypatch):
     cases.add(
         _library(
             lambda: inspect_temporal_result(tmp_path, timeout=31),
-            "RESOURCE_PARAMETER_INVALID",
-            "recover",
+            "RESOURCE_DECLARATION_INVALID",
+            "correct_timeout",
             {"parameter": "timeout", "minimum": 0, "maximum": 30, "actual": 31.0},
         )
     )

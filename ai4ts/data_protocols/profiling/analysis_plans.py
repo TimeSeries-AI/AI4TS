@@ -148,14 +148,14 @@ def create_analysis_plan(
                     ValueError("Diagnostic compute budget applies only to diagnostics"),
                     "RESOURCE_DECLARATION_INVALID",
                     variant="correct_request",
-                    details={"check": "kind"},
+                    details={"parameter": "diagnostic_compute_seconds", "check": "kind"},
                 )
             if type(diagnostic_compute_seconds) is not int or diagnostic_compute_seconds not in (60, 120):
                 raise refusal(
                     ValueError("Diagnostic compute budget must be 60 or 120 seconds"),
                     "RESOURCE_DECLARATION_INVALID",
                     variant="correct_request",
-                    details={"check": "tier"},
+                    details={"parameter": "diagnostic_compute_seconds", "check": "tier"},
                 )
             request["diagnostic_compute_seconds"] = diagnostic_compute_seconds
         plan["source"] = inspect_csv(csv_path, max_bytes=MAX_ANALYSIS_CSV_BYTES, _legacy=True)
