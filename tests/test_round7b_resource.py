@@ -1,4 +1,4 @@
-"""Real statistical and resource refusal witnesses for Addendum 5."""
+"""Statistical parameter, support and resource refusal producer tests."""
 
 # Created by Wenjie Du <wdu@time-series.ai>
 # SPDX-License-Identifier: Apache-2.0
