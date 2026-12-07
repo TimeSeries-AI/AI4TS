@@ -536,13 +536,6 @@
       "composition_clock",
       "composition_problem",
       "COMPOSITION_DECLARATION_INVALID",
-      "4fd303ae91317ac54bf0",
-      1
-    ],
-    [
-      "composition_clock",
-      "composition_problem",
-      "COMPOSITION_DECLARATION_INVALID",
       "543920cd0f6fa53c70e3",
       1
     ],
@@ -551,6 +544,13 @@
       "composition_problem",
       "COMPOSITION_DECLARATION_INVALID",
       "54ec8ec87196fc09f4d2",
+      1
+    ],
+    [
+      "composition_clock",
+      "composition_problem",
+      "COMPOSITION_DECLARATION_INVALID",
+      "5ab3be7eba39dabfa985",
       1
     ],
     [

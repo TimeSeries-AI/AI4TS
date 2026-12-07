@@ -166,7 +166,6 @@
     ["_utc_timestamp", "ValueError", "TIMESTAMP_UNREADABLE", 2],
     ["compose_sources", "FileExistsError", "OUTPUT_OCCUPIED", 1],
     ["compose_sources", "composition_problem", "<dynamic>", 1],
-    ["composition_clock", "<bare>", "none", 1],
     ["composition_clock", "ValueError", "none", 7],
     ["composition_clock", "_timezone_undeclared", "none", 1],
     ["unique_source", "ValueError", "none", 1],

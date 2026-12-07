@@ -4,7 +4,6 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import csv
-import errno
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -186,13 +185,11 @@ def composition_clock(
             raise _timezone_undeclared("Declare --timezone for naive date parts")
     if not isinstance(timestamp, str) or not timestamp.strip():
         raise composition_problem(ValueError("Choose a nonempty output timestamp column"), "output_name")
+    if isinstance(zone_name, str) and len(zone_name.encode("utf-8")) > 255:
+        raise composition_problem(ValueError(f"Unknown IANA timezone: {zone_name}"), "timezone")
     try:
         zone = ZoneInfo(zone_name) if zone_name else None
     except (ValueError, ZoneInfoNotFoundError) as error:
-        raise composition_problem(ValueError(f"Unknown IANA timezone: {zone_name}"), "timezone") from error
-    except OSError as error:
-        if error.errno != errno.ENAMETOOLONG:
-            raise
         raise composition_problem(ValueError(f"Unknown IANA timezone: {zone_name}"), "timezone") from error
 
     if sum((sample_id is not None, source_entity is not None, bool(single_series))) > 1:

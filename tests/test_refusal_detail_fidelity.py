@@ -16,7 +16,7 @@ from ai4ts.tsa_cli_core import from_error
 from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
 
 
-@pytest.mark.parametrize("zone", ["No/Such_Zone", "z" * 150, "z" * 300, "UTC"])
+@pytest.mark.parametrize("zone", ["No/Such_Zone", "z" * 150, "z" * 300, "z" * 3000, "測" * 86, "UTC"])
 def test_compose_timezone_boundary(tmp_path, zone):
     source = tmp_path / "source.csv"
     source.write_text("clock,x\n2024-01-01T00:00:00Z,1\n2024-01-01T01:00:00Z,2\n")
@@ -63,12 +63,13 @@ def test_compose_timezone_boundary(tmp_path, zone):
     assert source.read_bytes() == before
 
 
-def test_timezone_os_fault_remains_environment(tmp_path, monkeypatch):
+@pytest.mark.parametrize("fault", [errno.ENAMETOOLONG, errno.EACCES])
+def test_timezone_os_fault_remains_environment(tmp_path, monkeypatch, fault):
     source = tmp_path / "source.csv"
     source.write_text("clock,x\n2024-01-01T00:00:00Z,1\n")
 
     def denied(key):
-        raise PermissionError(errno.EACCES, "timezone data unavailable")
+        raise OSError(fault, "timezone data unavailable")
 
     monkeypatch.setattr(composition, "ZoneInfo", denied)
     output = tmp_path / "output"
@@ -89,10 +90,12 @@ def test_timezone_os_fault_remains_environment(tmp_path, monkeypatch):
     machine = CliRunner().invoke(cli, [*args, "--json"])
     assert human.exit_code == machine.exit_code == 1
     assert json.loads(machine.stdout)["diagnostics"][0]["category"] == "ENVIRONMENT"
-    with pytest.raises(PermissionError):
+    with pytest.raises(OSError) as caught:
         composition.compose_sources(
             [source], timezone="UTC", output=output, timestamp_column="clock", single_series=True
         )
+    assert caught.value.errno == fault
+    assert from_error(caught.value, "ai4ts-cli")["category"] == "ENVIRONMENT"
     assert not output.exists()
 
 
