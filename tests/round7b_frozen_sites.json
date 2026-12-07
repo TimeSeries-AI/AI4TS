@@ -71,6 +71,15 @@
       1
     ]
   ],
+  "data_protocols/temporal/artifact_files.py": [
+    [
+      "_json",
+      "refusal",
+      "ANALYSIS_RECORD_INVALID",
+      "9f61942ab106b609e5e1",
+      1
+    ]
+  ],
   "evaluation/anomaly.py": [
     [
       "_point_metrics",
@@ -107,6 +116,20 @@
       "refusal",
       "TEST_ATTEMPT_NOT_READY",
       "b653cd03075c9ffb7e98",
+      1
+    ],
+    [
+      "_read_record",
+      "refusal",
+      "ANALYSIS_RECORD_INVALID",
+      "9f61942ab106b609e5e1",
+      1
+    ],
+    [
+      "_receipt",
+      "refusal",
+      "ANALYSIS_RECORD_INVALID",
+      "9f61942ab106b609e5e1",
       1
     ],
     [

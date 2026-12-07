@@ -18,7 +18,7 @@ from pathlib import Path
 import numpy as np
 
 from ...refusals import refusal
-from ..contracts.entries import PlanNotReady, entry
+from ..contracts.entries import PlanNotReady, entry, verifier_entry
 from ..metadata.feature_semantics import prepare_feature_semantics
 from ..metadata.semantic_identity import producer_provenance
 from ..preparation.registry import file_sha256
@@ -264,7 +264,9 @@ def _work(request):
         return _verify(Path(request["source"]))
     except Exception as error:  # noqa: BLE001 - report worker and publication failures as a failed result
         result = {"status": "failed", "error": f"{type(error).__name__}: {error}"}
-        if getattr(error, "reason", None):
+        if request["operation"] == "inspect":
+            result.update(verifier_entry(error))
+        elif getattr(error, "reason", None):
             result.update(entry(error))
         return result
     finally:
@@ -360,6 +362,8 @@ def supervise(operation, source, plan, output, timeout, *, kind="temporal"):
         }
     except Exception as error:  # noqa: BLE001 - report worker and publication failures as a failed result
         result = {"status": "failed", "error": f"{type(error).__name__}: {error}"}
+    if operation == "inspect" and result["status"] == "failed" and not result.get("diagnostics"):
+        result.update(verifier_entry(RuntimeError(result["error"])))
     result["worker_seconds"] = time.monotonic() - start
     if root:
         try:

@@ -168,18 +168,15 @@ def publish(data, *, stage=None, error=None, entries=None, observe=False):
         return True
     if error is None and stored:
         response.diagnostics.extend(stored)
-    elif error is None:
-        for message in full.get("errors") or ():
-            response.diagnostics.append(diagnostic(CommandError(message)))
     if stage == "needs_preparation":
         plan = next((step for step in response.next_steps if step["argv"][1:4] == ["data", "temporal", "plan"]), None)
         if plan:
             response.next_steps.remove(plan)
         response.diagnostics.append(_preparation(plan))
-    failed = error is not None or stage in {"blocked", "failed", "partial", "error"}
+    failed = error is not None or bool(full.get("errors")) or stage in {"blocked", "failed", "partial", "error"}
     if failed and not any(item["severity"] == "error" for item in response.diagnostics):
         response.diagnostics.append(
-            diagnostic(CommandError(f"The operation ended with status {stage}.", category="STATE"))
+            diagnostic(CommandError(f"The operation ended with status {stage}.", category="INTERNAL"))
         )
     # Questions this invocation asked; unresolved texts are display only and never become questions.
     if isinstance(account := response.data.get("column_account"), dict) and "decisions" in account:

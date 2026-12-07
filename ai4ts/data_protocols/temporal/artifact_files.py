@@ -67,7 +67,30 @@ def _read(root, name):
 
 
 def _json(root, name):
-    return json.loads(_read(root, name).read_text(encoding="utf-8"))
+    path = _read(root, name)
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise refusal(
+            error,
+            "ANALYSIS_RECORD_INVALID",
+            variant="restore",
+            details={"path": path.name[:256], "field": "json", "check": "decode"},
+        )
+    except OSError as error:
+        if isinstance(error, FileNotFoundError):
+            raise refusal(
+                error,
+                "ANALYSIS_ARTIFACT_MISSING",
+                variant="restore",
+                details={"path": path.name[:256], "artifact": "result artifact", "check": "file_missing"},
+            )
+        raise refusal(
+            error,
+            "FILE_INACCESSIBLE",
+            variant="restore_access",
+            details={"path": str(path)[:256], "error": type(error).__name__},
+        )
 
 
 def _require(condition, message, *, reason=None, variant=None, details=None):

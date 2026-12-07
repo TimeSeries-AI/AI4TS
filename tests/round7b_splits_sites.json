@@ -184,6 +184,13 @@
   ],
   "evaluation/positions.py": [
     [
+      "_forecast_registry",
+      "refusal",
+      "EVALUATION_POSITIONS_MISMATCH",
+      "0c87471e9544d14a985d",
+      1
+    ],
+    [
       "build_registry_positions",
       "refusal",
       "EVALUATION_POSITIONS_MISMATCH",

@@ -646,6 +646,15 @@
       1
     ]
   ],
+  "data_protocols/tabular/merge_artifacts.py": [
+    [
+      "_verify",
+      "refusal",
+      "ARTIFACT_DIGEST_MISMATCH",
+      "f0a1920c7b65bd07c804",
+      1
+    ]
+  ],
   "data_protocols/tabular/reshape.py": [
     [
       "create_reshape_plan",
@@ -673,6 +682,15 @@
       "refusal",
       "PLAN_CHANGED",
       "7b716688dee801dbc5f8",
+      1
+    ]
+  ],
+  "data_protocols/tabular/reshape_artifacts.py": [
+    [
+      "_verify_data",
+      "refusal",
+      "ARTIFACT_DIGEST_MISMATCH",
+      "f0a1920c7b65bd07c804",
       1
     ]
   ],
@@ -963,7 +981,7 @@
       "read_run",
       "refusal",
       "PLAN_CHANGED",
-      "99b23de34290734a5984",
+      "31cf2d538b1574f0e8a7",
       1
     ],
     [

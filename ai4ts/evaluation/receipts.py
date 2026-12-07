@@ -19,6 +19,33 @@ def read_json(path):
     return json.loads(path.read_bytes())
 
 
+def _read_record(path):
+    """Read an existing run record, preserving the original read/decode failure."""
+    try:
+        return read_json(path)
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise refusal(
+            error,
+            "ANALYSIS_RECORD_INVALID",
+            variant="restore",
+            details={"path": path.name[:256], "field": "json", "check": "decode"},
+        )
+    except FileNotFoundError as error:
+        raise refusal(
+            error,
+            "ANALYSIS_ARTIFACT_MISSING",
+            variant="restore",
+            details={"path": path.name[:256], "artifact": "run record", "check": "file_missing"},
+        )
+    except OSError as error:
+        raise refusal(
+            error,
+            "FILE_INACCESSIBLE",
+            variant="restore_access",
+            details={"path": str(path)[:256], "error": type(error).__name__},
+        )
+
+
 def write_bytes(path, contents):
     pending = path.with_name(f".{path.name}.tmp")
     pending.write_bytes(contents)
@@ -69,7 +96,7 @@ def check_artifacts(output, manifest, *, ignore=()):
                 "ARTIFACT_DIGEST_MISMATCH",
                 variant="recover",
                 message="A run artifact differs from its recorded digest.",
-                details={"check": "run_artifact"},
+                details={"check": "run_artifact", "path": name[:128]},
             )
 
 
@@ -144,7 +171,7 @@ def read_run(output):
     """Load a Phase B run and authenticate its source and plan before using them."""
     recover_pending(output)
     try:
-        manifest = read_json(output / "manifest.json")
+        manifest = _read_record(output / "manifest.json")
     except FileNotFoundError as error:
         inspect = shlex.join(["pypots-cli", "backtest", "status", "--run", str(output)])
         raise refusal(
@@ -163,7 +190,7 @@ def read_run(output):
             manifest,
             ValueError("Selection is incomplete. Repeat the original backtest select command with --resume."),
         )
-    state = read_json(output / "run.json")
+    state = _read_record(output / "run.json")
     source = Path(state["source"])
     try:
         source_digest = file_sha256(source)
@@ -183,7 +210,16 @@ def read_run(output):
             message="The source differs from its recorded fingerprint.",
             details={"check": "digest", "stage": "run"},
         )
-    if file_sha256(output / "plan.json") != manifest["plan_sha256"]:
+    try:
+        plan_digest = file_sha256(output / "plan.json")
+    except FileNotFoundError as error:
+        raise refusal(
+            error,
+            "ANALYSIS_ARTIFACT_MISSING",
+            variant="restore",
+            details={"path": "plan.json", "artifact": "run plan", "check": "file_missing"},
+        )
+    if plan_digest != manifest["plan_sha256"]:
         raise refusal(
             ValueError("Plan SHA-256 mismatch. Restore the bound plan.json."),
             "PLAN_CHANGED",
@@ -191,7 +227,7 @@ def read_run(output):
             message="The run plan differs from its recorded content or replay.",
             details={"plan_kind": "run", "path": "plan.json", "check": "digest"},
         )
-    return _test_view(output, manifest)[0], source, read_json(output / "plan.json")
+    return _test_view(output, manifest)[0], source, _read_record(output / "plan.json")
 
 
 def write_manifest(
@@ -224,22 +260,45 @@ def write_manifest(
 
 
 def _receipt(run, name, digest):
-    raw = (run / name).read_bytes()
+    try:
+        raw = (run / name).read_bytes()
+    except FileNotFoundError as error:
+        raise refusal(
+            error,
+            "ANALYSIS_ARTIFACT_MISSING",
+            variant="restore",
+            details={"path": name, "artifact": "run receipt", "check": "file_missing"},
+        )
+    except OSError as error:
+        raise refusal(
+            error,
+            "FILE_INACCESSIBLE",
+            variant="restore_access",
+            details={"path": str(run / name)[:256], "error": type(error).__name__},
+        )
     if sha256(raw).hexdigest() != digest:
         raise refusal(
             ValueError(f"Artifact hash mismatch for {name}. Restore the original {name} listed in manifest.json."),
             "ARTIFACT_DIGEST_MISMATCH",
             variant="recover",
             message="A run artifact differs from its recorded digest.",
-            details={"check": "run_artifact"},
+            details={"check": "run_artifact", "path": name[:128]},
         )
-    return json.loads(raw)
+    try:
+        return json.loads(raw)
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise refusal(
+            error,
+            "ANALYSIS_RECORD_INVALID",
+            variant="restore",
+            details={"path": name, "field": "json", "check": "decode"},
+        )
 
 
 def read_receipts(run, *, selection=False, test=False):
     recover_pending(run)
     try:
-        manifest = read_json(run / "manifest.json")
+        manifest = _read_record(run / "manifest.json")
     except FileNotFoundError as error:
         inspect = shlex.join(["pypots-cli", "backtest", "status", "--run", str(run)])
         raise refusal(

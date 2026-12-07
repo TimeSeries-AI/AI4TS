@@ -158,7 +158,12 @@ def read_tables(path, positions, methods, *, receipt=None):
         or not columns <= set(table)
         or set(table) - columns - {name + FALLBACK_SUFFIX for name in methods}
     ):
-        raise ValueError(f"{schema.name} columns or row count mismatch in {path.name}.")
+        raise refusal(
+            ValueError(f"{schema.name} columns or row count mismatch in {path.name}."),
+            "ANALYSIS_BINDING_MISMATCH",
+            variant="restore",
+            details={"check": "shape", "path": path.name[:256]},
+        )
     for column in expected:
         if column in text_fields:
             valid = np.array_equal(table[column], expected[column].fillna("").astype(str))

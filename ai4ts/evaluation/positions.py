@@ -133,7 +133,12 @@ def _forecast_registry(raw, plan, role, registry=None):
         != plan["preview"][role]["X_pred_shape"]
         or registry_mapping_sha256(registry) != plan["preview"][role]["mapping_sha256"]
     ):
-        raise ValueError(f"{role}_registry.json does not match the plan's forecast window mapping.")
+        raise refusal(
+            ValueError(f"{role}_registry.json does not match the plan's forecast window mapping."),
+            "EVALUATION_POSITIONS_MISMATCH",
+            variant="bound",
+            details={"check": "forecast_registry"},
+        )
     return registry
 
 

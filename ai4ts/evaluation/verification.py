@@ -23,7 +23,7 @@ def compare_values(actual, expected, path):
                 ValueError(f"Metric fields mismatch at {path}."),
                 "ANALYSIS_BINDING_MISMATCH",
                 variant="restore",
-                details={"check": "metric_fields"},
+                details={"check": "metric_fields", "field": path[:256]},
                 message="The recorded metric fields differ from the recomputed fields.",
             )
         for key, value in expected.items():
@@ -33,7 +33,7 @@ def compare_values(actual, expected, path):
             ValueError(f"Metric mismatch at {path}: recorded {actual!r}, recomputed {expected!r}."),
             "ANALYSIS_BINDING_MISMATCH",
             variant="restore",
-            details={"check": "metric"},
+            details={"check": "metric", "field": path[:256]},
             message="The recorded metric differs from its recomputed value.",
         )
 
@@ -79,7 +79,7 @@ def _forecasts(output, manifest, plan, role, raw, period, methods, reference_tab
                     ValueError(f"Baseline forecast mismatch in {path.name} column {name}."),
                     "ANALYSIS_BINDING_MISMATCH",
                     variant="restore",
-                    details={"check": "baseline_forecast"},
+                    details={"check": "baseline_forecast", "path": path.name, "column": name[:256]},
                     message="The recorded baseline forecast differs from the recomputed forecast.",
                 )
             if receipt is None and table.fallback is None:
@@ -90,7 +90,7 @@ def _forecasts(output, manifest, plan, role, raw, period, methods, reference_tab
                     ValueError(f"Baseline fallback mismatch in {path.name} column {name}."),
                     "ANALYSIS_BINDING_MISMATCH",
                     variant="restore",
-                    details={"check": "baseline_fallback"},
+                    details={"check": "baseline_fallback", "path": path.name, "column": name[:256]},
                     message="The recorded baseline fallback differs from the recomputed fallback.",
                 )
     if receipt is not None:

@@ -1093,6 +1093,15 @@
       1
     ]
   ],
+  "data_protocols/temporal/artifact_files.py": [
+    [
+      "_json",
+      "refusal",
+      "FILE_INACCESSIBLE",
+      "4fd303ae91317ac54bf0",
+      1
+    ]
+  ],
   "data_protocols/temporal/formats.py": [
     [
       "parse",
@@ -1277,6 +1286,22 @@
       "refusal",
       "COLUMN_ROLES_INVALID",
       "de71e071d57d09734dce",
+      1
+    ]
+  ],
+  "evaluation/receipts.py": [
+    [
+      "_read_record",
+      "refusal",
+      "FILE_INACCESSIBLE",
+      "4fd303ae91317ac54bf0",
+      1
+    ],
+    [
+      "_receipt",
+      "refusal",
+      "FILE_INACCESSIBLE",
+      "4fd303ae91317ac54bf0",
       1
     ]
   ],

@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from ...refusals import refusal
+from ...refusals import refusal, require_binding
 from ..metadata.feature_semantics import prepare_feature_semantics
 from ..metadata.semantic_identity import producer_provenance, verified_result_identity
 from ..preparation.ingestion_plans import inspect_csv
@@ -145,7 +145,13 @@ def _verify_data(root):
             details={"path": ".", "check": "bundle_directory"},
         )
     saved = _json(root, "result.json")
-    _require(saved.get("schema") == RESULT_SCHEMA and saved.get("status") == "success", "Incomplete/unsupported result")
+    _require(
+        saved.get("schema") == RESULT_SCHEMA and saved.get("status") == "success",
+        "Incomplete/unsupported result",
+        reason="ANALYSIS_RECORD_INVALID",
+        variant="restore",
+        details={"field": "schema", "check": "schema_status"},
+    )
     required = {
         "source.csv",
         "plan.json",
@@ -158,28 +164,53 @@ def _verify_data(root):
         "worker.stdout.log",
         "worker.stderr.log",
     }
-    _require(required.issubset(saved["files"]), "Incomplete artifact inventory")
+    _require(
+        required.issubset(saved["files"]),
+        "Incomplete artifact inventory",
+        reason="ANALYSIS_ARTIFACT_MISSING",
+        variant="restore",
+        details={"path": "result.json", "artifact": "artifact inventory", "check": "artifact_inventory"},
+    )
     for name, digest in saved["files"].items():
-        _require(file_sha256(_read(root, name)) == digest, "Artifact hash mismatch: " + name)
+        if file_sha256(_read(root, name)) != digest:
+            raise refusal(
+                ValueError("Artifact hash mismatch: " + name),
+                "ARTIFACT_DIGEST_MISMATCH",
+                variant="recover",
+                details={"check": "reshape_artifact"},
+            )
     plan = _json(root, "plan.json")
     validate_reshape_plan(plan, _read(root, "source.csv"), verify=True)
     identity = verified_result_identity(saved, plan, RESHAPE_RESULT_VERSIONS[0], plan.get("implementation"))
     source, roles, _, times = _read_long(root / "source.csv", plan["roles"], plan["request"]["timezone"])
     inspect_csv(_read(root, "data.csv"))
     data = pd.read_csv(root / "data.csv", dtype=str, keep_default_na=False)
-    _require(
-        list(data.columns) == plan["columns"] and len(data) == plan["preview"]["output_rows"], "Derived shape differs"
+    require_binding(
+        list(data.columns) == plan["columns"] and len(data) == plan["preview"]["output_rows"],
+        "Derived shape differs",
+        "shape",
     )
-    _require(
+    require_binding(
         saved["source_sha256"] == file_sha256(root / "source.csv")
         and saved["derived_sha256"] == file_sha256(root / "data.csv")
         and saved["plan_sha256"] == plan["sha256"]
         and saved["roles"] == plan["wide_roles"],
         "Source/roles/plan identity differs",
+        "identity_roles",
     )
-    _require(saved["split_status"] == "unsplit" and not (root / "split.json").exists(), "Unexpected evaluation split")
-    _require(_json(root, "supervisor.json")["status"] == "success", "Supervisor did not complete")
+    require_binding(
+        saved["split_status"] == "unsplit" and not (root / "split.json").exists(),
+        "Unexpected evaluation split",
+        "unexpected_split",
+    )
     _require(
+        _json(root, "supervisor.json")["status"] == "success",
+        "Supervisor did not complete",
+        reason="ANALYSIS_RECORD_INVALID",
+        variant="restore",
+        details={"path": "supervisor.json", "field": "status", "check": "supervisor_status"},
+    )
+    require_binding(
         _json(root, "execution.json")
         == {
             "status": "success",
@@ -192,6 +223,7 @@ def _verify_data(root):
             "provider": 0,
         },
         "Execution accounting differs",
+        "execution_accounting",
     )
     variables, members, entities, excluded = plan["request"]["variables"], {}, {}, []
     chosen_names = set(variables)
@@ -209,18 +241,25 @@ def _verify_data(root):
     with _read(root, "lineage.jsonl").open(encoding="utf-8") as stream:
         number = 0
         for number, line in enumerate(stream, start=1):
-            _require(number <= len(keys), "Extra lineage row")
+            require_binding(number <= len(keys), "Extra lineage row", "coverage")
             index = number - 1
             entity, instant = keys[index]
             item = json.loads(line)
-            _require(
+            require_binding(
                 item["row"] == index and item["entity"] == entity and item["time"] == iso(instant),
                 "Lineage key/order differs",
+                "lineage_position_time",
             )
-            _require(data.at[index, roles["timestamp_col"]] == iso(instant), "Derived physical time differs")
+            require_binding(
+                data.at[index, roles["timestamp_col"]] == iso(instant),
+                "Derived physical time differs",
+                "lineage_position_time",
+            )
             if roles["sample_id_col"]:
-                _require(data.at[index, roles["sample_id_col"]] == entity, "Entity string differs")
-            _require(set(item["cells"]) == chosen_names, "Measurement columns differ")
+                require_binding(
+                    data.at[index, roles["sample_id_col"]] == entity, "Entity string differs", "entity_string"
+                )
+            require_binding(set(item["cells"]) == chosen_names, "Measurement columns differ", "feature_support")
             selected = []
             for variable in variables:
                 indexes = members[(entity, instant)].get(variable, [])
@@ -232,12 +271,14 @@ def _verify_data(root):
                 raw = source.at[chosen, roles["value_col"]] if chosen is not None else ""
                 expected = float(raw) if raw != "" else math.nan
                 actual = float(data.at[index, variable]) if data.at[index, variable] else math.nan
-                _require(
-                    actual == expected or math.isnan(actual) and math.isnan(expected), "Copied measurement differs"
+                require_binding(
+                    actual == expected or math.isnan(actual) and math.isnan(expected),
+                    "Copied measurement differs",
+                    "copied_value",
                 )
                 known = math.isfinite(expected)
                 reason = None if known else "recorded-missing" if indexes else "absent-measurement"
-                _require(
+                require_binding(
                     item["cells"][variable]
                     == {
                         "source_rows": indexes,
@@ -246,6 +287,7 @@ def _verify_data(root):
                         "unknown_reason": reason,
                     },
                     "Measurement source/support differs",
+                    "source_mapping",
                 )
                 absent += int(not indexes)
                 missing += int(bool(indexes) and not known)
@@ -258,16 +300,21 @@ def _verify_data(root):
                     )
             for column in plan["metadata"]:
                 labels = {source.at[i, column] for i in selected}
-                _require(len(labels) == 1 and data.at[index, column] == next(iter(labels)), "Metadata/label differs")
-        _require(number == len(keys), "Incomplete lineage coverage")
+                require_binding(
+                    len(labels) == 1 and data.at[index, column] == next(iter(labels)),
+                    "Metadata/label differs",
+                    "metadata",
+                )
+        require_binding(number == len(keys), "Incomplete lineage coverage", "coverage")
     expected_disposition = {"retained": sorted(retained), "discarded": discarded, "excluded": excluded}
     # Producer follows source variable appearance; compare duplicate dispositions by original row.
     disposition = _json(root, "row-disposition.json")
-    _require(
+    require_binding(
         disposition["retained"] == expected_disposition["retained"]
         and disposition["excluded"] == excluded
         and sorted(disposition["discarded"], key=lambda x: x["row"]) == sorted(discarded, key=lambda x: x["row"]),
         "Original row dispositions differ",
+        "source_mapping",
     )
     summary = dict(
         plan["preview"],
@@ -278,14 +325,16 @@ def _verify_data(root):
         excluded_variable_records=len(excluded),
         output_missing=absent + missing,
     )
-    _require(saved["summary"] == summary, "Missingness/support summary differs")
+    require_binding(saved["summary"] == summary, "Missingness/support summary differs", "summary")
     semantics = prepare_feature_semantics(
         None, variables, saved["derived_sha256"], unit_state=plan["feature_semantics"]
     )
     if semantics:
-        _require(_json(root, "feature-semantics.json") == semantics, "Derived unit lineage differs")
+        require_binding(
+            _json(root, "feature-semantics.json") == semantics, "Derived unit lineage differs", "unit_lineage"
+        )
     else:
-        _require(not (root / "feature-semantics.json").exists(), "Unexpected unit claim")
+        require_binding(not (root / "feature-semantics.json").exists(), "Unexpected unit claim", "unit_lineage")
     return dict(
         status="success",
         result_status=saved["status"],
@@ -331,10 +380,12 @@ def _work(request):
             return _produce(Path(request["source"]), request["plan"], Path(request["output"]))
         return _verify(Path(request["source"]))
     except Exception as error:  # noqa: BLE001 - report worker failures as a failed result
-        from ..contracts.entries import entry
+        from ..contracts.entries import entry, verifier_entry
 
         result = {"status": "failed", "error": f"{type(error).__name__}: {error}"}
-        if getattr(error, "reason", None):
+        if request["operation"] == "inspect":
+            result.update(verifier_entry(error))
+        elif getattr(error, "reason", None):
             result.update(entry(error))
         return result
     finally:

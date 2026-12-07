@@ -4417,6 +4417,7 @@
               "derived_split",
               "diagnostic_call_kind",
               "edge_scope",
+              "execution_accounting",
               "entity_string",
               "feature_support",
               "figure_binding",

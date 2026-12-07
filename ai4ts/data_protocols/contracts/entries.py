@@ -57,28 +57,36 @@ def entry(error):
     return core.stored([core.from_error(error, ORIGIN)])
 
 
-def forward_failure(error, result):
-    """Carry a verifier's structured refusal across the local worker boundary.
+def verifier_entry(error):
+    """A live verifier's first refusal, not a diagnosis inferred from saved prose."""
+    if core.carries_contract(error):
+        item = core.from_error(error, ORIGIN)
+    else:
+        item = core.diagnostic(ORIGIN, "INTERNAL", str(error) or type(error).__name__)
+    return {"diagnostics": [item]}
 
-    Keep the original exception text for existing library callers.
-    """
-    for item in result.get("diagnostics", ()):
-        if item.get("origin") == ORIGIN and item.get("reason") and item.get("severity") == "error":
-            for key in (
-                "origin",
-                "category",
-                "reason",
-                "target",
-                "protects",
-                "fix",
-                "requires_approval",
-                "fix_commands",
-                "details",
-            ):
-                if key in item:
-                    setattr(error, key, item[key])
-            error.diagnostic_message = item["message"]
-            break
+
+def forward_failure(error, result):
+    """Carry the actual first verifier refusal across the worker boundary."""
+    item = next((item for item in result.get("diagnostics", ()) if item.get("severity") == "error"), None)
+    if item is None:
+        item = core.diagnostic(ORIGIN, "INTERNAL", str(error))
+    # Preserve the library attributes used by in-process consumers as well as the full cause.
+    for key in (
+        "origin",
+        "category",
+        "reason",
+        "target",
+        "protects",
+        "fix",
+        "requires_approval",
+        "fix_commands",
+        "details",
+    ):
+        if key in item:
+            setattr(error, key, item[key])
+    error.diagnostic_message = item["message"]
+    error.diagnostic = item
     return error
 
 

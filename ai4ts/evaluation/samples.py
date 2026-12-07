@@ -187,7 +187,12 @@ def read_tables(path, positions, methods, receipt):
     columns = {"sample"}
     for method in methods:
         if method not in rows:
-            raise ValueError(f"Missing predictions for {method}.")
+            raise refusal(
+                ValueError(f"Missing predictions for {method}."),
+                "ANALYSIS_BINDING_MISMATCH",
+                variant="restore",
+                details={"check": "coverage"},
+            )
         extras = [column for column in rows if column.startswith(method + "__")]
         columns.update([method, *extras])
         selected = rows[["sample", method, *extras]].rename(
@@ -198,7 +203,12 @@ def read_tables(path, positions, methods, receipt):
         )
         tables[method] = prediction_table_from_rows(positions, selected)
     if columns != set(rows):
-        raise ValueError("Unexpected columns in the sample prediction table.")
+        raise refusal(
+            ValueError("Unexpected columns in the sample prediction table."),
+            "ANALYSIS_BINDING_MISMATCH",
+            variant="restore",
+            details={"check": "shape"},
+        )
     return tables
 
 
