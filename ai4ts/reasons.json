@@ -12,7 +12,19 @@
         "properties": {}
       },
       "since": "unreleased",
-      "module": "ai4ts/cli/agent_contract.py"
+      "module": "ai4ts/cli/agent_contract.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "reader_refusals"
+      ],
+      "fix_variants": {
+        "prepare": {
+          "when": "this recorded condition",
+          "requires_approval": false,
+          "fix": "prepare the time grid using the emitted data temporal plan step, run it into fresh output, inspect and pass --result and saved --time-selection to data plan; no changed declarations."
+        }
+      },
+      "retired": false
     },
     "RESOURCE_LIMIT_EXCEEDED": {
       "form": "diagnostic",
@@ -79,14 +91,30 @@
           }
         }
       },
-      "fixes": [
-        {
-          "when": "the budget and the stride search select the remedy",
-          "requires_approval": true
-        }
-      ],
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/contracts/limits.py"
+      "module": "ai4ts/data_protocols/contracts/limits.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "resource_bounds"
+      ],
+      "fix_variants": {
+        "stride_found": {
+          "when": "recorded bounded automatic stride search found a fit",
+          "requires_approval": false,
+          "fix": "rerun the same unconfirmed draft using emitted min_stride."
+        },
+        "scope_limit": {
+          "when": "no such fit and source/compute scope exceeds its bound",
+          "requires_approval": true,
+          "fix": "user approves changing scope, method or budget."
+        },
+        "artifact_limit": {
+          "when": "bound artifact exceeds its limit",
+          "requires_approval": true,
+          "fix": "restore the exact bounded artifact or ask about an amended study."
+        }
+      },
+      "retired": false
     },
     "CLOCK_AMBIGUOUS": {
       "form": "question",
@@ -103,7 +131,15 @@
         }
       },
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/profiling/column_account.py"
+      "module": "ai4ts/data_protocols/profiling/column_account.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "Which column among {candidates} defines the analysis clock?",
+      "why": "The clock orders observations, windows and splits."
     },
     "CLOCK_UNDECLARED": {
       "form": "question",
@@ -123,7 +159,15 @@
         }
       },
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/profiling/column_account.py"
+      "module": "ai4ts/data_protocols/profiling/column_account.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "Which column defines the clock for {task}, or is observation order intended?",
+      "why": "Without a clock, physical gaps and sampling intervals are unknown."
     },
     "DATE_PARTS_UNDECLARED": {
       "form": "question",
@@ -140,7 +184,15 @@
         }
       },
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/profiling/column_account.py"
+      "module": "ai4ts/data_protocols/profiling/column_account.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "Which timezone applies to the date-part columns {columns}?",
+      "why": "The declared zone determines the physical instants."
     },
     "TIMESTAMP_FORMAT_UNDECLARED": {
       "form": "question",
@@ -154,7 +206,15 @@
         }
       },
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/profiling/column_account.py"
+      "module": "ai4ts/data_protocols/profiling/column_account.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "What format or epoch unit should be used to read timestamp column {column}?",
+      "why": "Guessing can swap days and months or misread Unix time."
     },
     "TIMESTAMP_FORMAT_AMBIGUOUS": {
       "form": "question",
@@ -168,7 +228,15 @@
         }
       },
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/profiling/column_account.py"
+      "module": "ai4ts/data_protocols/profiling/column_account.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "Which compatible reading of timestamp column {column} is correct?",
+      "why": "Compatible readings may map the same cells to different instants."
     },
     "VALUE_READING_UNDECLARED": {
       "form": "question",
@@ -182,7 +250,15 @@
         }
       },
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/profiling/column_account.py"
+      "module": "ai4ts/data_protocols/profiling/column_account.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "How should measurement column {column} be read, including missing values?",
+      "why": "The reading defines which cells represent numbers or missing values."
     },
     "LABEL_ROLE_AMBIGUOUS": {
       "form": "question",
@@ -196,7 +272,15 @@
         }
       },
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/profiling/column_account.py"
+      "module": "ai4ts/data_protocols/profiling/column_account.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "Is {column} a label/event flag or an input?",
+      "why": "Using a label as input leaks the answer."
     },
     "LAYOUT_KEYS_AMBIGUOUS": {
       "form": "question",
@@ -216,7 +300,15 @@
         }
       },
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/profiling/column_account.py"
+      "module": "ai4ts/data_protocols/profiling/column_account.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "Which of the candidate layouts {layouts} assigns the entity and variable roles for clock {timestamp}?",
+      "why": "Entity keys define series; variable keys define measurements."
     },
     "ENTITY_UNDECLARED": {
       "form": "question",
@@ -233,7 +325,15 @@
         }
       },
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/profiling/column_account.py"
+      "module": "ai4ts/data_protocols/profiling/column_account.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "Which entity field separates the series with repeated values in {timestamp}?",
+      "why": "Rows must remain on their actual source timeline."
     },
     "ENTITY_AMBIGUOUS": {
       "form": "question",
@@ -250,7 +350,15 @@
         }
       },
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/profiling/column_account.py"
+      "module": "ai4ts/data_protocols/profiling/column_account.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "Which column among {candidates} identifies the series?",
+      "why": "Series boundaries define history and partition membership."
     },
     "SOURCE_SEGMENTS_AMBIGUOUS": {
       "form": "question",
@@ -264,7 +372,15 @@
         }
       },
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/profiling/column_account.py"
+      "module": "ai4ts/data_protocols/profiling/column_account.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "Do the input files {sources} represent segments of one series or distinct entities?",
+      "why": "Combining independent entities creates a fictitious history."
     },
     "SOURCE_IDENTITY_UNDECLARED": {
       "form": "question",
@@ -278,7 +394,15 @@
         }
       },
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/profiling/column_account.py"
+      "module": "ai4ts/data_protocols/profiling/column_account.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "What entity does each of the source files {sources} represent?",
+      "why": "Each observation must bind to its actual source series."
     },
     "ROLES_UNDECLARED": {
       "form": "question",
@@ -295,7 +419,15 @@
         }
       },
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/preparation/ingestion_plans.py"
+      "module": "ai4ts/data_protocols/preparation/ingestion_plans.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "Which columns in {source} identify the entity/sample, clock, ordered features and label/targets for {layout}?",
+      "why": "Roles separate measurement, identity, clock and target."
     },
     "SPLIT_POLICY_UNDECLARED": {
       "form": "question",
@@ -305,7 +437,15 @@
         "properties": {}
       },
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/preparation/ingestion_plans.py"
+      "module": "ai4ts/data_protocols/preparation/ingestion_plans.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "Which evaluation partition policy matches the application?",
+      "why": "The split determines whether judgment concerns new entities or future observations."
     },
     "WINDOW_UNDECLARED": {
       "form": "question",
@@ -315,7 +455,15 @@
         "properties": {}
       },
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/preparation/ingestion_plans.py"
+      "module": "ai4ts/data_protocols/preparation/ingestion_plans.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "What history/window length is intended?",
+      "why": "History length determines what each sample sees."
     },
     "HORIZON_UNDECLARED": {
       "form": "question",
@@ -325,7 +473,15 @@
         "properties": {}
       },
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/preparation/ingestion_plans.py"
+      "module": "ai4ts/data_protocols/preparation/ingestion_plans.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "How far ahead should forecasts be scored?",
+      "why": "The horizon defines the predicted future steps."
     },
     "TARGETS_UNDECLARED": {
       "form": "question",
@@ -335,7 +491,15 @@
         "properties": {}
       },
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/preparation/ingestion_plans.py"
+      "module": "ai4ts/data_protocols/preparation/ingestion_plans.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "Which ordered features are forecast targets?",
+      "why": "Targets determine what predictions are scored and their order."
     },
     "CLUSTER_COUNT_UNDECLARED": {
       "form": "question",
@@ -345,7 +509,15 @@
         "properties": {}
       },
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/preparation/ingestion_plans.py"
+      "module": "ai4ts/data_protocols/preparation/ingestion_plans.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "How many clusters (at least two) should be used?",
+      "why": "The count determines how samples are partitioned."
     },
     "ANOMALY_RATE_UNDECLARED": {
       "form": "question",
@@ -355,7 +527,15 @@
         "properties": {}
       },
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/preparation/ingestion_plans.py"
+      "module": "ai4ts/data_protocols/preparation/ingestion_plans.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "What anomaly rate should calibrate the validation threshold?",
+      "why": "The calibration rate determines the threshold."
     },
     "TIME_BASIS_UNDECLARED": {
       "form": "question",
@@ -365,7 +545,15 @@
         "properties": {}
       },
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/profiling/analysis_plans.py"
+      "module": "ai4ts/data_protocols/profiling/analysis_plans.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "Which physical clock should be used, or should the analysis use observation_index?",
+      "why": "Without a clock physical periods cannot be estimated."
     },
     "STL_PERIOD_UNDECLARED": {
       "form": "question",
@@ -375,7 +563,15 @@
         "properties": {}
       },
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/profiling/analysis_plans.py"
+      "module": "ai4ts/data_protocols/profiling/analysis_plans.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "What STL period in observations is intended?",
+      "why": "The period defines the seasonal component."
     },
     "PERIOD_RANGE_UNDECLARED": {
       "form": "question",
@@ -385,7 +581,15 @@
         "properties": {}
       },
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/profiling/analysis_plans.py"
+      "module": "ai4ts/data_protocols/profiling/analysis_plans.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "What lower and upper physical period search bounds are intended?",
+      "why": "Bounds determine which periods can be detected."
     },
     "SEASONAL_PERIOD_UNDECLARED": {
       "form": "question",
@@ -395,7 +599,15 @@
         "properties": {}
       },
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/profiling/analysis_plans.py"
+      "module": "ai4ts/data_protocols/profiling/analysis_plans.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "What seasonal baseline period, in observations, is intended?",
+      "why": "The baseline repeats observations from that period."
     },
     "TIMEZONE_UNDECLARED": {
       "form": "question",
@@ -405,7 +617,15 @@
         "properties": {}
       },
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/temporal/sources.py"
+      "module": "ai4ts/data_protocols/temporal/sources.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "Which timezone applies to the naive timestamps or date parts?",
+      "why": "Naive times become physical instants only in a declared zone."
     },
     "TIMESTAMP_UNDECLARED": {
       "form": "question",
@@ -415,7 +635,15 @@
         "properties": {}
       },
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/temporal/sources.py"
+      "module": "ai4ts/data_protocols/temporal/sources.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "Which physical timestamp column should be used, or which date parts should be composed?",
+      "why": "The clock defines observation order and grid."
     },
     "TIME_REPRESENTATION_UNDECLARED": {
       "form": "question",
@@ -425,7 +653,15 @@
         "properties": {}
       },
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/temporal/selection.py"
+      "module": "ai4ts/data_protocols/temporal/selection.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "Should time be represented by observation_index or regular_grid?",
+      "why": "The choice decides whether positions or a physical grid represent time."
     },
     "TIME_CONSEQUENCES_NOT_CONFIRMED": {
       "form": "question",
@@ -435,17 +671,38 @@
         "properties": {}
       },
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/temporal/selection.py"
+      "module": "ai4ts/data_protocols/temporal/selection.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "Do you confirm the chosen time representation and its stated consequences?",
+      "why": "The representation changes which gaps and calendar effects are visible."
     },
     "GRID_FREQUENCY_UNDECLARED": {
       "form": "question",
       "definition": "The frequency of the regular grid is not declared.",
       "details": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "timestamp_column": {
+            "type": "string",
+            "maxLength": 256
+          }
+        }
       },
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/temporal/plans.py"
+      "module": "ai4ts/data_protocols/temporal/plans.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "What frequency and origin should define the regular grid for {timestamp_column}?",
+      "why": "Frequency and origin determine observation grid membership."
     },
     "TEMPORAL_MODE_UNDECLARED": {
       "form": "question",
@@ -455,17 +712,46 @@
         "properties": {}
       },
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/temporal/plans.py"
+      "module": "ai4ts/data_protocols/temporal/plans.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "Should timestamps be normalized, regularized or aggregated?",
+      "why": "The mode determines whether times are normalized, placed on a grid or aggregated."
     },
     "REDUCERS_UNDECLARED": {
       "form": "question",
       "definition": "The reducer of each feature is not declared for aggregation.",
       "details": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "features": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "maxLength": 256
+            }
+          },
+          "features_total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
       },
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/temporal/plans.py"
+      "module": "ai4ts/data_protocols/temporal/plans.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "Which reducer (mean, sum or last) applies to each selected feature {features}?",
+      "why": "Reducers determine how observations within a grid step become one value."
     },
     "UNIT_AMBIGUOUS": {
       "form": "question",
@@ -482,27 +768,69 @@
         }
       },
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/tabular/reshape_source.py"
+      "module": "ai4ts/data_protocols/tabular/reshape_source.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "Do blank-unit records for {variable} use the unit {unit}?",
+      "why": "Units determine how measurements are compared and reported."
     },
     "VARIABLES_UNDECLARED": {
       "form": "question",
       "definition": "The selected measurement variables and their order are not declared.",
       "details": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "variable_column": {
+            "type": "string",
+            "maxLength": 256
+          }
+        }
       },
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/tabular/reshape.py"
+      "module": "ai4ts/data_protocols/tabular/reshape.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "Which measurement variables from {variable_column} should be retained, in which order?",
+      "why": "Variables become the ordered output features."
     },
     "JOIN_UNDECLARED": {
       "form": "question",
       "definition": "The join of the merge is not chosen.",
       "details": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "sources": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          "sources_total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
       },
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/tabular/merge.py"
+      "module": "ai4ts/data_protocols/tabular/merge.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "Should the sources {sources} be joined with a left join or an outer join?",
+      "why": "The join determines whether timestamps missing from the primary source are kept."
     },
     "ENTITY_MEANING_UNDECLARED": {
       "form": "question",
@@ -512,7 +840,15 @@
         "properties": {}
       },
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/tabular/merge.py"
+      "module": "ai4ts/data_protocols/tabular/merge.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "Do the common entity identifiers refer to the same entities in every source?",
+      "why": "A join on entity is valid only if IDs identify the same entity."
     },
     "SINGLE_SERIES_NOT_CONFIRMED": {
       "form": "question",
@@ -522,7 +858,15 @@
         "properties": {}
       },
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/tabular/merge.py"
+      "module": "ai4ts/data_protocols/tabular/merge.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "Do all inputs describe one series?",
+      "why": "Inputs without entity IDs share one timeline only when they describe one series."
     },
     "METADATA_RETENTION_UNDECLARED": {
       "form": "question",
@@ -536,7 +880,15 @@
         }
       },
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/tabular/merge.py"
+      "module": "ai4ts/data_protocols/tabular/merge.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "Which metadata fields in {source} should be retained or excluded?",
+      "why": "Retained metadata becomes part of the result."
     },
     "PLAN_NOT_READY": {
       "form": "diagnostic",
@@ -578,14 +930,25 @@
           }
         }
       },
-      "fixes": [
-        {
-          "when": "the plan is an unconfirmed draft",
-          "requires_approval": false
-        }
-      ],
       "since": "unreleased",
-      "module": "ai4ts/data_protocols/contracts/entries.py"
+      "module": "ai4ts/data_protocols/contracts/entries.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "lifecycle_confirmation"
+      ],
+      "fix_variants": {
+        "draft": {
+          "when": "caller proves unconfirmed draft and no bound evidence",
+          "requires_approval": false,
+          "fix": "rerun original planning command with unchanged declarations and fresh --output."
+        },
+        "bound_or_unknown": {
+          "when": "confirmation/evidence exists or cannot be established",
+          "requires_approval": true,
+          "fix": "restore reviewed bytes or obtain approval to resolve open decisions and replan."
+        }
+      },
+      "retired": false
     }
   }
 }

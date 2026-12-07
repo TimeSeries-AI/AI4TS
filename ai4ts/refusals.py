@@ -3,6 +3,22 @@
 # Created by Wenjie Du <wdu@time-series.ai>
 # SPDX-License-Identifier: Apache-2.0
 
+from pathlib import Path
+
+from . import tsa_cli_core as core
+
+
+def refusal(error, reason, *, variant=None, details=None, message=None):
+    """State a registered AI4TS refusal at its producing condition."""
+    return core.registered_error(
+        error,
+        core.load_registry(Path(__file__).with_name("reasons.json")),
+        reason,
+        variant=variant,
+        details=details,
+        message=message,
+    )
+
 
 def stated(error, fix, *, requires_approval=True, category=None):
     """ERROR with its fix; approval is required until the fix is reviewed for its reason (round 7b).
