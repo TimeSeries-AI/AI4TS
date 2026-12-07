@@ -146,7 +146,12 @@ def build_positions(
         or (pattern == "points" and block_length is not None)
         or (pattern == "blocks" and (type(block_length) is not int or block_length < 1))
     ):
-        raise ValueError("Use points or blocks with a positive block length.")
+        raise refusal(
+            ValueError("Use points or blocks with a positive block length."),
+            "BOOTSTRAP_OPTIONS_INVALID",
+            variant="choice",
+            details={"field": "pattern/block_length", "task": "imputation"},
+        )
     role_seed = int(np.random.SeedSequence([seed, ("train", "val", "test").index(role)]).generate_state(1)[0])
     settings = {
         "role": role,

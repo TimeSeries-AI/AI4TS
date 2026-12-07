@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 
 from ai4ts.data_protocols.preparation.scaling import validate_scaler
+from ai4ts.refusals import refusal
 
 from .bootstrap import bootstrap_settings, percentile_interval, read_time_metadata, resampled_sums, time_grid
 from .verification import compare_values
@@ -22,7 +23,12 @@ def plan_bootstrap(source, plan, *, replicates, block, seed):
     step = cadence.pop() if plan["time_basis"] == "regular_timestamp" and len(cadence) == 1 else None
     if block is None:
         if step != 3600:
-            raise ValueError("Set --block for imputation data without a regular hourly cadence.")
+            raise refusal(
+                ValueError("Set --block for imputation data without a regular hourly cadence."),
+                "BOOTSTRAP_BLOCK_REQUIRED",
+                variant="choice",
+                details={"method": "imputation_bootstrap"},
+            )
         block = "7d"
     block = str(block)
     if block.isdecimal():
@@ -31,15 +37,30 @@ def plan_bootstrap(source, plan, *, replicates, block, seed):
         try:
             length = math.ceil(pd.Timedelta(block).total_seconds() / step)
         except (ValueError, OverflowError) as error:
-            raise ValueError("Use --block with a duration such as 7d or a positive observation count.") from error
+            raise refusal(
+                ValueError("Use --block with a duration such as 7d or a positive observation count."),
+                "BOOTSTRAP_BLOCK_INVALID",
+                variant="declare_block",
+                details={"check": "unit", "unit": "observations"},
+            ) from error
     else:
-        raise ValueError("Use --block with a positive number of observations for this imputation plan.")
+        raise refusal(
+            ValueError("Use --block with a positive number of observations for this imputation plan."),
+            "BOOTSTRAP_BLOCK_INVALID",
+            variant="declare_block",
+            details={"check": "unit", "unit": "observations"},
+        )
 
     if time_column := roles["timestamp_col"]:
         positions, span = time_grid(frame[time_column], step)
     else:
         if (entity := roles["sample_id_col"]) and frame[entity].nunique() > 1:
-            raise ValueError("Shared imputation blocks require a timestamp for multiple entities.")
+            raise refusal(
+                ValueError("Shared imputation blocks require a timestamp for multiple entities."),
+                "DEPENDENCE_GRID_INVALID",
+                variant="choice",
+                details={"field": "timestamp"},
+            )
         span = len(frame)
         positions = np.arange(span)
     settings = bootstrap_settings(span, length, 1000 if replicates is None else replicates, seed)

@@ -2114,6 +2114,313 @@
         }
       },
       "protects": "Partition and mask declarations are admissible before preparing or evaluating data."
+    },
+    "BOOTSTRAP_BLOCK_INVALID": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "The proposed bootstrap block is invalid for the method/unit or too short for the observed dependence/event span.",
+      "groups": [
+        "dependence"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "check": {
+            "type": "string",
+            "maxLength": 256,
+            "known": [
+              "unit",
+              "length",
+              "event_span"
+            ]
+          },
+          "unit": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "allowed_units_total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "allowed_units": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          "measured": {
+            "type": "integer"
+          },
+          "minimum": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "unit"
+        ]
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/evaluation/bootstrap.py",
+      "fix_variants": {
+        "declare_block": {
+          "when": "incompatible block",
+          "requires_approval": true,
+          "fix": "obtain a scientifically defensible --block of the supported unit meeting the required minimum; if none exists report that no interval is supported."
+        }
+      },
+      "protects": "Uncertainty respects the actual observation unit and pre-test dependence span."
+    },
+    "BOOTSTRAP_BLOCK_REQUIRED": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "No block is declared and the source clock does not justify the automatic block.",
+      "groups": [
+        "dependence"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "cadence_seconds": {
+            "type": "number"
+          },
+          "method": {
+            "type": "string",
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "method"
+        ]
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/evaluation/bootstrap.py",
+      "fix_variants": {
+        "choice": {
+          "when": "condition at this site",
+          "requires_approval": true,
+          "fix": "ask the user for --block in the supported unit, or omit intervals with explicit limitation."
+        }
+      },
+      "protects": "Uncertainty uses a block whose span is supported by the actual sampling design."
+    },
+    "BOOTSTRAP_LABELS_INVALID": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "Training/validation anomaly labels are not valid binary labels for event-length estimation.",
+      "groups": [
+        "dependence"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "entity": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "role": {
+            "type": "string",
+            "maxLength": 256
+          }
+        },
+        "required": [
+          "role"
+        ]
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/evaluation/bootstrap.py",
+      "fix_variants": {
+        "rerun": {
+          "when": "condition at this site",
+          "requires_approval": false,
+          "fix": "Supply the intended already-named file of valid binary training/validation labels; do not modify labels or access test."
+        }
+      },
+      "protects": "Uncertainty uses event lengths from actual valid labels before test."
+    },
+    "BOOTSTRAP_OPTIONS_INVALID": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "Bootstrap/masking declarations are incompatible with the specified task or provenance.",
+      "groups": [
+        "dependence"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "task": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "allowed_total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "allowed": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        },
+        "required": [
+          "field",
+          "task"
+        ]
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/evaluation/bootstrap.py",
+      "fix_variants": {
+        "choice": {
+          "when": "condition at this site",
+          "requires_approval": true,
+          "fix": "user confirms a compatible method/options for the actual dependence and task; do not silently remove provenance or change mask regime."
+        }
+      },
+      "protects": "The resampling or holdout procedure matches the task and declared independence."
+    },
+    "BOOTSTRAP_SUPPORT_TOO_SHORT": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "The evaluated span contains fewer than the required complete blocks.",
+      "groups": [
+        "dependence"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "complete_blocks": {
+            "type": "integer"
+          },
+          "minimum": {
+            "type": "integer"
+          },
+          "block": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "complete_blocks",
+          "minimum",
+          "block"
+        ]
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/evaluation/bootstrap.py",
+      "fix_variants": {
+        "choice": {
+          "when": "condition at this site",
+          "requires_approval": true,
+          "fix": "ask whether more evaluation data or a scientifically defensible shorter block is permitted; otherwise report no interval."
+        }
+      },
+      "protects": "The interval is not reported from insufficient resampling support."
+    },
+    "DEPENDENCE_GRID_INVALID": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "A shared time grid is missing, malformed, or not aligned across dependent entities.",
+      "groups": [
+        "dependence"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "entity": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "field": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "expected_count": {
+            "type": "integer"
+          },
+          "actual_count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "field"
+        ]
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/evaluation/bootstrap.py",
+      "fix_variants": {
+        "choice": {
+          "when": "condition at this site",
+          "requires_approval": true,
+          "fix": "user supplies correct time_grid timestamps or cadence/start, or explicitly confirms independent entities if actually independent; no invented clock."
+        }
+      },
+      "protects": "Shared-clock entities are resampled together on the same physical observations."
+    },
+    "SAMPLE_DEPENDENCE_MISSING": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "The independent-sample or window evaluation lacks the source entity/timeline provenance needed to establish dependence.",
+      "groups": [
+        "dependence"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "field": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "candidate_columns_total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "candidate_columns": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          "sample_count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "field"
+        ]
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/evaluation/bootstrap.py",
+      "fix_variants": {
+        "choice": {
+          "when": "condition at this site",
+          "requires_approval": true,
+          "fix": "user identifies actual independent sample column/provenance, or confirms a supported dependent design in data plan (--sample_id) or sample manifest; no guessed independence."
+        }
+      },
+      "protects": "Resampling and splitting preserve dependent observations together."
     }
   }
 }

@@ -160,7 +160,12 @@ def prepare_task(
     labels = None
     if task in ("classification", "clustering", "representation"):
         if not id_col or (task == "classification" and not label_col):
-            raise ValueError("Classification requires confirmed sample and label roles")
+            raise refusal(
+                ValueError("Classification requires confirmed sample and label roles"),
+                "SAMPLE_DEPENDENCE_MISSING",
+                variant="choice",
+                details={"field": "sample_id" if not id_col else "label"},
+            )
         if label_col:
             labels = _labels(df, id_col, label_col)
     if not routed:

@@ -446,9 +446,11 @@ def create_ingestion_plan(
             for k in ("sample_id_col", "timestamp_col", "label_col", "feature_cols")
         }
         if task in INDEPENDENT and not roles["sample_id_col"]:
-            raise stated(
+            raise refusal(
                 ValueError("Independent samples require confirmed sample identifiers, not continuous stream windows"),
-                "Pass the real independent sample column to --sample_id.",
+                "SAMPLE_DEPENDENCE_MISSING",
+                variant="choice",
+                details={"field": "sample_id"},
             )
         if task == "classification" and not roles["label_col"]:
             raise stated(

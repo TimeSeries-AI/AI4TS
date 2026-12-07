@@ -9,6 +9,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from ai4ts.refusals import refusal
+
 from ..data_protocols.temporal import formats
 from .anomaly import _event_bounds, _load, _point_metrics
 from .bootstrap import block_edges, bootstrap_settings, percentile_interval, resampled_groups, time_grid
@@ -29,7 +31,12 @@ def declared_grid(entities):
         total = sum(refs[role]["rows"] for role in ("train", "val", "test"))
         grid = refs.get("time_grid")
         if not isinstance(grid, dict):
-            raise TypeError("Declare a time_grid object for every anomaly entity.")
+            raise refusal(
+                TypeError("Declare a time_grid object for every anomaly entity."),
+                "DEPENDENCE_GRID_INVALID",
+                variant="choice",
+                details={"field": "time_grid"},
+            )
         if set(grid) == {"timestamps"} and isinstance(grid["timestamps"], list):
             times = pd.DatetimeIndex(formats.strict(pd.Series(grid["timestamps"]), "time_grid.timestamps")).as_unit(
                 "ns"
@@ -42,14 +49,29 @@ def declared_grid(entities):
                 or not math.isfinite(cadence)
                 or cadence < 1e-9
             ):
-                raise ValueError("Use a positive cadence_seconds of at least one nanosecond.")
+                raise refusal(
+                    ValueError("Use a positive cadence_seconds of at least one nanosecond."),
+                    "DEPENDENCE_GRID_INVALID",
+                    variant="choice",
+                    details={"field": "cadence_seconds"},
+                )
             times = pd.date_range(
                 pd.to_datetime(grid["start"], utc=True), periods=total, freq=pd.Timedelta(seconds=cadence)
             ).as_unit("ns")
         else:
-            raise ValueError("Set time_grid timestamps, or cadence_seconds and start, for every anomaly entity.")
+            raise refusal(
+                ValueError("Set time_grid timestamps, or cadence_seconds and start, for every anomaly entity."),
+                "DEPENDENCE_GRID_INVALID",
+                variant="choice",
+                details={"field": "time_grid"},
+            )
         if len(times) != total or times.hasnans or not times.is_monotonic_increasing or not times.is_unique:
-            raise ValueError(f"Anomaly time_grid for {name} must have {total} strictly increasing timestamps.")
+            raise refusal(
+                ValueError(f"Anomaly time_grid for {name} must have {total} strictly increasing timestamps."),
+                "DEPENDENCE_GRID_INVALID",
+                variant="choice",
+                details={"field": "timestamps"},
+            )
         intervals = np.unique(np.diff(times.asi8))
         steps.append(int(intervals[0]) if len(intervals) == 1 else None)
         stamps[name] = times
@@ -72,7 +94,12 @@ def _pretest_length(root, entities, coordinates):
         parts = ("train", "val") if "train_truth" in refs else ("val",)
         truth = np.concatenate([_load(root, refs[role + "_truth"]) for role in parts])
         if truth.ndim != 1 or not np.isin(truth, [0, 1]).all():
-            raise ValueError(f"Expected binary training and validation labels for {name}.")
+            raise refusal(
+                ValueError(f"Expected binary training and validation labels for {name}."),
+                "BOOTSTRAP_LABELS_INVALID",
+                variant="rerun",
+                details={"role": "train/val"},
+            )
         end = refs["train"]["rows"] + refs["val"]["rows"]
         lengths.append(_event_length(truth.astype(bool), coordinates[name][end - len(truth) : end]))
     return max(lengths)
@@ -89,7 +116,12 @@ def _block_length(block, step):
                 return length
         except (ValueError, OverflowError):
             pass
-    raise ValueError("Use --block with a positive observation count or a duration on a regular clock.")
+    raise refusal(
+        ValueError("Use --block with a positive observation count or a duration on a regular clock."),
+        "BOOTSTRAP_BLOCK_INVALID",
+        variant="declare_block",
+        details={"check": "unit", "unit": "observations"},
+    )
 
 
 def plan_bootstrap(source, plan, *, replicates=None, block=None, independent_entities=False):
@@ -102,8 +134,13 @@ def plan_bootstrap(source, plan, *, replicates=None, block=None, independent_ent
     seed = plan["seed"]
     if mode == "single":
         if block is not None or independent_entities:
-            raise ValueError(
-                "Single-anomaly intervals resample series. --block and --independent-entities apply to point labels."
+            raise refusal(
+                ValueError(
+                    "Single-anomaly intervals resample series. --block and --independent-entities apply to point labels."
+                ),
+                "BOOTSTRAP_OPTIONS_INVALID",
+                variant="choice",
+                details={"field": "block/independent_entities", "task": "anomaly_detection"},
             )
         count = len(plan["roles"]["test"])
         result = bootstrap_settings(count, 1, replicates, seed, require_minimum=False)
@@ -113,7 +150,12 @@ def plan_bootstrap(source, plan, *, replicates=None, block=None, independent_ent
     entities = read_json(source)["entities"]
     coordinates, step = declared_grid(entities)
     if coordinates is not None and independent_entities:
-        raise ValueError("Use the declared common time grid or --independent-entities.")
+        raise refusal(
+            ValueError("Use the declared common time grid or --independent-entities."),
+            "DEPENDENCE_GRID_INVALID",
+            variant="choice",
+            details={"field": "independent_entities"},
+        )
     if coordinates is None and not independent_entities:
         return {"scheme": None, "reason": UNDECLARED}
     if coordinates is None:
@@ -123,13 +165,21 @@ def plan_bootstrap(source, plan, *, replicates=None, block=None, independent_ent
         }
     if block is None:
         if step != 3600:
-            raise ValueError("Set --block for point-labelled anomalies without a regular hourly clock.")
+            raise refusal(
+                ValueError("Set --block for point-labelled anomalies without a regular hourly clock."),
+                "BOOTSTRAP_BLOCK_REQUIRED",
+                variant="choice",
+                details={"method": "anomaly_bootstrap"},
+            )
         block = "7d"
     length = _block_length(block, step)
     longest = _pretest_length(source.parent, entities, coordinates)
     if length < longest:
-        raise ValueError(
-            f"--block has {length} observations, below the longest labelled event ({longest}) before test."
+        raise refusal(
+            ValueError(f"--block has {length} observations, below the longest labelled event ({longest}) before test."),
+            "BOOTSTRAP_BLOCK_INVALID",
+            variant="declare_block",
+            details={"check": "event_span", "unit": "observations", "measured": length, "minimum": longest},
         )
     test = [coordinates[name][-refs["test"]["rows"] :] for name, refs in entities.items()]
     span = (

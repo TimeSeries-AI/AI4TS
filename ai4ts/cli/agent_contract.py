@@ -211,7 +211,7 @@ def _settle(response):
     entry = registry["reasons"].get(primary.get("reason"), {})
     owned = (
         "fix_commands" in primary
-        or bool({"fingerprints_bindings", "splits_leakage"}.intersection(entry.get("groups", ())))
+        or bool({"fingerprints_bindings", "splits_leakage", "dependence"}.intersection(entry.get("groups", ())))
         or primary.get("details", {}).get("limit") == "post_training_forecast_steps"
     )
     if primary["category"] != "INTERNAL" and not owned and primary["origin"] == TOOL:

@@ -23,16 +23,26 @@ def read_provenance(metadata, count):
     if "timelines" not in metadata and "starts" not in metadata:
         return None
     if "timelines" not in metadata or "starts" not in metadata:
-        raise SampleInputError(
-            "Window provenance requires both timelines and starts.",
-            "Add both manifest columns with one entry per sample.",
+        raise refusal(
+            SampleInputError(
+                "Window provenance requires both timelines and starts.",
+                "Add both manifest columns with one entry per sample.",
+            ),
+            "SAMPLE_DEPENDENCE_MISSING",
+            variant="choice",
+            details={"field": "timelines/starts", "sample_count": count},
         )
     timelines, starts = metadata["timelines"], metadata["starts"]
     for name, column in (("timelines", timelines), ("starts", starts)):
         if column is not None and (not isinstance(column, list) or len(column) != count):
             raise SampleInputError(f"{name} must have one entry per sample.", f"Supply {count} entries in {name}.")
     if timelines is None or any(type(value) is not str or not value for value in timelines):
-        raise SampleInputError("timelines must contain nonempty strings.", "Name the source timeline for each sample.")
+        raise refusal(
+            SampleInputError("timelines must contain nonempty strings.", "Name the source timeline for each sample."),
+            "SAMPLE_DEPENDENCE_MISSING",
+            variant="choice",
+            details={"field": "timelines", "sample_count": count},
+        )
     if starts is None or any(type(value) is not int or value < 0 for value in starts):
         raise SampleInputError(
             "starts must contain nonnegative integer positions.",

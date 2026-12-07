@@ -240,7 +240,12 @@ def validate_source_split(source, roles, split_info, task, row_indices=None, set
     multi = bool(id_col and source[id_col].nunique() > 1)
     if not temporal and (independent or multi):
         if not id_col:
-            raise ValueError("Independent samples require sample identifiers")
+            raise refusal(
+                ValueError("Independent samples require sample identifiers"),
+                "SAMPLE_DEPENDENCE_MISSING",
+                variant="choice",
+                details={"field": "sample_id"},
+            )
         ids = [set(g[id_col]) for g in groups]
         if any(ids[i] & ids[j] for i in range(3) for j in range(i)):
             raise refusal(
