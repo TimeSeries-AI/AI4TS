@@ -14,7 +14,7 @@ from pathlib import Path
 import click
 
 from .. import tsa_cli_core as core
-from ..derived_sources import temporal_handoff
+from ..derived_sources import result_manifest, result_option
 
 TOOL = "ai4ts-cli"
 RUN = {"compose": ("data", "compose"), "reshape plan": ("data", "reshape", "plan")}
@@ -30,6 +30,7 @@ CARRY = {
 # The target cannot run without one of these: compose needs a time source.
 NEEDS = {"compose": ("date_parts", "timestamp_column")}
 OUTPUTS = ("output", "output_path", "record_output")
+ACTIONS = {"args", "argv", "supply", "edit"}
 
 
 class Unresolved(Exception):
@@ -155,9 +156,9 @@ def _run(ctx, argv, name, settings):
         raise Unresolved("source")
     option = _flag(_param(target, RUN_INPUT[name]))
     sources = [source] if isinstance(source, (str, Path)) else list(source)
-    if name == "compose" and any(temporal_handoff(item) for item in sources):
-        # A composed result's sources are in its receipt; recomposing the combined file would lose their boundaries.
-        raise Unresolved("composed source")
+    if any(_derived(item) for item in sources):
+        # A saved result keeps its sources, roles and units in its receipt; reading its data.csv as raw loses them.
+        raise Unresolved("derived source")
     # Declarations already made stay made, unless the answer itself sets them (a choice may set a time source).
     carried = {
         mapped: ctx.params[asked]
@@ -177,6 +178,12 @@ def _run(ctx, argv, name, settings):
         *(part for key, value in carried.items() for part in (_flag(_param(target, key)), str(value))),
         "--json",
     ]
+
+
+def _derived(path):
+    """Whether PATH is the data.csv of a saved result (compose, temporal run, reshape or merge)."""
+    source = Path(path).absolute()
+    return source.name == "data.csv" and result_option(result_manifest(source.parent)) is not None
 
 
 def _sets_any(name, settings):
@@ -203,14 +210,20 @@ def resolve(question, full, ctx, argv):
     command = ctx.command
     try:
         actions = {_key(item.get("value")): item.get("action") for item in full.get("choices", ())}
-        choices, settled = [], {}
+        choices, settled, unresolved = [], {}, False
         for item in question.get("choices", ()):
             shown = {key: item[key] for key in ("label", "evidence") if key in item}
             action = actions.get(_key(item.get("value"))) or {}
             settings = action.get("set", {})
             supply = action.get("supply")
             if "run" in action:
-                target, base = _run(ctx, argv, action["run"], {**settings, **({supply: None} if supply else {})})
+                try:
+                    target, base = _run(ctx, argv, action["run"], {**settings, **({supply: None} if supply else {})})
+                except Unresolved:
+                    # No action: the user acts outside this invocation, for example from the original sources.
+                    choices.append(core.choice(item["value"], **shown))
+                    unresolved = True
+                    continue
                 extra = {"supply": _supply(target, supply, action["value_type"])} if supply else {}
                 choices.append(core.choice(item["value"], argv=_with(base, _args(target, settings)), **shown, **extra))
             elif settings:
@@ -223,6 +236,8 @@ def resolve(question, full, ctx, argv):
                 settled[supply] = None
             else:
                 choices.append(core.choice(item["value"], **shown))
+        if unresolved and not any(ACTIONS & choice.keys() for choice in choices):
+            return question
         spec = full.get("answer") or {}
         if choices:
             answer = core.answer("choose", _without(_invocation(command, argv), command, settled))

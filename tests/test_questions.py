@@ -346,6 +346,45 @@ def test_recomposing_the_sources_of_a_composed_result_is_user_guided(tmp_path, m
         assert "answer" not in asked and all("argv" not in item for item in asked["choices"]), argv
 
 
+def test_a_choice_that_cannot_run_leaves_the_others_their_commands(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    sources = []
+    for part, branch in enumerate(("Oak", "Elm")):
+        sources += ["--input", tmp_path / f"branch-{part}.csv"]
+        sources[-1].write_text("clock,branch,units\n" + "".join(
+            f"2024-01-02T{6 * part + h:02}:00Z,{branch},{h}\n" for h in range(6)
+        ))  # fmt: skip
+    _, composed = invoke(tmp_path, "data", "compose", *sources, "--timestamp-column", "clock", "--output", "out")
+    data = Path(composed["data"]["result"]) / "data.csv"
+    _, response = invoke(tmp_path, "data", "inspect", data, "--timestamp", "clock")
+    asked = next(item for item in response["questions"] if item["reason"] == "ENTITY_AMBIGUOUS")
+    choices = {item["value"]: item for item in asked["choices"]}
+    assert choices["branch"]["args"] == ["--sample-id", "branch"]
+    assert not {"args", "argv", "supply", "edit"} & choices["segments"].keys()  # recomposing needs the sources
+    code, response = run(tmp_path, asked["answer"]["argv"], *choices["branch"]["args"])
+    assert code == 0 and response["status"] == "ok" and response["questions"] == []
+
+
+def test_a_compose_answer_never_starts_from_a_reshaped_result(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    source = tmp_path / "long.csv"
+    source.write_text("id,time,metric,value\n" + "".join(
+        f"a,2024-02-01T{h:02}:00:00Z,{name},{'-999' if name == 'x' and h % 8 == 0 else h}\n"
+        for h in range(24) for name in "xy"
+    ))  # fmt: skip
+    _, planned = invoke(tmp_path, "data", "reshape", "plan", "--input", source, "--output", "reshape-plan",
+                        "--sample-id", "id", "--timestamp", "time", "--variable", "metric", "--value", "value",
+                        "--feature", "x", "--feature", "y")  # fmt: skip
+    _, done = invoke(tmp_path, "data", "reshape", "run", "--input", source, "--plan", planned["data"]["plan"],
+                     "--output", "wide")  # fmt: skip
+    assert done["status"] == "ok", done
+    _, response = invoke(tmp_path, "data", "inspect", tmp_path / "wide" / "data.csv", "--timestamp", "time",
+                         "--sample-id", "id")  # fmt: skip
+    asked = next(item for item in response["questions"] if item["reason"] == "VALUE_READING_UNDECLARED")
+    # Composing the reshaped file as if it were raw would drop its parent and confirmed units.
+    assert "answer" not in asked and all("argv" not in item for item in asked["choices"])
+
+
 def test_a_compose_answer_without_a_time_source_is_user_guided(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     path = tmp_path / "values.csv"
