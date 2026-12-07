@@ -11,7 +11,7 @@ from tempfile import mkdtemp
 
 import click
 
-from ..refusals import shown
+from ..refusals import classified, shown
 from .agent_contract import publish
 from .json_output import cli_diagnostics
 
@@ -39,6 +39,8 @@ def _get_client(*, require_session=False):
     try:
         client = TimeSeriesAI()
     except (OSError, ValueError, RuntimeError) as error:
+        if isinstance(error, OSError):
+            raise classified(click.ClickException(str(error)), "ENVIRONMENT") from error
         raise click.ClickException(str(error)) from error
     client.chat_session_id = session_id
     ctx.call_on_close(client.http_session.close)

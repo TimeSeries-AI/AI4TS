@@ -338,3 +338,47 @@ def test_derived_result_content_refusal(tmp_path, monkeypatch, fault):
             }.get(fault, ("DECLARATION_INVALID", "recover"))
             assert_produced(json.loads(result.stdout), REGISTRY, reason, variant)
     assert not (tmp_path / "plan").exists()
+
+
+@pytest.mark.parametrize(
+    "fault", ["broken_config", "bad_account_url", "missing_key", "io_failure", "missing_dependency"]
+)
+def test_environment_fallback_is_not_input(tmp_path, monkeypatch, fault):
+    import ai4ts.file_conversion as conversion
+    from ai4ts import home_config
+    from ai4ts.cli import config_cmd
+
+    args = ["config", "show"]
+    home = home_config.timeseries_home()
+    home.mkdir(parents=True, exist_ok=True)
+    if fault == "broken_config":
+        (home / "config.toml").write_text("[broken")
+    elif fault == "bad_account_url":
+        monkeypatch.setenv("TIMESERIESAI_ACCOUNT_BASE_URL", "invalid")
+    elif fault == "missing_key":
+        monkeypatch.delenv("TIMESERIESAI_API_KEY", raising=False)
+        source = tmp_path / "input.csv"
+        source.write_text("x\n1\n")
+        args = ["service", "learn", str(source)]
+    elif fault == "io_failure":
+
+        def denied():
+            raise PermissionError(13, "Permission denied")
+
+        monkeypatch.setattr(config_cmd, "get_api_key", denied)
+    else:
+        source = tmp_path / "input.csv"
+        source.write_text("x\n1\n")
+
+        def unavailable(*args, **kwargs):
+            raise ImportError("synthetic missing dependency")
+
+        monkeypatch.setattr(conversion, "convert_file", unavailable)
+        args = ["data", "convert", str(source), "--output", str(tmp_path / "out.npy")]
+    for mode in ([], ["--json"]):
+        result = CliRunner().invoke(cli, [*args, *mode])
+        assert result.exit_code == 1, (result.output, result.exception)
+        if mode:
+            entry = json.loads(result.stdout)["diagnostics"][0]
+            assert entry["category"] == "ENVIRONMENT", entry
+            assert "reason" not in entry

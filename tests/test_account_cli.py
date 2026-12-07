@@ -251,8 +251,11 @@ def test_whoami_json_bad_token(account_api):
     assert result.exit_code == 1 and not result.stderr
     record = loads(result.stdout)
     assert record["schema"] == "tsa-cli/1" and record["status"] == "error"
+    assert record["diagnostics"][0]["category"] == "ENVIRONMENT"
     assert "ai4ts-cli login" in record["diagnostics"][0]["message"] and "bad-token" not in result.output
     assert seen == [("GET", "/v1/me", None, "Bearer bad-token")]
+    human = run("whoami")
+    assert human.exit_code == 1 and "ai4ts-cli login" in human.output and "bad-token" not in human.output
 
 
 @pytest.mark.parametrize(
@@ -266,3 +269,7 @@ def test_network_errors_are_actionable_and_redacted(monkeypatch, error_type, rea
     result = run("login", "--no-browser")
     assert result.exit_code == 1 and reason in result.output and "ai4ts-cli login" in result.output
     assert "do-not-echo" not in result.output and "Traceback" not in result.output
+    machine = run("login", "--no-browser", "--json")
+    assert machine.exit_code == 1
+    assert loads(machine.stdout)["diagnostics"][0]["category"] == "ENVIRONMENT"
+    assert "do-not-echo" not in machine.output

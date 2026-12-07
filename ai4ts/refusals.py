@@ -20,6 +20,12 @@ def refusal(error, reason, *, variant=None, details=None, message=None):
     )
 
 
+def classified(error, category):
+    """State the category of a refusal outside the reason coverage set."""
+    error.category = category
+    return error
+
+
 def stated(error, fix, *, requires_approval=True, category=None):
     """ERROR with its fix; approval is required until the fix is reviewed for its reason (round 7b).
 

@@ -14,7 +14,7 @@ from shlex import quote
 
 import click
 
-from ..refusals import refusal, shown, stated
+from ..refusals import classified, refusal, shown, stated
 from .agent_contract import publish
 from .derived_input import resolve_temporal_handoff
 from .json_output import JsonCommand, cli_diagnostics, emit_json_result, json_option, record_option, summary_requested
@@ -222,8 +222,11 @@ def convert(file, output, fmt, mode, key, context_len, scaler, missing_value_str
             missing_value_strategy=missing_value_strategy,
         )
     except ImportError as error:
-        raise click.ClickException(
-            f"Conversion dependencies unavailable: {error}. Use the AI4TS environment with NumPy and pandas."
+        raise classified(
+            click.ClickException(
+                f"Conversion dependencies unavailable: {error}. Use the AI4TS environment with NumPy and pandas."
+            ),
+            "ENVIRONMENT",
         ) from error
     except Exception as error:
         raise click.ClickException(f"Conversion failed: {shown(error)}") from error
