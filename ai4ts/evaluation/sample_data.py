@@ -42,7 +42,10 @@ def _source(source):
     source = Path(source)
     metadata = read_json(source)
     if not isinstance(metadata, dict) or not isinstance(metadata.get("values"), str):
-        raise TypeError("An input JSON manifest must specify a values NPY file.")
+        error = TypeError("An input JSON manifest must specify a values NPY file.")
+        error.category = "INPUT"
+        error.origin = "ai4ts-cli"
+        raise error
     values = (source.parent / metadata["values"]).resolve()
     return metadata, values
 

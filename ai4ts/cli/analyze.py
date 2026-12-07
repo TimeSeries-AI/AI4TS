@@ -86,7 +86,7 @@ def plan(**args):
             try:
                 start, stop = map(int, args["rows"].split(":"))
             except ValueError as error:
-                raise ValueError("Use --rows START:STOP with integer offsets and an exclusive stop.") from error
+                raise click.UsageError("Use --rows START:STOP with integer offsets and an exclusive stop.") from error
             if not 0 <= start < stop or stop - start > 32768:
                 raise refusal(
                     click.UsageError("Explicit row range exceeds its bounded limit"),
@@ -100,7 +100,9 @@ def plan(**args):
             try:
                 period_range = [float(pd.Timedelta(p).total_seconds()) for p in period_range.split(",")]
             except (ValueError, OverflowError) as error:
-                raise ValueError("Use --period-range LOWER,UPPER with two confirmed physical durations.") from error
+                raise click.UsageError(
+                    "Use --period-range LOWER,UPPER with two confirmed physical durations."
+                ) from error
         units = read_json(args["units"]) if args["units"] else previous.get("feature_units")
         if units is None and prior and prior.get("feature_semantics"):
             state = prior["feature_semantics"]

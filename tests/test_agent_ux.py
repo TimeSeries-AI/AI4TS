@@ -427,8 +427,17 @@ def test_saved_time_selection_schema_precedes_conflicts(tmp_path, composition):
         "--time-selection",
         selection,
         *conflicts,
-        code=1,
+        code=2,
     )["error"]
+    human = CliRunner().invoke(
+        cli,
+        list(map(str, [*plan_args[:-1], "--output", tmp_path / "wrong", "--time-selection", selection, *conflicts])),
+    )
+    assert human.exit_code == 2 and "Remove --time-confirmation" in human.output
+    machine = CliRunner().invoke(
+        cli, list(map(str, [*plan_args, "--output", tmp_path / "wrong", "--time-selection", selection, *conflicts]))
+    )
+    assert json.loads(machine.stdout)["diagnostics"][0]["category"] == "USAGE"
     for option in ("--time-confirmation", "--timezone", "--frequency", "--origin", "--grid-mode"):
         assert option in error
     seen = run_json(*plan_args, "--output", tmp_path / "reused", "--time-selection", selection)
@@ -474,3 +483,19 @@ def test_other_plan_commands_take_the_result_as_input(tmp_path):
         assert plan["reshape_result"]["derived_sha256"] == file_sha256(root / "data.csv")
         reply = run_json(*command, "--result", root, "--input", source, "--output", out, code=2)
         assert "--input" in reply["error"] and "--result" in reply["error"]
+
+
+@pytest.mark.parametrize(
+    ("flag", "value", "message"),
+    [("--rows", "oops", "Use --rows START:STOP"), ("--period-range", "oops", "Use --period-range LOWER,UPPER")],
+)
+def test_analysis_malformed_explicit_option_is_usage(tmp_path, composition, flag, value, message):
+    args = list(
+        map(str, ["analyze", "plan", "--input", composition / "data.csv", "--output", tmp_path / "plan", flag, value])
+    )
+    for mode in ([], ["--json"]):
+        reply = CliRunner().invoke(cli, [*args, *mode])
+        assert reply.exit_code == 2, reply.output
+        assert message in reply.output
+        if mode:
+            assert json.loads(reply.stdout)["diagnostics"][0]["category"] == "USAGE"

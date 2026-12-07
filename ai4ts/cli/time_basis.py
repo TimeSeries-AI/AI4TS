@@ -62,7 +62,7 @@ def selection_from_options(
         }
         conflicts = [option for option, value in options.items() if value is not None]
         if conflicts:
-            raise ValueError(
+            raise click.UsageError(
                 f"Remove {', '.join(conflicts)} to reuse --time-selection. "
                 "To change the choice, drop --time-selection and supply --time-basis and --time-confirmation."
             )
