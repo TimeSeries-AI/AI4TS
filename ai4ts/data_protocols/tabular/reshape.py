@@ -198,6 +198,7 @@ def create_reshape_plan(
                 reason="VARIABLES_UNDECLARED",
                 why="The variables become the ordered features of every series.",
                 target="--feature",
+                details={"variable_column": roles["variable_col"]},
             )
         if (
             not isinstance(variables, list)

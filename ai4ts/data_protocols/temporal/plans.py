@@ -200,6 +200,7 @@ def create_temporal_plan(
                 reason="GRID_FREQUENCY_UNDECLARED",
                 why="The frequency decides the regular grid that every observation is placed on.",
                 target="--frequency",
+                details={"timestamp_column": roles["timestamp_col"]},
                 answer={"supply": "frequency", "value_type": "string"},
             )
         step = _duration(frequency) if mode != "normalize" else None
@@ -223,6 +224,7 @@ def create_temporal_plan(
                 reason="REDUCERS_UNDECLARED",
                 why="Each reducer decides how observations inside one grid step become one value.",
                 target="--reducers",
+                details={"features": roles["feature_cols"]},
             )
         if mode == "aggregate" and (
             not isinstance(reducers, dict)

@@ -457,7 +457,16 @@ def create_ingestion_plan(
                 details={"field": "sample_id"},
             )
         if task == "classification" and not roles["label_col"]:
-            raise ValueError("Classification requires a confirmed sample label")
+            require(
+                plan,
+                "ROLES_UNDECLARED",
+                "Classification requires a confirmed sample label",
+                "Each independent sample must have its actual target separate from measurement features.",
+                target="--label",
+                answer={"supply": "label", "value_type": "string"},
+            )
+            plan["sha256"] = content_sha256(plan)
+            return plan
         if task == "forecasting" and (
             roles["label_col"]
             or not targets

@@ -86,6 +86,7 @@ def _selection(csv_path, supplied, preview, arguments):
             reason="GRID_FREQUENCY_UNDECLARED",
             why="The frequency decides the regular grid that every observation is placed on.",
             target="--frequency",
+            details={"timestamp_column": preview["roles"]["timestamp_col"]},
             answer={"supply": "frequency", "value_type": "string"},
         )
     sampling = [{"regular_step_seconds": _duration(frequency) / 1e9 if frequency else None}]
@@ -306,6 +307,7 @@ def create_time_selection_plan(csv_path, supplied, legacy_arguments, *, _descrip
                 reason="GRID_FREQUENCY_UNDECLARED",
                 why="The frequency decides the regular grid that every observation is placed on.",
                 target="--frequency",
+                details={"timestamp_column": preview["roles"]["timestamp_col"]},
                 answer={"supply": "frequency", "value_type": "string"},
             )
         needs_normalize = preview["requires_normalization"]

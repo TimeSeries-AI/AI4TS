@@ -145,6 +145,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "candidates_total": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },
@@ -173,6 +177,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "candidates_total": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },
@@ -198,6 +206,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "columns_total": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },
@@ -314,6 +326,10 @@
               "string",
               "null"
             ]
+          },
+          "layouts_total": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },
@@ -364,6 +380,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "candidates_total": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },

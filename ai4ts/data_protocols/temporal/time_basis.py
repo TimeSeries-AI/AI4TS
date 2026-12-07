@@ -255,6 +255,7 @@ def preview_time_basis(
                 reason="GRID_FREQUENCY_UNDECLARED",
                 why="The frequency decides the regular grid that every observation is placed on.",
                 target="--frequency",
+                details={"timestamp_column": roles["timestamp_col"]},
                 answer={"supply": "frequency", "value_type": "string"},
             )
         if file_sha256(csv_path) != facts["sha256"]:

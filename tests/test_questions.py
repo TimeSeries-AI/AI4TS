@@ -178,6 +178,7 @@ def test_consuming_a_plan_that_is_not_ready_is_refused_with_its_open_entries(tmp
     assert refusal["details"]["status"] == "needs_clarification" and refusal["details"]["open_total"] == 1
     assert refusal["details"]["open"][0] == {
         "form": "question", "origin": "ai4ts-cli", "reason": "GRID_FREQUENCY_UNDECLARED", "target": "--frequency",
+        "details": {"timestamp_column": "timestamp"},
     }  # fmt: skip
     assert refusal["requires_approval"] is True and "texts" not in refusal["details"]
 

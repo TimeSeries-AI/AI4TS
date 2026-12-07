@@ -112,6 +112,13 @@ def _create(
                 reason="JOIN_UNDECLARED",
                 why="The join decides whether timestamps missing from the primary source are kept.",
                 target="--join",
+                details={
+                    "sources": [
+                        item["source_id"]
+                        for item in sources
+                        if isinstance(item, dict) and isinstance(item.get("source_id"), str)
+                    ]
+                },
                 choices=[entries.option(join, set={"join": join}) for join in ("left", "outer")],
             )
         if join not in ("left", "outer") or type(single_series) is not bool:
