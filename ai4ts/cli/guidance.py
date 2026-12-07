@@ -45,7 +45,9 @@ def presentation(result, params, *, summary=False):
     entries = [item for item in result.get("diagnostics") or () if item.get("severity", "error") == "error"]
     if result.get("errors") and len(entries) == len(result["errors"]):
         shown["errors"] = [
-            f"{text.rstrip('. ')}. {item['fix']}" if item.get("fix") and item["fix"] not in text else text
+            f"{text.rstrip('. ')}. {item['fix']}"
+            if item.get("fix") and item["fix"] not in text and item.get("reason") != "RESOURCE_LIMIT_EXCEEDED"
+            else text
             for text, item in zip(result["errors"], entries, strict=True)
         ]
     if result.get("partial_evidence") and result.get("error"):

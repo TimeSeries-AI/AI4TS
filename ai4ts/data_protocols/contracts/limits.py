@@ -6,6 +6,8 @@
 from pathlib import Path
 from shlex import quote
 
+from ai4ts.refusals import refusal
+
 MIB = 1024**2
 
 
@@ -91,15 +93,21 @@ class LimitExceeded(ValueError):
         self.details = details
 
 
-def enforce_limit(measured, limit, subject, unit, remedy, *, budget, search=None):
+def enforce_limit(measured, limit, subject, unit, remedy, *, budget, search=None, bound=False):
     """Report the same measurement and its limit wherever a budget is enforced.
 
     ``budget`` names the budget for machines; ``search`` adds the forecast-window stride search.
     """
     if measured > limit:
         details = {"limit": budget, "measured": int(measured), "maximum": int(limit), "unit": unit, **(search or {})}
-        raise LimitExceeded(
-            f"{subject}: {unit.rstrip('s')} limit exceeded, measured {measured} {unit}, limit {limit} {unit}. {remedy}.",
-            fix=f"{remedy}.",
+        variant = (
+            "artifact_limit" if bound else "stride_found" if details.get("stride_search") == "found" else "scope_limit"
+        )
+        condition = f"{subject}: {unit.rstrip('s')} limit exceeded, measured {measured} {unit}, limit {limit} {unit}."
+        raise refusal(
+            LimitExceeded(f"{condition} {remedy}.", fix=f"{remedy}.", details=details),
+            "RESOURCE_LIMIT_EXCEEDED",
+            variant=variant,
             details=details,
+            message=condition,
         )

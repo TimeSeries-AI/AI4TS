@@ -31,7 +31,13 @@ def _read(root, name):
     if not path.is_file() or not path.resolve().is_relative_to(root.resolve()):
         raise ValueError("Missing or unsafe artifact")
     enforce_limit(
-        path.stat().st_size, MAX_ARTIFACT_BYTES, f"Artifact {name}", "bytes", REDUCE_TRANSFORM, budget="artifact_bytes"
+        path.stat().st_size,
+        MAX_ARTIFACT_BYTES,
+        f"Artifact {name}",
+        "bytes",
+        REDUCE_TRANSFORM,
+        budget="artifact_bytes",
+        bound=True,
     )
     return path
 

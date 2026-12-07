@@ -76,7 +76,13 @@ def _verify_data(root):
     inherited = {name: [] for name in ("train", "val", "test")}
     with _read(root, "lineage.jsonl").open(encoding="utf-8") as stream:
         for number, line in enumerate(stream):
-            _require(number < len(data), "Too many lineage rows")
+            if number >= len(data):
+                raise refusal(
+                    ValueError("Too many lineage rows"),
+                    "RESOURCE_LIMIT_EXCEEDED",
+                    variant="artifact_limit",
+                    details={"limit": "lineage_rows", "measured": number + 1, "maximum": len(data), "unit": "rows"},
+                )
             item = json.loads(line)
             entity = item["entity"]
             _require(entity in group_by_entity, "Unknown lineage entity")

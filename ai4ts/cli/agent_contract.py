@@ -212,6 +212,10 @@ def _settle(response):
     owned = (
         "fix_commands" in primary
         or bool({"fingerprints_bindings", "splits_leakage", "dependence"}.intersection(entry.get("groups", ())))
+        or (
+            primary.get("reason") == "RESOURCE_LIMIT_EXCEEDED"
+            and primary.get("details", {}).get("stride_search") == "found"
+        )
         or primary.get("details", {}).get("limit") == "post_training_forecast_steps"
     )
     if primary["category"] != "INTERNAL" and not owned and primary["origin"] == TOOL:

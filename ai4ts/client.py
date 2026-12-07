@@ -22,7 +22,7 @@ from .home_config import (
     parse_web_url,
     set_account_token,
 )
-from .refusals import stated
+from .refusals import refusal, stated
 from .utils import (
     check_file_size,
     determine_api_key,
@@ -238,9 +238,14 @@ class TimeSeriesAI:
 
         # A resumed session may not carry a local copy of the service's upload limit.
         if self.max_file_size_in_mb is not None and not check_file_size(data, self.max_file_size_in_mb):
-            raise stated(
+            raise refusal(
                 ValueError(f"File exceeds the maximum size limit of {self.max_file_size_in_mb} MB"),
-                "Check FILE's size and supply an upload under the reported limit without changing evaluation partitions.",
+                "UPLOAD_LIMIT_EXCEEDED",
+                variant="choice",
+                details={
+                    "measured_bytes": os.path.getsize(data),
+                    "maximum_bytes": int(self.max_file_size_in_mb * 1024 * 1024),
+                },
             )
         with open(data, "rb") as stream:
             return self._post(route, headers=headers, files={"file": (os.path.basename(data), stream, "text/csv")})

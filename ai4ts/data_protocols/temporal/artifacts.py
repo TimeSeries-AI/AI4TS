@@ -17,7 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
-from ...refusals import refusal, stated
+from ...refusals import refusal
 from ..contracts.entries import PlanNotReady, entry
 from ..metadata.feature_semantics import prepare_feature_semantics
 from ..metadata.semantic_identity import producer_provenance
@@ -266,15 +266,28 @@ def _work(request):
         _IN_WORKER = previous
 
 
+def valid_timeout(timeout, operation):
+    """Use the same resource predicate at invocation and library boundaries."""
+    maximum = 60 if operation == "run" else 30
+    return math.isfinite(timeout) and 0 < timeout <= maximum
+
+
 def supervise(operation, source, plan, output, timeout, *, kind="temporal"):
     """Run one owned worker; read-only verification creates no result files."""
     maximum = 60 if operation == "run" else 30
     if kind not in ("temporal", "reshape", "merge"):
         raise ValueError("Unsupported preparation worker")
-    if not math.isfinite(timeout) or not 0 < timeout <= maximum:
-        raise stated(
+    if not valid_timeout(timeout, operation):
+        details = {"parameter": "timeout", "minimum": 0, "maximum": maximum}
+        if math.isfinite(timeout):
+            details["actual"] = float(timeout)
+        else:
+            details["actual_type"] = "nonfinite"
+        raise refusal(
             ValueError(f"Budget must be in (0,{maximum}] seconds"),
-            "Set --seconds to a positive value no greater than the stated maximum.",
+            "RESOURCE_PARAMETER_INVALID",
+            variant="recover",
+            details=details,
         )
     root = None
     if operation == "run":

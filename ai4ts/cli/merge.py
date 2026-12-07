@@ -74,6 +74,9 @@ def plan(sources, join, primary, entity_meaning, single_series, preserve_split, 
 @click.option("--seconds", default=60.0, type=float, show_default=True)
 def run(plan_path, output, seconds):
     def action():
+        from .resource_options import validate_worker_seconds
+
+        validate_worker_seconds(seconds, "run")
         from ai4ts.data_protocols.tabular.merge import run_merge
         from ai4ts.data_protocols.temporal.sources import declaration
 

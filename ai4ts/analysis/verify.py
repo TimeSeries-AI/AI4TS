@@ -47,11 +47,27 @@ def _safe_file(root, relative, limit=32 * 1024 * 1024):
     return result
 
 
+def _resource_bound(measured, maximum, limit, unit, message):
+    if measured > maximum:
+        raise refusal(
+            ValueError(message),
+            "RESOURCE_LIMIT_EXCEEDED",
+            variant="artifact_limit",
+            details={"limit": limit, "measured": measured, "maximum": maximum, "unit": unit},
+        )
+
+
 def _numeric_archive(path):
     with zipfile.ZipFile(path) as archive:
         entries = archive.infolist()
-        _require(
-            len(entries) <= 512 and sum(e.file_size for e in entries) <= 32 * 1024 * 1024,
+        _resource_bound(
+            len(entries), 512, "numeric_archive_members", "members", "Numeric archive exceeds its uncompressed budget"
+        )
+        _resource_bound(
+            sum(e.file_size for e in entries),
+            32 * 1024 * 1024,
+            "numeric_archive_bytes",
+            "bytes",
             "Numeric archive exceeds its uncompressed budget",
         )
         _require(len({e.filename for e in entries}) == len(entries), "Duplicate numeric archive members")
@@ -296,7 +312,14 @@ def verify_analysis(bundle):
         "Unsupported or incomplete analysis",
     )
     files = complete["files"]
-    _require(isinstance(files, dict) and len(files) <= 256, "File manifest exceeds bounds")
+    if not isinstance(files, dict):
+        raise refusal(
+            ValueError("File manifest exceeds bounds"),
+            "ANALYSIS_RECORD_INVALID",
+            variant="restore",
+            details={"field": "files", "check": "type", "path": "complete.json"},
+        )
+    _resource_bound(len(files), 256, "analysis_manifest_files", "files", "File manifest exceeds bounds")
     _require(
         {"analysis.json", "plan.json", "results.json", "source.csv", "arrays.npz", "calls.jsonl", "report.md"}.issubset(
             files
@@ -329,7 +352,14 @@ def verify_analysis(bundle):
     source, _, _ = read_analysis_source(root / "source.csv", plan["roles"])
     arrays = _numeric_archive(_safe_file(root, "arrays.npz"))
     records = result["records"]
-    _require(isinstance(records, list) and len(records) <= 64, "Result count exceeds bounds")
+    if not isinstance(records, list):
+        raise refusal(
+            ValueError("Result count exceeds bounds"),
+            "ANALYSIS_RECORD_INVALID",
+            variant="restore",
+            details={"field": "records", "check": "type", "path": "results.json"},
+        )
+    _resource_bound(len(records), 64, "analysis_result_records", "records", "Result count exceeds bounds")
     units = (plan["feature_semantics"] or {}).get("units", {})
     diagnostic = plan["request"]["kind"] == "diagnostics"
     methods = (
@@ -398,9 +428,18 @@ def verify_analysis(bundle):
         name: sum(i["operation"] == name for i in ledger)
         for name in ("statistical_estimation", "baseline_prepare", "baseline_predict")
     }
-    _require(
-        counts["baseline_prepare"] <= plan["budget"]["baseline_prepare"]
-        and counts["baseline_predict"] <= plan["budget"]["baseline_predict"],
+    _resource_bound(
+        counts["baseline_prepare"],
+        plan["budget"]["baseline_prepare"],
+        "baseline_prepare_calls",
+        "calls",
+        "Baseline call budget exceeded",
+    )
+    _resource_bound(
+        counts["baseline_predict"],
+        plan["budget"]["baseline_predict"],
+        "baseline_predict_calls",
+        "calls",
         "Baseline call budget exceeded",
     )
     if diagnostic:

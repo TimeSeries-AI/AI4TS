@@ -92,6 +92,7 @@ def _parent_rows(items):
                     "references",
                     REDUCE_TRANSFORM,
                     budget="contribution_references",
+                    bound=True,
                 )
         if len(values) != len(item["frame"]):
             raise ValueError("Parent lineage shape differs")
@@ -288,7 +289,13 @@ def _verify(root):
     keys = sorted(keys, key=lambda key: (order[key[0]], key[1]))
     data_path = _read(root, "data.csv")
     enforce_limit(
-        data_path.stat().st_size, LIMITS["output_bytes"], "Merged CSV", "bytes", REDUCE_TRANSFORM, budget="output_bytes"
+        data_path.stat().st_size,
+        LIMITS["output_bytes"],
+        "Merged CSV",
+        "bytes",
+        REDUCE_TRANSFORM,
+        budget="output_bytes",
+        bound=True,
     )
     data = pd.read_csv(data_path, dtype=str, keep_default_na=False)
     _require(list(data.columns) == plan["columns"] and len(data) == len(keys), "Merged shape/order differs")

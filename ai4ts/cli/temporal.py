@@ -229,6 +229,9 @@ def plan(**args):
 @click.option("--seconds", default=60.0, type=float, show_default=True)
 def run(input_path, plan_path, output, seconds):
     def action():
+        from .resource_options import validate_worker_seconds
+
+        validate_worker_seconds(seconds, "run")
         from ai4ts.data_protocols.temporal.results import run_temporal_preprocessing
         from ai4ts.data_protocols.temporal.sources import declaration
 

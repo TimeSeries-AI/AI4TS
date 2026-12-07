@@ -287,11 +287,27 @@ def create_analysis_plan(
         )
         subset = source.loc[selected]
         groups = analysis_groups(subset, roles)
-        if len(groups) * len(roles["feature_cols"]) > 8 or any(len(g) > 4096 for _, g in groups):
-            raise stated(
+        series_count = len(groups) * len(roles["feature_cols"])
+        if series_count > 8:
+            raise refusal(
                 ValueError("Analysis exceeds 8 series or 4096 rows per entity; explicitly reduce scope"),
-                "Use --features to select at most 8 entity-feature series. For diagnostics, use --rows START:STOP or the authorized --scope to select at most 4096 rows per entity.",
+                "RESOURCE_LIMIT_EXCEEDED",
+                variant="scope_limit",
+                details={"limit": "analysis_series", "measured": series_count, "maximum": 8, "unit": "series"},
             )
+        for _, group in groups:
+            if len(group) > 4096:
+                raise refusal(
+                    ValueError("Analysis exceeds 8 series or 4096 rows per entity; explicitly reduce scope"),
+                    "RESOURCE_LIMIT_EXCEEDED",
+                    variant="scope_limit",
+                    details={
+                        "limit": "analysis_rows_per_entity",
+                        "measured": len(group),
+                        "maximum": 4096,
+                        "unit": "rows",
+                    },
+                )
         plan.update(
             selected_rows=selected,
             feature_semantics=units,

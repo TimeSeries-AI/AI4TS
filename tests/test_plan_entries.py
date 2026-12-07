@@ -34,7 +34,8 @@ def test_a_window_budget_stores_its_stride_search(tmp_path, monkeypatch):
     plan = forecast_plan(tmp_path)
     assert plan["status"] == "blocked"
     (entry,) = plan["diagnostics"]
-    assert plan["errors"] == [entry["message"]]
+    assert plan["errors"][0].startswith(entry["message"])
+    assert "Use --window-stride" in plan["errors"][0] and "Use --window-stride" not in entry["message"]
     assert (entry["origin"], entry["category"], entry["reason"]) == ("ai4ts-cli", "INPUT", "RESOURCE_LIMIT_EXCEEDED")
     details = entry["details"]
     assert details["limit"] == "forecast_window_cells" and details["unit"] == "cells"

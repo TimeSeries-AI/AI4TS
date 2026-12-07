@@ -434,7 +434,9 @@ def _response(result, root):
 
 def verify_composition(root, data, saved):
     """Recompute the timestamp and row map against the original CSV files."""
-    enforce_limit(data.stat().st_size, MAX_CSV_BYTES, "Composed CSV", "bytes", REDUCE_SOURCE, budget="csv_bytes")
+    enforce_limit(
+        data.stat().st_size, MAX_CSV_BYTES, "Composed CSV", "bytes", REDUCE_SOURCE, budget="csv_bytes", bound=True
+    )
     digest = file_sha256(data)
     if digest != saved["derived_sha256"]:
         raise refusal(

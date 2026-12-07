@@ -62,6 +62,9 @@ def _verify_result(result, seconds):
     }.get(result_option(result_manifest(Path(result).absolute())))
     if verify is None:
         raise click.UsageError(f"{result} has no result.json from data compose, temporal run, reshape or merge.")
+    from .resource_options import validate_worker_seconds
+
+    validate_worker_seconds(seconds, "inspect")
     return verify(result, timeout=seconds)
 
 

@@ -90,6 +90,9 @@ def render_legacy(result, human, command):
             lines.append(f"  {key}: {' '.join(str(item).splitlines())[:500]}")
         if len(items) > 4:
             lines.append(f"  {key}: … ({len(items) - 4} more)")
+    for diagnostic in result.get("diagnostics", ()):
+        if diagnostic.get("reason") == "RESOURCE_LIMIT_EXCEEDED" and diagnostic.get("fix"):
+            lines.append(f"  fix: {diagnostic['fix']}")
     if not steps and command[-1:] in (["inspect"], ["capabilities"], ["time-basis"]):
         lines.append("Use --json for details.")
     return "\n".join(lines)

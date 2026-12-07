@@ -95,4 +95,4 @@ def test_temporal_parse_errors_and_budget_are_one_json(tmp_path):
     source.write_text("time,x\n2024-01-01T00:00:00Z,1\n")
     compose_sources([source], output=tmp_path / "composed", timestamp_column="time")
     result = runner.invoke(cli, ["data", "inspect", "--result", str(tmp_path / "composed"), "--seconds", "31"])
-    assert result.exit_code == 1 and "Budget" in json.loads(result.stdout)["error"]
+    assert result.exit_code == 2 and "Budget" in json.loads(result.stdout)["error"]

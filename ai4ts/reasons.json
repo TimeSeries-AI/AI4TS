@@ -58,7 +58,17 @@
               "output_rows",
               "source_cells",
               "window_cells",
-              "post_training_forecast_steps"
+              "post_training_forecast_steps",
+              "sen_slope_points",
+              "analysis_series",
+              "analysis_rows_per_entity",
+              "numeric_archive_members",
+              "numeric_archive_bytes",
+              "analysis_manifest_files",
+              "analysis_result_records",
+              "baseline_prepare_calls",
+              "baseline_predict_calls",
+              "lineage_rows"
             ]
           },
           "measured": {
@@ -76,7 +86,13 @@
               "results",
               "rows",
               "sources",
-              "steps"
+              "steps",
+              "series",
+              "members",
+              "files",
+              "records",
+              "calls",
+              "points"
             ]
           },
           "stride_search": {
@@ -103,12 +119,12 @@
         "stride_found": {
           "when": "recorded bounded automatic stride search found a fit",
           "requires_approval": false,
-          "fix": "rerun the same unconfirmed draft using emitted min_stride."
+          "fix": "Rerun the same unconfirmed draft using --window-stride {min_stride}."
         },
         "scope_limit": {
           "when": "no such fit and source/compute scope exceeds its bound",
           "requires_approval": true,
-          "fix": "Ask the user to approve a change of scope or method. For post_training_forecast_steps, choose a split or evaluation window of at most 128 post-training steps via ai4ts-cli data plan, or another forecasting workflow without this cap."
+          "fix": "Ask approval to change scope or method within the stated bound. For post_training_forecast_steps, choose at most 128 post-training steps via ai4ts-cli data plan or another forecasting workflow without this cap."
         },
         "artifact_limit": {
           "when": "bound artifact exceeds its limit",
@@ -1430,14 +1446,21 @@
           },
           "actual": {
             "type": [
-              "integer",
+              "number",
               "string"
             ]
           },
           "minimum": {
             "type": "integer"
+          },
+          "maximum": {
+            "type": "number"
           }
-        }
+        },
+        "required": [
+          "option",
+          "actual"
+        ]
       },
       "since": "unreleased",
       "retired": false,
@@ -2421,6 +2444,222 @@
         }
       },
       "protects": "Resampling and splitting preserve dependent observations together."
+    },
+    "STATISTICAL_PARAMETER_INVALID": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "A declared statistical test parameter has the wrong type or lies outside its supported range, independent of the data.",
+      "protects": "A statistical test runs with the parameters the plan declared, and never with a coerced value.",
+      "groups": [
+        "resource_bounds"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "parameter": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "check": {
+            "type": "string",
+            "known": [
+              "type",
+              "range"
+            ]
+          },
+          "minimum": {
+            "type": "number"
+          },
+          "maximum": {
+            "type": "number"
+          },
+          "actual_type": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "actual": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "parameter",
+          "check"
+        ]
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/analysis/statistical_tests.py",
+      "fix_variants": {
+        "recover": {
+          "when": "condition at this site",
+          "requires_approval": true,
+          "fix": "Declare {parameter} as a value in its supported range in the statistical plan. Changing a confirmed plan needs the user's approval."
+        }
+      }
+    },
+    "STATISTICAL_SUPPORT_TOO_SHORT": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "The observations cannot support a declared statistical test parameter or minimum sample size.",
+      "protects": "Statistical conclusions use enough observations for the declared method.",
+      "groups": [
+        "resource_bounds"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "parameter": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "minimum": {
+            "type": "integer"
+          },
+          "available": {
+            "type": "integer"
+          },
+          "maximum": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "parameter",
+          "available"
+        ]
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/analysis/statistical_tests.py",
+      "fix_variants": {
+        "choice": {
+          "when": "condition at this site",
+          "requires_approval": true,
+          "fix": "Obtain approval for a smaller supported parameter or more observations; otherwise report the test unsupported."
+        }
+      }
+    },
+    "UPLOAD_LIMIT_EXCEEDED": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "The selected upload is larger than the service request limit.",
+      "protects": "The client does not submit an upload beyond its supported request size.",
+      "groups": [
+        "resource_bounds"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "measured_bytes": {
+            "type": "integer"
+          },
+          "maximum_bytes": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "measured_bytes",
+          "maximum_bytes"
+        ]
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/client.py",
+      "fix_variants": {
+        "choice": {
+          "when": "condition at this site",
+          "requires_approval": true,
+          "fix": "Ask before selecting a smaller approved upload or contacting the service again; no automatic upload or scope reduction."
+        }
+      }
+    },
+    "RESOURCE_PARAMETER_INVALID": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "An unbound library resource parameter is outside the supported resource range.",
+      "protects": "Local workers execute only within valid finite resource bounds.",
+      "groups": [
+        "resource_bounds"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "parameter": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "minimum": {
+            "type": "number"
+          },
+          "maximum": {
+            "type": "number"
+          },
+          "actual": {
+            "type": "number"
+          },
+          "actual_type": {
+            "type": "string",
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "parameter",
+          "minimum",
+          "maximum"
+        ]
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/data_protocols/temporal/artifacts.py",
+      "fix_variants": {
+        "recover": {
+          "when": "condition at this site",
+          "requires_approval": true,
+          "fix": "Supply a supported resource parameter for the existing operation; obtain approval before changing a confirmed budget."
+        }
+      }
+    },
+    "ANALYSIS_RECORD_INVALID": {
+      "form": "diagnostic",
+      "category": "STATE",
+      "definition": "A recorded analysis/verification field has an unsupported type, invalid value or unknown required schema/state.",
+      "protects": "Verification interprets only supported finite, well-formed producer records.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "check": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "check"
+        ]
+      },
+      "since": "unreleased",
+      "module": "ai4ts/analysis/verify.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "resource_bounds",
+        "verification_findings"
+      ],
+      "fix_variants": {
+        "restore": {
+          "when": "recorded condition",
+          "requires_approval": true,
+          "fix": "Restore a valid original record; if its version is unsupported, ask for a supported environment. Never normalize the old record."
+        }
+      },
+      "retired": false
     }
   }
 }
