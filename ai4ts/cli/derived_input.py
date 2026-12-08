@@ -31,7 +31,7 @@ def explicit_result_kind(root, problem, *, accepted=RESULTS):
         kind = result_option(read_result_manifest(root))
         if kind not in accepted:
             raise ValueError("Unsupported result kind for this command")
-    except (FileNotFoundError, ValueError) as error:
+    except ValueError as error:
         raise refusal(
             problem,
             "DECLARATION_INVALID",

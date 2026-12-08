@@ -67,7 +67,7 @@ def test_first_verifier_failure(tmp_path, kind, fault):
 
 
 @pytest.mark.parametrize("consumer", ["inspect", "plan"])
-@pytest.mark.parametrize("fault", ["malformed", "unsupported", "absent", "denied", "decode", "late_eio"])
+@pytest.mark.parametrize("fault", ["malformed", "unsupported", "absent", "denied", "decode", "late_eio", "late_enoent"])
 def test_named_result_manifest_refusal(tmp_path, monkeypatch, consumer, fault):
     from pathlib import Path
 
@@ -89,7 +89,7 @@ def test_named_result_manifest_refusal(tmp_path, monkeypatch, consumer, fault):
         if fault == "denied":
             raise PermissionError(errno.EACCES, "Permission denied", str(path))
         stream = original(path, *args, **kwargs)
-        if fault == "late_eio":
+        if fault in ("late_eio", "late_enoent"):
 
             class LateRead:
                 def __enter__(self):
@@ -102,7 +102,9 @@ def test_named_result_manifest_refusal(tmp_path, monkeypatch, consumer, fault):
                     if size == 1:
                         return stream.read(1)
                     assert stream.read(1)
-                    raise OSError(errno.EIO, "Injected full-read failure", str(path))
+                    raise OSError(
+                        errno.EIO if fault == "late_eio" else errno.ENOENT, "Injected full-read failure", str(path)
+                    )
 
             return LateRead()
         return stream
@@ -113,7 +115,7 @@ def test_named_result_manifest_refusal(tmp_path, monkeypatch, consumer, fault):
     with monkeypatch.context() as patch:
         patch.setattr(Path, "open", faulty_open)
         assert result_manifest(tmp_path) is None
-        if fault == "late_eio":
+        if fault in ("late_eio", "late_enoent"):
             with manifest.open("rb") as stream:
                 assert stream.read(1)
         for machine in (False, True):
@@ -124,7 +126,7 @@ def test_named_result_manifest_refusal(tmp_path, monkeypatch, consumer, fault):
             assert "has no result.json" not in result.output
             if machine:
                 reply = json.loads(result.stdout)
-                if fault in ("denied", "late_eio"):
+                if fault in ("denied", "late_eio", "late_enoent"):
                     assert_produced(
                         reply, REGISTRY, "FILE_INACCESSIBLE", "restore_access", details={"path": "result.json"}
                     )
