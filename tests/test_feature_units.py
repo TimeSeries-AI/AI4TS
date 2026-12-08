@@ -104,3 +104,53 @@ def test_semantic_pipeline_does_not_change_numbers_and_rejects_tampering(tmp_pat
     )
     with pytest.raises(ValueError, match="order"):
         validate_semantic_binding(test["feature_semantics"], state_sha256(test["feature_semantics"]), ["b", "a"])
+
+
+def test_plan_bound_roles_keep_the_confirmed_units_of_their_training_state(tmp_path):
+    """The forecast backtest path: train from the plan, then val and test from the training state, with units."""
+    import json
+
+    from click.testing import CliRunner
+
+    from ai4ts.cli import cli
+
+    hours = 120
+    rows = "".join(
+        f"{s},2024-01-{1 + h // 24:02}T{h % 24:02}:00:00Z,{h % 7},{h % 5}\n" for s in "ab" for h in range(hours)
+    )
+    (tmp_path / "source.csv").write_text("id,time,x,y\n" + rows)
+    (tmp_path / "units.json").write_text(json.dumps({"x": "kPa", "y": "degC"}))
+    roles = ["--sample-id", "id", "--timestamp", "time", "--features", "x,y"]
+    for args in (
+        ["data", "temporal", "plan", "--input", tmp_path / "source.csv", "--mode", "normalize", *roles,
+         "--units", tmp_path / "units.json", "--output", tmp_path / "tp"],
+        ["data", "temporal", "run", "--input", tmp_path / "source.csv", "--plan", tmp_path / "tp" / "plan.json",
+         "--output", tmp_path / "result"],
+        ["data", "plan", "--result", tmp_path / "result", "--task", "forecasting", "--sample_id", "id", "--timestamp",
+         "time", "--features", "x,y", "--target_features", "x", "--split_policy", "entity_chronological",
+         "--window_size", "4", "--n_pred_steps", "2", "--output", tmp_path / "fp"],
+    ):  # fmt: skip
+        reply = CliRunner().invoke(cli, [*map(str, args), "--json"])
+        assert reply.exit_code == 0, reply.output
+    plan = json.loads((tmp_path / "fp" / "plan.json").read_text())
+    assert plan["status"] == "ready" and plan["feature_semantics"]["units"] == {"x": "kPa", "y": "degC"}
+    data = tmp_path / "result" / "data.csv"
+
+    def prepare(role, state=None, **extra):
+        return prepare_for_pypots(
+            data, task="forecasting", set_type=role, preprocessing="standard-v1", ingestion_plan=plan,
+            task_state=state, scaler_state=state["scaler_state"] if state else None, **extra,
+        )  # fmt: skip
+
+    train = prepare("train")
+    for role in ("val", "test"):
+        prepared = prepare(role, train["task_state"])
+        assert prepared["feature_semantics"]["units"] == {"x": "kPa", "y": "degC"}
+
+    # Other units than the training state's are still refused, whatever their provenance.
+    other = copy.deepcopy(plan["feature_semantics"])
+    other["units"] = {"x": "Pa", "y": "degC"}
+    other["declaration"] = dict(other["declaration"], reference="other units")
+    with pytest.raises(ValueError, match="Task state/units mismatch") as caught:
+        prepare("val", train["task_state"], unit_state=other)
+    assert caught.value.details == {"field": "task_state", "check": "units"}

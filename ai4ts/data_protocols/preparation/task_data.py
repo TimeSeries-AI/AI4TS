@@ -54,6 +54,22 @@ from .task_state import _labels as _labels
 from .task_state import _training_hash as _training_hash
 from .task_state import validate_task_state as validate_task_state
 
+# Where a unit description was last bound, not what it describes.
+UNIT_PROVENANCE = ("source_sha256", "inherited_from_sha256")
+
+
+def same_units(supplied, saved):
+    """Whether two unit descriptions agree in units, features and evidence, wherever each was last bound.
+
+    Training binds the plan's description to its own input and records what it inherited from, so the plan's copy and
+    the training copy of the same units differ only in these provenance fields.
+    """
+    if supplied is None or saved is None:
+        return supplied is saved
+    return {k: v for k, v in supplied.items() if k not in UNIT_PROVENANCE} == {
+        k: v for k, v in saved.items() if k not in UNIT_PROVENANCE
+    }
+
 
 def prepare_task(
     csv_path,
@@ -121,7 +137,7 @@ def prepare_task(
             )
         scaler_state = task_state["scaler_state"]
         saved_units = task_state.get("feature_semantics")
-        if unit_state is not None and unit_state != saved_units:
+        if unit_state is not None and not same_units(unit_state, saved_units):
             raise refusal(
                 ValueError("Task state/units mismatch"),
                 "DECLARATION_INVALID",
