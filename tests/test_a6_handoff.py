@@ -325,7 +325,7 @@ def test_merge_sources_given_by_path(results, tmp_path, kind):
         assert_produced(reply, REGISTRY, "RESULT_INPUT_UNSUPPORTED", "merge_parent", details=details)
         return
     reply = run(*args, "--output", tmp_path / "plan")
-    assert "data.csv" in json.dumps(reply["data"].get("notices") or reply)
+    assert str(root) in json.dumps(reply["data"]["notices"])
     bound = saved_plan(tmp_path / "plan")["sources"][0]
     assert bound[PARENT[kind]]["path"] == str(root)
     assert bound["feature_semantics"]["units"] == UNITS
@@ -504,12 +504,89 @@ def test_benign_look_alikes_stay_raw_data(results, tmp_path):
     run("data", "validate", broken / "data.csv")
 
 
-def test_a_changed_result_of_any_kind_is_refused(results, tmp_path):
+CHANGED = ["data plan", "data time-basis", "analyze plan", "data temporal plan", "data profile", "data inspect"]
+
+
+@pytest.mark.parametrize("given", ["--input", "--result"])
+@pytest.mark.parametrize("command", CHANGED)
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_changed_result_is_refused_the_same_way_in_both_forms(results, tmp_path, kind, command, given):
     root = tmp_path / "copy"
-    shutil.copytree(results / "reshape", root)
+    shutil.copytree(results / kind, root)
     with (root / "data.csv").open("a") as stream:
-        stream.write("\n")
-    reply = run(
-        "data", "plan", "--input", root / "data.csv", "--task", "imputation", "--output", tmp_path / "p", code=1
-    )
+        stream.write("\n")  # a blank line: the file no longer parses as the recorded table
+    source = ("--input", root / "data.csv") if given == "--input" else ("--result", root)
+    if command == "data inspect" and given == "--input":
+        source = (root / "data.csv",)
+    roles = ("--sample-id", "id", "--timestamp", "time", "--features", "x,y")
+    args = {
+        "data plan": ("data", "plan", *source, "--task", "imputation", "--output", tmp_path / "p"),
+        "data time-basis": ("data", "time-basis", *source, *roles),
+        "analyze plan": ("analyze", "plan", *source, "--output", tmp_path / "a"),
+        "data temporal plan": (
+            "data",
+            "temporal",
+            "plan",
+            *source,
+            "--mode",
+            "normalize",
+            *roles,
+            "--output",
+            tmp_path / "t",
+        ),
+        "data profile": ("data", "profile", *source),
+        "data inspect": ("data", "inspect", *source),
+    }[command]
+    reply = run(*args, code=1)
     assert_produced(reply, REGISTRY, "ARTIFACT_DIGEST_MISMATCH", "recover", details={"path": "data.csv"})
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_inspecting_a_result_file_is_inspecting_the_result(results, kind):
+    root = results / kind
+    handed = run("data", "inspect", root / "data.csv")["data"]
+    explicit = run("data", "inspect", "--result", root)["data"]
+    assert any("Resolved --result" in notice for notice in handed.pop("notices"))
+    explicit.pop("notices", None)
+    for reply in (handed, explicit):
+        reply.pop("worker_seconds", None)  # elapsed time of the verification worker
+    assert handed == explicit
+    if kind in ("temporal", "reshape"):
+        assert "kPa" in json.dumps(handed)
+    # The same options apply: a zero verification time is refused in both forms.
+    for source in ((root / "data.csv",), ("--result", root)):
+        reply = run("data", "inspect", *source, "--seconds", "0", code=2)
+        assert reply["diagnostics"][0]["reason"] == "RESOURCE_OPTIONS_INVALID"
+
+
+def test_a_result_as_future_covariates_is_refused(results, tmp_path):
+    history = tmp_path / "history.csv"
+    history.write_text("id,time,x,y\n" + "".join(f"a,{h},{i},{i}\n" for i, h in enumerate(HOURS[:4])))
+    future = tmp_path / "future.csv"
+    future.write_text(f"id,time,y\na,{HOURS[4]},4\n")
+    run("data", "compose", "--input", future, "--timestamp-column", "time", "--sample-id", "id", "--timezone", "UTC",
+        "--output", tmp_path / "future-result")  # fmt: skip
+    out = tmp_path / "export"
+    reply = run("data", "export-tsfm", "--input", history, "--future", tmp_path / "future-result" / "data.csv",
+                "--sample-id", "id", "--timestamp", "time", "--features", "x,y", "--targets", "x",
+                "--n-pred-steps", "1", "--output", out, code=1)  # fmt: skip
+    details = {"path": str(tmp_path / "future-result"), "schema": schema(tmp_path / "future-result")}
+    assert_produced(reply, REGISTRY, "RESULT_INPUT_UNSUPPORTED", "original_source", details=details)
+    assert not out.exists()
+
+
+def test_a_recorded_original_source_and_a_link_stay_raw_data(results, tmp_path):
+    # Normalizing an already normalized table records an original source.csv with the bytes of data.csv.
+    raw = tmp_path / "raw.csv"
+    raw.write_bytes((results / "temporal" / "data.csv").read_bytes())
+    roles = ("--sample-id", "id", "--timestamp", "time", "--features", "x,y")
+    run("data", "temporal", "plan", "--input", raw, "--mode", "normalize", *roles, "--output", tmp_path / "plan")
+    root = tmp_path / "noop"
+    run("data", "temporal", "run", "--input", raw, "--plan", tmp_path / "plan" / "plan.json", "--output", root)
+    assert (root / "source.csv").read_bytes() == (root / "data.csv").read_bytes()
+    (root / "alias.csv").symlink_to("data.csv")
+    for path in (root / "source.csv", root / "alias.csv"):
+        for args in (("data", "profile", "--input", path), ("data", "inspect", path)):
+            reply = run(*args)
+            assert "Resolved --result" not in json.dumps(reply) and not reply["diagnostics"], (path, args)
+    run("data", "convert", root / "source.csv", "--output", tmp_path / "source.npy")

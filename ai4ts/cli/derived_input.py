@@ -46,7 +46,32 @@ def explicit_result_kind(root, problem, *, accepted=RESULTS):
             variant="recover",
             details={"field": "result_kind", "path": "result.json"},
         )
+    require_derived_bytes(root, saved)
     return kind
+
+
+def require_derived_bytes(root, saved):
+    """Refuse a saved result whose data.csv changed after it was written, before anything parses that file."""
+    data = Path(root) / "data.csv"
+    if not saved.get("derived_sha256") or not data.is_file():
+        return  # a missing derived CSV has its own refusal
+    from ..data_protocols.preparation.registry import file_sha256
+
+    if file_sha256(data) != saved["derived_sha256"]:
+        from .agent_contract import CommandError
+
+        # A saved result changed after it was written: a state of the files, not a malformed invocation.
+        raise refusal(
+            CommandError(
+                f"SHA-256 mismatch for {data}: data.csv differs from its result.json. "
+                f"Restore or regenerate the result, then use --result {quote(str(root))}.",
+                category="STATE",
+            ),
+            "ARTIFACT_DIGEST_MISMATCH",
+            variant="recover",
+            message="The derived CSV differs from its recorded result digest.",
+            details={"path": "data.csv"},
+        )
 
 
 def derived_result_option(
@@ -130,22 +155,6 @@ def resolve_handoff(input_path, results):
             variant="result_copy",
             details={"path": str(root), "schema": saved["schema"]},
         )
-    from ..data_protocols.preparation.registry import file_sha256
-
-    if file_sha256(root / "data.csv") != saved.get("derived_sha256"):
-        from .agent_contract import CommandError
-
-        # A saved result changed after it was written: a state of the files, not a malformed invocation.
-        raise refusal(
-            CommandError(
-                f"SHA-256 mismatch for {root / 'data.csv'}: data.csv differs from its result.json. "
-                f"Restore or regenerate the result, then use {option}.",
-                category="STATE",
-            ),
-            "ARTIFACT_DIGEST_MISMATCH",
-            variant="recover",
-            message="The derived CSV differs from its recorded result digest.",
-            details={"path": "data.csv"},
-        )
+    require_derived_bytes(root, saved)
     results[result_option(saved)] = str(root)
     return {"notices": [f"Resolved {option} from --input."]}

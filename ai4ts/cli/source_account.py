@@ -25,7 +25,8 @@ def describe_csv(value, path, roles=None, composition=None):
     return describe(value, facts["column_account"])
 
 
-def describe_result(value):
+def describe_result(value, roles=None):
+    """Account for a verified result's columns; ROLES confirmed by the caller refine the recorded ones."""
     from pathlib import Path
 
     from ai4ts.data_protocols.preparation.composition import SCHEMA
@@ -34,4 +35,4 @@ def describe_result(value):
         return value
     path = value.get("data") or Path(value["result"]) / "data.csv"
     composition = value if value.get("schema") == SCHEMA else None
-    return describe_csv(value, path, value.get("roles"), composition)
+    return describe_csv(value, path, {**(value.get("roles") or {}), **(roles or {})} or None, composition)

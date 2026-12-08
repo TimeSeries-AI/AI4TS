@@ -390,9 +390,10 @@ def test_a_compose_answer_never_starts_from_a_reshaped_result(tmp_path, monkeypa
     assert done["status"] == "ok", done
     _, response = invoke(tmp_path, "data", "inspect", tmp_path / "wide" / "data.csv", "--timestamp", "time",
                          "--sample-id", "id")  # fmt: skip
-    asked = next(item for item in response["questions"] if item["reason"] == "VALUE_READING_UNDECLARED")
-    # Composing the reshaped file as if it were raw would drop its parent and confirmed units.
-    assert "answer" not in asked and all("argv" not in item for item in asked["choices"])
+    # The result's data.csv is inspected as the result; no answer composes it as if it were raw, which would drop
+    # its parent and confirmed units.
+    assert any("Resolved --result" in notice for notice in response["data"]["notices"])
+    assert all("argv" not in item for asked in response["questions"] for item in asked.get("choices", ()))
     # A receipt that cannot be decoded, or that is a dangling link, is refused: the files may be a saved result.
     (tmp_path / "alias.csv").symlink_to(tmp_path / "wide" / "data.csv")
     (tmp_path / "wide" / "result.json").write_text("{")

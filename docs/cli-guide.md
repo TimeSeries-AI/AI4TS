@@ -297,19 +297,26 @@ and `--input` are supplied, the input must point to that result's `data.csv`.
 A saved result's `data.csv` keeps its lineage and units wherever it is given:
 - `data plan`, `data time-basis`, `data profile`, `data inspect`, `analyze plan`
   and `data temporal plan` hand a result's `data.csv` given as `--input` (or as
-  `FILE`) over exactly as `--result`, after checking its hash, and report the
-  resolved directory in a notice.
+  `FILE`) over exactly as `--result`, and report the resolved directory in a
+  notice. `data inspect` then verifies and reports the result, as with
+  `--result`; in both forms, `--sample-id` and `--timestamp` refine its column
+  account.
+- A result whose `data.csv` changed after it was written is
+  `ARTIFACT_DIGEST_MISMATCH` (`STATE`, exit 1) in both forms, before the file is
+  parsed.
 - `data merge plan` declares a reshape or temporal run result given by path in
   `--sources` as that source's parent, with a notice. A composition or a merge
   result cannot be a merge parent and is refused.
-- `data compose`, `data export-tsfm`, `data reshape plan` and `data convert`
-  read original sources only, and refuse a result's data with
+- `data compose`, `data export-tsfm` (`--input` and `--future`), `data reshape
+  plan` and `data convert` read original sources only, and refuse a result's data with
   `RESULT_INPUT_UNSUPPORTED` (`INPUT`, exit 1). So does array preparation without
   an ingestion plan.
 - A `result.json` beside `data.csv` that cannot be decoded is
   `RESULT_RECEIPT_INVALID` (`STATE`, exit 1): restore or regenerate the result.
 
-A renamed copy of a result's data beside its `result.json` is refused as well.
+A renamed copy of a result's data beside its `result.json` is refused as well;
+a file the receipt records, such as a result's original `source.csv`, and a link
+stay ordinary files.
 To read a result's data as raw data, copy it to a directory without
 `result.json`. `data validate` checks any CSV as raw data.
 The [PyPOTS bridge](pypots-bridge.md) explains how to pass the plan to PyPOTS.

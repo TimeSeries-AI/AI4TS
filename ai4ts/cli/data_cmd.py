@@ -83,15 +83,24 @@ def _verify_result(result, seconds):
 @record_option
 def inspect(file, result, seconds, all_columns, sample_id, timestamp):
     """Report columns, inferred types, and missing cells in a CSV, or verify a derived result."""
+    # Confirmed roles refine the column account of a raw CSV and of a verified result alike.
+    roles = {key: val for key, val in (("sample_id_col", sample_id), ("timestamp_col", timestamp)) if val}
     if result is not None:
         if file is not None:
             raise click.UsageError("Inspect either a CSV FILE or a --result directory, not both.")
-        return emit_json_result(lambda: describe_result(_verify_result(result, seconds)))
+        return emit_json_result(lambda: describe_result(_verify_result(result, seconds), roles))
     if file is None:
         raise click.UsageError("Supply a CSV FILE, or --result DIR to verify a derived result.")
+    reference = {"temporal_result": None, "reshape_result": None, "merge_result": None}
+    try:
+        handoff = resolve_handoff(file, reference)
+    except (OSError, ValueError) as error:
+        raise as_click(error) from error
+    if chosen := next((path for path in reference.values() if path is not None), None):
+        # A saved result's data.csv is inspected exactly as --result DIR, with the notice.
+        return emit_json_result(lambda: dict(describe_result(_verify_result(chosen, seconds), roles), **handoff))
     from ai4ts.data_protocols.contracts.constants import CLAF_TARGET_SYMBOL, COL_NAME_SAMPLE_ID, COL_NAME_TIMESTAMP
     from ai4ts.data_protocols.preparation.ingestion_plans import _inspect_csv
-    from ai4ts.data_protocols.temporal.time_basis import _derived
 
     try:
         suffix = Path(file).suffix
@@ -100,12 +109,7 @@ def inspect(file, result, seconds, all_columns, sample_id, timestamp):
                 ValueError(f"Unsupported file extension: {suffix}"), "Pass a .csv file.", requires_approval=False
             )
         with cli_diagnostics():
-            reference = {"temporal_result": None, "reshape_result": None, "merge_result": None}
-            handoff = resolve_handoff(file, reference)
-            context = _derived(file, None, **reference) or {}
-            roles = dict(context.get("roles") or {})
-            roles.update({key: val for key, val in (("sample_id_col", sample_id), ("timestamp_col", timestamp)) if val})
-            facts, frame = _inspect_csv(file, roles=roles, composition=context.get("composition"))
+            facts, frame = _inspect_csv(file, roles=roles)
     except (OSError, UnicodeError, ValueError, csv.Error) as error:
         raise click.ClickException(f"Inspection failed: {shown(error)}") from error
 
@@ -118,7 +122,6 @@ def inspect(file, result, seconds, all_columns, sample_id, timestamp):
         value = {
             "status": "success",
             "path": file,
-            **handoff,
             "rows": rows,
             "columns": columns,
             "missing_cells": total,
@@ -270,7 +273,9 @@ def export_tsfm(history, future, sample_id, timestamp, features, targets, n_pred
         from ..data_protocols.preparation.covariates import valid_horizon
         from ..derived_sources import refuse_saved_result
 
-        refuse_saved_result(history, "original_source")
+        for path in (history, future):
+            if path is not None:
+                refuse_saved_result(path, "original_source")
 
         if not valid_horizon(n_pred_steps):
             raise refusal(

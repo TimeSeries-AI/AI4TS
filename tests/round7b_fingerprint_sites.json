@@ -40,10 +40,10 @@
   ],
   "cli/derived_input.py": [
     [
-      "resolve_handoff",
+      "require_derived_bytes",
       "refusal",
       "ARTIFACT_DIGEST_MISMATCH",
-      "ee1cbeec8558f25ba2b9",
+      "8c6589e2930128c58c92",
       1
     ]
   ],

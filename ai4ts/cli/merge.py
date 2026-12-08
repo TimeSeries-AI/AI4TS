@@ -29,9 +29,7 @@ def _bind_parents(sources):
         if kind == "merge_result" or saved["schema"] == COMPOSITION:
             refuse_saved_result(item["path"], "merge_parent")
         item[kind] = str(root)
-        notices.append(
-            f"Declared {kind} {root} for source {item.get('source_id')}, whose path is that result's data.csv."
-        )
+        notices.append(f"Declared {kind} {root} for source {item.get('source_id')}: its path holds that result's data.")
     return notices
 
 

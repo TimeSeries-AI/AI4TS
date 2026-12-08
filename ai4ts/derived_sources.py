@@ -71,7 +71,9 @@ def result_receipt(root):
 def input_result(input_path):
     """(root, receipt) when INPUT_PATH holds a saved result's data: its data.csv, or a copy of it beside its receipt.
 
-    Links are not followed: path safety stays with each reader.
+    A copy is a regular file that the receipt does not record, with the recorded data's bytes: a recorded file such as
+    the original source.csv keeps its own identity even when its bytes are equal. Links are not followed: path safety
+    stays with each reader.
     """
     source = Path(input_path).absolute()
     if not source.is_file():
@@ -80,11 +82,13 @@ def input_result(input_path):
     if source.name == "data.csv":
         saved = result_receipt(root)
         return None if saved is None else (root, saved)
+    if source.is_symlink():
+        return None
     try:
         saved = result_receipt(root)
     except (OSError, ValueError):
         return None  # a receipt that cannot be read names no other file as its data
-    if saved is None:
+    if saved is None or source.name in (saved.get("files") or {}):
         return None
     from .data_protocols.preparation.registry import file_sha256
 
