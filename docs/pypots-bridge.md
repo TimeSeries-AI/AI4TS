@@ -29,7 +29,8 @@ Legacy registries remain readable for array reconstruction. A registry must
 number its windows 0 to n-1, one per prediction window, with each span inside
 its window, and sample IDs that are all text or all numbers. Outside forecasting,
 each sample's windows must cover it from step 0 once, and a row list must match
-its span. Otherwise reconstruction refuses the registry (`DECLARATION_INVALID`)
+its span. A registry without windows, or one that breaks these rules, is refused
+(`DECLARATION_INVALID`)
 rather than misplace or drop values. Semantic CSV export requires source and prediction
 fingerprints and exact source-row coverage.
 
