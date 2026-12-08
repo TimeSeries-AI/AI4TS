@@ -1689,6 +1689,13 @@
       1
     ],
     [
+      "read_analysis_source",
+      "refusal",
+      "MEASUREMENT_UNREADABLE",
+      "151ee95536eb631deafb",
+      1
+    ],
+    [
       "time_profile",
       "refusal",
       "FREQUENCY_INVALID",

@@ -3,6 +3,7 @@
 # Created by Wenjie Du <wdu@time-series.ai>
 # SPDX-License-Identifier: Apache-2.0
 
+import json
 import re
 
 import pandas as pd
@@ -183,3 +184,39 @@ def evidence(raw, rule):
     numbers = pd.to_numeric(cells[cells.ne("")], errors="raise")
     missing = int(cells.eq("").sum() - raw.astype(str).str.strip().eq("").sum())
     return f"{missing} cells become missing; values {numbers.min():g} to {numbers.max():g}"
+
+
+# The command that takes a recorded reading, by the command name answers use (cli/answers.py).
+READING_COMMANDS = {"compose": "ai4ts-cli data compose", "reshape plan": "ai4ts-cli data reshape plan"}
+
+
+def question(name, raw, rules, *, run="compose"):
+    """The question that records how measurement column NAME is read, answered by the command RUN.
+
+    Returns the display text and the structured question. Every reader asks it in these words.
+    """
+    from ..contracts import entries
+
+    readings = [f"{describe(rule)} ({evidence(raw, rule)})" for rule in rules]
+    lead = (
+        f"Values in {name!r} need a declared reading: " if len(rules) == 1 else f"How should {name!r} be read? It fits "
+    )
+    text = (
+        lead
+        + "; or ".join(readings)
+        + f". Record it in a readings file (JSON: column to reading) for `{READING_COMMANDS[run]} --readings FILE`."
+    )
+    choices = [
+        entries.option(
+            rule,
+            label=describe(rule),
+            evidence=evidence(raw, rule),
+            run=run,
+            set={"reading": [name, json.dumps(rule, sort_keys=True)]},
+        )
+        for rule in rules
+    ]
+    why = "Cells are read by one recorded rule; the rule decides which cells are numbers and which are missing."
+    return text, entries.ask(
+        "VALUE_READING_UNDECLARED", text, why, target=name, details={"column": name}, choices=choices
+    )

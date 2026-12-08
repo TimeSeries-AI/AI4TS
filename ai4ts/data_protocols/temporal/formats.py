@@ -117,3 +117,65 @@ def strict(raw, column):
             details={"check": "format", "column": str(column)},
             message="The source timestamps cannot be read without an explicit representation.",
         ) from error
+
+
+def _rule_args(rule):
+    return {"epoch_unit": rule["epoch_unit"]} if "epoch_unit" in rule else {"timestamp_format": rule["format"]}
+
+
+def question(name, raw, rules):
+    """The question that records how the non-ISO clock NAME is read, answered with data compose.
+
+    Returns the display text and the structured question. Every reader asks it in these words.
+    """
+    from ..contracts import entries
+
+    command = f"{COMPOSE} --timestamp-column {name}"
+    not_clock = entries.option("not_a_clock", label="It is not a clock: declare it as a measurement")
+    if len(rules) == 1 and "format" in rules[0]:
+        text = (
+            f"Timestamps in {name!r} are not ISO 8601. Record their reading with `{command} "
+            f"{describe(rules[0])}`, adding --timezone for local times."
+        )
+        return text, entries.ask(
+            "TIMESTAMP_FORMAT_UNDECLARED",
+            text,
+            "Timestamps are never read by guess; the recorded reading decides every observation's time.",
+            target=name,
+            details={"column": name},
+            choices=[
+                entries.option(
+                    rules[0],
+                    label=describe(rules[0]),
+                    run="compose",
+                    set={"timestamp_column": name, **_rule_args(rules[0])},
+                ),
+                not_clock,
+            ],
+        )
+    present = raw[raw.ne("")]
+    readings, options = [], []
+    for rule in rules:
+        stamps = parse(present, rule)
+        readings.append(f"{describe(rule)} ({stamps.min()} to {stamps.max()})")
+        options.append(
+            entries.option(
+                rule,
+                label=describe(rule),
+                evidence=f"{stamps.min()} to {stamps.max()}",
+                run="compose",
+                set={"timestamp_column": name, **_rule_args(rule)},
+            )
+        )
+    text = (
+        f"How should {name!r} be read as time? It fits {'; '.join(readings)}. "
+        f"Confirm one with `{command}`; if it is not a clock, declare it as a measurement."
+    )
+    return text, entries.ask(
+        "TIMESTAMP_FORMAT_AMBIGUOUS",
+        text,
+        "Each reading gives different times, and the readings cannot be told apart from the values.",
+        target=name,
+        details={"column": name},
+        choices=[*options, not_clock],
+    )

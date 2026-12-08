@@ -430,10 +430,13 @@
     ["validate_analysis_plan", "ValueError", "PLAN_KIND_MISMATCH", 1]
   ],
   "data_protocols/profiling/analysis_source.py": [
+    ["read_analysis_source", "Clarification", "none", 1],
     ["read_analysis_source", "ValueError", "ARRAY_VALUES_INVALID", 1],
     ["read_analysis_source", "ValueError", "COLUMN_ROLES_INVALID", 2],
     ["read_analysis_source", "ValueError", "ENTITY_VALUE_MISSING", 1],
+    ["read_analysis_source", "ValueError", "MEASUREMENT_UNREADABLE", 1],
     ["read_analysis_source", "ValueError", "SOURCE_CHANGED", 1],
+    ["require_readable_clock", "Clarification", "none", 1],
     ["time_profile", "ValueError", "FREQUENCY_INVALID", 1]
   ],
   "data_protocols/profiling/column_account.py": [

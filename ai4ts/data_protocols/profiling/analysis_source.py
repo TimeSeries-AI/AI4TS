@@ -12,9 +12,12 @@ import pandas as pd
 
 from ai4ts.refusals import refusal
 
+from ..contracts.entries import Clarification
 from ..contracts.limits import MAX_ANALYSIS_CSV_BYTES
+from ..preparation import values as value_readings
 from ..preparation.ingestion_plans import inspect_csv
 from ..preparation.registry import file_sha256
+from ..temporal import formats
 
 
 def read_analysis_source(csv_path, roles, *, max_bytes=MAX_ANALYSIS_CSV_BYTES):
@@ -63,9 +66,27 @@ def read_analysis_source(csv_path, roles, *, max_bytes=MAX_ANALYSIS_CSV_BYTES):
             message="Feature and special roles are not unique available columns.",
         )
     source = pd.read_csv(csv_path, dtype=str, keep_default_na=False, encoding="utf-8-sig")
+    # A feature whose cells need a reading (codes, separators, booleans) is asked about, never read by default.
+    asked = [
+        value_readings.question(column, source[column], rules)
+        for column in features
+        if (rules := value_readings.candidate_rules(source[column]))
+    ]
+    if asked:
+        raise Clarification(" ".join(text for text, _ in asked), questions=[item for _, item in asked])
     for column in features:
-        values = source[column].str.strip().replace({"": np.nan, "NaN": np.nan, "nan": np.nan, "NA": np.nan})
-        source[column] = pd.to_numeric(values, errors="raise").astype(float)
+        values = source[column].str.strip()
+        values = values.mask(values.isin(value_readings.STANDARD_MISSING))
+        try:
+            source[column] = pd.to_numeric(values, errors="raise").astype(float)
+        except ValueError as error:
+            raise refusal(
+                ValueError(f"Values in {column!r} are neither numbers nor in a reading that fits the column: {error}"),
+                "MEASUREMENT_UNREADABLE",
+                variant="recover",
+                details={"column": column},
+                message="A measurement column holds values that no reading fits.",
+            ) from error
     if np.isinf(source[features].to_numpy()).any():
         raise refusal(
             ValueError("Features contain infinite values"),
@@ -93,6 +114,20 @@ def read_analysis_source(csv_path, roles, *, max_bytes=MAX_ANALYSIS_CSV_BYTES):
     return source, roles, facts
 
 
+def require_readable_clock(source, roles):
+    """Ask how a non-ISO clock is read, with its candidate readings, or refuse it when none fits."""
+    column = roles["timestamp_col"]
+    if not column:
+        return
+    present = source[column][source[column].str.strip().ne("")].str.strip()
+    if present.str.match(formats.ISO).all():
+        return
+    if rules := formats.candidate_rules(present):
+        text, item = formats.question(column, present, rules)
+        raise Clarification(text, questions=[item])
+    formats.strict(present, column)
+
+
 def analysis_groups(source, roles):
     """Return separate entities in original row order."""
     column = roles["sample_id_col"]
@@ -117,9 +152,9 @@ def time_profile(group, roles, expected_frequency=None):
         return result
     result["time_basis"] = "timestamp"
     raw = group[column]
-    if pd.to_numeric(raw.replace("", np.nan), errors="coerce").notna().any():
-        result["reason"] = "Numeric timestamps require explicit upstream epoch/unit conversion"
-        return result
+    present = raw[raw.str.strip().ne("")]
+    if not present.str.strip().str.match(formats.ISO).all():
+        formats.strict(present, column)  # never coerced; planning asked about the whole column first
     times = pd.to_datetime(raw, format="ISO8601", errors="coerce", utc=True)
     result["unparseable_rows"] = group.index[times.isna()].tolist()
     result["duplicate_rows"] = group.index[times.duplicated(keep=False) & times.notna()].tolist()
