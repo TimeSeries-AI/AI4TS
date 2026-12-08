@@ -635,6 +635,13 @@
       "ANALYSIS_RECORD_INVALID",
       "4f53cda18c2baa0c0354",
       1
+    ],
+    [
+      "read_recorded_task_state",
+      "refusal",
+      "ANALYSIS_RECORD_INVALID",
+      "151ee95536eb631deafb",
+      1
     ]
   ],
   "evaluation/verification.py": [

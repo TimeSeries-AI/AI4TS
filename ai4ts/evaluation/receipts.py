@@ -46,6 +46,24 @@ def _read_record(path):
         )
 
 
+def read_recorded_task_state(path, task):
+    """Read a task state the tools recorded in a run; invalid content is recorded state, not a supplied declaration."""
+    from ai4ts.data_protocols.preparation.task_state import validate_task_state
+
+    state = _read_record(path)
+    try:
+        return validate_task_state(state, task)
+    except ValueError as error:
+        if getattr(error, "reason", None) != "DECLARATION_INVALID":
+            raise
+        raise refusal(
+            error,
+            "ANALYSIS_RECORD_INVALID",
+            variant="restore",
+            details={"path": path.name, "field": "task_state", "check": error.details.get("check", "structure")},
+        )
+
+
 def write_bytes(path, contents):
     pending = path.with_name(f".{path.name}.tmp")
     pending.write_bytes(contents)

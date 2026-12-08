@@ -707,6 +707,8 @@
     ["read_receipts", "ValueError", "RUN_MANIFEST_MISSING", 1],
     ["read_receipts", "_receipt_version_error", "none", 1],
     ["read_receipts", "_selection_incomplete_error", "none", 1],
+    ["read_recorded_task_state", "<bare>", "none", 1],
+    ["read_recorded_task_state", "<value error>", "ANALYSIS_RECORD_INVALID", 1],
     ["read_run", "<value error>", "ANALYSIS_ARTIFACT_MISSING", 1],
     ["read_run", "<value error>", "SOURCE_CHANGED", 1],
     ["read_run", "ValueError", "PLAN_CHANGED", 1],

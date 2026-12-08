@@ -1,4 +1,4 @@
-"""A supplied task state is input."""
+"""A supplied task state is input; a task state recorded in a run is recorded state."""
 
 # Created by Wenjie Du <wdu@time-series.ai>
 # SPDX-License-Identifier: Apache-2.0
@@ -9,6 +9,7 @@ import json
 import pytest
 
 from ai4ts.data_protocols.preparation.pipeline import prepare_for_pypots
+from ai4ts.evaluation.receipts import read_recorded_task_state
 from ai4ts.tsa_cli_core import from_error
 
 ROLES = {"sample_id_col": "id", "feature_cols": ["a", "b"]}
@@ -69,3 +70,24 @@ def test_unseen_held_out_class_is_typed(tmp_path):
     )
     assert (diagnostic["category"], diagnostic["reason"]) == ("INPUT", "TRAINING_CLASS_MISSING")
     assert diagnostic["details"] == {"role": "test", "classes": ["bee"], "classes_total": 1}
+
+
+def test_recorded_task_state_reader(tmp_path):
+    _, state = _forecast_state(tmp_path)
+    path = tmp_path / "task_state.json"
+    path.write_text(json.dumps(state))
+    assert read_recorded_task_state(path, "forecasting") == state
+    cases = {
+        "structure": {**state, "roles": []},
+        "preprocessing": {**state, "preprocessing": "other"},
+        "decode": "{",
+    }
+    for check, content in cases.items():
+        path.write_text(content if isinstance(content, str) else json.dumps(content))
+        diagnostic = _refused(lambda: read_recorded_task_state(path, "forecasting"))
+        assert (diagnostic["category"], diagnostic["reason"]) == ("STATE", "ANALYSIS_RECORD_INVALID"), check
+        assert diagnostic["details"]["path"] == "task_state.json"
+        assert diagnostic["details"]["check"] == check
+    path.unlink()
+    diagnostic = _refused(lambda: read_recorded_task_state(path, "forecasting"), FileNotFoundError)
+    assert (diagnostic["category"], diagnostic["reason"]) == ("STATE", "ANALYSIS_ARTIFACT_MISSING")
