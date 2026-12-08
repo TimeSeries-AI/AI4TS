@@ -1,6 +1,6 @@
 """Paired classification intervals from declared groups or window provenance."""
 
-# SPDX-License-Identifier: BSD-3-Clause
+# SPDX-License-Identifier: Apache-2.0
 
 from numbers import Integral
 

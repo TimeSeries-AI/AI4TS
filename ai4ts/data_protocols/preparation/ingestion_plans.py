@@ -581,7 +581,13 @@ def create_ingestion_plan(
 def validate_ingestion_plan(plan, csv_path):
     """Recompute a ready plan from the actual source; a hash alone is insufficient."""
     if not isinstance(plan, dict) or type(plan.get("version")) is not int or plan["version"] not in (1, 2):
-        raise ValueError("Plan must be a supported ready plan with no unresolved semantics")
+        raise refusal(
+            ValueError("Plan must be a supported ready plan with no unresolved semantics"),
+            "PLAN_KIND_MISMATCH",
+            variant="matching",
+            message="The supplied plan does not describe the requested operation or a supported plan kind.",
+            details={"expected_kind": "ingestion"},
+        )
     if plan.get("status") != "ready":
         raise PlanNotReady(plan, "preparation")
     data = {k: v for k, v in plan.items() if k not in ("sha256", "execution_identity")}

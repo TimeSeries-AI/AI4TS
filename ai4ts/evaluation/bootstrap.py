@@ -1,6 +1,6 @@
 """Paired moving blocks and sufficient statistics on a common timeline."""
 
-# SPDX-License-Identifier: BSD-3-Clause
+# SPDX-License-Identifier: Apache-2.0
 
 from numbers import Integral
 

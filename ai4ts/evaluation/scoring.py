@@ -1,6 +1,6 @@
 """Raw-unit forecasting scores and paired moving-block bootstrap."""
 
-# SPDX-License-Identifier: BSD-3-Clause
+# SPDX-License-Identifier: Apache-2.0
 
 import math
 

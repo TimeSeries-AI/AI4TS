@@ -1,6 +1,6 @@
 """Shared time-block intervals for held-out imputation errors."""
 
-# SPDX-License-Identifier: BSD-3-Clause
+# SPDX-License-Identifier: Apache-2.0
 
 import math
 

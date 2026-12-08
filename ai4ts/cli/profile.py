@@ -94,6 +94,8 @@ def data_profile(input_path, temporal_result, reshape_result, merge_result, task
             d = action()
     except (ValueError, OSError) as error:
         raise click.ClickException(shown(error)) from error
+    for notice in d.get("notices", ()):
+        print(notice)
     for name, item in islice(d["column_account"]["columns"].items(), 4):
         print(f"  {name}: {item['role']}. {item['reason']}")
     for question in d.get("unresolved", ()):

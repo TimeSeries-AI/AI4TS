@@ -94,9 +94,8 @@
   "cli/derived_input.py": [
     ["explicit_result_kind", "<value problem>", "DECLARATION_INVALID", 1],
     ["explicit_result_kind", "as_click", "none", 1],
-    ["require_derived_bytes", "<value unreadable>", "FILE_INACCESSIBLE", 1],
     ["require_derived_bytes", "CommandError", "ARTIFACT_DIGEST_MISMATCH", 1],
-    ["require_derived_bytes", "as_click", "none", 1],
+    ["require_derived_bytes", "as_click", "none", 2],
     ["resolve_handoff", "ValueError", "RESULT_INPUT_UNSUPPORTED", 1],
     ["resolve_input", "<value problem>", "ANALYSIS_ARTIFACT_MISSING", 1],
     ["resolve_input", "<value problem>", "DECLARATION_INVALID", 1],
@@ -319,7 +318,7 @@
     ["create_ingestion_plan", "ValueError", "none", 12],
     ["validate_ingestion_plan", "PlanNotReady", "none", 1],
     ["validate_ingestion_plan", "ValueError", "PLAN_CHANGED", 2],
-    ["validate_ingestion_plan", "ValueError", "none", 1]
+    ["validate_ingestion_plan", "ValueError", "PLAN_KIND_MISMATCH", 1]
   ],
   "data_protocols/preparation/ingestion_preview.py": [
     ["_preview", "ValueError", "CONTEXT_LENGTH_INVALID", 1],

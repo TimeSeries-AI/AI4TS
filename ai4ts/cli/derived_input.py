@@ -10,7 +10,7 @@ from shlex import quote
 
 import click
 
-from ai4ts.refusals import refusal
+from ai4ts.refusals import refusal, shown
 
 RESULTS = ("temporal_result", "reshape_result", "merge_result")
 LABELS = {
@@ -21,9 +21,14 @@ LABELS = {
 
 
 def as_click(error):
-    """The same refusal as a Click error, for code outside a command's own error handling (no human traceback)."""
+    """The same refusal as a Click error, for code outside a command's own error handling (no human traceback).
+
+    Human mode shows the message with its fix; the machine diagnostic keeps the message alone.
+    """
     clicked = click.ClickException(str(error))
     clicked.__dict__.update(vars(error))
+    clicked.diagnostic_message = getattr(error, "diagnostic_message", None) or str(error)
+    clicked.message = shown(error)
     return clicked
 
 
@@ -74,9 +79,8 @@ def require_derived_bytes(root, saved):
         digest = file_sha256(data)
     except OSError as error:
         unreadable = click.ClickException(f"data.csv in {root} cannot be read: {error.strerror or error}.")
-        raise refusal(
-            unreadable, "FILE_INACCESSIBLE", variant="restore_access", details={"path": "data.csv"}
-        ) from error
+        refused = refusal(unreadable, "FILE_INACCESSIBLE", variant="restore_access", details={"path": "data.csv"})
+        raise as_click(refused) from error
     except ValueError as error:
         raise as_click(error) from error
     if digest != saved["derived_sha256"]:
