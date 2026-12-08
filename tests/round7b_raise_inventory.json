@@ -248,11 +248,12 @@
   "data_protocols/pipeline.py": [],
   "data_protocols/preparation/__init__.py": [],
   "data_protocols/preparation/composition.py": [
-    ["_compose", "<bare>", "none", 2],
+    ["_compose", "<bare>", "none", 3],
     ["_compose", "<value contextual>", "<dynamic>", 2],
     ["_compose", "<value error>", "<dynamic>", 2],
     ["_compose", "ValueError", "COLUMN_ROLES_INVALID", 1],
     ["_compose", "ValueError", "COMPOSITION_HEADERS_MISMATCH", 1],
+    ["_compose", "ValueError", "COMPOSITION_RECEIPT_INVALID", 1],
     ["_compose", "ValueError", "CSV_ROWS_MISSING", 1],
     ["_compose", "ValueError", "ENTITY_VALUE_MISSING", 1],
     ["_compose", "ValueError", "OUTPUT_ROLE_OCCUPIED", 2],

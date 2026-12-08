@@ -161,3 +161,22 @@ def test_a_column_outside_the_declared_features_is_not_asked_how_to_read(tmp_pat
     assert declared["columns"]["code"]["role"] == "excluded"
     named = account_columns(path, roles={"timestamp_col": "time", "feature_cols": ["code"]})
     assert [item["details"] for item in named["decisions"]] == [{"column": "code"}]
+
+
+def test_a_saved_composition_with_a_reading_now_malformed_is_a_receipt_refusal(tmp_path):
+    """Earlier versions accepted a string missing list; its result is refused as evidence, never edited or replayed."""
+    from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
+
+    source = tmp_path / "source.csv"
+    source.write_text("time,value\n" + "".join(f"2024-01-01T{h:02d}:00:00Z,{h}\n" for h in range(6)))
+    output = tmp_path / "composed"
+    argv = ["data", "compose", "--input", str(source), "--timestamp-column", "time", "--output", str(output)]
+    assert CliRunner().invoke(cli, [*argv, "--reading", "value", '{"missing": ["-999"]}', "--json"]).exit_code == 0
+    receipt = json.loads((output / "result.json").read_text())
+    receipt["value_readings"] = {"value": {"missing": "-999"}}  # as an earlier version recorded it
+    (output / "result.json").write_text(json.dumps(receipt))
+    reply = CliRunner().invoke(cli, ["data", "inspect", "--result", str(output), "--json"])
+    assert reply.exit_code == 1, reply.output
+    assert_produced(
+        json.loads(reply.stdout), REGISTRY, "COMPOSITION_RECEIPT_INVALID", "restore", details={"check": "reading"}
+    )

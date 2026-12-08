@@ -176,6 +176,13 @@
     [
       "_compose",
       "refusal",
+      "COMPOSITION_RECEIPT_INVALID",
+      "151ee95536eb631deafb",
+      1
+    ],
+    [
+      "_compose",
+      "refusal",
       "SOURCE_CHANGED",
       "0e0230da6538f5852732",
       1
