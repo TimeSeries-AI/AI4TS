@@ -209,7 +209,10 @@ def account_columns(
         if name not in clocks
         and name not in timestamp_rules
         and name not in date_parts
-        and (name not in declared_roles or declared_roles[name] == "feature_cols")
+        # Once features are declared, other columns are not measurements, so how to read them changes nothing.
+        and (
+            declared_roles.get(name) == "feature_cols" or (name not in declared_roles and not roles.get("feature_cols"))
+        )
         and name not in (readings.get("value_rules") or {})
         and (rules := value_readings.candidate_rules(raw[name]))
     }

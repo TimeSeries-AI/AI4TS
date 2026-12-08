@@ -145,3 +145,19 @@ def test_a_malformed_reading_field_is_refused_by_name(rule, field):
 )
 def test_well_formed_readings_are_accepted(rule):
     assert values.validate(rule) == rule
+
+
+def test_a_column_outside_the_declared_features_is_not_asked_how_to_read(tmp_path):
+    """Declared features make other columns non-measurements, so their codes change nothing."""
+    from ai4ts.data_protocols.profiling.column_account import account_columns
+
+    path = tmp_path / "source.csv"
+    rows = (f"2024-01-02T{h:02d}:00:00Z,{h},{'-999' if h % 3 == 0 else h * 10}\n" for h in range(12))
+    path.write_text("time,x,code\n" + "".join(rows))
+    asked = account_columns(path, roles={"timestamp_col": "time"})
+    assert "code" in asked["value_rules"] and asked["columns"]["code"]["role"] == "feature_cols"
+    declared = account_columns(path, roles={"timestamp_col": "time", "feature_cols": ["x"]})
+    assert "code" not in declared["value_rules"] and not declared["questions"]
+    assert declared["columns"]["code"]["role"] == "excluded"
+    named = account_columns(path, roles={"timestamp_col": "time", "feature_cols": ["code"]})
+    assert [item["details"] for item in named["decisions"]] == [{"column": "code"}]
