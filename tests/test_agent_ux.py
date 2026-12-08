@@ -121,19 +121,29 @@ def test_result_only_binds_plan_and_preview_and_rejects_other_files(tmp_path, co
         ("unrelated-v1", None),
     ],
 )
-def test_notice_identifies_derived_bytes_by_manifest(tmp_path, schema, option):
+def test_derived_bytes_under_another_name_are_identified_by_manifest(tmp_path, schema, option):
+    from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
+
     source = tmp_path / "renamed.csv"
     source.write_text("time,x\n2024-02-01T00:00:00Z,1\n2024-02-01T01:00:00Z,2\n")
     manifest = tmp_path / "result.json"
     manifest.write_text(json.dumps({"schema": schema, "status": "success", "derived_sha256": file_sha256(source)}))
     args = ("data", "time-basis", "--input", source, "--timestamp", "time", "--features", "x")
-    preview = run_json(*args)
-    digest = preview.pop("sha256")
-    assert digest == content_sha256(preview)
     if option:
-        assert option in preview["notices"][0] and str(tmp_path) in preview["notices"][0]
-        assert "derived_reference" not in preview
+        # A renamed copy of a result's data is refused, never read as raw data without its lineage.
+        reply = CliRunner().invoke(cli, [*map(str, args), "--json"])
+        assert reply.exit_code == 1, reply.output
+        assert_produced(
+            json.loads(reply.stdout),
+            REGISTRY,
+            "RESULT_INPUT_UNSUPPORTED",
+            "result_copy",
+            details={"path": str(tmp_path), "schema": schema},
+        )
     else:
+        preview = run_json(*args)
+        digest = preview.pop("sha256")
+        assert digest == content_sha256(preview)
         assert "notices" not in preview
 
     # An unrelated file beside a recognized manifest remains an ordinary input.

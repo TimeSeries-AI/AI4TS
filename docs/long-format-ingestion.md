@@ -15,8 +15,9 @@ ai4ts-cli data reshape run --input sensors-long.csv --plan reshape-plan/plan.jso
 ai4ts-cli data inspect --result reshape-result
 ```
 
-For `data inspect --result`, an absent, malformed or unsupported `result.json` is
-`DECLARATION_INVALID` (`INPUT`, exit 1); an unreadable file is
+For `data inspect --result`, an absent or unsupported `result.json` is
+`DECLARATION_INVALID` (`INPUT`, exit 1). One that cannot be decoded is
+`RESULT_RECEIPT_INVALID` (`STATE`, exit 1), and an unreadable file is
 `FILE_INACCESSIBLE` (`ENVIRONMENT`, exit 1).
 
 ```python

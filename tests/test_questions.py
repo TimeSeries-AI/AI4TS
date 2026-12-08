@@ -393,16 +393,21 @@ def test_a_compose_answer_never_starts_from_a_reshaped_result(tmp_path, monkeypa
     asked = next(item for item in response["questions"] if item["reason"] == "VALUE_READING_UNDECLARED")
     # Composing the reshaped file as if it were raw would drop its parent and confirmed units.
     assert "answer" not in asked and all("argv" not in item for item in asked["choices"])
-    # The same for a receipt that cannot be read, a receipt that is a dangling link, and a link to the result's file.
+    # A receipt that cannot be decoded, or that is a dangling link, is refused: the files may be a saved result.
     (tmp_path / "alias.csv").symlink_to(tmp_path / "wide" / "data.csv")
     (tmp_path / "wide" / "result.json").write_text("{")
     (tmp_path / "dangling").mkdir()
     (tmp_path / "dangling" / "data.csv").write_bytes((tmp_path / "wide" / "data.csv").read_bytes())
     (tmp_path / "dangling" / "result.json").symlink_to(tmp_path / "missing.json")
-    for path in (tmp_path / "wide" / "data.csv", tmp_path / "alias.csv", tmp_path / "dangling" / "data.csv"):
-        _, response = invoke(tmp_path, "data", "inspect", path, "--timestamp", "time", "--sample-id", "id")
-        asked = next(item for item in response["questions"] if item["reason"] == "VALUE_READING_UNDECLARED")
-        assert "answer" not in asked and all("argv" not in item for item in asked["choices"]), path
+    for path in (tmp_path / "wide" / "data.csv", tmp_path / "dangling" / "data.csv"):
+        code, response = invoke(tmp_path, "data", "inspect", path, "--timestamp", "time", "--sample-id", "id")
+        assert code == 1 and [item.get("reason") for item in response["diagnostics"]] == ["RESULT_RECEIPT_INVALID"]
+    # A link elsewhere is not followed; its answer still runs nothing.
+    _, response = invoke(
+        tmp_path, "data", "inspect", tmp_path / "alias.csv", "--timestamp", "time", "--sample-id", "id"
+    )
+    asked = next(item for item in response["questions"] if item["reason"] == "VALUE_READING_UNDECLARED")
+    assert "answer" not in asked and all("argv" not in item for item in asked["choices"])
 
 
 def test_a_question_whose_choices_run_nothing_is_user_guided():

@@ -6,7 +6,7 @@
 import click
 
 from ..refusals import refusal
-from .derived_input import derived_result_option, input_notices, resolve_input
+from .derived_input import derived_result_option, resolve_handoff, resolve_input
 from .json_output import JsonCommandGroup, emit_json_result, json_option, record_option
 from .source_account import describe_csv
 
@@ -70,6 +70,7 @@ def plan(**args):
         from ai4ts.analysis.plan_files import read_confirmed_plan, write_analysis_plan
 
         results = {key: args[key] for key in ("temporal_result", "reshape_result", "merge_result")}
+        handoff = resolve_handoff(args["input_path"], results)
         input_path = resolve_input(args["input_path"], **results)
         prior = read_confirmed_plan(input_path, args["confirmed_plan"])
         previous = (prior or {}).get("request", {})
@@ -152,7 +153,7 @@ def plan(**args):
             diagnostics=result.get("diagnostics", []),
             budget=result.get("budget"),
             **result["request"]["execution_identity"],
-            **input_notices(input_path, result.get("source", {}).get("sha256"), **results),
+            **handoff,
         )
         if "source" in result:
             return describe_csv(summary, input_path, result.get("roles") or roles)

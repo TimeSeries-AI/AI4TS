@@ -9,7 +9,7 @@ from shlex import join
 import click
 
 from ..refusals import refusal, stated
-from .derived_input import derived_result_option, input_notices, resolve_input, resolve_temporal_handoff
+from .derived_input import derived_result_option, resolve_handoff, resolve_input
 from .json_output import JsonCommand, emit_json_result, json_option, record_option, summary_requested
 
 
@@ -175,7 +175,7 @@ def time_basis(**args):
         from ai4ts.data_protocols.temporal.time_basis import preview_time_basis
 
         results = {key: args[key] for key in ("temporal_result", "reshape_result", "merge_result")}
-        handoff = resolve_temporal_handoff(args["input_path"], results)
+        notices = resolve_handoff(args["input_path"], results)
         input_path = resolve_input(args["input_path"], **results)
 
         roles = {"feature_cols": args["features"].split(",")} if args["features"] is not None else None
@@ -198,7 +198,6 @@ def time_basis(**args):
             **results,
         )
         account = value.get("source", {}).get("column_account")
-        notices = handoff or input_notices(input_path, value.get("source", {}).get("sha256"), **results)
         if account:
             notices = dict(notices, column_account=account)
             if value["status"] == "needs_clarification" and account["questions"]:

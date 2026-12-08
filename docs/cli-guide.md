@@ -173,8 +173,9 @@ minute. Set the source's IANA timezone. An explicit unknown or malformed
 1. Compose once. Repeat `--input` for sensor files with the same ordered
    columns to keep all sensors in one result.
 2. Inspect the result, then pass only `--result` as the source for
-   `data time-basis` and `data plan`. If the recorded timestamps already
-   meet the required frequency, omit candidate grid and time selection options.
+   `data time-basis` and `data plan`, or for `data temporal plan` to place it
+   on a time grid. If the recorded timestamps already meet the required
+   frequency, omit candidate grid and time selection options.
 
 ```sh
 ai4ts-cli data compose --input sensor-a.csv --input sensor-b.csv \
@@ -187,8 +188,9 @@ ai4ts-cli data plan --result clock --task forecasting \
   --window_size 24h --n_pred_steps 6h --target_features temperature --output forecast-plan --json
 ```
 
-For `data inspect --result`, an absent, malformed or unsupported `result.json`
-is `DECLARATION_INVALID` (`INPUT`, exit 1); an unreadable file is
+For `data inspect --result`, an absent or unsupported `result.json` is
+`DECLARATION_INVALID` (`INPUT`, exit 1). One that cannot be decoded is
+`RESULT_RECEIPT_INVALID` (`STATE`, exit 1), and an unreadable file is
 `FILE_INACCESSIBLE` (`ENVIRONMENT`, exit 1).
 
 Composition copies each record's field values in input order and appends a UTC
@@ -288,14 +290,28 @@ ai4ts-cli data plan --input source.csv --task imputation \
 
 Read `intake/preview.md` and use `intake/plan.json` once the plan is ready.
 For multiple devices, declare `--sample_id` and choose a split that matches
-the evaluation goal. For transformed data, pass the matching
-`--result`, `--result`, or `--result`. When both a
-result option and `--input` are supplied, the input must point to that result's
-derived CSV. When `data time-basis` or `data plan` receives a temporal result's
-`data.csv` alone, it checks the adjacent manifest's hash, verifies the result
-as with `--result`, and reports the resolved directory in a notice.
-For other recognized derived inputs, the notice gives the option to bind
-lineage explicitly.
+the evaluation goal. For transformed data, pass the result directory
+with `--result`; its kind is read from its `result.json`. When both `--result`
+and `--input` are supplied, the input must point to that result's `data.csv`.
+
+A saved result's `data.csv` keeps its lineage and units wherever it is given:
+- `data plan`, `data time-basis`, `data profile`, `data inspect`, `analyze plan`
+  and `data temporal plan` hand a result's `data.csv` given as `--input` (or as
+  `FILE`) over exactly as `--result`, after checking its hash, and report the
+  resolved directory in a notice.
+- `data merge plan` declares a reshape or temporal run result given by path in
+  `--sources` as that source's parent, with a notice. A composition or a merge
+  result cannot be a merge parent and is refused.
+- `data compose`, `data export-tsfm`, `data reshape plan` and `data convert`
+  read original sources only, and refuse a result's data with
+  `RESULT_INPUT_UNSUPPORTED` (`INPUT`, exit 1). So does array preparation without
+  an ingestion plan.
+- A `result.json` beside `data.csv` that cannot be decoded is
+  `RESULT_RECEIPT_INVALID` (`STATE`, exit 1): restore or regenerate the result.
+
+A renamed copy of a result's data beside its `result.json` is refused as well.
+To read a result's data as raw data, copy it to a directory without
+`result.json`. `data validate` checks any CSV as raw data.
 The [PyPOTS bridge](pypots-bridge.md) explains how to pass the plan to PyPOTS.
 See [task data and exports](task-data-and-exports.md) for state, masks, and
 task-specific outputs.

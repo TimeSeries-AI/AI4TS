@@ -16,7 +16,7 @@ import click
 
 from ..refusals import classified, refusal, shown, stated
 from .agent_contract import publish
-from .derived_input import explicit_result_kind, resolve_temporal_handoff
+from .derived_input import as_click, explicit_result_kind, resolve_handoff
 from .json_output import JsonCommand, cli_diagnostics, emit_json_result, json_option, record_option, summary_requested
 from .merge import merge
 from .plan import data_plan, data_plan_summary
@@ -91,7 +91,7 @@ def inspect(file, result, seconds, all_columns, sample_id, timestamp):
         raise click.UsageError("Supply a CSV FILE, or --result DIR to verify a derived result.")
     from ai4ts.data_protocols.contracts.constants import CLAF_TARGET_SYMBOL, COL_NAME_SAMPLE_ID, COL_NAME_TIMESTAMP
     from ai4ts.data_protocols.preparation.ingestion_plans import _inspect_csv
-    from ai4ts.data_protocols.temporal.results import temporal_context
+    from ai4ts.data_protocols.temporal.time_basis import _derived
 
     try:
         suffix = Path(file).suffix
@@ -100,9 +100,9 @@ def inspect(file, result, seconds, all_columns, sample_id, timestamp):
                 ValueError(f"Unsupported file extension: {suffix}"), "Pass a .csv file.", requires_approval=False
             )
         with cli_diagnostics():
-            reference = {"temporal_result": None}
-            resolve_temporal_handoff(file, reference)
-            context = temporal_context(reference["temporal_result"], file) if reference["temporal_result"] else {}
+            reference = {"temporal_result": None, "reshape_result": None, "merge_result": None}
+            handoff = resolve_handoff(file, reference)
+            context = _derived(file, None, **reference) or {}
             roles = dict(context.get("roles") or {})
             roles.update({key: val for key, val in (("sample_id_col", sample_id), ("timestamp_col", timestamp)) if val})
             facts, frame = _inspect_csv(file, roles=roles, composition=context.get("composition"))
@@ -118,6 +118,7 @@ def inspect(file, result, seconds, all_columns, sample_id, timestamp):
         value = {
             "status": "success",
             "path": file,
+            **handoff,
             "rows": rows,
             "columns": columns,
             "missing_cells": total,
@@ -208,6 +209,12 @@ def convert(file, output, fmt, mode, key, context_len, scaler, missing_value_str
                     param_hint=option,
                 )
 
+    from ..derived_sources import refuse_saved_result
+
+    try:
+        refuse_saved_result(file, "original_source")
+    except (OSError, ValueError) as error:
+        raise as_click(error) from error
     out_path = output or str(source.with_suffix(f".{fmt}"))
     if fmt == "npy" and not out_path.endswith(".npy"):
         out_path += ".npy"
@@ -261,6 +268,9 @@ def export_tsfm(history, future, sample_id, timestamp, features, targets, n_pred
 
         from ..data_protocols import export_tsfm_frames
         from ..data_protocols.preparation.covariates import valid_horizon
+        from ..derived_sources import refuse_saved_result
+
+        refuse_saved_result(history, "original_source")
 
         if not valid_horizon(n_pred_steps):
             raise refusal(

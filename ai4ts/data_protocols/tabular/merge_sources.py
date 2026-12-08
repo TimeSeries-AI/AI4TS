@@ -65,6 +65,7 @@ def safe_path(value):
 
 def _parents(sources):
     """Check the fixed four-branch shape before any inspector can recurse."""
+    from ..preparation import composition
     from ..temporal.artifact_files import _json
 
     seen = set()
@@ -90,14 +91,17 @@ def _parents(sources):
         expected = "timeseries-temporal-plan-v1" if kind == "temporal_result" else "timeseries-reshape-plan-v1"
         if plan.get("schema") != expected:
             raise ValueError("Unsupported parent shape")
-        prior = plan.get("reshape_result")
+        prior = plan.get("reshape_result") or plan.get("temporal_result")
         if prior:
             ancestor = safe_path(prior["path"])
             if str(ancestor) in seen:
                 raise ValueError("Duplicate/cyclic parent directory")
             seen.add(str(ancestor))
-            if _json(ancestor, "plan.json").get("schema") != "timeseries-reshape-plan-v1":
-                raise ValueError("Unsupported reshape ancestor")
+            if plan.get("reshape_result"):
+                if _json(ancestor, "plan.json").get("schema") != "timeseries-reshape-plan-v1":
+                    raise ValueError("Unsupported reshape ancestor")
+            elif _json(ancestor, "result.json").get("schema") != composition.SCHEMA:
+                raise ValueError("Unsupported composition ancestor")
     enforce_limit(
         len(seen),
         2 * MAX_MERGE_SOURCES,

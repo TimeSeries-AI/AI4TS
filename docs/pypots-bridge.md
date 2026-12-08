@@ -10,6 +10,9 @@ input. See the [CLI plan example](cli-guide.md#prepare-a-model-input-plan),
 
 `prepare_for_pypots` accepts a confirmed `SchemaMapping` (or its dict) containing
 `sample_id_col`, `timestamp_col`, `feature_cols`, and optional `label_col`.
+Without an `ingestion_plan`, it refuses a saved result's `data.csv`
+(`RESULT_INPUT_UNSUPPORTED`): create the plan with `ai4ts-cli data plan --result`
+so that the arrays keep the result's lineage and units.
 Identifiers and timestamps retain their source strings; only the selected
 features are converted to numbers. Imputation treats labels and notes as
 passthrough columns, without classification encoding.

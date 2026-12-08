@@ -1,0 +1,515 @@
+"""A saved result reaches every downstream command with its lineage and units, or is refused; never read as raw data."""
+
+import errno
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+from click.testing import CliRunner
+
+from ai4ts.cli import cli
+from ai4ts.tsa_cli_core import from_error
+from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
+
+HOURS = [f"2024-02-01T{hour:02}:00:00Z" for hour in range(24)]
+UNITS = {"x": "kPa", "y": "degC"}
+KINDS = ("compose", "temporal", "reshape", "merge")
+PARENT = {
+    "compose": "temporal_result",
+    "temporal": "temporal_result",
+    "reshape": "reshape_result",
+    "merge": "merge_result",
+}
+ROLES = {"sample_id_col": "id", "timestamp_col": "time", "feature_cols": ["x", "y"], "label_col": None}
+
+
+def run(*args, code=0):
+    reply = CliRunner().invoke(cli, [*map(str, args), "--json"])
+    assert reply.exit_code == code, reply.output
+    return json.loads(reply.stdout)
+
+
+def saved_plan(folder):
+    return json.loads((Path(folder) / "plan.json").read_text())
+
+
+def schema(root):
+    return json.loads((root / "result.json").read_text())["schema"]
+
+
+def source(source_id, path, features):
+    roles = dict(ROLES, feature_cols=features)
+    return {"source_id": source_id, "path": str(path), "roles": roles, "retain_columns": [], "drop_columns": []}
+
+
+def sources_file(folder, *items):
+    path = folder / "sources.json"
+    path.write_text(json.dumps({"sources": list(items)}))
+    return path
+
+
+@pytest.fixture(scope="module")
+def results(tmp_path_factory):
+    """One real result of each kind; the reshape and temporal results carry confirmed units."""
+    root = tmp_path_factory.mktemp("a6")
+    long = root / "long.csv"
+    long.write_text(
+        "id,time,metric,value\n"
+        + "".join(f"{s},{h},{m},{i}\n" for s in "ab" for i, h in enumerate(HOURS) for m in "xy")
+    )
+    wide = root / "wide.csv"
+    wide.write_text("id,time,x,y\n" + "".join(f"{s},{h},{i},{i * 2}\n" for s in "ab" for i, h in enumerate(HOURS)))
+    units = root / "units.json"
+    units.write_text(json.dumps(UNITS))
+    for name, column in (("a", "x"), ("b", "y"), ("other", "z")):
+        rows = "".join(f"{s},{h},{i}\n" for s in "ab" for i, h in enumerate(HOURS))
+        (root / f"{name}.csv").write_text(f"id,time,{column}\n" + rows)
+
+    reshape = ("--sample-id", "id", "--timestamp", "time", "--variable", "metric", "--value", "value")
+    run(
+        "data",
+        "reshape",
+        "plan",
+        "--input",
+        long,
+        "--output",
+        root / "reshape-plan",
+        *reshape,
+        "--feature",
+        "x",
+        "--feature",
+        "y",
+        "--units",
+        units,
+    )
+    run(
+        "data",
+        "reshape",
+        "run",
+        "--input",
+        long,
+        "--plan",
+        root / "reshape-plan" / "plan.json",
+        "--output",
+        root / "reshape",
+    )
+    run(
+        "data",
+        "compose",
+        "--input",
+        wide,
+        "--timestamp-column",
+        "time",
+        "--sample-id",
+        "id",
+        "--timezone",
+        "UTC",
+        "--output",
+        root / "compose",
+    )
+    run(
+        "data",
+        "temporal",
+        "plan",
+        "--input",
+        wide,
+        "--output",
+        root / "temporal-plan",
+        "--mode",
+        "normalize",
+        "--sample-id",
+        "id",
+        "--timestamp",
+        "time",
+        "--features",
+        "x,y",
+        "--units",
+        units,
+        "--timezone",
+        "UTC",
+    )
+    run(
+        "data",
+        "temporal",
+        "run",
+        "--input",
+        wide,
+        "--plan",
+        root / "temporal-plan" / "plan.json",
+        "--output",
+        root / "temporal",
+    )
+    declared = sources_file(root, source("a", root / "a.csv", ["x"]), source("b", root / "b.csv", ["y"]))
+    run(
+        "data",
+        "merge",
+        "plan",
+        "--sources",
+        declared,
+        "--join",
+        "left",
+        "--entity-meaning",
+        "Same ids",
+        "--output",
+        root / "merge-plan",
+    )
+    run("data", "merge", "run", "--plan", root / "merge-plan" / "plan.json", "--output", root / "merge")
+    return root
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_data_plan_hands_any_result_over(results, tmp_path, kind):
+    root = results / kind
+    plan = ("data", "plan", "--task", "imputation")
+    handed = run(*plan, "--input", root / "data.csv", "--output", tmp_path / "input")
+    run(*plan, "--result", root, "--output", tmp_path / "result")
+    assert "Resolved --result" in json.dumps(handed)
+    via_input, via_result = saved_plan(tmp_path / "input"), saved_plan(tmp_path / "result")
+    assert via_input[PARENT[kind]]["path"] == str(root)
+    assert via_input[PARENT[kind]] == via_result[PARENT[kind]]
+    if kind in ("temporal", "reshape"):
+        assert via_input["feature_semantics"]["units"] == UNITS
+
+
+@pytest.mark.parametrize("command", ["profile", "time-basis", "inspect", "analyze plan", "temporal plan"])
+def test_every_result_reader_hands_the_input_over(results, tmp_path, command):
+    root = results / "reshape"
+    data = ("--input", root / "data.csv")
+    if command == "profile":
+        reply = run("data", "profile", *data)
+        assert reply["data"]["derived_result"]["path"] == str(root)
+    elif command == "time-basis":
+        reply = run("data", "time-basis", *data, "--sample-id", "id", "--timestamp", "time", "--features", "x,y")
+        assert reply["data"]["derived_reference"]["path"] == str(root)
+    elif command == "inspect":
+        reply = run("data", "inspect", root / "data.csv")
+    else:
+        options = ("--mode", "normalize", "--sample-id", "id", "--timestamp", "time", "--features", "x,y")
+        command = ("data", "temporal", "plan", *options) if command == "temporal plan" else ("analyze", "plan")
+        reply = run(*command, *data, "--output", tmp_path / "plan")
+        plan = saved_plan(tmp_path / "plan")
+        assert plan["reshape_result"]["path"] == str(root)
+        assert plan["feature_semantics"]["units"] == UNITS
+    assert "Resolved --result" in json.dumps(reply)
+
+
+def test_a_composition_is_a_temporal_plan_parent(results, tmp_path):
+    root = results / "compose"
+    run(
+        "data",
+        "temporal",
+        "plan",
+        "--input",
+        root / "data.csv",
+        "--mode",
+        "regularize",
+        "--frequency",
+        "1h",
+        "--sample-id",
+        "id",
+        "--timestamp",
+        "time",
+        "--features",
+        "x,y",
+        "--output",
+        tmp_path / "plan",
+    )
+    plan = saved_plan(tmp_path / "plan")
+    assert plan["status"] == "ready" and plan["temporal_result"]["path"] == str(root)
+    grid = tmp_path / "grid"
+    run(
+        "data",
+        "temporal",
+        "run",
+        "--input",
+        root / "data.csv",
+        "--plan",
+        tmp_path / "plan" / "plan.json",
+        "--output",
+        grid,
+    )
+    assert json.loads((grid / "result.json").read_text())["temporal_result"] == plan["temporal_result"]
+    run("data", "inspect", "--result", grid)
+
+    # The temporal result, given by path, becomes a merge parent with the composition as its ancestor.
+    declared = sources_file(
+        tmp_path, source("g", grid / "data.csv", ["x", "y"]), source("o", results / "other.csv", ["z"])
+    )
+    run(
+        "data",
+        "merge",
+        "plan",
+        "--sources",
+        declared,
+        "--join",
+        "left",
+        "--entity-meaning",
+        "Same ids",
+        "--output",
+        tmp_path / "merge-plan",
+    )
+    assert saved_plan(tmp_path / "merge-plan")["sources"][0]["temporal_result"]["path"] == str(grid)
+    run("data", "merge", "run", "--plan", tmp_path / "merge-plan" / "plan.json", "--output", tmp_path / "merged")
+    run("data", "inspect", "--result", tmp_path / "merged")
+
+
+def test_a_temporal_run_result_is_not_a_temporal_plan_parent(results, tmp_path):
+    root = results / "temporal"
+    options = ("--mode", "regularize", "--frequency", "1h", "--sample-id", "id", "--timestamp", "time")
+    for given in (("--result", root), ("--input", root / "data.csv")):
+        reply = run("data", "temporal", "plan", *given, *options, "--output", tmp_path / given[0], code=1)
+        details = {"path": str(root), "schema": "timeseries-temporal-result-v1"}
+        assert_produced(reply, REGISTRY, "RESULT_INPUT_UNSUPPORTED", "temporal_parent", details=details)
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("command", ["compose", "export-tsfm", "reshape plan", "convert"])
+def test_commands_that_read_original_sources_refuse_a_result(results, tmp_path, kind, command):
+    root = results / kind
+    data = root / "data.csv"
+    out = tmp_path / "out"
+    args = {
+        "compose": ("data", "compose", "--input", data, "--timestamp-column", "time", "--output", out),
+        "export-tsfm": (
+            "data",
+            "export-tsfm",
+            "--input",
+            data,
+            "--timestamp",
+            "time",
+            "--features",
+            "x",
+            "--targets",
+            "x",
+            "--n-pred-steps",
+            "1",
+            "--output",
+            out,
+        ),
+        "reshape plan": (
+            "data",
+            "reshape",
+            "plan",
+            "--input",
+            data,
+            "--output",
+            out,
+            "--sample-id",
+            "id",
+            "--timestamp",
+            "time",
+            "--variable",
+            "x",
+            "--value",
+            "y",
+        ),
+        "convert": ("data", "convert", data, "--output", out / "data.npy"),
+    }[command]
+    reply = run(*args, code=1)
+    details = {"path": str(root), "schema": schema(root)}
+    assert_produced(reply, REGISTRY, "RESULT_INPUT_UNSUPPORTED", "original_source", details=details)
+    assert not out.exists()
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_merge_sources_given_by_path(results, tmp_path, kind):
+    root = results / kind
+    declared = sources_file(
+        tmp_path, source("r", root / "data.csv", ["x", "y"]), source("o", results / "other.csv", ["z"])
+    )
+    args = ("data", "merge", "plan", "--sources", declared, "--join", "left", "--entity-meaning", "Same ids")
+    if kind in ("compose", "merge"):
+        reply = run(*args, "--output", tmp_path / "plan", code=1)
+        details = {"path": str(root), "schema": schema(root)}
+        assert_produced(reply, REGISTRY, "RESULT_INPUT_UNSUPPORTED", "merge_parent", details=details)
+        return
+    reply = run(*args, "--output", tmp_path / "plan")
+    assert "data.csv" in json.dumps(reply["data"].get("notices") or reply)
+    bound = saved_plan(tmp_path / "plan")["sources"][0]
+    assert bound[PARENT[kind]]["path"] == str(root)
+    assert bound["feature_semantics"]["units"] == UNITS
+
+
+def test_array_preparation_needs_a_plan_bound_to_the_result(results, tmp_path):
+    from ai4ts.data_protocols.preparation.pipeline import prepare_for_pypots
+
+    root = results / "reshape"
+    with pytest.raises(ValueError) as caught:
+        prepare_for_pypots(root / "data.csv", schema_mapping=ROLES, window_size=2)
+    details = {"path": str(root), "schema": schema(root)}
+    assert_produced(
+        from_error(caught.value, "ai4ts-cli"), REGISTRY, "RESULT_INPUT_UNSUPPORTED", "prepare_plan", details=details
+    )
+
+    run(
+        "data",
+        "plan",
+        "--result",
+        root,
+        "--task",
+        "imputation",
+        "--split_policy",
+        "entity_chronological",
+        "--window_size",
+        "2",
+        "--sample_id",
+        "id",
+        "--timestamp",
+        "time",
+        "--features",
+        "x,y",
+        "--output",
+        tmp_path / "plan",
+    )
+    plan = saved_plan(tmp_path / "plan")
+    assert plan["status"] == "ready", plan
+    prepared = prepare_for_pypots(
+        root / "data.csv",
+        schema_mapping=plan["roles"],
+        row_indices=plan["split"]["rows"]["train"],
+        split_info=plan["split"],
+        window_size=2,
+        ingestion_plan=plan,
+    )
+    assert prepared["registry"].entries
+
+
+def broken_receipt_cases(results, tmp_path):
+    root = tmp_path / "copy"
+    shutil.copytree(results / "reshape", root)
+    data = root / "data.csv"
+    roles = ("--sample-id", "id", "--timestamp", "time")
+    declared = sources_file(tmp_path, source("r", data, ["x", "y"]), source("o", results / "other.csv", ["z"]))
+    commands = {
+        "data plan": ("data", "plan", "--input", data, "--task", "imputation", "--output", tmp_path / "p"),
+        "data profile": ("data", "profile", "--input", data),
+        "data inspect": ("data", "inspect", data),
+        "data time-basis": ("data", "time-basis", "--input", data, *roles, "--features", "x,y"),
+        "analyze plan": ("analyze", "plan", "--input", data, "--output", tmp_path / "a"),
+        "data temporal plan": (
+            "data",
+            "temporal",
+            "plan",
+            "--input",
+            data,
+            "--mode",
+            "normalize",
+            *roles,
+            "--features",
+            "x,y",
+            "--output",
+            tmp_path / "t",
+        ),
+        "data compose": ("data", "compose", "--input", data, "--timestamp-column", "time", "--output", tmp_path / "c"),
+        "data export-tsfm": (
+            "data",
+            "export-tsfm",
+            "--input",
+            data,
+            "--timestamp",
+            "time",
+            "--features",
+            "x",
+            "--targets",
+            "x",
+            "--n-pred-steps",
+            "1",
+            "--output",
+            tmp_path / "e",
+        ),
+        "data reshape plan": (
+            "data",
+            "reshape",
+            "plan",
+            "--input",
+            data,
+            "--output",
+            tmp_path / "r",
+            *roles,
+            "--variable",
+            "x",
+            "--value",
+            "y",
+        ),
+        "data convert": ("data", "convert", data, "--output", tmp_path / "data.npy"),
+        "data merge plan": (
+            "data",
+            "merge",
+            "plan",
+            "--sources",
+            declared,
+            "--join",
+            "left",
+            "--entity-meaning",
+            "Same ids",
+            "--output",
+            tmp_path / "m",
+        ),
+    }
+    return root / "result.json", commands
+
+
+COMMANDS = [
+    "data plan",
+    "data profile",
+    "data inspect",
+    "data time-basis",
+    "analyze plan",
+    "data temporal plan",
+    "data compose",
+    "data export-tsfm",
+    "data reshape plan",
+    "data convert",
+    "data merge plan",
+]
+
+
+@pytest.mark.parametrize("fault", ["decode", "denied"])
+@pytest.mark.parametrize("command", COMMANDS)
+def test_a_broken_receipt_is_refused_everywhere(results, tmp_path, monkeypatch, fault, command):
+    receipt, commands = broken_receipt_cases(results, tmp_path)
+    if fault == "decode":
+        receipt.write_text("{")
+    else:
+        original = Path.open
+
+        def denied(path, *args, **kwargs):
+            if path == receipt:
+                raise PermissionError(errno.EACCES, "Permission denied", str(path))
+            return original(path, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "open", denied)
+    reply = run(*commands[command], code=1)
+    if fault == "decode":
+        assert_produced(reply, REGISTRY, "RESULT_RECEIPT_INVALID", "restore", details={"path": "result.json"})
+    else:
+        assert_produced(reply, REGISTRY, "FILE_INACCESSIBLE", "restore_access", details={"path": "result.json"})
+
+
+def test_benign_look_alikes_stay_raw_data(results, tmp_path):
+    # A result.json of another kind beside a data.csv is not a saved result.
+    folder = tmp_path / "own"
+    folder.mkdir()
+    shutil.copy(results / "wide.csv", folder / "data.csv")
+    (folder / "result.json").write_text(json.dumps({"schema": "my-experiment-v1", "score": 0.5}))
+    reply = run("data", "plan", "--input", folder / "data.csv", "--task", "imputation", "--output", tmp_path / "p")
+    assert "Resolved --result" not in json.dumps(reply)
+    assert not any(key.endswith("_result") for key in saved_plan(tmp_path / "p"))
+    # The original source copied into a result is an original source; validate writes nothing and reads raw data.
+    run("data", "profile", "--input", results / "reshape" / "source.csv")
+    broken = tmp_path / "broken"
+    shutil.copytree(results / "reshape", broken)
+    (broken / "result.json").write_text("{")
+    run("data", "validate", broken / "data.csv")
+
+
+def test_a_changed_result_of_any_kind_is_refused(results, tmp_path):
+    root = tmp_path / "copy"
+    shutil.copytree(results / "reshape", root)
+    with (root / "data.csv").open("a") as stream:
+        stream.write("\n")
+    reply = run(
+        "data", "plan", "--input", root / "data.csv", "--task", "imputation", "--output", tmp_path / "p", code=1
+    )
+    assert_produced(reply, REGISTRY, "ARTIFACT_DIGEST_MISMATCH", "recover", details={"path": "data.csv"})

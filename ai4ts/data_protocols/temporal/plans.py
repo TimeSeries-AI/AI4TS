@@ -80,6 +80,7 @@ def create_temporal_plan(
     execution_identity=None,
     reshape_result=None,
     merge_result=None,
+    temporal_result=None,
     *,
     _preview_temporal_result=None,
     _identity=None,
@@ -112,6 +113,8 @@ def create_temporal_plan(
         Verified long-to-wide parent; no fitted state or old split is inherited.
     merge_result : str, dict or None
         Unique verified unsplit merge parent, preserved by the temporal result.
+    temporal_result : str, dict or None
+        Verified composition parent. A temporal run result is refused: plan its original source once instead.
 
     Returns
     -------
@@ -153,16 +156,36 @@ def create_temporal_plan(
         if roles is None and prior:
             roles = prior["roles"]
         derived = None
-        if reshape_result is not None and merge_result is not None:
+        parents = {"temporal_result": temporal_result, "reshape_result": reshape_result, "merge_result": merge_result}
+        chosen = [key for key, ref in parents.items() if ref is not None]
+        if len(chosen) > 1:
             raise ValueError("Choose one top-level derived reference")
-        if reshape_result is not None or merge_result is not None:
+        if temporal_result is not None:
+            from pathlib import Path
+
+            from ...derived_sources import result_receipt
+
+            parent = Path(temporal_result["path"] if isinstance(temporal_result, dict) else temporal_result).absolute()
+            if (result_receipt(parent) or {}).get("schema") == RESULT_SCHEMA:
+                raise refusal(
+                    ValueError("A temporal run result cannot be the parent of a temporal plan"),
+                    "RESULT_INPUT_UNSUPPORTED",
+                    variant="temporal_parent",
+                    details={"path": str(parent), "schema": RESULT_SCHEMA},
+                )
+        if chosen:
             from .time_basis import _derived
 
-            derived = _derived(csv_path, roles, reshape_result=reshape_result, merge_result=merge_result)
+            derived = _derived(csv_path, roles, **parents)
             roles = derived["roles"]
-            key = "merge_result" if merge_result is not None else "reshape_result"
-            request[key] = derived["reference"]
-            plan[key] = derived["reference"]
+            if (
+                roles
+                and not roles.get("sample_id_col")
+                and (entity := derived.get("role_hints", {}).get("sample_id_col"))
+            ):
+                roles = dict(roles, sample_id_col=entity)  # the composition's recorded entity, read once (A1)
+            request[chosen[0]] = derived["reference"]
+            plan[chosen[0]] = derived["reference"]
         if not roles or roles.get("feature_cols") is None:
             raise Clarification(
                 "Confirm entity, physical timestamp and ordered measurement roles",

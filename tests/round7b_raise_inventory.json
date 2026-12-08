@@ -80,6 +80,7 @@
   ],
   "cli/config_utils.py": [],
   "cli/data_cmd.py": [
+    ["convert", "as_click", "none", 1],
     ["convert", "click.BadParameter", "none", 2],
     ["convert", "click.ClickException", "none", 2],
     ["convert", "click.UsageError", "none", 2],
@@ -91,12 +92,12 @@
   ],
   "cli/derived_input.py": [
     ["explicit_result_kind", "<value problem>", "DECLARATION_INVALID", 1],
-    ["explicit_result_kind", "<value unreadable>", "FILE_INACCESSIBLE", 1],
-    ["explicit_result_kind", "ValueError", "none", 1],
+    ["explicit_result_kind", "as_click", "none", 1],
+    ["resolve_handoff", "CommandError", "ARTIFACT_DIGEST_MISMATCH", 1],
+    ["resolve_handoff", "ValueError", "RESULT_INPUT_UNSUPPORTED", 1],
     ["resolve_input", "<value problem>", "ANALYSIS_ARTIFACT_MISSING", 1],
     ["resolve_input", "<value problem>", "DECLARATION_INVALID", 1],
-    ["resolve_input", "click.UsageError", "none", 3],
-    ["resolve_temporal_handoff", "CommandError", "ARTIFACT_DIGEST_MISMATCH", 1]
+    ["resolve_input", "click.UsageError", "none", 3]
   ],
   "cli/guidance.py": [],
   "cli/json_output.py": [
@@ -475,7 +476,7 @@
     ["_inputs", "Clarification", "ROLES_UNDECLARED", 1],
     ["_inputs", "ValueError", "SOURCE_TIMESTAMP_MISMATCH", 1],
     ["_inputs", "ValueError", "none", 2],
-    ["_parents", "ValueError", "none", 6],
+    ["_parents", "ValueError", "none", 7],
     ["safe_path", "ValueError", "SOURCE_PATH_UNSAFE", 1]
   ],
   "data_protocols/tabular/plan_files.py": [
@@ -555,6 +556,7 @@
     ["create_temporal_plan", "Clarification", "TEMPORAL_MODE_UNDECLARED", 1],
     ["create_temporal_plan", "ValueError", "CLOCK_CADENCE_MISMATCH", 1],
     ["create_temporal_plan", "ValueError", "FEATURE_SEMANTICS_MISMATCH", 1],
+    ["create_temporal_plan", "ValueError", "RESULT_INPUT_UNSUPPORTED", 1],
     ["create_temporal_plan", "ValueError", "SOURCE_TIMESTAMP_MISMATCH", 1],
     ["create_temporal_plan", "ValueError", "SPLIT_POLICY_UNSUPPORTED", 1],
     ["create_temporal_plan", "ValueError", "none", 13],
@@ -620,7 +622,10 @@
   "data_protocols/validation.py": [],
   "decisions.py": [],
   "derived_sources.py": [
-    ["read_result_manifest", "ValueError", "none", 1]
+    ["read_result_manifest", "ValueError", "none", 1],
+    ["refuse_saved_result", "ValueError", "RESULT_INPUT_UNSUPPORTED", 1],
+    ["result_receipt", "OSError", "FILE_INACCESSIBLE", 1],
+    ["result_receipt", "ValueError", "RESULT_RECEIPT_INVALID", 1]
   ],
   "evaluation/__init__.py": [
     ["__getattr__", "AttributeError", "none", 1]

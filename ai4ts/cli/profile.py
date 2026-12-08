@@ -10,7 +10,7 @@ from shlex import quote
 import click
 
 from ..refusals import refusal, shown
-from .derived_input import derived_result_option, resolve_temporal_handoff
+from .derived_input import derived_result_option, resolve_handoff
 from .json_output import (
     OptionalJsonCommand,
     cli_diagnostics,
@@ -27,7 +27,7 @@ from .summaries import MAX_ITEMS
     name="profile", cls=OptionalJsonCommand, help="Summarize CSV sample lengths, feature missingness, and sampling"
 )
 @click.option("--input", "input_path", type=click.Path(exists=True, dir_okay=False), help="Input CSV file path")
-@derived_result_option("temporal_result")
+@derived_result_option("temporal_result", "reshape_result", "merge_result")
 @click.option(
     "--task",
     default=None,
@@ -40,16 +40,17 @@ from .summaries import MAX_ITEMS
 @click.option("--timestamp", help="Confirmed timestamp column")
 @json_option
 @record_option
-def data_profile(input_path, temporal_result, task, sample_id, timestamp):
+def data_profile(input_path, temporal_result, reshape_result, merge_result, task, sample_id, timestamp):
     """Summarize a dataset's observed structure and sampling."""
 
     def action():
         from ai4ts.data_protocols.preparation.ingestion_plans import inspect_csv
         from ai4ts.data_protocols.profiling.column_account import profile_roles
         from ai4ts.data_protocols.profiling.dataset import analyze_dataset
-        from ai4ts.data_protocols.temporal.results import temporal_context
+        from ai4ts.data_protocols.temporal.time_basis import _derived
 
-        if (input_path is None) == (temporal_result is None):
+        reference = {"temporal_result": temporal_result, "reshape_result": reshape_result, "merge_result": merge_result}
+        if (input_path is None) == all(path is None for path in reference.values()):
             raise refusal(
                 click.UsageError("Supply exactly one of --input and --result to identify the profiled source"),
                 "COMPOSITION_OPTIONS_INVALID",
@@ -60,18 +61,18 @@ def data_profile(input_path, temporal_result, task, sample_id, timestamp):
         supplied = {key: name for key, name in (("sample_id_col", sample_id), ("timestamp_col", timestamp)) if name}
         context = None
         source = input_path
-        reference = {"temporal_result": temporal_result}
-        resolve_temporal_handoff(input_path, reference)
-        if reference["temporal_result"] is not None:
-            source = Path(reference["temporal_result"]).absolute() / "data.csv"
-            context = temporal_context(reference["temporal_result"], source)
+        handoff = resolve_handoff(input_path, reference)
+        chosen = next((path for path in reference.values() if path is not None), None)
+        if chosen is not None:
+            source = Path(chosen).absolute() / "data.csv"
+            context = _derived(source, None, **reference)
             supplied = {**context.get("role_hints", {}), **supplied}
         bound = (context or {}).get("roles")
         facts = inspect_csv(
             source, _roles=bound or supplied, _composition=(context or {}).get("composition"), _task=task
         )
         account = facts["column_account"]
-        value = describe({"schema": "ai4ts-data-profile-v1", "status": "success"}, account)
+        value = describe({"schema": "ai4ts-data-profile-v1", "status": "success", **handoff}, account)
         if account["questions"]:
             return value
         roles = bound or profile_roles(account, supplied)

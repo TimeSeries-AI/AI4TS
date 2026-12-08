@@ -4624,6 +4624,88 @@
           "fix": "Use ai4ts-cli analyze inspect --view feature, entity or method with its matching --feature, --entity or --method."
         }
       }
+    },
+    "RESULT_RECEIPT_INVALID": {
+      "form": "diagnostic",
+      "category": "STATE",
+      "definition": "A result.json beside a data.csv cannot be decoded as a saved result record.",
+      "protects": "A saved result is never read as raw data while its record cannot be checked, so its lineage and units are not lost silently.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/derived_sources.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "fingerprints_bindings"
+      ],
+      "fix_variants": {
+        "restore": {
+          "when": "the result.json beside the data.csv cannot be decoded",
+          "requires_approval": true,
+          "fix": "Restore the result's original result.json, or regenerate the result with the command that produced it. If this directory is not a saved result, copy data.csv to a directory without result.json and read that copy."
+        }
+      },
+      "retired": false
+    },
+    "RESULT_INPUT_UNSUPPORTED": {
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "A saved result's data.csv is given where only original sources are read, or where the result cannot be bound.",
+      "protects": "A saved result keeps its lineage and confirmed units; it is never read again as raw data.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 1024
+          },
+          "schema": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/derived_sources.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "reader_refusals"
+      ],
+      "fix_variants": {
+        "original_source": {
+          "when": "a command that reads original sources only",
+          "requires_approval": true,
+          "fix": "Run this command on the original sources recorded in the result's result.json, or hand the result directory over with --result to a command that reads it: data plan, data profile, data time-basis, data inspect or analyze plan."
+        },
+        "merge_parent": {
+          "when": "a merge source that is a composition or a merge result",
+          "requires_approval": true,
+          "fix": "Merge the original sources recorded in the result's result.json instead. Only reshape and temporal run results can be merge parents; a composition or a merge result cannot."
+        },
+        "prepare_plan": {
+          "when": "array preparation without an ingestion plan",
+          "requires_approval": false,
+          "fix": "Create an ingestion plan with ai4ts-cli data plan --result on the result directory in details.path, then prepare the arrays with that plan."
+        },
+        "temporal_parent": {
+          "when": "a temporal run result as the parent of a temporal plan",
+          "requires_approval": true,
+          "fix": "Plan the original source once with data temporal plan: regularize and aggregate also normalize the clock. Temporal plans take compositions, reshape and merge results as parents, not temporal run results."
+        },
+        "result_copy": {
+          "when": "a renamed copy of a saved result's data beside its receipt",
+          "requires_approval": true,
+          "fix": "Hand the saved result in details.path over with --result on that directory. To read the file as raw data instead, copy it to a directory without result.json."
+        }
+      },
+      "retired": false
     }
   }
 }

@@ -346,6 +346,12 @@ def test_fingerprint_binding_producers(tmp_path, monkeypatch):
     assert blocked["status"] == "blocked"
     assert_produced(blocked, REGISTRY, "TIME_SELECTION_MISMATCH", "restore_or_match", details={"field": "digest"})
     pairs.add(("TIME_SELECTION_MISMATCH", "restore_or_match"))
+    from ai4ts.derived_sources import result_receipt
+
+    saved = tmp_path / "saved-result"
+    saved.mkdir()
+    (saved / "result.json").write_text("{")
+    pairs.add(_library(lambda: result_receipt(saved), "RESULT_RECEIPT_INVALID", "restore", {"path": "result.json"}))
     assert_producing_coverage(REGISTRY, pairs, ["fingerprints_bindings"])
 
 

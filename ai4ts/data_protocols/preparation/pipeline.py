@@ -167,6 +167,11 @@ def prepare_for_pypots(
         - "registry": WindowRegistry
         - "profile": DataProfile
     """
+    if ingestion_plan is None:
+        from ...derived_sources import refuse_saved_result
+
+        # A saved result keeps its lineage and units only through a plan bound to it.
+        refuse_saved_result(csv_path, "prepare_plan")
     if covariates is not None and task != "forecasting":
         raise ValueError("Covariate declarations require forecasting")
     if (future_csv is not None or frequency is not None) and (task != "forecasting" or set_type != "full"):

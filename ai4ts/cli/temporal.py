@@ -6,7 +6,7 @@
 import click
 
 from ..refusals import refusal, stated
-from .derived_input import derived_result_option, input_notices, resolve_input
+from .derived_input import derived_result_option, resolve_handoff, resolve_input
 from .json_output import JsonCommandGroup, emit_json_result, json_option, record_option
 from .source_account import describe_csv, describe_result
 
@@ -106,9 +106,12 @@ def compose(
     def action():
         from ai4ts.data_protocols.contracts.entries import Clarification, asked
         from ai4ts.data_protocols.preparation.composition import compose_sources, validate_composition_options
+        from ai4ts.derived_sources import refuse_saved_result
 
         # Both reading options are checked before any source is read.
         readings_by_column = _read_readings(readings, reading)
+        for source in sources:
+            refuse_saved_result(source, "original_source")
 
         parts = [part.strip() for part in date_parts.split(",")] if date_parts is not None else None
         rule = {
@@ -186,14 +189,15 @@ def compose(
 @click.option("--units", type=click.Path(exists=True, dir_okay=False))
 @click.option("--confirmed-plan", type=click.Path(exists=True, dir_okay=False))
 @click.option("--split-plan", type=click.Path(exists=True, dir_okay=False))
-@derived_result_option("reshape_result", "merge_result")
+@derived_result_option("temporal_result", "reshape_result", "merge_result")
 def plan(**args):
     def action():
         from ai4ts.data_protocols.temporal.plan_files import write_temporal_plan
         from ai4ts.data_protocols.temporal.plans import create_temporal_plan
         from ai4ts.data_protocols.temporal.sources import declaration
 
-        results = {key: args[key] for key in ("reshape_result", "merge_result")}
+        results = {key: args[key] for key in ("temporal_result", "reshape_result", "merge_result")}
+        handoff = resolve_handoff(args["input_path"], results)
         input_path = resolve_input(args["input_path"], **results)
         prior = declaration(args["confirmed_plan"]) if args["confirmed_plan"] else None
         roles = dict(prior["roles"]) if prior and prior.get("roles") else None
@@ -239,7 +243,7 @@ def plan(**args):
             impact=value.get("preview"),
             semantic_version=value["semantic_version"],
             producer=value["producer"],
-            **input_notices(input_path, value.get("source", {}).get("sha256"), **results),
+            **handoff,
         )
         if "source" in value:
             return describe_csv(summary, input_path, value.get("roles") or roles)

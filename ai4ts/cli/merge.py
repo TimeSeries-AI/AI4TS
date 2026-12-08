@@ -10,6 +10,31 @@ from .json_output import emit_json_result, json_option
 from .reshape import ReshapeGroup
 
 
+def _bind_parents(sources):
+    """Declare the parent of each source given by path that is a saved reshape or temporal run result."""
+    from ai4ts.data_protocols.preparation.composition import SCHEMA as COMPOSITION
+    from ai4ts.derived_sources import input_result, refuse_saved_result, result_option
+
+    notices = []
+    for item in sources:
+        if not isinstance(item, dict) or not isinstance(item.get("path"), str):
+            continue  # the source validator refuses malformed entries
+        if item.get("reshape_result") is not None or item.get("temporal_result") is not None:
+            continue
+        found = input_result(item["path"])
+        if found is None:
+            continue
+        root, saved = found
+        kind = result_option(saved)
+        if kind == "merge_result" or saved["schema"] == COMPOSITION:
+            refuse_saved_result(item["path"], "merge_parent")
+        item[kind] = str(root)
+        notices.append(
+            f"Declared {kind} {root} for source {item.get('source_id')}, whose path is that result's data.csv."
+        )
+    return notices
+
+
 @click.group(name="merge", cls=ReshapeGroup, help="Explicit exact-time joins of two to four wide sources; no models")
 def merge():
     """Plan, execute or independently inspect an exact merge."""
@@ -44,6 +69,7 @@ def plan(sources, join, primary, entity_meaning, single_series, preserve_split, 
                 variant="recover",
                 details={"field": "sources", "check": "keys"},
             )
+        notices = _bind_parents(declared["sources"]) if isinstance(declared["sources"], list) else []
         value = create_merge_plan(declared["sources"], join, primary, entity_meaning, single_series, preserve_split)
         folder = write_merge_plan(value, output)
         accounts = {}
@@ -64,6 +90,7 @@ def plan(sources, join, primary, entity_meaning, single_series, preserve_split, 
             "impact": value.get("preview"),
             "semantic_version": value["semantic_version"],
             "producer": value["producer"],
+            "notices": notices,
         }
 
     emit_json_result(action)

@@ -15,8 +15,9 @@ ai4ts-cli data temporal run --input sensors.csv --plan clock-plan/plan.json --ou
 ai4ts-cli data inspect --result clock-result
 ```
 
-For `data inspect --result`, an absent, malformed or unsupported `result.json` is
-`DECLARATION_INVALID` (`INPUT`, exit 1); an unreadable file is
+For `data inspect --result`, an absent or unsupported `result.json` is
+`DECLARATION_INVALID` (`INPUT`, exit 1). One that cannot be decoded is
+`RESULT_RECEIPT_INVALID` (`STATE`, exit 1), and an unreadable file is
 `FILE_INACCESSIBLE` (`ENVIRONMENT`, exit 1).
 
 ```python
@@ -130,7 +131,12 @@ For source CSVs with separate calendar fields, see
 Repeat `--input` in one `data compose` command to put entities from
 files with identical headers in one result. Verification checks its row map
 against the original files. Use the result directory with `--result`
-as the source for both `data time-basis` and `data plan`.
+as the source for `data time-basis`, `data plan` and `data temporal plan`. A
+temporal plan binds the composition as its parent, and its result keeps that
+parent, so a merge can take the temporal result with the composition as its
+ancestor. A temporal run result cannot be the parent of another temporal plan
+(`RESULT_INPUT_UNSUPPORTED`): plan the original source once, since regularize and
+aggregate also normalize the clock.
 
 ## Evaluation partitions
 
