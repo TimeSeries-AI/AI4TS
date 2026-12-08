@@ -352,9 +352,7 @@ def test_a_value_reading_is_asked_then_recorded_and_replayed(tmp_path, cells, de
     assert asked["status"] == "needs_clarification", asked
     (question,) = asked["questions"]
     assert (question["reason"], question["details"]) == ("VALUE_READING_UNDECLARED", {"column": "value"})
-    _, root, records, _ = execute(
-        tmp_path, path, variables=["a"], drop_columns=["note"], readings={"value": declared}
-    )
+    _, root, records, _ = execute(tmp_path, path, variables=["a"], drop_columns=["note"], readings={"value": declared})
     assert [record["a"] for record in records] == expected
     assert json.loads((root / "plan.json").read_text())["request"]["readings"] == {"value": declared}
     other = plan(path, variables=["a"], drop_columns=["note"], readings={"note": declared})
