@@ -271,7 +271,7 @@ limit, export a subset of its columns or process smaller per-entity CSV files.
 `--features` selects model inputs after CSV intake. Composition also checks the
 combined input bytes and the output bytes and cells. Reshape, merge, and other
 temporal modes have separate output and declaration budgets.
-Splitting stations into entity groups to fit a limit gives up pooled training
+Splitting sensors into entity groups to fit a limit gives up pooled training
 across those groups. Split only if separate models per group are intended.
 
 ## Prepare a model input plan
@@ -309,7 +309,15 @@ coverage records.
 `data plan --json` includes per-role window counts and the plan digest.
 To see those facts for an existing plan, run
 `ai4ts-cli data plan-summary --plan PLAN.json --json`. It checks the plan's
-recorded digest using the saved contents. It reads the plan file alone.
+recorded digest using the saved contents, without reopening the source CSV.
+If an adjacent `column-account.json` exists, the command reads it as a
+recorded plan document. Malformed JSON, a non-object document or a missing
+`column_account` field gives `ANALYSIS_RECORD_INVALID` (`STATE`, exit 1);
+restore the matching original document. A mismatching plan digest gives
+`RESULT_BINDING_MISMATCH` (`STATE`, exit 1). An OS read failure gives
+`FILE_INACCESSIBLE` (`ENVIRONMENT`, exit 1). A recorded analysis, plan or
+verification document is distinct from a supplied declaration whose tool
+authorship has not been established.
 
 To reuse a confirmed time choice, save the complete `time_selection` object
 from `plan.json` as its own JSON file and pass it to `--time-selection`.
