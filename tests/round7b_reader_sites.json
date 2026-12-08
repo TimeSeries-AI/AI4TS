@@ -958,14 +958,14 @@
       "from_dict",
       "refusal",
       "DECLARATION_INVALID",
-      "55cadc2eae42643373e3",
+      "4c361c57e66a3fbc551c",
       1
     ],
     [
       "from_dict",
       "refusal",
       "DECLARATION_INVALID",
-      "840a951a85e748999c5a",
+      "55cadc2eae42643373e3",
       1
     ],
     [
@@ -1248,6 +1248,69 @@
       "CONTEXT_LENGTH_INVALID",
       "fcb56af6e5772c0649e3",
       1
+    ],
+    [
+      "prepare_task",
+      "refusal",
+      "DECLARATION_INVALID",
+      "1b03992520bfa7181f78",
+      1
+    ],
+    [
+      "prepare_task",
+      "refusal",
+      "DECLARATION_INVALID",
+      "37c65cd1319db763562b",
+      1
+    ],
+    [
+      "prepare_task",
+      "refusal",
+      "DECLARATION_INVALID",
+      "54971bd1e884de7e0a0b",
+      1
+    ],
+    [
+      "prepare_task",
+      "refusal",
+      "DECLARATION_INVALID",
+      "6ee5fb3634408c0a9c33",
+      1
+    ],
+    [
+      "prepare_task",
+      "refusal",
+      "DECLARATION_INVALID",
+      "9b3440cd65ef1f8cc420",
+      1
+    ],
+    [
+      "prepare_task",
+      "refusal",
+      "DECLARATION_INVALID",
+      "c8f606ea429d5d638415",
+      1
+    ],
+    [
+      "prepare_task",
+      "refusal",
+      "DECLARATION_INVALID",
+      "d2ed844e125325fdf3c8",
+      1
+    ],
+    [
+      "prepare_task",
+      "refusal",
+      "DECLARATION_INVALID",
+      "f06ed79e5b432e8b7a52",
+      1
+    ],
+    [
+      "prepare_task",
+      "refusal",
+      "DECLARATION_INVALID",
+      "f86e2aaab49e49391938",
+      1
     ]
   ],
   "data_protocols/preparation/task_exports.py": [
@@ -1447,6 +1510,13 @@
       "refusal",
       "DECLARATION_INVALID",
       "897daaaa26b4a29f5182",
+      1
+    ],
+    [
+      "validate_task_state",
+      "refusal",
+      "DECLARATION_INVALID",
+      "99e72571e49a37ef7b61",
       1
     ],
     [

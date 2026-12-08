@@ -15,12 +15,35 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import MISSING, asdict, dataclass, field, fields
+from numbers import Integral
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
 from ai4ts.refusals import refusal
+
+
+def _string_list(value):
+    return isinstance(value, list) and all(isinstance(item, str) for item in value)
+
+
+def _integer(value):
+    return isinstance(value, Integral) and not isinstance(value, (bool, np.bool_))
+
+
+def _entry_shape(entry):
+    """Field types a consumer relies on; NumPy scalars from an in-memory registry are accepted."""
+    return (
+        all(_integer(entry.get(key, 0)) for key in ("window_id", "start_step", "end_step", "pad_length"))
+        and isinstance(entry.get("is_padded", False), (bool, np.bool_))
+        and not isinstance(entry["original_sample_id"], (dict, list))
+        and all(
+            isinstance(entry.get(key, []), list) and all(_integer(item) for item in entry.get(key, []))
+            for key in ("row_indices", "target_row_indices")
+        )
+        and (entry.get("forecast_origin") is None or _integer(entry["forecast_origin"]))
+    )
 
 
 @dataclass
@@ -193,9 +216,12 @@ class WindowRegistry:
         if (
             not isinstance(d, dict)
             or not {"window_size", "n_features"} <= d.keys()
+            or not isinstance(d.get("column_roles", {}), dict)
+            or not _string_list(d.get("column_roles", {}).get("feature_cols", []))
+            or not all(_string_list(d.get(key, [])) for key in ("columns", "feature_columns", "target_features"))
             or not isinstance(d.get("entries", []), list)
             or any(
-                not isinstance(entry, dict) or not required <= entry.keys() <= entry_fields
+                not isinstance(entry, dict) or not required <= entry.keys() <= entry_fields or not _entry_shape(entry)
                 for entry in d.get("entries", [])
             )
         ):

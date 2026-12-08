@@ -21,6 +21,10 @@ from .forecast_inputs import (
 from .scaling import state_sha256, validate_scaler
 
 
+def _string_list(value):
+    return isinstance(value, list) and all(isinstance(item, str) for item in value)
+
+
 def validate_task_state(state, task=None):
     """Validate portable training state before using its roles or parameters."""
     if (
@@ -43,7 +47,22 @@ def validate_task_state(state, task=None):
             message="The recorded task state semantics are invalid or inconsistent.",
             details={"field": "task_state", "check": "task"},
         )
-    features = state.get("roles", {}).get("feature_cols", [])
+    roles = state.get("roles", {})
+    if (
+        not isinstance(roles, dict)
+        or not _string_list(roles.get("feature_cols", []))
+        or any(not isinstance(value, (str, type(None))) for key, value in roles.items() if key != "feature_cols")
+        or not {"preprocessing", "scaler_state"} <= state.keys()
+        or not _string_list(state.get("target_features", []))
+        or not isinstance(state.get("classes", []), list)
+    ):
+        raise refusal(
+            ValueError("Invalid task state structure"),
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "task_state", "check": "structure"},
+        )
+    features = roles.get("feature_cols", [])
     if not features or len(set(features)) != len(features):
         raise refusal(
             ValueError("Invalid task state feature order"),

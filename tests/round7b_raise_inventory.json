@@ -379,10 +379,12 @@
   ],
   "data_protocols/preparation/task_data.py": [
     ["prepare_task", "ValueError", "CONTEXT_LENGTH_INVALID", 1],
-    ["prepare_task", "ValueError", "FEATURE_SEMANTICS_MISMATCH", 10],
+    ["prepare_task", "ValueError", "DECLARATION_INVALID", 9],
+    ["prepare_task", "ValueError", "FEATURE_SEMANTICS_MISMATCH", 1],
     ["prepare_task", "ValueError", "FORECAST_WINDOWS_MISSING", 1],
     ["prepare_task", "ValueError", "SAMPLE_DEPENDENCE_MISSING", 1],
-    ["prepare_task", "ValueError", "none", 19]
+    ["prepare_task", "ValueError", "TRAINING_CLASS_MISSING", 1],
+    ["prepare_task", "ValueError", "none", 18]
   ],
   "data_protocols/preparation/task_exports.py": [
     ["export_anomalies", "ValueError", "DECLARATION_INVALID", 4],
@@ -395,7 +397,7 @@
     ["_labels", "ValueError", "none", 2],
     ["validate_task_state", "<bare>", "none", 1],
     ["validate_task_state", "<value error>", "DECLARATION_INVALID", 1],
-    ["validate_task_state", "ValueError", "DECLARATION_INVALID", 17]
+    ["validate_task_state", "ValueError", "DECLARATION_INVALID", 18]
   ],
   "data_protocols/preparation/values.py": [
     ["apply", "ValueError", "MEASUREMENT_UNREADABLE", 3],

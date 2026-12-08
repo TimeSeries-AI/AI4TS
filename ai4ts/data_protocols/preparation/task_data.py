@@ -106,28 +106,25 @@ def prepare_task(
         if preprocessing != task_state["preprocessing"]:
             raise refusal(
                 ValueError("Task state preprocessing mismatch"),
-                "FEATURE_SEMANTICS_MISMATCH",
-                variant="restore_or_match",
-                message="The recorded preprocessing semantics are invalid or inconsistent.",
-                details={"check": "preprocessing"},
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "task_state", "check": "preprocessing"},
             )
         if scaler_state is not None and scaler_state != task_state["scaler_state"]:
             raise refusal(
                 ValueError("Task state/scaler mismatch"),
-                "FEATURE_SEMANTICS_MISMATCH",
-                variant="restore_or_match",
-                message="The recorded scaler semantics are invalid or inconsistent.",
-                details={"check": "scaler"},
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "task_state", "check": "scaler"},
             )
         scaler_state = task_state["scaler_state"]
         saved_units = task_state.get("feature_semantics")
         if unit_state is not None and unit_state != saved_units:
             raise refusal(
                 ValueError("Task state/units mismatch"),
-                "FEATURE_SEMANTICS_MISMATCH",
-                variant="restore_or_match",
-                message="The recorded units semantics are invalid or inconsistent.",
-                details={"check": "units"},
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "task_state", "check": "units"},
             )
         unit_state = saved_units
     elif set_type != "train":
@@ -200,10 +197,9 @@ def prepare_task(
             if covariates is not None and resolved_covariates != saved_covariates:
                 raise refusal(
                     ValueError("Covariates differ from the saved training declaration"),
-                    "FEATURE_SEMANTICS_MISMATCH",
-                    variant="restore_or_match",
-                    message="The recorded covariates semantics are invalid or inconsistent.",
-                    details={"check": "covariates"},
+                    "DECLARATION_INVALID",
+                    variant="recover",
+                    details={"field": "task_state", "check": "covariates"},
                 )
             resolved_covariates = saved_covariates
         if routed:
@@ -242,10 +238,9 @@ def prepare_task(
             if scaler_state is not None and scaler_state != fitted:
                 raise refusal(
                     ValueError("Provided scaler differs from training observations"),
-                    "FEATURE_SEMANTICS_MISMATCH",
-                    variant="restore_or_match",
-                    message="The recorded scaler semantics are invalid or inconsistent.",
-                    details={"check": "scaler"},
+                    "DECLARATION_INVALID",
+                    variant="recover",
+                    details={"field": "scaler", "check": "scaler"},
                 )
             scaler_state = fitted
         elif scaler_state is not None:
@@ -279,18 +274,16 @@ def prepare_task(
     if roles != task_state["roles"] or window_size != task_state["window_size"]:
         raise refusal(
             ValueError("Task state feature/role/window mismatch"),
-            "FEATURE_SEMANTICS_MISMATCH",
-            variant="restore_or_match",
-            message="The recorded task state semantics are invalid or inconsistent.",
-            details={"check": "task_state"},
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "task_state", "check": "task_state"},
         )
     if training is not None and _training_hash(training, roles) != task_state["training_sha256"]:
         raise refusal(
             ValueError("Task state training source mismatch"),
-            "FEATURE_SEMANTICS_MISMATCH",
-            variant="restore_or_match",
-            message="The recorded source semantics are invalid or inconsistent.",
-            details={"check": "source"},
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "task_state", "check": "source"},
         )
     if (
         training is not None
@@ -299,25 +292,29 @@ def prepare_task(
     ):
         raise refusal(
             ValueError("Task state training class mapping mismatch"),
-            "FEATURE_SEMANTICS_MISMATCH",
-            variant="restore_or_match",
-            message="The recorded task state semantics are invalid or inconsistent.",
-            details={"check": "task_state"},
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "task_state", "check": "task_state"},
         )
     if task == "forecasting" and (
         n_pred_steps != task_state["n_pred_steps"] or list(target_features) != task_state["target_features"]
     ):
         raise refusal(
             ValueError("Task state forecast target/horizon mismatch"),
-            "FEATURE_SEMANTICS_MISMATCH",
-            variant="restore_or_match",
-            message="The recorded targets semantics are invalid or inconsistent.",
-            details={"check": "targets"},
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "task_state", "check": "targets"},
         )
     if task == "classification" or (task == "representation" and labels is not None):
         mapping = {c: i for i, c in enumerate(task_state["classes"])}
-        if not set(labels.values()).issubset(mapping):
-            raise ValueError("Unknown class outside training mapping")
+        unknown = sorted(map(str, set(labels.values()) - mapping.keys()))
+        if unknown:
+            raise refusal(
+                ValueError("Unknown class outside training mapping"),
+                "TRAINING_CLASS_MISSING",
+                variant="choice",
+                details={"role": set_type, "classes": unknown[:20], "classes_total": len(unknown)},
+            )
     if preprocessing:
         df = df.copy()
         df[numeric] = transform_values(df[numeric].to_numpy(), scaler_state)

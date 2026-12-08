@@ -114,6 +114,13 @@
       "FORECAST_WINDOWS_MISSING",
       "6444e0209f2a5ef1401d",
       1
+    ],
+    [
+      "prepare_task",
+      "refusal",
+      "TRAINING_CLASS_MISSING",
+      "ef7ecc8aef7271d38a0a",
+      1
     ]
   ],
   "data_protocols/profiling/analysis_plans.py": [
