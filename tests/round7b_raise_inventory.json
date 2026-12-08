@@ -127,7 +127,8 @@
     ["data_profile.action", "click.UsageError", "COMPOSITION_OPTIONS_INVALID", 1]
   ],
   "cli/reshape.py": [
-    ["ReshapeGroup.parse_args", "<bare>", "none", 1]
+    ["ReshapeGroup.parse_args", "<bare>", "none", 1],
+    ["plan.action", "click.UsageError", "none", 1]
   ],
   "cli/resource_options.py": [
     ["validate_worker_seconds", "click.UsageError", "RESOURCE_OPTIONS_INVALID", 1]
@@ -488,6 +489,9 @@
     ["write_reshape_plan", "FileExistsError", "OUTPUT_OCCUPIED", 1]
   ],
   "data_protocols/tabular/reshape.py": [
+    ["_check_readings", "TypeError", "VALUE_READING_INVALID", 1],
+    ["_check_readings", "ValueError", "VALUE_READING_INVALID", 1],
+    ["_check_readings", "ValueError", "none", 1],
     ["create_reshape_plan", "Clarification", "VARIABLES_UNDECLARED", 1],
     ["create_reshape_plan", "ValueError", "ARRAY_VALUES_INVALID", 1],
     ["create_reshape_plan", "ValueError", "OUTPUT_ROLE_OCCUPIED", 1],
@@ -513,6 +517,9 @@
     ["reshape_context", "ValueError", "none", 1]
   ],
   "data_protocols/tabular/reshape_source.py": [
+    ["_clock", "<bare>", "none", 1],
+    ["_clock", "Clarification", "none", 1],
+    ["_clock", "ValueError", "TIMESTAMP_UNREADABLE", 1],
     ["_read_long", "Clarification", "ROLES_UNDECLARED", 2],
     ["_read_long", "ValueError", "COLUMN_ROLES_INVALID", 2],
     ["_read_long", "ValueError", "ENTITY_VALUE_MISSING", 1],
@@ -521,7 +528,9 @@
     ["_read_long", "ValueError", "SOURCE_PATH_UNSAFE", 1],
     ["_read_long", "ValueError", "VARIABLE_NAME_MISSING", 1],
     ["_units", "Clarification", "UNIT_AMBIGUOUS", 1],
-    ["_units", "ValueError", "UNIT_MISMATCH", 2]
+    ["_units", "ValueError", "UNIT_MISMATCH", 2],
+    ["cell_value", "ValueError", "MEASUREMENT_UNREADABLE", 2],
+    ["readings_of", "Clarification", "none", 1]
   ],
   "data_protocols/tabular/tensor_samples.py": [
     ["build_tensor_samples", "RuntimeError", "none", 1],

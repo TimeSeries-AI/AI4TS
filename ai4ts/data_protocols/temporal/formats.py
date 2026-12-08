@@ -123,15 +123,20 @@ def _rule_args(rule):
     return {"epoch_unit": rule["epoch_unit"]} if "epoch_unit" in rule else {"timestamp_format": rule["format"]}
 
 
-def question(name, raw, rules):
-    """The question that records how the non-ISO clock NAME is read, answered with data compose.
+def question(name, raw, rules, *, run="compose"):
+    """The question that records how the non-ISO clock NAME is read, answered by the command RUN.
 
-    Returns the display text and the structured question. Every reader asks it in these words.
+    Returns the display text and the structured question. Every reader asks it in these words. compose reads any
+    column as the clock, so its answer names the column; reshape plan's clock is its --timestamp role.
     """
     from ..contracts import entries
 
-    command = f"{COMPOSE} --timestamp-column {name}"
-    not_clock = entries.option("not_a_clock", label="It is not a clock: declare it as a measurement")
+    compose = run == "compose"
+    command = f"{COMPOSE} --timestamp-column {name}" if compose else f"ai4ts-cli data {run}"
+    target = {"timestamp_column": name} if compose else {}
+    not_clock = (
+        [entries.option("not_a_clock", label="It is not a clock: declare it as a measurement")] if compose else []
+    )
     if len(rules) == 1 and "format" in rules[0]:
         text = (
             f"Timestamps in {name!r} are not ISO 8601. Record their reading with `{command} "
@@ -144,13 +149,8 @@ def question(name, raw, rules):
             target=name,
             details={"column": name},
             choices=[
-                entries.option(
-                    rules[0],
-                    label=describe(rules[0]),
-                    run="compose",
-                    set={"timestamp_column": name, **_rule_args(rules[0])},
-                ),
-                not_clock,
+                entries.option(rules[0], label=describe(rules[0]), run=run, set={**target, **_rule_args(rules[0])}),
+                *not_clock,
             ],
         )
     present = raw[raw.ne("")]
@@ -163,13 +163,12 @@ def question(name, raw, rules):
                 rule,
                 label=describe(rule),
                 evidence=f"{stamps.min()} to {stamps.max()}",
-                run="compose",
-                set={"timestamp_column": name, **_rule_args(rule)},
+                run=run,
+                set={**target, **_rule_args(rule)},
             )
         )
-    text = (
-        f"How should {name!r} be read as time? It fits {'; '.join(readings)}. "
-        f"Confirm one with `{command}`; if it is not a clock, declare it as a measurement."
+    text = f"How should {name!r} be read as time? It fits {'; '.join(readings)}. Confirm one with `{command}`" + (
+        "; if it is not a clock, declare it as a measurement." if compose else "."
     )
     return text, entries.ask(
         "TIMESTAMP_FORMAT_AMBIGUOUS",
@@ -177,5 +176,5 @@ def question(name, raw, rules):
         "Each reading gives different times, and the readings cannot be told apart from the values.",
         target=name,
         details={"column": name},
-        choices=[*options, not_clock],
+        choices=[*options, *not_clock],
     )

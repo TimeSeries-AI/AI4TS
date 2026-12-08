@@ -18,10 +18,10 @@ def describe(value, account):
     return value
 
 
-def describe_csv(value, path, roles=None, composition=None):
+def describe_csv(value, path, roles=None, composition=None, run="compose", readings=None):
     from ai4ts.data_protocols.preparation.ingestion_plans import inspect_csv
 
-    facts = inspect_csv(path, _roles=roles, _composition=composition)
+    facts = inspect_csv(path, _roles=roles, _composition=composition, _run=run, _readings=readings)
     return describe(value, facts["column_account"])
 
 

@@ -1767,10 +1767,24 @@
   ],
   "data_protocols/tabular/reshape.py": [
     [
+      "_check_readings",
+      "refusal",
+      "VALUE_READING_INVALID",
+      "c9a152e0911cf9ef7746",
+      1
+    ],
+    [
+      "_check_readings",
+      "refusal",
+      "VALUE_READING_INVALID",
+      "ee8d24b52162924ff73b",
+      1
+    ],
+    [
       "create_reshape_plan",
       "refusal",
       "ARRAY_VALUES_INVALID",
-      "91830140c17e149f29c0",
+      "1e5df6aae01e7ff0f1f6",
       1
     ],
     [
@@ -1812,6 +1826,13 @@
     ]
   ],
   "data_protocols/tabular/reshape_source.py": [
+    [
+      "_clock",
+      "refusal",
+      "TIMESTAMP_UNREADABLE",
+      "151ee95536eb631deafb",
+      1
+    ],
     [
       "_read_long",
       "refusal",
@@ -1867,6 +1888,13 @@
       "UNIT_MISMATCH",
       "dbd0760ca6bc01083079",
       1
+    ],
+    [
+      "cell_value",
+      "refusal",
+      "MEASUREMENT_UNREADABLE",
+      "151ee95536eb631deafb",
+      2
     ]
   ],
   "data_protocols/temporal/artifact_files.py": [

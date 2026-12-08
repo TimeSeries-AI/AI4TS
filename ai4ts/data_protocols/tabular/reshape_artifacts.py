@@ -22,7 +22,7 @@ from ..temporal.artifact_files import _json, _read, _require
 from ..temporal.artifacts import write_json
 from ..temporal.sources import iso
 from .reshape import RESHAPE_RESULT_VERSIONS, RESHAPE_SEMANTICS, RESULT_SCHEMA, validate_reshape_plan
-from .reshape_source import _read_long
+from .reshape_source import _read_long, cell_value
 
 _IN_WORKER = False
 
@@ -43,7 +43,10 @@ def _produce(source_path, plan, root):
     shutil.copyfile(source_path, root / "source.csv")
     validate_reshape_plan(plan, root / "source.csv")
     write_json(root / "plan.json", plan)
-    source, roles, _, _ = _read_long(root / "source.csv", plan["roles"], plan["request"]["timezone"])
+    source, roles, _, _ = _read_long(
+        root / "source.csv", plan["roles"], plan["request"]["timezone"], plan["request"].get("timestamp_rule")
+    )
+    rule = (plan["request"].get("readings") or {}).get(roles["value_col"])
     variables = plan["request"]["variables"]
     retained = []
     with (
@@ -62,7 +65,7 @@ def _produce(source_path, plan, root):
                 cell = row["measurements"].get(variable, {"source_rows": [], "selected_row": None})
                 chosen = cell["selected_row"]
                 raw = source.at[chosen, roles["value_col"]] if chosen is not None else ""
-                value = float(raw) if raw != "" else math.nan
+                value = cell_value(raw, rule, roles["value_col"])
                 finite = math.isfinite(value)
                 record[variable] = format(value, ".17g") if finite else ""
                 item["cells"][variable] = {
@@ -182,7 +185,10 @@ def _verify_data(root):
     plan = _json(root, "plan.json")
     validate_reshape_plan(plan, _read(root, "source.csv"), verify=True)
     identity = verified_result_identity(saved, plan, RESHAPE_RESULT_VERSIONS[0], plan.get("implementation"))
-    source, roles, _, times = _read_long(root / "source.csv", plan["roles"], plan["request"]["timezone"])
+    source, roles, _, times = _read_long(
+        root / "source.csv", plan["roles"], plan["request"]["timezone"], plan["request"].get("timestamp_rule")
+    )
+    rule = (plan["request"].get("readings") or {}).get(roles["value_col"])
     inspect_csv(_read(root, "data.csv"))
     data = pd.read_csv(root / "data.csv", dtype=str, keep_default_na=False)
     require_binding(
@@ -269,7 +275,7 @@ def _verify_data(root):
                     else None
                 )
                 raw = source.at[chosen, roles["value_col"]] if chosen is not None else ""
-                expected = float(raw) if raw != "" else math.nan
+                expected = cell_value(raw, rule, roles["value_col"])
                 actual = float(data.at[index, variable]) if data.at[index, variable] else math.nan
                 require_binding(
                     actual == expected or math.isnan(actual) and math.isnan(expected),

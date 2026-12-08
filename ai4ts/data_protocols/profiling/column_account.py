@@ -114,8 +114,16 @@ def _long_layouts(raw, clock, numeric, distinct):
     ]
 
 
-def account_columns(csv_path, frame=None, *, roles=None, composition=None, task=None, row_order=False):
-    """Describe literal CSV evidence, optional confirmed roles and verified composition row ranges."""
+def account_columns(
+    csv_path, frame=None, *, roles=None, composition=None, task=None, row_order=False, run="compose", readings=None
+):
+    """Describe literal CSV evidence, optional confirmed roles and verified composition row ranges.
+
+    RUN is the command whose declarations answer a reading question: compose, or reshape plan for a long table.
+    READINGS are the ones that command already declares, ``{"timestamp_rule": rule, "value_rules": {column: rule}}``;
+    a reading already declared is not asked again.
+    """
+    readings = readings or {}
     raw = pd.read_csv(csv_path, dtype=str, keep_default_na=False, encoding="utf-8-sig")
     if frame is None:
         frame = pd.read_csv(csv_path, encoding="utf-8-sig")
@@ -190,6 +198,7 @@ def account_columns(csv_path, frame=None, *, roles=None, composition=None, task=
         if name not in clocks
         and name not in date_parts
         and (name == declared_time or name not in declared_roles)
+        and not (name == declared_time and readings.get("timestamp_rule"))
         and (rules := formats.candidate_rules(raw[name]))
         and rules != [{"format": "ISO8601"}]
     }
@@ -201,6 +210,7 @@ def account_columns(csv_path, frame=None, *, roles=None, composition=None, task=
         and name not in timestamp_rules
         and name not in date_parts
         and (name not in declared_roles or declared_roles[name] == "feature_cols")
+        and name not in (readings.get("value_rules") or {})
         and (rules := value_readings.candidate_rules(raw[name]))
     }
     consecutive = {name for name in header if name in numeric and _row_index(raw[name], sources)}
@@ -324,7 +334,7 @@ def account_columns(csv_path, frame=None, *, roles=None, composition=None, task=
                     "value_type": "timezone"},
         )  # fmt: skip
     for name, rules in timestamp_rules.items():
-        text, decision = formats.question(name, raw[name], rules)
+        text, decision = formats.question(name, raw[name], rules, run=run)
         questions.append(text)
         decisions.append(decision)
     unclocked = clock is None and not declared_time and not timestamp_rules and not date_parts
@@ -353,7 +363,7 @@ def account_columns(csv_path, frame=None, *, roles=None, composition=None, task=
             ],
         )  # fmt: skip
     for name, rules in value_rules.items():
-        text, decision = value_readings.question(name, raw[name], rules)
+        text, decision = value_readings.question(name, raw[name], rules, run=run)
         questions.append(text)
         decisions.append(decision)
     if task in LABEL_TASKS and not roles.get("label_col"):

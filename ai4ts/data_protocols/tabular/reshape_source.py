@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import copy
+import math
 from pathlib import Path
 
 import pandas as pd
@@ -13,14 +14,16 @@ import pandas as pd
 from ai4ts.refusals import refusal
 
 from ..metadata.feature_semantics import prepare_feature_semantics
+from ..preparation import values as value_readings
 from ..preparation.ingestion_plans import inspect_csv
 from ..preparation.registry import file_sha256
+from ..temporal import formats
 from ..temporal.sources import Clarification, _timestamps
 
 ROLES = ("sample_id_col", "timestamp_col", "variable_col", "value_col", "unit_col", "label_col")
 
 
-def _read_long(path, roles, timezone):
+def _read_long(path, roles, timezone, timestamp_rule=None):
     path = Path(path)
     if path.is_symlink():
         raise refusal(
@@ -88,7 +91,7 @@ def _read_long(path, roles, timezone):
             details={"column": roles["variable_col"]},
             message="A measurement variable name is empty.",
         )
-    times = _timestamps(source[roles["timestamp_col"]], timezone)
+    times = _timestamps(_clock(source[roles["timestamp_col"]], timestamp_rule), timezone)
     if file_sha256(path) != facts["sha256"]:
         raise refusal(
             ValueError("Source changed while reading"),
@@ -98,6 +101,66 @@ def _read_long(path, roles, timezone):
             details={"check": "during_read", "stage": "reshape"},
         )
     return source, roles, facts, times
+
+
+def _clock(raw, rule):
+    """ISO text of the clock read by its recorded RULE; without one, a non-ISO clock is asked about, never guessed."""
+    if rule is None:
+        present = raw[raw.str.strip().ne("")]
+        if not present.str.strip().str.match(formats.ISO).all() and (rules := formats.candidate_rules(present)):
+            text, item = formats.question(str(raw.name), present, rules, run="reshape plan")
+            raise Clarification(text, questions=[item])
+        return raw  # ISO, or refused by _timestamps with its normalising hint
+    try:
+        stamps = formats.parse(raw, rule)
+    except ValueError as error:
+        if getattr(error, "reason", None):
+            raise
+        raise refusal(
+            ValueError(f"Timestamps in {raw.name!r} do not fit the declared reading {formats.describe(rule)}: {error}"),
+            "TIMESTAMP_UNREADABLE",
+            variant="repair_clock",
+            details={"check": "format", "column": str(raw.name)},
+            message="The source timestamps do not match the declared reading.",
+        ) from error
+    return pd.Series([stamp.isoformat() for stamp in stamps], index=raw.index, name=raw.name)
+
+
+def readings_of(source, column, rule, rows):
+    """The cells of COLUMN in ROWS as floats, read by the recorded RULE; without one, a reading is asked about."""
+    raw = source.loc[rows, column]
+    if rule is None and (rules := value_readings.candidate_rules(raw)):
+        text, item = value_readings.question(column, raw, rules, run="reshape plan")
+        raise Clarification(text, questions=[item])
+    return {index: cell_value(source.at[index, column], rule, column) for index in rows}
+
+
+def cell_value(raw, rule, column):
+    """One measurement as a float (NaN when missing), read by RULE or as a plain number."""
+    try:
+        text = (
+            value_readings.apply(raw, rule) if rule else ("" if raw.strip() in value_readings.STANDARD_MISSING else raw)
+        )
+    except ValueError as error:
+        raise refusal(
+            ValueError(f"{error} in {column!r}"),
+            "MEASUREMENT_UNREADABLE",
+            variant="recover",
+            details={"column": str(column), "reading": (getattr(error, "details", None) or {}).get("reading", "")},
+            message="A cell does not match its column's declared reading.",
+        ) from error
+    if text == "":
+        return math.nan
+    try:
+        return float(text)
+    except ValueError as error:
+        raise refusal(
+            ValueError(f"Values in {column!r} are neither numbers nor in a reading that fits the column: {raw!r}"),
+            "MEASUREMENT_UNREADABLE",
+            variant="recover",
+            details={"column": str(column)},
+            message="A measurement column holds values that no reading fits.",
+        ) from error
 
 
 def _units(source, roles, rows, variables, supplied, source_sha):

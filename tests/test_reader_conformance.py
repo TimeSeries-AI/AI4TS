@@ -220,7 +220,7 @@ def _declared(reader, tmp_path, name):
     }[reader], column
 
 
-DECLARED = ["time-basis", "data plan", "analyze plan", "temporal plan", "merge plan"]
+DECLARED = ["time-basis", "data plan", "analyze plan", "temporal plan", "reshape plan", "merge plan"]
 
 
 @pytest.mark.parametrize("name", READINGS)
@@ -410,6 +410,34 @@ def test_analysis_source_reads_standard_missing_cells_and_refuses_free_text(tmp_
     with pytest.raises(ValueError) as caught:
         read_analysis_source(path, {"timestamp_col": "time", "feature_cols": ["y", "note"]})
     assert (caught.value.reason, caught.value.details) == ("MEASUREMENT_UNREADABLE", {"column": "note"})
+
+
+def test_reshape_questions_lead_to_a_verified_result(tmp_path):
+    """A long table's own declarations answer its questions: clock format, zone and value reading, then a result."""
+    path = tmp_path / "long.csv"
+    cells = ["1.5", "-999", "2.5", "1.0", "-999", "3.5", "2.0", "-999", "1.5"]
+    path.write_text("time,variable,value\n" + "".join(f"2024/01/02 {h:02d}:00:00,a,{c}\n" for h, c in enumerate(cells)))
+    argv = ["data", "reshape", "plan", "--input", str(path), "--timestamp", "time", "--variable", "variable"]
+    argv += ["--value", "value", "--feature", "a", "--output", str(tmp_path / "plan")]
+    asked = []
+    for _ in range(4):
+        response = _run(*argv)
+        if response["status"] != "needs_input":
+            break
+        (question,) = response["questions"]
+        asked.append(question["reason"])
+        if question.get("choices"):
+            argv = question["choices"][0]["argv"][1:-1]  # each choice is the whole command, ending in --json
+        else:
+            argv = [*question["answer"]["argv"][1:-1], question["answer"]["option"], "UTC"]
+    assert asked == ["TIMESTAMP_FORMAT_UNDECLARED", "TIMEZONE_UNDECLARED", "VALUE_READING_UNDECLARED"]
+    assert response["status"] == "ok", response
+    plan = response["data"]["artifacts"]["plan"]["path"]
+    run = _run("data", "reshape", "run", "--input", path, "--plan", plan, "--output", tmp_path / "result")
+    assert run["status"] == "ok", run
+    rows = (tmp_path / "result" / "data.csv").read_text().splitlines()
+    assert rows[:3] == ["time,a", "2024-01-02T00:00:00Z,1.5", "2024-01-02T01:00:00Z,"]
+    assert _run("data", "inspect", "--result", tmp_path / "result")["status"] == "ok"
 
 
 def test_temporal_task_without_a_clock_asks(tmp_path):

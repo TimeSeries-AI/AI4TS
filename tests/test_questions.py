@@ -384,7 +384,8 @@ def test_a_compose_answer_never_starts_from_a_reshaped_result(tmp_path, monkeypa
     ))  # fmt: skip
     _, planned = invoke(tmp_path, "data", "reshape", "plan", "--input", source, "--output", "reshape-plan",
                         "--sample-id", "id", "--timestamp", "time", "--variable", "metric", "--value", "value",
-                        "--feature", "x", "--feature", "y")  # fmt: skip
+                        "--feature", "x", "--feature", "y", "--reading", "value", '{"missing": []}')  # fmt: skip
+    # -999 is declared a real value here, so the result keeps it and its inspection asks about it.
     _, done = invoke(tmp_path, "data", "reshape", "run", "--input", source, "--plan", planned["data"]["plan"],
                      "--output", "wide")  # fmt: skip
     assert done["status"] == "ok", done
