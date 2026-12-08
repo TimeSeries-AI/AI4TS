@@ -1318,6 +1318,13 @@
       "prepare_task",
       "refusal",
       "DECLARATION_INVALID",
+      "21d383de12da2c08bccf",
+      1
+    ],
+    [
+      "prepare_task",
+      "refusal",
+      "DECLARATION_INVALID",
       "37c65cd1319db763562b",
       1
     ],
@@ -1340,13 +1347,6 @@
       "refusal",
       "DECLARATION_INVALID",
       "9b3440cd65ef1f8cc420",
-      1
-    ],
-    [
-      "prepare_task",
-      "refusal",
-      "DECLARATION_INVALID",
-      "c8f606ea429d5d638415",
       1
     ],
     [
