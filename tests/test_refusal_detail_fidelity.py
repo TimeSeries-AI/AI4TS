@@ -63,7 +63,7 @@ def test_compose_timezone_boundary(tmp_path, zone):
     assert source.read_bytes() == before
 
 
-@pytest.mark.parametrize("fault", [errno.ENAMETOOLONG, errno.EACCES])
+@pytest.mark.parametrize("fault", [errno.ENAMETOOLONG, errno.EACCES, errno.ENOENT, errno.EEXIST])
 def test_timezone_os_fault_remains_environment(tmp_path, monkeypatch, fault):
     source = tmp_path / "source.csv"
     source.write_text("clock,x\n2024-01-01T00:00:00Z,1\n")

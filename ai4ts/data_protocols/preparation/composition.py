@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import pandas as pd
 
-from ...refusals import refusal, refusal_details
+from ...refusals import classified, refusal, refusal_details
 from ...tsa_cli_core import from_error
 from ..contracts.csv_records import csv_header, csv_records
 from ..contracts.entries import forward_failure
@@ -191,6 +191,8 @@ def composition_clock(
         zone = ZoneInfo(zone_name) if zone_name else None
     except (ValueError, ZoneInfoNotFoundError) as error:
         raise composition_problem(ValueError(f"Unknown IANA timezone: {zone_name}"), "timezone") from error
+    except OSError as error:
+        raise classified(error, "ENVIRONMENT")
 
     if sum((sample_id is not None, source_entity is not None, bool(single_series))) > 1:
         raise composition_problem(
