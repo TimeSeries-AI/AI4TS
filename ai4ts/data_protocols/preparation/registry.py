@@ -15,7 +15,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import MISSING, asdict, dataclass, field, fields
-from numbers import Integral
+from numbers import Integral, Real
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +30,18 @@ def _string_list(value):
 
 def _integer(value):
     return isinstance(value, Integral) and not isinstance(value, (bool, np.bool_))
+
+
+def _comparable_ids(entries):
+    """Sample IDs are all text or all numbers, so outputs can be ordered by them."""
+
+    def kind(value):
+        if isinstance(value, str):
+            return "text"
+        return "number" if isinstance(value, Real) and not isinstance(value, (bool, np.bool_)) else None
+
+    kinds = {kind(entry["original_sample_id"]) for entry in entries}
+    return None not in kinds and len(kinds) <= 1
 
 
 def _entry_shape(entry):
@@ -230,6 +242,7 @@ class WindowRegistry:
             )
             # Each window id indexes one prediction window: producers number them 0..n-1.
             or sorted(entry["window_id"] for entry in d.get("entries", [])) != list(range(len(d.get("entries", []))))
+            or not _comparable_ids(d.get("entries", []))
         ):
             raise refusal(
                 ValueError("Invalid registry structure"),

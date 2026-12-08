@@ -22,7 +22,7 @@ from ai4ts.tsa_cli_core import from_error
 
 DELETE = object()
 # Valid JSON values of every type, plus integers no float can hold and the non-finite numbers Python's parser accepts.
-REPLACEMENTS = (DELETE, None, [], {}, "x", -1, 0, True, 10**100, 10**400, float("inf"), float("nan"))
+REPLACEMENTS = (DELETE, None, [], {}, "x", -1, 0, True, 10**100, 10**400, 10**3000, float("inf"), float("nan"))
 
 
 def _paths(document, prefix=()):
@@ -122,7 +122,9 @@ def _documents(tmp_path):
     def reconstructed(base, semantic=None):
         """Decode a registry as `data reconstruct` does, then reconstruct predictions with it.
 
-        Every prediction cell is distinct, so an accepted registry must use each claimed step exactly once.
+        Every prediction cell is distinct, so an accepted registry must use each claimed step exactly once. The sample
+        IDs must sort, as `data reconstruct` writes the CSV in ID order. Outside forecasting, the windows tile each
+        sample, so an accepted change can only touch fields the reconstruction does not read.
         """
         predictions = np.arange(base.n_windows * base.window_size * base.n_features, dtype=float)
         predictions = predictions.reshape(base.n_windows, base.window_size, base.n_features)
@@ -133,6 +135,13 @@ def _documents(tmp_path):
             rows = np.concatenate([np.empty((0, base.n_features)), *result.values()])
             claimed = sum(entry.actual_length for entry in registry.entries)
             assert len(rows) == claimed == len(np.unique(rows[:, 0])), "accepted registry misindexes predictions"
+            sorted(result)
+            if base.task_type != "forecasting":
+                expected = reconstruct_from_predictions(predictions, base)
+                assert result.keys() == expected.keys(), "accepted registry moves windows between samples"
+                assert all(np.array_equal(result[key], expected[key]) for key in expected), (
+                    "accepted registry changes values"
+                )
             if semantic is not None:
                 reconstruct_semantic_csv(predictions, registry, *semantic)
 

@@ -105,10 +105,10 @@ def test_non_object_state_is_refused_before_use(tmp_path, root):
 def test_split_too_short_for_the_supplied_horizon_is_typed(tmp_path):
     source, state = _forecast_state(tmp_path)
     options = {"schema_mapping": ROLES, "preprocessing": "standard-v1", "missing_rate": 0, **FORECAST}
-    options["n_pred_steps"] = state["n_pred_steps"] = 10**20
+    options["n_pred_steps"] = state["n_pred_steps"] = 10**18
     diagnostic = _refused(lambda: prepare_for_pypots(source, set_type="test", task_state=state, **options))
     assert (diagnostic["category"], diagnostic["reason"]) == ("INPUT", "SPLIT_SUPPORT_TOO_SHORT")
-    assert diagnostic["details"] == {"role": "test", "measured": 8, "minimum": 4 + 10**20, "unit": "observations"}
+    assert diagnostic["details"] == {"role": "test", "measured": 8, "minimum": 4 + 10**18, "unit": "observations"}
 
 
 def test_non_finite_values_in_supplied_states_are_typed(tmp_path):
@@ -150,3 +150,18 @@ def test_window_size_budget_spares_data_and_refuses_padding(tmp_path, monkeypatc
     diagnostic = _refused(lambda: prepare_for_pypots(source, window_size=10**9, **options))
     assert (diagnostic["category"], diagnostic["reason"]) == ("INPUT", "RESOURCE_LIMIT_EXCEEDED")
     assert diagnostic["details"]["measured"] == 8 * 10**9 * 2
+
+
+@pytest.mark.parametrize("key,check", [("window_size", "window"), ("n_pred_steps", "horizon")])
+def test_steps_beyond_any_array_are_refused_with_bounded_details(tmp_path, key, check):
+    """A 3000-digit window or horizon is refused before any measurement that could not fit the details budget."""
+    source, state = _forecast_state(tmp_path)
+    options = {"schema_mapping": ROLES, "preprocessing": "standard-v1", "missing_rate": 0, **FORECAST}
+    diagnostic = _refused(lambda: prepare_for_pypots(source, **{**options, key: 10**3000}))
+    assert (diagnostic["reason"], diagnostic["details"]) == ("CONTEXT_LENGTH_INVALID", {"field": key})
+    supplied = {**state, key: 10**3000}
+    diagnostic = _refused(lambda: prepare_for_pypots(source, set_type="test", task_state=supplied, **options))
+    assert (diagnostic["reason"], diagnostic["details"]) == (
+        "DECLARATION_INVALID",
+        {"field": "task_state", "check": check},
+    )

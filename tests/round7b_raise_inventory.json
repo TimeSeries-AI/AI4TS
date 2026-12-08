@@ -328,6 +328,7 @@
     ["prepare_for_pypots", "ValueError", "none", 13]
   ],
   "data_protocols/preparation/plan_files.py": [
+    ["_not_finite", "ValueError", "none", 1],
     ["read_ingestion_plan", "<value error>", "PLAN_KIND_MISMATCH", 1],
     ["read_ingestion_plan", "ValueError", "PLAN_CHANGED", 1],
     ["read_ingestion_plan", "ValueError", "PLAN_KIND_MISMATCH", 1]
@@ -380,14 +381,14 @@
     ["validate_source_split", "ValueError", "none", 2]
   ],
   "data_protocols/preparation/task_data.py": [
-    ["prepare_task", "ValueError", "CONTEXT_LENGTH_INVALID", 1],
+    ["prepare_task", "ValueError", "CONTEXT_LENGTH_INVALID", 3],
     ["prepare_task", "ValueError", "DECLARATION_INVALID", 9],
     ["prepare_task", "ValueError", "FEATURE_SEMANTICS_MISMATCH", 1],
     ["prepare_task", "ValueError", "FORECAST_WINDOWS_MISSING", 1],
     ["prepare_task", "ValueError", "SAMPLE_DEPENDENCE_MISSING", 1],
     ["prepare_task", "ValueError", "SPLIT_SUPPORT_TOO_SHORT", 1],
     ["prepare_task", "ValueError", "TRAINING_CLASS_MISSING", 1],
-    ["prepare_task", "ValueError", "none", 17]
+    ["prepare_task", "ValueError", "none", 15]
   ],
   "data_protocols/preparation/task_exports.py": [
     ["export_anomalies", "ValueError", "DECLARATION_INVALID", 4],

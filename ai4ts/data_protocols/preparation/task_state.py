@@ -9,6 +9,7 @@ import hashlib
 
 from ai4ts.refusals import refusal
 
+from ..contracts.limits import MAX_WINDOW_STEPS
 from ..metadata.feature_semantics import (
     validate_covariate_binding,
     validate_semantic_binding,
@@ -72,7 +73,7 @@ def validate_task_state(state, task=None):
         )
     routed = "input_features" in state or "categorical_encoding" in state
     categorical = categorical_columns(state.get("covariates")) if routed else []
-    if type(state.get("window_size")) is not int or state["window_size"] < 1:
+    if type(state.get("window_size")) is not int or not 1 <= state["window_size"] <= MAX_WINDOW_STEPS:
         raise refusal(
             ValueError("Invalid task state window"),
             "DECLARATION_INVALID",
@@ -125,7 +126,7 @@ def validate_task_state(state, task=None):
                 variant="recover",
                 details={"field": "task_state", "check": "targets"},
             )
-        if type(state.get("n_pred_steps")) is not int or state["n_pred_steps"] < 1:
+        if type(state.get("n_pred_steps")) is not int or not 1 <= state["n_pred_steps"] <= MAX_WINDOW_STEPS:
             raise refusal(
                 ValueError("Invalid forecast horizon"),
                 "DECLARATION_INVALID",

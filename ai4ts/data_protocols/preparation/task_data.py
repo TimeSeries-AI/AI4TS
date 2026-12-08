@@ -12,7 +12,7 @@ import pandas as pd
 
 from ai4ts.refusals import refusal
 
-from ..contracts.limits import MAX_WINDOW_CELLS, MAX_WINDOW_PADDING_FACTOR, enforce_limit
+from ..contracts.limits import MAX_WINDOW_CELLS, MAX_WINDOW_PADDING_FACTOR, MAX_WINDOW_STEPS, enforce_limit
 from ..metadata.feature_semantics import (
     prepare_feature_semantics,
     resolve_covariates,
@@ -178,13 +178,23 @@ def prepare_task(
                 details={"field": "window_size", "actual": window_size, "minimum": max(map(len, samples))},
                 message="The context would truncate a complete sample.",
             )
-    if type(window_size) is not int or window_size < 1:
-        raise ValueError("Task requires a positive history/window size")
+    if type(window_size) is not int or not 1 <= window_size <= MAX_WINDOW_STEPS:
+        raise refusal(
+            ValueError("Task requires a positive history/window size within the supported range"),
+            "CONTEXT_LENGTH_INVALID",
+            variant="rerun",
+            details={"field": "window_size"},
+        )
     if task == "forecasting":
         if label_col:
             raise ValueError("Forecast targets are numeric feature columns, not a label role")
-        if type(n_pred_steps) is not int or n_pred_steps < 1:
-            raise ValueError("Forecasting requires a positive horizon")
+        if type(n_pred_steps) is not int or not 1 <= n_pred_steps <= MAX_WINDOW_STEPS:
+            raise refusal(
+                ValueError("Forecasting requires a positive horizon within the supported range"),
+                "CONTEXT_LENGTH_INVALID",
+                variant="rerun",
+                details={"field": "n_pred_steps"},
+            )
         if (
             not target_features
             or len(set(target_features)) != len(target_features)

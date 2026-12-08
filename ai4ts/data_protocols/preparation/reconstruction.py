@@ -16,6 +16,21 @@ from ai4ts.refusals import refusal
 from .registry import WindowRegistry
 
 
+def _coverage(registry):
+    """Row lists match their spans; outside forecasting, each sample's windows tile it from step 0 exactly once."""
+    if any(entry.row_indices and len(entry.row_indices) != entry.actual_length for entry in registry.entries):
+        return False
+    if registry.task_type == "forecasting" or registry.strategy == "forecast_sliding":
+        return True  # forecast windows overlap by design
+    for sample_id in registry.original_sample_ids:
+        end = 0
+        for entry in registry.get_entries_for_sample(sample_id):
+            if entry.start_step != end:
+                return False
+            end = entry.end_step
+    return True
+
+
 def reconstruct_from_predictions(
     predictions: np.ndarray,
     registry: WindowRegistry,
@@ -44,7 +59,9 @@ def reconstruct_from_predictions(
             message="The reconstruction evidence differs from its bound prediction shape.",
             details={"field": "reconstruction", "check": "prediction_shape"},
         )
-    if any(not 0 < entry.actual_length <= registry.window_size for entry in registry.entries):
+    if any(not 0 < entry.actual_length <= registry.window_size for entry in registry.entries) or not _coverage(
+        registry
+    ):
         raise refusal(
             ValueError("A registry window span does not fit its prediction window"),
             "DECLARATION_INVALID",

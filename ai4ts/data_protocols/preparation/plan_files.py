@@ -30,11 +30,16 @@ def write_ingestion_plan(plan, output_path, *, legacy=False, description=None):
     return output
 
 
+def _not_finite(constant):
+    raise ValueError(f"A plan value is not finite JSON: {constant}")
+
+
 def read_ingestion_plan(plan_path):
+    """Read a saved ingestion plan: a JSON object of a supported version whose content matches its digest."""
     with plan_path.open(encoding="utf-8") as stream:
         try:
-            plan = json.load(stream)
-        except (json.JSONDecodeError, UnicodeDecodeError) as error:
+            plan = json.load(stream, parse_constant=_not_finite)
+        except ValueError as error:  # also JSONDecodeError and UnicodeDecodeError
             raise refusal(
                 error,
                 "PLAN_KIND_MISMATCH",
