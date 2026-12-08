@@ -12,7 +12,13 @@ preprocessing mode to val/test/full. The state contains training roles, fixed
 window, classes or forecast settings, training content fingerprints, and numeric
 scaler state. State is never refitted on those splits. The registry binds its
 SHA-256 along with the current source, feature order and window positions.
-Changing a state after binding fails export/replay validation. Separate CSV
+Changing a state after binding fails export/replay validation. A supplied
+state that is malformed, or that disagrees with the requested preprocessing,
+scaler, units, roles, window, covariates, targets or training rows, gives
+`DECLARATION_INVALID` (`INPUT`, exit 1): pass the original state with matching
+options. A task state recorded in a backtest run is read with
+`read_recorded_task_state`, which reports invalid content as
+`ANALYSIS_RECORD_INVALID` (`STATE`). Separate CSV
 splits may reuse the training state; for a shared source, supply `split_info`
 and original `row_indices` so training fingerprints and split isolation can
 also be checked against the source.
@@ -23,7 +29,8 @@ Confirm sample, timestamp, label, and ordered feature roles before splitting.
 Classification requires independent sample IDs and one consistent nonempty
 label per sample. Labels use the sorted training mapping, including labels
 that look numeric. Validation and test reuse the mapping and reject unknown
-classes and samples exceeding the training window. Padding is NaN with a
+classes (`TRAINING_CLASS_MISSING`, `INPUT`) and samples exceeding the training
+window. Padding is NaN with a
 separate validity mask.
 
 Given a confirmed source, role mapping, and entity split:
