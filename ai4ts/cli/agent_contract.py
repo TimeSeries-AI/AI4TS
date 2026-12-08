@@ -3,42 +3,62 @@
 # Created by Wenjie Du <wdu@time-series.ai>
 # SPDX-License-Identifier: Apache-2.0
 
-import re
 import sys
 from contextlib import redirect_stdout
 from contextvars import ContextVar
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import click
 
-from .guidance import REMEDIES
-from .summaries import MAX_STDOUT_BYTES, _write_detail, encode
+from .. import decisions
+from .. import tsa_cli_core as core
+from . import answers
+from .summaries import MAX_STDOUT_BYTES
 
 TOOL = "ai4ts-cli"
-CODE_PATTERN = re.compile(r"(?:AI4TS|PYPOTS|AGENTICTSA)_[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*")
+# Payload keys that a compact response keeps until round 8 declares summary fields.
+SUMMARY_KEYS = ("summary_schema", "stage", "status", "artifacts", "truncated")
 _active = ContextVar("ai4ts_cli_response", default=None)
 
 
 class CommandError(click.ClickException):
-    """An actionable CLI failure with a stable code."""
+    """An actionable CLI failure that states its contract fields."""
 
-    def __init__(self, message, *, code="AI4TS_INPUT", target=None, fix=None):
+    def __init__(
+        self,
+        message,
+        *,
+        category="INPUT",
+        reason=None,
+        target=None,
+        protects=None,
+        fix=None,
+        requires_approval=None,
+        fix_commands=None,
+        details=None,
+    ):
         super().__init__(message)
-        self.code = code
+        self.category = category
+        self.reason = reason
         self.target = target
+        self.protects = protects
         self.fix = fix
+        self.requires_approval = requires_approval
+        self.fix_commands = fix_commands
+        self.details = details
+        self.exit_code = 2 if category == "USAGE" else 1
 
 
 @dataclass
 class Response:
     command: str = TOOL
-    status: str = "ok"
     data: dict = field(default_factory=dict)
     diagnostics: list = field(default_factory=list)
+    questions: list = field(default_factory=list)
     next_steps: list = field(default_factory=list)
-
-    def render(self):
-        return encode({"schema": "tsa-cli/1", "tool": TOOL, **vars(self)})
+    detail_output: str = None
+    argv: list = field(default_factory=list)
 
 
 def machine_requested():
@@ -50,93 +70,114 @@ def note_command(ctx):
         response.command = ctx.command_path.removeprefix(ctx.find_root().command_path).strip() or TOOL
 
 
-def _owned_code(error):
-    code = getattr(error, "code", None)
-    return code if isinstance(code, str) and CODE_PATTERN.fullmatch(code) else None
-
-
-def _diagnostic(error, *, severity="error", code=None, fallback=None):
+def diagnostic(error, *, severity="error"):
+    """Convert an exception at the CLI boundary, keeping Click's message and option name."""
+    if type(error) is click.ClickException and core.carries_contract(error.__cause__):
+        # A command re-raised a stated refusal as Click text: report the refusal itself.
+        return core.from_error(error.__cause__, TOOL, severity=severity)
+    category, target, message = None, None, None
     if isinstance(error, click.ClickException):
         message = error.format_message()
-    else:
-        message = str(error) or type(error).__name__
-    target = getattr(error, "target", None)
+        if getattr(error, "category", None) not in core.CATEGORIES:
+            if isinstance(error, click.UsageError):
+                category = "USAGE"
+            elif not isinstance(error, CommandError):
+                category = "INPUT"
     if isinstance(error, click.BadParameter):
         target = error.param_hint or (error.param.get_error_hint(error.ctx) if error.param else None)
         if isinstance(target, (list, tuple)):
             target = ", ".join(target)
-        if target:
-            target = target.strip("'")
-    fix = getattr(error, "fix", None) or next((value for key, value in REMEDIES.items() if key in message), fallback)
-    diagnostic = {"severity": severity, "code": code or _code(error), "message": message}
-    if target:
-        diagnostic["target"] = target
-    if fix:
-        diagnostic["fix"] = fix
-    if error.__cause__ is not None and _owned_code(error.__cause__):
-        diagnostic["cause"] = _diagnostic(error.__cause__)
-    return diagnostic
+        target = target.strip("'") if target else None
+    return core.from_error(error, TOOL, message=message, target=target, category=category, severity=severity)
 
 
-def _code(error):
-    if isinstance(error, click.UsageError):
-        return "AI4TS_USAGE"
-    if code := _owned_code(error):
-        return code
-    if isinstance(error, FileExistsError):
-        return "AI4TS_STATE"
-    if isinstance(error, (ValueError, OSError, click.ClickException)):
-        return "AI4TS_INPUT"
-    return "AI4TS_INTERNAL"
+def _preparation(step=None):
+    """The refusal of a plan that waits for a time grid; its recovery is the temporal plan command, into a fresh output."""
+    commands = [{"command": step["command"], "argv": step["argv"], "requires_approval": False}] if step else None
+    fields = core.reason_fields(
+        core.load_registry(Path(__file__).resolve().parents[1] / "reasons.json"),
+        "TIME_GRID_PREPARATION_REQUIRED",
+        variant="prepare",
+    )
+    return core.diagnostic(
+        message="This plan needs the source on an explicit time grid first.",
+        fix_commands=commands,
+        **fields,
+    )
 
 
-def publish(data, *, stage=None, error=None):
-    """Collect data from a command without writing to stdout here."""
+def publish(data, *, stage=None, error=None, entries=None, observe=False, steps=(), preparation=None):
+    """Collect data from a command without writing to stdout here.
+
+    ENTRIES is the full result whose diagnostics and questions are reported; DATA may be a bounded summary of it.
+    OBSERVE marks a command that only displays a saved plan: its recorded entries stay in data as observations.
+    """
     response = _active.get()
     if response is None:
         return False
     note_command(click.get_current_context())
     response.data = dict(data)
-    if stage in {"needs_clarification", "needs_preparation"}:
-        response.status = "needs_input"
-    elif error is not None or stage in {"blocked", "failed", "partial", "error"}:
-        response.status = "error"
+    # data.stage: the command's own lifecycle position (an open enum), independent of the response status.
+    if isinstance(stage, str):
+        response.data.setdefault("stage", stage)
+    # Legacy presentation hints are notes, never executable steps. Only callers
+    # supplying explicitly structured steps can populate the contract's argv.
+    response.next_steps.extend(steps)
+    hints = response.data.pop("next_steps", ())
+    if hints:
+        response.data["notes"] = [{"text": str(text)} for text in hints]
 
-    notes = []
-    for step in response.data.pop("next_steps", ()):
-        match = re.search(r"`((?:ai4ts-cli|pypots-cli|agentictsa) [^`]+)`", step) if isinstance(step, str) else None
-        if match:
-            response.next_steps.append({"command": match[1], "why": step.replace(match[0], "the command")})
-        elif isinstance(step, str) and step.startswith(("ai4ts-cli ", "pypots-cli ", "agentictsa ")):
-            response.next_steps.append({"command": step, "why": "Continue with the indicated operation."})
-        else:
-            notes.append(step)
-    if notes:
-        response.data["next_step_notes"] = notes
-
-    help_fix = f"Run {TOOL} {response.command} --help for supported inputs."
+    # A plan or result that is not ready stores its structured entries; its texts are display only.
+    full = entries if isinstance(entries, dict) else data
+    response.data.pop("diagnostics", None)
+    response.data.pop("questions", None)
+    if isinstance(cut := response.data.get("truncated"), list):
+        # The entries are reported whole from the full result; only data fields can be cut.
+        response.data["truncated"] = [key for key in cut if key not in ("diagnostics", "questions")]
+    stored, asked = full.get("diagnostics") or [], full.get("questions") or []
     if error is not None:
-        response.diagnostics.append(_diagnostic(error, fallback=help_fix))
-    if error is None:
-        for message in response.data.get("errors", ()):
-            response.diagnostics.append(_diagnostic(CommandError(message), fallback=help_fix))
-    if response.status == "error" and not response.diagnostics:
+        response.diagnostics.append(diagnostic(error))
+    if observe:
+        if recorded := {key: value for key, value in (("diagnostics", stored), ("questions", asked)) if value}:
+            response.data.setdefault("recorded", recorded)
+        _observations(response)
+        return True
+    if error is None and stored:
+        response.diagnostics.extend(stored)
+    if stage == "needs_preparation":
+        response.diagnostics.append(_preparation(preparation))
+    failed = error is not None or bool(full.get("errors")) or stage in {"blocked", "failed", "partial", "error"}
+    if failed and not any(item["severity"] == "error" for item in response.diagnostics):
         response.diagnostics.append(
-            _diagnostic(
-                CommandError(f"The operation ended with status {stage}.", code="AI4TS_STATE"), fallback=help_fix
-            )
+            diagnostic(CommandError(f"The operation ended with status {stage}.", category="INTERNAL"))
         )
-    questions = (response.data.get("column_account") or {}).get("questions", ())
-    for severity, key in (("warning", "unresolved"), ("info", "notices")):
-        for message in response.data.get(key, ()):
-            response.diagnostics.append(
-                _diagnostic(
-                    CommandError(str(message)),
-                    severity=severity,
-                    fallback=help_fix if key == "unresolved" and message not in questions else None,
-                )
-            )
+    # Questions this invocation asked; unresolved texts are display only and never become questions.
+    if isinstance(account := response.data.get("column_account"), dict) and "decisions" in account:
+        response.data["column_account"] = {key: value for key, value in account.items() if key != "decisions"}
+    ctx = click.get_current_context()
+    for item in decisions.merge(asked):
+        response.questions.append(answers.resolve(item, decisions.full(item), ctx, response.argv))
+    _observations(response)
     return True
+
+
+def _observations(response):
+    for message in response.data.get("notices", ()):
+        response.diagnostics.append(diagnostic(CommandError(str(message), category="STATE"), severity="info"))
+    return True
+
+
+def _settle(response):
+    """Errors keep producer-owned recovery unchanged, including deliberate absence of a fix."""
+    if not response.next_steps or not any(item["severity"] == "error" for item in response.diagnostics):
+        return
+    response.data.setdefault("notes", []).extend({"text": step["command"]} for step in response.next_steps)
+    response.next_steps = []
+
+
+def _detail_option(ctx, param, value):
+    if value and (response := _active.get()) is not None:
+        response.detail_output = value
 
 
 class ContractContext(click.Context):
@@ -144,65 +185,101 @@ class ContractContext(click.Context):
         super().__init__(*args, **kwargs)
         note_command(self)
 
+    def invoke(self, callback, *args, **kwargs):
+        response = _active.get()
+        if response is not None and response.detail_output and callback is getattr(self.command, "callback", None):
+            outputs = [value for name, value in self.params.items() if "output" in name and isinstance(value, str)]
+            outputs.append(self.meta.get("record_output"))
+            if problem := core.detail_path_problem(response.detail_output, outputs):
+                category, reason, message = problem
+                raise core.registered_error(
+                    CommandError(message, category=category, target="--detail-output"),
+                    {"origin": TOOL, "reasons": {}},
+                    reason,
+                    variant="fresh",
+                )
+        return super().invoke(callback, *args, **kwargs)
+
 
 def add_json_options(command):
-    """Make the contract available throughout this Click tree."""
+    """Make the contract, with --json and --detail-output, available throughout this Click tree."""
     command.context_class = ContractContext
-    if not any("--json" in getattr(param, "opts", ()) for param in command.params):
+    names = {opt for param in command.params for opt in getattr(param, "opts", ())}
+    if "--json" not in names:
         command.params.append(
             click.Option(["--json"], is_flag=True, expose_value=False, help="Emit one JSON response.")
+        )
+    if "--detail-output" not in names:
+        command.params.append(
+            click.Option(
+                ["--detail-output"],
+                type=click.Path(dir_okay=False),
+                expose_value=False,
+                callback=_detail_option,
+                help="Also write the full JSON response to this new file.",
+            )
         )
     if isinstance(command, click.Group):
         for child in command.commands.values():
             add_json_options(child)
 
 
+def machine_options(options):
+    """Options that request the machine contract; a record or detail file implies JSON."""
+    return any(arg.split("=", 1)[0] in ("--json", "--detail-output", "--record-output") for arg in options)
+
+
+def _detail_requested(options):
+    for index, arg in enumerate(options):
+        if arg == "--detail-output" and index + 1 < len(options):
+            return options[index + 1]
+        if arg.startswith("--detail-output="):
+            return arg.split("=", 1)[1]
+    return None
+
+
 class ContractGroup(click.Group):
     def main(self, args=None, prog_name=None, complete_var=None, standalone_mode=True, **extra):
         args = list(sys.argv[1:] if args is None else args)
         options = args[: args.index("--")] if "--" in args else args
-        if "--json" not in options and not any(arg.split("=", 1)[0] == "--detail-output" for arg in options):
+        detail_output = _detail_requested(options)
+        if not machine_options(options):
             return super().main(args, prog_name, complete_var, standalone_mode, **extra)
 
-        response = Response()
+        response = Response(detail_output=detail_output, argv=args)
         token = _active.set(response)
-        exit_code = 0
         try:
-            with redirect_stdout(sys.stderr):
+            with redirect_stdout(sys.stderr), decisions.collecting():
                 try:
                     result = super().main(args, prog_name, complete_var, False, **extra)
                     if type(result) is int and result:
-                        response.status = "error"
-                        response.diagnostics.append(_diagnostic(CommandError("The command did not complete.")))
+                        response.diagnostics.append(
+                            diagnostic(CommandError("The command did not complete.", category="INTERNAL"))
+                        )
                 except Exception as error:  # noqa: BLE001 - CLI boundary reports one failure document
                     if getattr(error, "ctx", None) is not None:
                         note_command(error.ctx)
-                    response.status = "error"
-                    response.diagnostics.append(
-                        _diagnostic(error, fallback=f"Run {TOOL} {response.command} --help for supported inputs.")
-                    )
-                    exit_code = 2 if isinstance(error, click.UsageError) else 1
-            payload = response.render()
-            if len(payload.encode("utf-8")) >= MAX_STDOUT_BYTES:
-                detail = _write_detail(
-                    {"data": response.data, "diagnostics": response.diagnostics, "next_steps": response.next_steps}
-                )
-                response.data = {
-                    **{key: response.data[key] for key in ("summary_schema", "status") if key in response.data},
-                    "artifacts": {"detail": detail},
-                    "truncated": ["summary"],
-                }
-                response.diagnostics = [
-                    {**item, "message": item["message"][:384], **({"fix": item["fix"][:256]} if "fix" in item else {})}
-                    for item in response.diagnostics[:1]
-                ]
-                response.next_steps = []
-                payload = response.render()
+                    response.diagnostics.append(diagnostic(error))
+            _settle(response)
+            document = core.build(
+                TOOL,
+                response.command,
+                data=response.data,
+                diagnostics=response.diagnostics,
+                questions=response.questions,
+                next_steps=response.next_steps,
+            )
+            payload, exit_code = core.render(
+                document,
+                bound=MAX_STDOUT_BYTES,
+                detail_output=response.detail_output,
+                keep=SUMMARY_KEYS,
+                prefix=f"{TOOL}-",
+            )
         finally:
             _active.reset(token)
-        click.echo(payload)
-        if not exit_code and response.status == "error":
-            exit_code = 2 if response.diagnostics and response.diagnostics[0]["code"] == "AI4TS_USAGE" else 1
+        # UTF-8 bytes whatever the console encoding, so the byte bound and the digest hold.
+        click.echo(payload.encode("utf-8"))
         if standalone_mode:
             raise SystemExit(exit_code)
         return exit_code

@@ -9,6 +9,9 @@ import copy
 
 import pandas as pd
 
+from ...refusals import refusal, stated
+from ..contracts import entries
+from ..contracts.entries import PlanNotReady, blocked
 from ..contracts.fingerprints import content_sha256
 from ..contracts.limits import (
     MAX_CONTRIBUTION_REFERENCES,
@@ -161,39 +164,84 @@ def create_temporal_plan(
             request[key] = derived["reference"]
             plan[key] = derived["reference"]
         if not roles or roles.get("feature_cols") is None:
-            raise Clarification("Confirm entity, physical timestamp and ordered measurement roles")
+            raise Clarification(
+                "Confirm entity, physical timestamp and ordered measurement roles",
+                reason="ROLES_UNDECLARED",
+                why="Roles decide which columns are measurements, which identify series and which is the clock.",
+                target="--features",
+                answer={"supply": "features", "value_type": "string"},
+            )
         if timezone is None and prior:
             timezone = prior.get("request", {}).get("timezone")
             request["timezone"] = timezone
         if mode is None:
-            raise Clarification("Choose normalize, regularize or aggregate")
+            raise Clarification(
+                "Choose normalize, regularize or aggregate",
+                reason="TEMPORAL_MODE_UNDECLARED",
+                why="The mode decides whether timestamps are only normalized, placed on a grid, or aggregated.",
+                target="--mode",
+                choices=[entries.option(mode, set={"mode": mode}) for mode in ("normalize", "regularize", "aggregate")],
+            )
         if mode not in ("normalize", "regularize", "aggregate"):
             raise ValueError("Unsupported temporal mode")
         if duplicate_policy not in ("error", "keep-first", "keep-last"):
-            raise ValueError("Unsupported duplicate policy")
+            raise stated(
+                ValueError("Unsupported duplicate policy"),
+                "Use --duplicate-policy error, keep-first or keep-last according to the confirmed duplicate policy.",
+                requires_approval=False,
+            )
         source, roles, observed, times = _source(csv_path, roles, timezone)
         if observed["sha256"] != facts["sha256"]:
             raise ValueError("Source changed while planning")
         plan["roles"] = roles
         if mode != "normalize" and frequency is None:
-            raise Clarification("Declare the target fixed-duration frequency")
+            raise Clarification(
+                "Declare the target fixed-duration frequency",
+                reason="GRID_FREQUENCY_UNDECLARED",
+                why="The frequency decides the regular grid that every observation is placed on.",
+                target="--frequency",
+                details={"timestamp_column": roles["timestamp_col"]},
+                answer={"supply": "frequency", "value_type": "string"},
+            )
         step = _duration(frequency) if mode != "normalize" else None
         if mode == "normalize" and (frequency is not None or reducers):
-            raise ValueError("normalize does not accept frequency or reducers")
+            raise stated(
+                ValueError("normalize does not accept frequency or reducers"),
+                "Remove --frequency and --reducers for --mode normalize.",
+                requires_approval=False,
+            )
         anchor = pd.Timestamp("1970-01-01T00:00:00Z") if origin == "epoch" else pd.Timestamp(origin)
         if anchor.tzinfo is None or pd.isna(anchor):
-            raise ValueError("origin must be epoch or an explicit timezone-aware instant")
+            raise stated(
+                ValueError("origin must be epoch or an explicit timezone-aware instant"),
+                "Set --origin to epoch or an explicit offset-aware timestamp.",
+                requires_approval=False,
+            )
         anchor = int(anchor.tz_convert("UTC").as_unit("ns").value)
         if mode == "aggregate" and reducers is None:
-            raise Clarification("Declare mean, sum or last for each selected feature")
+            raise Clarification(
+                "Declare mean, sum or last for each selected feature",
+                reason="REDUCERS_UNDECLARED",
+                why="Each reducer decides how observations inside one grid step become one value.",
+                target="--reducers",
+                details={"features": roles["feature_cols"]},
+            )
         if mode == "aggregate" and (
             not isinstance(reducers, dict)
             or set(reducers) != set(roles["feature_cols"])
             or any(v not in ("mean", "sum", "last") for v in reducers.values())
         ):
-            raise ValueError("reducers must name every selected feature with mean, sum or last")
+            raise stated(
+                ValueError("reducers must name every selected feature with mean, sum or last"),
+                "Rerun with one supported mean, sum or last --reducers entry per --features column.",
+                requires_approval=False,
+            )
         if mode != "aggregate" and reducers:
-            raise ValueError("reducers require aggregate mode")
+            raise stated(
+                ValueError("reducers require aggregate mode"),
+                "Remove --reducers for --mode regularize.",
+                requires_approval=False,
+            )
         dropped = drop_columns or []
         special = [roles[k] for k in ROLES if k != "feature_cols" and roles[k] is not None]
         if (
@@ -202,7 +250,11 @@ def create_temporal_plan(
             or not set(dropped).issubset(source.columns)
             or set(dropped) & set(special + roles["feature_cols"])
         ):
-            raise ValueError("drop_columns may only explicitly exclude non-role metadata")
+            raise stated(
+                ValueError("drop_columns may only explicitly exclude non-role metadata"),
+                "Remove role columns from --drop-columns; retain the declared role mapping.",
+                requires_approval=False,
+            )
         output_columns = [c for c in source.columns if c not in dropped]
         metadata = [c for c in source.columns if c not in special + roles["feature_cols"] + dropped]
         if roles["label_col"]:
@@ -221,7 +273,13 @@ def create_temporal_plan(
             for row in ordered:
                 by_time.setdefault(times[row], []).append(row)
             if duplicate_policy == "error" and any(len(rows) > 1 for rows in by_time.values()):
-                raise ValueError(f"Duplicate physical timestamps in entity {entity!r}; declare a duplicate policy")
+                raise refusal(
+                    ValueError(f"Duplicate physical timestamps in entity {entity!r}; declare a duplicate policy"),
+                    "SOURCE_TIMESTAMP_MISMATCH",
+                    variant="choice",
+                    details={"entity": str(entity)},
+                    message="The entity has duplicate physical instants.",
+                )
             retained = [rows[-1] if duplicate_policy == "keep-last" else rows[0] for rows in by_time.values()]
             discarded = [
                 {"row": row, "retained": keep, "reason": "unselected-duplicate"}
@@ -238,7 +296,13 @@ def create_temporal_plan(
                 )
             low, high = times[retained[0]], times[retained[-1]]
             if mode == "regularize" and any((times[i] - anchor) % step for i in retained):
-                raise ValueError("Observation is off the declared grid; no rounding or snapping performed")
+                raise refusal(
+                    ValueError("Observation is off the declared grid; no rounding or snapping performed"),
+                    "CLOCK_CADENCE_MISMATCH",
+                    variant="choice",
+                    details={"check": "off_grid", "entity": str(entity)},
+                    message="An observation is outside the declared grid.",
+                )
             first = low if mode == "regularize" else anchor + ((low - anchor) // step) * step if step else low
             last = high if mode == "regularize" else anchor + ((high - anchor) // step) * step if step else high
             count = len(retained) if mode == "normalize" else (last - first) // step + 1
@@ -257,13 +321,14 @@ def create_temporal_plan(
                 + len(source.columns)
                 + 4
             )
-            enforce_limit(total, LIMITS["output_rows"], "Temporal output", "rows", grid_remedy)
+            enforce_limit(total, LIMITS["output_rows"], "Temporal output", "rows", grid_remedy, budget="output_rows")
             enforce_limit(
                 total * len(roles["feature_cols"]),
                 LIMITS["feature_cells"],
                 "Temporal feature output",
                 "cells",
                 grid_remedy,
+                budget="feature_cells",
             )
             enforce_limit(
                 refs,
@@ -271,14 +336,23 @@ def create_temporal_plan(
                 "Temporal contributions",
                 "references",
                 REDUCE_TRANSFORM,
+                budget="contribution_references",
             )
-            enforce_limit(total * len(output_columns), MAX_SOURCE_CELLS, "Temporal output", "cells", grid_remedy)
+            enforce_limit(
+                total * len(output_columns),
+                MAX_SOURCE_CELLS,
+                "Temporal output",
+                "cells",
+                grid_remedy,
+                budget="source_cells",
+            )
             enforce_limit(
                 estimated_bytes,
                 MAX_DERIVED_CSV_BYTES,
                 "Estimated temporal output",
                 "bytes",
                 REDUCE_TRANSFORM,
+                budget="output_bytes",
             )
             boundary = boundaries.get(str(entity))
             if (
@@ -287,7 +361,12 @@ def create_temporal_plan(
                 and "entity_role" not in boundary
                 and any((cut - anchor) % step for cut in boundary.values())
             ):
-                raise ValueError("Existing split boundary falls inside an aggregation bucket")
+                raise refusal(
+                    ValueError("Existing split boundary falls inside an aggregation bucket"),
+                    "SPLIT_POLICY_UNSUPPORTED",
+                    variant="choice",
+                    details={"operation": "aggregate", "boundary": "split"},
+                )
             group = {
                 "entity": str(entity),
                 "rows": frame.index.tolist(),
@@ -321,7 +400,13 @@ def create_temporal_plan(
                 for feature in roles["feature_cols"]:
                     old, new = unit_state["units"][feature], inherited["units"][feature]
                     if old != "unknown" and new not in ("unknown", old):
-                        raise ValueError("Confirmed units conflict with reshape source units")
+                        raise refusal(
+                            ValueError("Confirmed units conflict with reshape source units"),
+                            "FEATURE_SEMANTICS_MISMATCH",
+                            variant="restore_or_match",
+                            message="The recorded units semantics are invalid or inconsistent.",
+                            details={"check": "units"},
+                        )
                     if new == "unknown" and old != "unknown":
                         supplements[feature] = old
             unit_state = inherited
@@ -362,9 +447,9 @@ def create_temporal_plan(
         if file_sha256(csv_path) != facts["sha256"]:
             raise ValueError("Source changed while planning")
     except Clarification as error:
-        plan["unresolved"] = [str(error)]
+        plan.update(unresolved=[str(error)], **entries.asked(error))
     except (ValueError, TypeError, KeyError, OSError, OverflowError) as error:
-        plan.update(status="blocked", errors=[str(error)])
+        blocked(plan, error)
     plan["sha256"] = content_sha256(plan)
     return plan
 
@@ -384,10 +469,24 @@ def validate_temporal_plan(plan, csv_path, *, verify=False):
     dict
         The validated plan.
     """
-    if plan.get("schema") != PLAN_SCHEMA or plan.get("status") != "ready":
-        raise ValueError("A ready supported temporal plan is required")
+    if plan.get("schema") != PLAN_SCHEMA:
+        raise refusal(
+            ValueError("A ready supported temporal plan is required"),
+            "PLAN_KIND_MISMATCH",
+            variant="matching",
+            message="The supplied plan does not describe the requested operation or a supported plan kind.",
+            details={"expected_kind": "temporal"},
+        )
+    if plan.get("status") != "ready":
+        raise PlanNotReady(plan, "temporal")
     remedy = "Run ai4ts-cli data temporal plan with the current source and confirmed settings."
     identity = preparation_plan_identity(plan, TEMPORAL_SEMANTICS, TEMPORAL_RESULT_VERSIONS, remedy, verify)
     if create_temporal_plan(csv_path, **plan["request"], _identity=identity) != plan:
-        raise ValueError(f"Temporal plan/source/implementation changed. {remedy}")
+        raise refusal(
+            ValueError(f"Temporal plan/source/implementation changed. {remedy}"),
+            "PLAN_CHANGED",
+            variant="bound_or_unknown",
+            message="The temporal plan differs from its recorded content or replay.",
+            details={"plan_kind": "temporal", "path": "plan.json", "check": "replay"},
+        )
     return plan

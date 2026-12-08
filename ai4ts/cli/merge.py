@@ -5,6 +5,7 @@
 
 import click
 
+from ..refusals import refusal
 from .json_output import emit_json_result, json_option
 from .reshape import ReshapeGroup
 
@@ -37,7 +38,12 @@ def plan(sources, join, primary, entity_meaning, single_series, preserve_split, 
 
         declared = declaration(sources)
         if set(declared) != {"sources"}:
-            raise ValueError('Sources JSON must contain only "sources"')
+            raise refusal(
+                ValueError('Sources JSON must contain only "sources"'),
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "sources", "check": "keys"},
+            )
         value = create_merge_plan(declared["sources"], join, primary, entity_meaning, single_series, preserve_split)
         folder = write_merge_plan(value, output)
         accounts = {}
@@ -53,6 +59,8 @@ def plan(sources, join, primary, entity_meaning, single_series, preserve_split, 
             "preview": str(folder / "preview.md"),
             "unresolved": value["unresolved"],
             "errors": value["errors"],
+            "questions": value.get("questions", []),
+            "diagnostics": value.get("diagnostics", []),
             "impact": value.get("preview"),
             "semantic_version": value["semantic_version"],
             "producer": value["producer"],
@@ -68,6 +76,9 @@ def plan(sources, join, primary, entity_meaning, single_series, preserve_split, 
 @click.option("--seconds", default=60.0, type=float, show_default=True)
 def run(plan_path, output, seconds):
     def action():
+        from .resource_options import validate_worker_seconds
+
+        validate_worker_seconds(seconds, "run")
         from ai4ts.data_protocols.tabular.merge import run_merge
         from ai4ts.data_protocols.temporal.sources import declaration
 

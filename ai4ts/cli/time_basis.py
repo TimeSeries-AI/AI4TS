@@ -3,12 +3,14 @@
 # Created by Wenjie Du <wdu@time-series.ai>
 # SPDX-License-Identifier: Apache-2.0
 
+from pathlib import Path
 from shlex import join
 
 import click
 
+from ..refusals import refusal, stated
 from .derived_input import derived_result_option, input_notices, resolve_input, resolve_temporal_handoff
-from .json_output import JsonCommand, detail_option, emit_json_result, json_option, summary_requested
+from .json_output import JsonCommand, emit_json_result, json_option, record_option, summary_requested
 
 
 def selection_from_options(
@@ -36,7 +38,20 @@ def selection_from_options(
         try:
             selection = declaration(saved)
         except (OSError, ValueError) as error:
-            raise ValueError(f"--time-selection requires a readable JSON object. {guidance}") from error
+            problem = ValueError(f"--time-selection requires a readable JSON object. {guidance}")
+            if isinstance(error, OSError) and not isinstance(error, FileNotFoundError):
+                raise refusal(
+                    problem,
+                    "FILE_INACCESSIBLE",
+                    variant="restore_access",
+                    details={"path": Path(saved).name} if isinstance(saved, (str, Path)) else {},
+                ) from error
+            raise refusal(
+                problem,
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "time_selection", "check": "object"},
+            ) from error
         # A declaration has no schema and a saved selection carries its own; any other schema is a mix-up.
         schema = selection.get("schema")
         if "schema" in selection and schema != "timeseries-time-selection-v1":
@@ -46,9 +61,19 @@ def selection_from_options(
                 actual = f"schema {schema!r}"
             else:
                 actual = "a JSON object with a non-string schema"
-            raise ValueError(f"--time-selection received {actual}, not a time selection. {guidance}")
+            raise refusal(
+                ValueError(f"--time-selection received {actual}, not a time selection. {guidance}"),
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "time_selection", "check": "schema"},
+            )
         if "schema" not in selection and "kind" not in selection:
-            raise ValueError(f"--time-selection received a JSON object with no schema and no kind. {guidance}")
+            raise refusal(
+                ValueError(f"--time-selection received a JSON object with no schema and no kind. {guidance}"),
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "time_selection", "check": "schema"},
+            )
         options = {
             "--time-basis": kind,
             "--time-confirmation": reason,
@@ -61,7 +86,7 @@ def selection_from_options(
         }
         conflicts = [option for option, value in options.items() if value is not None]
         if conflicts:
-            raise ValueError(
+            raise click.UsageError(
                 f"Remove {', '.join(conflicts)} to reuse --time-selection. "
                 "To change the choice, drop --time-selection and supply --time-basis and --time-confirmation."
             )
@@ -87,7 +112,11 @@ def selection_from_options(
         or origin != "epoch"
         or mode != "regularize"
     ):
-        raise ValueError("Grid options require an explicit regular_grid choice")
+        raise stated(
+            ValueError("Grid options require an explicit regular_grid choice"),
+            "Rerun with --time-basis regular_grid and the actual --time-confirmation.",
+            requires_approval=False,
+        )
     return {
         "kind": kind,
         "reason": reason,
@@ -104,7 +133,11 @@ def reducers_from_option(value):
         return None
     pairs = [pair.split("=") for pair in value.split(",")]
     if any(len(pair) != 2 for pair in pairs) or len({pair[0] for pair in pairs}) != len(pairs):
-        raise ValueError("reducers must be unique feature=method pairs")
+        raise stated(
+            ValueError("reducers must be unique feature=method pairs"),
+            "Use --reducers FEATURE=mean,OTHER_FEATURE=last with distinct column names.",
+            requires_approval=False,
+        )
     return dict(pairs)
 
 
@@ -114,7 +147,7 @@ def reducers_from_option(value):
     help="Preview one source's time facts and candidate grid; no data production",
 )
 @json_option
-@detail_option
+@record_option
 @click.option("--input", "input_path", type=click.Path(exists=True, dir_okay=False))
 @click.option("--sample-id")
 @click.option("--timestamp")
@@ -134,6 +167,8 @@ def reducers_from_option(value):
 @derived_result_option("temporal_result", "reshape_result", "merge_result")
 def time_basis(**args):
     """Show time structure and coverage for a candidate grid."""
+
+    response_diagnostics = []
 
     def action():
         from ai4ts.data_protocols.contracts.fingerprints import content_sha256
@@ -168,11 +203,17 @@ def time_basis(**args):
             notices = dict(notices, column_account=account)
             if value["status"] == "needs_clarification" and account["questions"]:
                 value["unresolved"] = account["questions"]
+                from ai4ts.decisions import merge
+
+                value["questions"] = merge([*account.get("decisions", ()), *value.get("questions", ())])
         if notices:
             value.pop("sha256")
             value.update(notices)
             value["sha256"] = content_sha256(value)
-        budget_blocked = value["status"] == "blocked" and any("limit exceeded" in err for err in value["errors"])
+        budget_blocked = value["status"] == "blocked" and any(
+            entry.get("reason") == "RESOURCE_LIMIT_EXCEEDED" and "limit" in entry.get("details", {})
+            for entry in value.get("diagnostics", ())
+        )
         if summary_requested() and results["temporal_result"] and args["frequency"] and budget_blocked:
             retry = ["ai4ts-cli", "data", "time-basis", "--result", results["temporal_result"]]
             for flag in ("sample_id", "timestamp", "features", "label", "timezone"):
@@ -180,11 +221,20 @@ def time_basis(**args):
                     retry.extend(["--" + flag.replace("_", "-"), args[flag]])
             # The retry previews the existing clock without requesting another grid.
             value.pop("sha256")
-            value["next_steps"] = [join([*retry, "--json"])]
+            retry.append("--json")
+            value["next_steps"] = [join(retry)]
             value["sha256"] = content_sha256(value)
+            # Supply executable recovery only at this actual preview boundary.
+            # Keep the signed legacy preview and its saved diagnostic unchanged.
+            from ..tsa_cli_core import step
+
+            for entry in value.get("diagnostics", ()):
+                if entry.get("reason") == "RESOURCE_LIMIT_EXCEEDED" and "limit" in entry.get("details", {}):
+                    entry = dict(entry, fix_commands=[step(retry, requires_approval=entry["requires_approval"])])
+                response_diagnostics.append(entry)
         return value
 
-    emit_json_result(action, project=_time_summary)
+    emit_json_result(action, project=_time_summary, response_diagnostics=response_diagnostics)
 
 
 def _support_summary(features):

@@ -11,8 +11,13 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from ai4ts.refusals import refusal
+
+from ...refusals import stated
+from ..contracts import entries
 from ..contracts.csv_records import csv_header as csv_header
 from ..contracts.csv_records import csv_records as csv_records
+from ..contracts.entries import PlanNotReady, blocked, pending, require
 from ..contracts.fingerprints import content_sha256 as content_sha256
 from ..contracts.limits import (
     MAX_CSV_BYTES,
@@ -119,15 +124,21 @@ def _inspect_csv(
     path = Path(csv_path)
     size = path.stat().st_size
     byte_limit = MAX_CSV_BYTES if max_bytes is None else min(MAX_CSV_BYTES, max_bytes)
-    enforce_limit(size, byte_limit, "CSV input", "bytes", REDUCE_SOURCE)
+    enforce_limit(size, byte_limit, "CSV input", "bytes", REDUCE_SOURCE, budget="csv_bytes")
     with path.open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.reader(stream)
         columns = csv_header(reader)
         n = 0
         for n, _ in enumerate(csv_records(reader, len(columns)), 1):
-            enforce_limit(n * len(columns), MAX_SOURCE_CELLS, "CSV source", "cells", cell_remedy)
+            enforce_limit(n * len(columns), MAX_SOURCE_CELLS, "CSV source", "cells", cell_remedy, budget="source_cells")
     if not n:
-        raise ValueError("CSV must contain data")
+        raise refusal(
+            ValueError("CSV must contain data"),
+            "CSV_ROWS_MISSING",
+            variant="rerun",
+            details={"row_count": 0},
+            message="The source has no observations.",
+        )
     frame = pd.read_csv(path)
     facts = {"sha256": file_sha256(path), "bytes": size, "rows": n, "columns": columns}
     if legacy:
@@ -327,7 +338,13 @@ def create_ingestion_plan(
                 plan["feature_semantics"] = derived["feature_semantics"]
             if derived["split"]:
                 if split_policy is not None and split_policy != derived["split"]["policy"]:
-                    raise ValueError("Inherited split policy override conflict")
+                    raise refusal(
+                        ValueError("Inherited split policy override conflict"),
+                        "PLAN_OVERRIDE_MISMATCH",
+                        variant="inherit",
+                        message="The current split_policy differs from the verified declaration.",
+                        details={"check": "split", "field": "split_policy"},
+                    )
                 split_policy = derived["split"]["policy"]
         if _description is not None:
             account = account_columns(
@@ -340,7 +357,7 @@ def create_ingestion_plan(
                 row_order=split_policy is not None,
             )
             _description["column_account"] = account
-            plan["unresolved"].extend(account["questions"])
+            pending(plan, account["questions"], account["decisions"])
         if task not in TASKS:
             raise ValueError("Unsupported task")
         if covariates is not None and task != "forecasting":
@@ -348,19 +365,77 @@ def create_ingestion_plan(
         if type(seed) is not int or type(allow_irregular) is not bool or not 0 <= missing_rate < 1:
             raise ValueError("Invalid seed, time interpretation or missing rate")
         if roles is None or not roles.get("feature_cols"):
-            plan["unresolved"].append(
-                "Confirm sample/entity, time, ordered feature and label/target roles; see column candidates"
+            require(
+                plan,
+                "ROLES_UNDECLARED",
+                "Confirm sample/entity, time, ordered feature and label/target roles; see column candidates",
+                "Roles decide which columns are measurements, which identify series and which are the label.",
+                target="--features",
+                answer={"supply": "features", "value_type": "string"},
             )
         if split_policy is None:
-            plan["unresolved"].append("Confirm independent/new-entity evaluation versus the same entities' future")
+            require(
+                plan,
+                "SPLIT_POLICY_UNDECLARED",
+                "Confirm independent/new-entity evaluation versus the same entities' future",
+                "The split decides whether evaluation measures new entities or the future of the same entities.",
+                target="--split_policy",
+                choices=[
+                    entries.option(policy, set={"split_policy": policy})
+                    for policy in ("entity", "chronological", "row_order", "entity_chronological")
+                ],
+            )
         if task in ("forecasting", "anomaly_detection") and window_size is None:
-            plan["unresolved"].append("Confirm history/window length")
+            require(
+                plan,
+                "WINDOW_UNDECLARED",
+                "Confirm history/window length",
+                "The window length decides how much history each sample sees.",
+                target="--window_size",
+                answer={"supply": "window_size", "value_type": "integer"},
+            )
         if task == "forecasting" and (horizon is None or not targets):
+            # One recorded text for both declarations, as before; each open declaration is its own question.
             plan["unresolved"].append("Confirm horizon and ordered forecast targets")
+            asked = plan.setdefault("questions", [])
+            if horizon is None:
+                asked.append(
+                    entries.ask(
+                        "HORIZON_UNDECLARED",
+                        "Confirm the forecast horizon",
+                        "The horizon decides how far ahead every forecast is scored.",
+                        target="--n_pred_steps",
+                        answer={"supply": "n_pred_steps", "value_type": "integer"},
+                    )
+                )
+            if not targets:
+                asked.append(
+                    entries.ask(
+                        "TARGETS_UNDECLARED",
+                        "Confirm the ordered forecast targets",
+                        "The targets decide which features are forecast and scored, in order.",
+                        target="--target_features",
+                        answer={"supply": "target_features", "value_type": "string"},
+                    )
+                )
         if task == "clustering" and (type(n_clusters) is not int or n_clusters < 2):
-            plan["unresolved"].append("Confirm cluster count >=2")
+            require(
+                plan,
+                "CLUSTER_COUNT_UNDECLARED",
+                "Confirm cluster count >=2",
+                "The cluster count decides how the series are partitioned.",
+                target="--n_clusters",
+                answer={"supply": "n_clusters", "value_type": "integer"},
+            )
         if task == "anomaly_detection" and anomaly_rate is None:
-            plan["unresolved"].append("Confirm validation calibration anomaly_rate")
+            require(
+                plan,
+                "ANOMALY_RATE_UNDECLARED",
+                "Confirm validation calibration anomaly_rate",
+                "The anomaly rate calibrates the detection threshold on validation data.",
+                target="--anomaly_rate",
+                answer={"supply": "anomaly_rate", "value_type": "number"},
+            )
         if plan["unresolved"]:
             plan["sha256"] = content_sha256(plan)
             return plan
@@ -375,20 +450,42 @@ def create_ingestion_plan(
             for k in ("sample_id_col", "timestamp_col", "label_col", "feature_cols")
         }
         if task in INDEPENDENT and not roles["sample_id_col"]:
-            raise ValueError("Independent samples require confirmed sample identifiers, not continuous stream windows")
+            raise refusal(
+                ValueError("Independent samples require confirmed sample identifiers, not continuous stream windows"),
+                "SAMPLE_DEPENDENCE_MISSING",
+                variant="choice",
+                details={"field": "sample_id"},
+            )
         if task == "classification" and not roles["label_col"]:
-            raise ValueError("Classification requires a confirmed sample label")
+            require(
+                plan,
+                "ROLES_UNDECLARED",
+                "Classification requires a confirmed sample label",
+                "Each independent sample must have its actual target separate from measurement features.",
+                target="--label",
+                answer={"supply": "label", "value_type": "string"},
+            )
+            plan["sha256"] = content_sha256(plan)
+            return plan
         if task == "forecasting" and (
             roles["label_col"]
             or not targets
             or len(set(targets)) != len(targets)
             or not set(targets).issubset(roles["feature_cols"])
         ):
-            raise ValueError("Forecast targets must be an ordered numeric feature subset, not a label")
+            raise stated(
+                ValueError("Forecast targets must be an ordered numeric feature subset, not a label"),
+                "Use --target_features with unique numeric columns from --features and omit --label.",
+                requires_approval=False,
+            )
         if clustering_model not in ("VaDER", "CRLI"):
             raise ValueError("Unsupported clustering model")
         if task == "anomaly_detection" and (not np.isfinite(anomaly_rate) or not 0 < anomaly_rate < 1):
-            raise ValueError("anomaly_rate must be in (0,1)")
+            raise stated(
+                ValueError("anomaly_rate must be in (0,1)"),
+                "Use --anomaly_rate with a confirmed rate strictly between 0 and 1.",
+                requires_approval=False,
+            )
         sampling = _sampling(source, roles)
         split = (
             derived["split"]
@@ -417,7 +514,18 @@ def create_ingestion_plan(
                 train_ids = {sid for sid, _ in _groups(training, roles)}
                 known = {labels[sid] for sid in train_ids}
                 if set(labels.values()) - known:
-                    raise ValueError("Unknown training class in validation/test")
+                    raise refusal(
+                        ValueError("Unknown training class in validation/test"),
+                        "TRAINING_CLASS_MISSING",
+                        variant="choice",
+                        details={
+                            "role": "val/test",
+                            "classes": [
+                                r for r in sorted(map(str, set(labels.values()) - known))[:20] if len(str(r)) <= 128
+                            ],
+                            "classes_total": len(set(labels.values()) - known),
+                        },
+                    )
         if task == "anomaly_detection" and roles["label_col"]:
             truth = pd.to_numeric(source[roles["label_col"]].replace("", np.nan), errors="raise")
             if not truth.dropna().isin([0, 1]).all():
@@ -465,24 +573,33 @@ def create_ingestion_plan(
             status="ready",
         )
     except (ValueError, TypeError, KeyError, UnicodeError, pd.errors.ParserError) as error:
-        plan.update(status="blocked", errors=[str(error)])
+        blocked(plan, error)
     plan["sha256"] = content_sha256(plan)
     return plan
 
 
 def validate_ingestion_plan(plan, csv_path):
     """Recompute a ready plan from the actual source; a hash alone is insufficient."""
-    if (
-        not isinstance(plan, dict)
-        or type(plan.get("version")) is not int
-        or plan["version"] not in (1, 2)
-        or plan.get("status") != "ready"
-    ):
+    if not isinstance(plan, dict) or type(plan.get("version")) is not int or plan["version"] not in (1, 2):
         raise ValueError("Plan must be a supported ready plan with no unresolved semantics")
+    if plan.get("status") != "ready":
+        raise PlanNotReady(plan, "preparation")
     data = {k: v for k, v in plan.items() if k not in ("sha256", "execution_identity")}
     if plan.get("sha256") != content_sha256(data):
-        raise ValueError("Plan content fingerprint mismatch")
+        raise refusal(
+            ValueError("Plan content fingerprint mismatch"),
+            "PLAN_CHANGED",
+            variant="bound_or_unknown",
+            message="The ingestion plan differs from its recorded content or replay.",
+            details={"plan_kind": "ingestion", "path": "plan.json", "check": "digest"},
+        )
     actual = create_ingestion_plan(csv_path, **plan["request"])
     if actual != {k: v for k, v in plan.items() if k != "execution_identity"}:
-        raise ValueError("Plan/source/roles/split/window preview mismatch; generate a new plan")
+        raise refusal(
+            ValueError("Plan/source/roles/split/window preview mismatch; generate a new plan"),
+            "PLAN_CHANGED",
+            variant="bound_or_unknown",
+            message="The ingestion plan differs from its recorded content or replay.",
+            details={"plan_kind": "ingestion", "path": "plan.json", "check": "replay"},
+        )
     return plan

@@ -17,6 +17,8 @@ from pathlib import Path
 
 import numpy as np
 
+from ...refusals import refusal
+from ..contracts.entries import PlanNotReady, entry, verifier_entry
 from ..metadata.feature_semantics import prepare_feature_semantics
 from ..metadata.semantic_identity import producer_provenance
 from ..preparation.registry import file_sha256
@@ -239,7 +241,12 @@ def _produce(source_path, plan, root):
 def _verify(root):
     key = str(root.resolve())
     if key in _VERIFY_STACK:
-        raise ValueError("Cyclic temporal source references")
+        raise refusal(
+            ValueError("Cyclic temporal source references"),
+            "ANALYSIS_FILE_UNSAFE",
+            variant="restore",
+            details={"path": ".", "check": "cyclic_reference"},
+        )
     _VERIFY_STACK.add(key)
     try:
         return _verify_data(root)
@@ -256,9 +263,20 @@ def _work(request):
             return _produce(Path(request["source"]), request["plan"], Path(request["output"]))
         return _verify(Path(request["source"]))
     except Exception as error:  # noqa: BLE001 - report worker and publication failures as a failed result
-        return {"status": "failed", "error": f"{type(error).__name__}: {error}"}
+        result = {"status": "failed", "error": f"{type(error).__name__}: {error}"}
+        if request["operation"] == "inspect":
+            result.update(verifier_entry(error))
+        elif getattr(error, "reason", None):
+            result.update(entry(error))
+        return result
     finally:
         _IN_WORKER = previous
+
+
+def valid_timeout(timeout, operation):
+    """Use the same resource predicate at invocation and library boundaries."""
+    maximum = 60 if operation == "run" else 30
+    return math.isfinite(timeout) and 0 < timeout <= maximum
 
 
 def supervise(operation, source, plan, output, timeout, *, kind="temporal"):
@@ -266,17 +284,41 @@ def supervise(operation, source, plan, output, timeout, *, kind="temporal"):
     maximum = 60 if operation == "run" else 30
     if kind not in ("temporal", "reshape", "merge"):
         raise ValueError("Unsupported preparation worker")
-    if not math.isfinite(timeout) or not 0 < timeout <= maximum:
-        raise ValueError(f"Budget must be in (0,{maximum}] seconds")
+    if not valid_timeout(timeout, operation):
+        details = {"parameter": "timeout", "minimum": 0, "maximum": maximum}
+        if math.isfinite(timeout):
+            details["actual"] = float(timeout)
+        else:
+            details["actual_type"] = "nonfinite"
+        raise refusal(
+            ValueError(f"Budget must be in (0,{maximum}] seconds"),
+            "RESOURCE_DECLARATION_INVALID",
+            variant="correct_timeout",
+            details=details,
+        )
     root = None
     if operation == "run":
         if kind == "temporal" and not plan.get("reshape_result") and not plan.get("merge_result"):
             validate_temporal_plan(plan, source)
-        elif plan.get("schema") != f"timeseries-{kind}-plan-v1" or plan.get("status") != "ready":
-            raise ValueError("A ready supported preparation plan is required")
+        elif plan.get("schema") != f"timeseries-{kind}-plan-v1":
+            raise refusal(
+                ValueError("A ready supported preparation plan is required"),
+                "PLAN_KIND_MISMATCH",
+                variant="matching",
+                message="The supplied plan does not describe the requested operation or a supported plan kind.",
+                details={"expected_kind": "preparation"},
+            )
+        elif plan.get("status") != "ready":
+            raise PlanNotReady(plan, kind)
         root = Path(output).absolute()
         if root.exists() or root.is_symlink():
-            raise FileExistsError("Output exists; choose a new directory")
+            raise refusal(
+                FileExistsError("Output exists; choose a new directory"),
+                "OUTPUT_OCCUPIED",
+                variant="rerun",
+                message="The requested output destination already exists.",
+                details={"output_kind": "preparation"},
+            )
         root.mkdir(parents=True, exist_ok=False)
     request = {
         "operation": operation,
@@ -320,6 +362,8 @@ def supervise(operation, source, plan, output, timeout, *, kind="temporal"):
         }
     except Exception as error:  # noqa: BLE001 - report worker and publication failures as a failed result
         result = {"status": "failed", "error": f"{type(error).__name__}: {error}"}
+    if operation == "inspect" and result["status"] == "failed" and not result.get("diagnostics"):
+        result.update(verifier_entry(RuntimeError(result["error"])))
     result["worker_seconds"] = time.monotonic() - start
     if root:
         try:

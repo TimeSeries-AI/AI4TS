@@ -12,6 +12,8 @@ from urllib.parse import urlsplit
 import tomlkit
 from tomlkit.exceptions import TOMLKitError
 
+from .refusals import classified
+
 DEFAULT_BASE_URL = "https://dash.time-series.ai"
 DEFAULT_ACCOUNT_BASE_URL = "https://api.time-series.ai"
 
@@ -41,7 +43,10 @@ def remove_legacy_home() -> None:
             resolved_legacy, resolved_path = legacy.resolve(), path.resolve()
             overlaps = overlaps or resolved_legacy == resolved_path or resolved_legacy in resolved_path.parents
         if overlaps:
-            raise ValueError("Set TIMESERIES_AI_HOME and AI4TS_HOME outside the retired ~/.ai4ts directory.")
+            raise classified(
+                ValueError("Set TIMESERIES_AI_HOME and AI4TS_HOME outside the retired ~/.ai4ts directory."),
+                "ENVIRONMENT",
+            )
 
     try:
         if not symlink and legacy.is_dir():
@@ -59,13 +64,13 @@ def _read_toml(path):
     except FileNotFoundError:
         return tomlkit.document()
     except (TOMLKitError, UnicodeError):
-        raise ValueError(f"Expected UTF-8 TOML in {path}.") from None
+        raise classified(ValueError(f"Expected UTF-8 TOML in {path}."), "ENVIRONMENT") from None
 
 
 def _read_setting(path, name):
     value = _read_toml(path).get(name, "")
     if not isinstance(value, str):
-        raise ValueError(f"Expected a string for {name} in {path}.")  # noqa: TRY004 - preserve the public exception type
+        raise classified(ValueError(f"Expected a string for {name} in {path}."), "ENVIRONMENT")
     return value
 
 
@@ -120,11 +125,14 @@ def _normalize_account_base_url(url):
 
 def get_account_base_url() -> str:
     remove_legacy_home()
-    return _normalize_account_base_url(
-        os.getenv("TIMESERIESAI_ACCOUNT_BASE_URL")
-        or _read_setting(timeseries_home() / "config.toml", "account_base_url")
-        or DEFAULT_ACCOUNT_BASE_URL
-    )
+    try:
+        return _normalize_account_base_url(
+            os.getenv("TIMESERIESAI_ACCOUNT_BASE_URL")
+            or _read_setting(timeseries_home() / "config.toml", "account_base_url")
+            or DEFAULT_ACCOUNT_BASE_URL
+        )
+    except ValueError as error:
+        raise classified(error, "ENVIRONMENT")
 
 
 def get_saved_account_token() -> tuple[str | None, str | None]:
@@ -144,7 +152,10 @@ def get_account_token(base_url: str) -> str | None:
     if token is None:
         return None
     if not isinstance(token, str) or document.get("account_token_base_url") != base_url:
-        raise ValueError("The stored account token does not match this API URL. Run ai4ts-cli login for this URL.")
+        raise classified(
+            ValueError("The stored account token does not match this API URL. Run ai4ts-cli login for this URL."),
+            "ENVIRONMENT",
+        )
     return token
 
 

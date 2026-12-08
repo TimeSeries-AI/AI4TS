@@ -364,3 +364,38 @@ def test_inherited_split_survives_grid_and_bucket_conflict_is_rejected(tmp_path)
         split_plan=donor,
     )
     assert conflict["status"] == "blocked" and "boundary" in " ".join(conflict["errors"])
+
+
+@pytest.mark.parametrize(
+    "fault,reason,check", [("decode", "ANALYSIS_RECORD_INVALID", "decode"), ("read", "FILE_INACCESSIBLE", None)]
+)
+def test_verified_transition_refuses_recorded_plan_read_failure(tmp_path, monkeypatch, fault, reason, check):
+    from pathlib import Path
+
+    from ai4ts.data_protocols.temporal_preprocessing import create_temporal_plan, run_temporal_preprocessing
+
+    path = source(tmp_path)
+    waiting = plan(path, choice("regular_grid", grid={"mode": "regularize", "frequency": "1min", "origin": "epoch"}))
+    temporal = create_temporal_plan(path, mode="regularize", roles=ROLES, frequency="1min")
+    root = tmp_path / "prepared"
+    assert run_temporal_preprocessing(path, temporal, root)["status"] == "success"
+    plan_path = root / "plan.json"
+    original = Path.read_text
+
+    def changed(self, *args, **kwargs):
+        # The verification worker has already checked the artifact; inject only the consumer's subsequent read.
+        if self == plan_path:
+            if fault == "read":
+                raise PermissionError(13, "injected read failure")
+            return "{"
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", changed)
+    final = plan(root / "data.csv", waiting["time_selection"], temporal_result=str(root))
+    assert final["status"] == "blocked", final
+    diagnostic = final["diagnostics"][0]
+    assert diagnostic["reason"] == reason
+    assert diagnostic["category"] == ("STATE" if check else "ENVIRONMENT")
+    assert diagnostic["details"]["path"] == "plan.json"
+    if check:
+        assert diagnostic["details"]["check"] == check

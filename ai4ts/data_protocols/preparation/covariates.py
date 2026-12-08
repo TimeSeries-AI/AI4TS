@@ -16,6 +16,8 @@ import pandas as pd
 from pandas.tseries.frequencies import to_offset
 from pandas.tseries.offsets import Tick
 
+from ai4ts.refusals import refusal
+
 from ..contracts.limits import MAX_SOURCE_CELLS, enforce_limit
 from ..metadata.feature_semantics import resolve_covariates
 from ..temporal.artifacts import write_json
@@ -38,7 +40,13 @@ def _names(columns):
 
 def _frame_columns(frame, name):
     if not isinstance(frame, pd.DataFrame) or not _names(frame.columns):
-        raise ValueError(f"{name} must have unique nonempty column names")
+        raise refusal(
+            ValueError(f"{name} must have unique nonempty column names"),
+            "CSV_UNREADABLE",
+            variant="repair_csv",
+            details={"check": "header"},
+            message="The supplied table lacks a valid unique header.",
+        )
     return set(frame.columns)
 
 
@@ -49,23 +57,53 @@ def _normalize(frame, keys, numeric, name, single_series):
         frame.insert(0, id_col, _SINGLE_ENTITY_ID)
     ids = frame[id_col]
     if not ids.astype(object).map(lambda value: isinstance(value, str) and bool(value.strip())).all():
-        raise ValueError(f"{name} identifiers must be nonempty strings")
+        raise refusal(
+            ValueError(f"{name} identifiers must be nonempty strings"),
+            "ENTITY_VALUE_MISSING",
+            variant="recover",
+            details={"column": id_col},
+            message="Source entity identifiers are missing or invalid.",
+        )
     raw = frame[time_col]
     invalid = f"Invalid or missing {name.lower()} timestamp. Supply an absolute ISO 8601 date or datetime"
     if not pd.api.types.is_datetime64_any_dtype(raw):
         raw = raw.astype("string").str.strip()
         if pd.to_numeric(raw, errors="coerce").notna().any():
-            raise ValueError(f"{name} numeric timestamps require upstream epoch conversion")
+            raise refusal(
+                ValueError(f"{name} numeric timestamps require upstream epoch conversion"),
+                "TIMESTAMP_UNREADABLE",
+                variant="repair_clock",
+                details={"check": "epoch", "column": time_col},
+                message="Numeric source timestamps lack upstream epoch normalization.",
+            )
         if not raw.str.match(r"[0-9]{4}-[0-9]{2}-[0-9]{2}(?:$|[Tt ])", na=False).all():
-            raise ValueError(invalid)
+            raise refusal(
+                ValueError(invalid),
+                "TIMESTAMP_UNREADABLE",
+                variant="repair_clock",
+                details={"check": "format", "column": time_col},
+                message="The source timestamp representation is invalid.",
+            )
     if pd.to_datetime(raw, format="ISO8601", errors="coerce", utc=True).isna().any():
-        raise ValueError(invalid)
+        raise refusal(
+            ValueError(invalid),
+            "TIMESTAMP_UNREADABLE",
+            variant="repair_clock",
+            details={"check": "format", "column": time_col},
+            message="A source timestamp is missing or cannot be parsed.",
+        )
     # pandas < 3 reads offset-free values with the first value's UTC offset under format="ISO8601";
     # "mixed" parses each validated value on its own, so offset-free values are UTC in every pandas version.
     times = pd.to_datetime(raw, format="ISO8601", utc=True)
     frame[id_col], frame[time_col] = ids.astype("string").array, times.array
     if frame.duplicated(keys).any():
-        raise ValueError(f"Duplicate {name.lower()} timestamps within an entity")
+        raise refusal(
+            ValueError(f"Duplicate {name.lower()} timestamps within an entity"),
+            "SOURCE_TIMESTAMP_MISMATCH",
+            variant="choice",
+            details={"column": time_col},
+            message="The source has duplicate timestamps within an entity.",
+        )
     for column in frame.columns.difference(keys):
         values = frame[column].replace("", np.nan)
         if column in numeric:
@@ -73,16 +111,34 @@ def _normalize(frame, keys, numeric, name, single_series):
             try:
                 numbers = pd.to_numeric(values.astype("string"), errors="raise")
             except (ValueError, TypeError) as error:
-                raise ValueError(f"{name} column {column!r} must be real numeric or missing") from error
+                raise refusal(
+                    ValueError(f"{name} column {column!r} must be real numeric or missing"),
+                    "ARRAY_VALUES_INVALID",
+                    variant="recover",
+                    details={"check": "numeric", "column": column},
+                    message="A measurement is neither real numeric nor missing.",
+                ) from error
             if np.isinf(numbers.to_numpy(dtype=float, na_value=np.nan)).any():
-                raise ValueError(f"{name} column {column!r} contains infinite values")
+                raise refusal(
+                    ValueError(f"{name} column {column!r} contains infinite values"),
+                    "ARRAY_VALUES_INVALID",
+                    variant="recover",
+                    details={"check": "finite", "column": column},
+                    message="A measurement contains infinity.",
+                )
         frame[column] = values
     return frame.sort_values(keys, ignore_index=True)
 
 
 def _parse_offset(frequency):
     if not isinstance(frequency, str):
-        raise TypeError("Frequency must be a string")
+        raise refusal(
+            TypeError("Frequency must be a string"),
+            "FREQUENCY_INVALID",
+            variant="rerun",
+            details={"field": "frequency"},
+            message="The frequency declaration is not a string.",
+        )
     frequency = frequency.strip()
     try:
         return to_offset(frequency)
@@ -116,21 +172,45 @@ def _cadence(context, id_col, time_col, frequency):
         try:
             offset = _parse_offset(frequency)
         except (TypeError, ValueError, OverflowError) as error:
-            raise ValueError("Invalid frequency. Supply a positive pandas offset alias or fixed duration") from error
+            raise refusal(
+                ValueError("Invalid frequency. Supply a positive pandas offset alias or fixed duration"),
+                "FREQUENCY_INVALID",
+                variant="rerun",
+                details={"field": "frequency"},
+                message="The frequency declaration is unsupported.",
+            ) from error
         if offset is None or offset.n < 1:
-            raise ValueError("Frequency must be positive")
+            raise refusal(
+                ValueError("Frequency must be positive"),
+                "FREQUENCY_INVALID",
+                variant="rerun",
+                details={"field": "frequency"},
+                message="The frequency declaration is not positive.",
+            )
     else:
         with warnings.catch_warnings():
             warnings.filterwarnings("ignore", message="A future version of pandas will return a BaseOffset object")
             inferred = {to_offset(pd.infer_freq(pd.DatetimeIndex(times))) for _, times in groups if len(times) >= 3}
         if None in inferred or len(inferred) > 1:
-            raise ValueError(cadence_error)
+            raise refusal(
+                ValueError(cadence_error),
+                "CLOCK_CADENCE_MISMATCH",
+                variant="choice",
+                details={"check": "inferred_cadence", "column": time_col},
+                message="History has incompatible inferred cadences.",
+            )
         if inferred:
             offset = inferred.pop()
         else:
             intervals = groups.diff().dropna()
             if intervals.empty:
-                raise ValueError("Supply a frequency when history has no within-entity intervals")
+                raise refusal(
+                    ValueError("Supply a frequency when history has no within-entity intervals"),
+                    "FREQUENCY_REQUIRED",
+                    variant="rerun",
+                    details={"interval_count": 0},
+                    message="History lacks within-entity intervals.",
+                )
             # Two observations establish an interval, but cannot identify a calendar rule.
             offset = to_offset(intervals.iloc[0])
     if isinstance(offset, Tick):
@@ -142,9 +222,21 @@ def _cadence(context, id_col, time_col, frequency):
                 for previous, current in zip(groups.shift(), context[time_col])
             )
         except (ValueError, OverflowError) as error:
-            raise ValueError(cadence_error) from error
+            raise refusal(
+                ValueError(cadence_error),
+                "CLOCK_CADENCE_MISMATCH",
+                variant="choice",
+                details={"check": "offset", "column": time_col},
+                message="The observed times do not support the declared calendar offset.",
+            ) from error
     if not regular:
-        raise ValueError(cadence_error)
+        raise refusal(
+            ValueError(cadence_error),
+            "CLOCK_CADENCE_MISMATCH",
+            variant="choice",
+            details={"check": "cadence", "column": time_col},
+            message="History does not have one regular cadence across entities.",
+        )
     return offset
 
 
@@ -159,7 +251,17 @@ def _validate_static(context, id_col, roles):
         counts = values.groupby(entities, sort=False).nunique()
         conflicts = counts.index[counts.gt(1)]
         if len(conflicts):
-            raise ValueError(f"Static covariate {column!r} must be constant within entity {conflicts[0]!r}")
+            raise refusal(
+                ValueError(f"Static covariate {column!r} must be constant within entity {conflicts[0]!r}"),
+                "STATIC_COVARIATE_CHANGED",
+                variant="choice",
+                details={"column": column, "entity": str(conflicts[0])},
+                message="A declared static covariate varies within an entity.",
+            )
+
+
+def valid_horizon(value):
+    return type(value) is int and value >= 1
 
 
 def _prepare_frames(
@@ -168,29 +270,71 @@ def _prepare_frames(
     single_series = sample_id_col is None
     source_keys = [timestamp_col] if single_series else [sample_id_col, timestamp_col]
     if not _names(source_keys):
-        raise ValueError("Specify distinct entity and timestamp columns")
+        raise refusal(
+            ValueError("Specify distinct entity and timestamp columns"),
+            "COLUMN_ROLES_INVALID",
+            variant="rerun",
+            details={"check": "source_keys"},
+            message="The entity and time roles are not distinct valid names.",
+        )
     if (
         not isinstance(feature_columns, list)
         or not _names(feature_columns)
         or set(source_keys).intersection(feature_columns)
     ):
-        raise ValueError("Selected features must be unique and exclude the identifier and timestamp")
+        raise refusal(
+            ValueError("Selected features must be unique and exclude the identifier and timestamp"),
+            "COLUMN_ROLES_INVALID",
+            variant="rerun",
+            details={"check": "features"},
+            message="The selected features conflict with source roles or each other.",
+        )
     if (
         not isinstance(target_features, list)
         or not target_features
         or not _names(target_features)
         or not set(target_features).issubset(feature_columns)
     ):
-        raise ValueError("Select a nonempty ordered target subset of the features")
-    if type(n_pred_steps) is not int or n_pred_steps < 1:
-        raise ValueError("n_pred_steps must be a positive integer")
+        raise refusal(
+            ValueError("Select a nonempty ordered target subset of the features"),
+            "COLUMN_ROLES_INVALID",
+            variant="rerun",
+            details={"check": "targets"},
+            message="The target declaration is not an ordered feature subset.",
+        )
+    if not valid_horizon(n_pred_steps):
+        details = {"field": "n_pred_steps", "minimum": 1}
+        if type(n_pred_steps) is int:
+            details["actual"] = n_pred_steps
+        raise refusal(
+            ValueError("n_pred_steps must be a positive integer"),
+            "CONTEXT_LENGTH_INVALID",
+            variant="rerun",
+            details=details,
+        )
     history_columns = _frame_columns(history, "History")
     if history.empty:
-        raise ValueError("History must be nonempty")
+        raise refusal(
+            ValueError("History must be nonempty"),
+            "CSV_ROWS_MISSING",
+            variant="rerun",
+            details={"row_count": 0},
+            message="The history contains no observations.",
+        )
     context_columns = source_keys + feature_columns
     missing = [column for column in context_columns if column not in history_columns]
     if missing:
-        raise ValueError(f"Missing history columns: {missing}")
+        raise refusal(
+            ValueError(f"Missing history columns: {missing}"),
+            "SOURCE_COLUMNS_MISSING",
+            variant="select_columns",
+            details={
+                "check": "column_absent",
+                "columns": [str(name) for name in missing[:5]],
+                "columns_total": len(missing),
+            },
+            message="Required history columns are absent.",
+        )
 
     if single_series:
         sample_id_col = "item_id"
@@ -206,25 +350,73 @@ def _prepare_frames(
     origins = context.groupby(sample_id_col, sort=False)[timestamp_col].last()
     future_columns = source_keys + known
     if future is None and known:
-        raise ValueError("A future table is required for declared known covariates")
+        raise refusal(
+            ValueError("A future table is required for declared known covariates"),
+            "FUTURE_COVARIATES_MISSING",
+            variant="rerun",
+            details={"columns": [str(name) for name in known[:5]], "columns_total": len(known)},
+            message="Required known covariates have no future table.",
+        )
     supplied_future = future is not None
     if supplied_future:
         actual = _frame_columns(future, "Future")
         if actual.intersection(target_features):
-            raise ValueError("Future cannot contain target columns")
+            raise refusal(
+                ValueError("Future cannot contain target columns"),
+                "HELDOUT_READING_UNSAFE",
+                variant="draft",
+                details={},
+            )
         if actual - history_columns:
-            raise ValueError(f"Future contains columns absent from history: {sorted(actual - history_columns)}")
+            raise refusal(
+                ValueError(f"Future contains columns absent from history: {sorted(actual - history_columns)}"),
+                "FUTURE_TABLE_MISMATCH",
+                variant="replace_table",
+                details={
+                    "check": "columns",
+                    "columns": [str(name) for name in sorted(actual - history_columns)[:5]],
+                    "columns_total": len(actual - history_columns),
+                },
+                message="The future table contains undeclared columns.",
+            )
         missing = [column for column in future_columns if column not in actual]
         if missing:
-            raise ValueError(f"Missing future columns: {missing}")
+            raise refusal(
+                ValueError(f"Missing future columns: {missing}"),
+                "SOURCE_COLUMNS_MISSING",
+                variant="select_columns",
+                details={
+                    "check": "column_absent",
+                    "columns": [str(name) for name in missing[:5]],
+                    "columns_total": len(missing),
+                },
+                message="Required future columns are absent.",
+            )
         if actual.difference(future_columns):
-            raise ValueError("Future may contain only the timestamp, any declared identifier and known covariates")
+            raise refusal(
+                ValueError("Future may contain only the timestamp, any declared identifier and known covariates"),
+                "HELDOUT_READING_UNSAFE",
+                variant="draft",
+                details={},
+            )
         future = _normalize(future[future_columns], keys, numeric, "Future", single_series)
         sizes = future.groupby(sample_id_col, sort=False).size()
         if set(sizes.index) != set(origins.index):
-            raise ValueError("Future must cover the same entities as history")
+            raise refusal(
+                ValueError("Future must cover the same entities as history"),
+                "FUTURE_TABLE_MISMATCH",
+                variant="replace_table",
+                details={"check": "entities"},
+                message="The future entity set differs from history.",
+            )
         if not sizes.eq(n_pred_steps).all():
-            raise ValueError(f"Future must have exactly {n_pred_steps} rows per entity")
+            raise refusal(
+                ValueError(f"Future must have exactly {n_pred_steps} rows per entity"),
+                "FUTURE_TABLE_MISMATCH",
+                variant="replace_table",
+                details={"check": "horizon", "expected_rows": n_pred_steps},
+                message="The future row count differs from the horizon.",
+            )
     else:
         enforce_limit(
             len(origins) * n_pred_steps * len(keys),
@@ -232,6 +424,7 @@ def _prepare_frames(
             "Generated future grid",
             "cells",
             "Use a shorter forecast horizon or process smaller groups of entities",
+            budget="source_cells",
         )
         future = origins.index.repeat(n_pred_steps).to_frame(index=False)
 
@@ -248,11 +441,23 @@ def _prepare_frames(
                 dtype=origins.dtype,
             )
     except (ValueError, OverflowError) as error:
-        raise ValueError("The forecast horizon exceeds the supported timestamp range") from error
+        raise refusal(
+            ValueError("The forecast horizon exceeds the supported timestamp range"),
+            "FREQUENCY_INVALID",
+            variant="rerun",
+            details={"field": "forecast_horizon"},
+            message="The forecast grid exceeds the supported timestamp range.",
+        ) from error
     if not supplied_future:
         future[timestamp_col] = expected
     elif not future[timestamp_col].eq(expected).all():
-        raise ValueError("Future timestamps must continue each entity's history grid")
+        raise refusal(
+            ValueError("Future timestamps must continue each entity's history grid"),
+            "CLOCK_CADENCE_MISMATCH",
+            variant="choice",
+            details={"check": "future_grid", "column": timestamp_col},
+            message="Future timestamps do not continue the history grid.",
+        )
     return context, future, roles, offset
 
 
@@ -287,7 +492,13 @@ def _read_csv(path):
     facts = inspect_csv(path)
     frame = pd.read_csv(path, dtype=str, keep_default_na=False, encoding="utf-8-sig", engine="python")
     if file_sha256(path) != facts["sha256"]:
-        raise ValueError("Source changed while reading forecasting frames")
+        raise refusal(
+            ValueError("Source changed while reading forecasting frames"),
+            "SOURCE_CHANGED",
+            variant="during_read",
+            message="The source changed before the local read completed.",
+            details={"check": "during_read", "stage": "forecast_frames"},
+        )
     return frame, facts["sha256"]
 
 

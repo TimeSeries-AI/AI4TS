@@ -6,13 +6,20 @@
 import json
 from pathlib import Path
 
+from ...refusals import refusal
 from .artifacts import write_json
 
 
 def write_temporal_plan(value, output):
     output = Path(output).absolute()
     if output.exists() or output.is_symlink():
-        raise FileExistsError("Choose a new temporal plan directory")
+        raise refusal(
+            FileExistsError("Choose a new temporal plan directory"),
+            "OUTPUT_OCCUPIED",
+            variant="rerun",
+            message="The requested output destination already exists.",
+            details={"output_kind": "temporal_plan"},
+        )
     output.mkdir(parents=True, exist_ok=False)
     write_json(output / "plan.json", value)
     preview = {

@@ -10,6 +10,8 @@ import copy
 import numpy as np
 import pandas as pd
 
+from ai4ts.refusals import refusal
+
 from ..contracts.limits import MAX_ANALYSIS_CSV_BYTES
 from ..preparation.ingestion_plans import inspect_csv
 from ..preparation.registry import file_sha256
@@ -34,7 +36,13 @@ def read_analysis_source(csv_path, roles, *, max_bytes=MAX_ANALYSIS_CSV_BYTES):
     """
     facts = inspect_csv(csv_path, max_bytes=max_bytes, _legacy=True)
     if not isinstance(roles, dict) or set(roles) - {"feature_cols", "sample_id_col", "timestamp_col", "label_col"}:
-        raise ValueError("Explicit supported column roles are required")
+        raise refusal(
+            ValueError("Explicit supported column roles are required"),
+            "COLUMN_ROLES_INVALID",
+            variant="rerun",
+            details={"check": "roles"},
+            message="The declared column roles are unsupported.",
+        )
     roles = {
         key: copy.deepcopy(roles.get(key)) for key in ("feature_cols", "sample_id_col", "timestamp_col", "label_col")
     }
@@ -47,17 +55,41 @@ def read_analysis_source(csv_path, roles, *, max_bytes=MAX_ANALYSIS_CSV_BYTES):
         or len(set(features + special)) != len(features + special)
         or not set(features + special).issubset(facts["columns"])
     ):
-        raise ValueError("Feature and special roles must be unique source columns")
+        raise refusal(
+            ValueError("Feature and special roles must be unique source columns"),
+            "COLUMN_ROLES_INVALID",
+            variant="rerun",
+            details={"check": "features_special_roles"},
+            message="Feature and special roles are not unique available columns.",
+        )
     source = pd.read_csv(csv_path, dtype=str, keep_default_na=False, encoding="utf-8-sig")
     for column in features:
         values = source[column].str.strip().replace({"": np.nan, "NaN": np.nan, "nan": np.nan, "NA": np.nan})
         source[column] = pd.to_numeric(values, errors="raise").astype(float)
     if np.isinf(source[features].to_numpy()).any():
-        raise ValueError("Features contain infinite values")
+        raise refusal(
+            ValueError("Features contain infinite values"),
+            "ARRAY_VALUES_INVALID",
+            variant="recover",
+            details={"check": "finite"},
+            message="Source measurements contain infinity.",
+        )
     if roles["sample_id_col"] and source[roles["sample_id_col"]].str.strip().eq("").any():
-        raise ValueError("Entity identifiers cannot be empty")
+        raise refusal(
+            ValueError("Entity identifiers cannot be empty"),
+            "ENTITY_VALUE_MISSING",
+            variant="recover",
+            details={"column": roles["sample_id_col"]},
+            message="A source entity identifier is empty.",
+        )
     if file_sha256(csv_path) != facts["sha256"]:
-        raise ValueError("Source changed while reading")
+        raise refusal(
+            ValueError("Source changed while reading"),
+            "SOURCE_CHANGED",
+            variant="during_read",
+            message="The source changed before the local read completed.",
+            details={"check": "during_read", "stage": "analysis"},
+        )
     return source, roles, facts
 
 
@@ -109,7 +141,13 @@ def time_profile(group, roles, expected_frequency=None):
     if expected_frequency is not None:
         cadence = float(pd.Timedelta(expected_frequency).total_seconds())
         if not np.isfinite(cadence) or cadence <= 0:
-            raise ValueError("Expected frequency must be a positive fixed duration")
+            raise refusal(
+                ValueError("Expected frequency must be a positive fixed duration"),
+                "FREQUENCY_INVALID",
+                variant="rerun",
+                details={"field": "expected_frequency"},
+                message="The expected frequency is not a positive fixed duration.",
+            )
         positions = seconds / cadence
         aligned = bool(np.allclose(positions, np.rint(positions), rtol=0, atol=1e-6))
         result["declared_grid"] = {

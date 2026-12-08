@@ -135,7 +135,16 @@ def test_embargo_refuses_a_gap_below_the_window_length(tmp_path, embargo):
     source = window_source(tmp_path, timelines=["a"] * 200, starts=list(range(200)))
     with pytest.raises(ValueError, match="serially correlated") as error:
         create_plan(source, "classification", embargo=embargo)
-    assert "4" in error.value.fix
+    from ai4ts.tsa_cli_core import from_error
+    from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
+
+    assert_produced(
+        from_error(error.value, "ai4ts-cli"),
+        REGISTRY,
+        "SPLIT_ISOLATION_INVALID",
+        "redesign",
+        details={"check": "embargo", "window": 4, "minimum": 4},
+    )
 
 
 def test_round_five_plan_with_no_embargo_still_verifies(tmp_path):

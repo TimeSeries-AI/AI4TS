@@ -11,6 +11,8 @@ from pathlib import Path
 
 import numpy as np
 
+from ai4ts.refusals import refusal
+
 
 def state_sha256(state: dict) -> str:
     """Hash a finite JSON state independently of file formatting."""
@@ -45,33 +47,88 @@ def validate_scaler(state: dict, feature_columns=None, training_sha=None) -> dic
         The validated state.
     """
     if not isinstance(state, dict) or state.get("profile") != "standard-v1" or state.get("version") != 1:
-        raise ValueError("Unsupported scaler profile/version")
+        raise refusal(
+            ValueError("Unsupported scaler profile/version"),
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "scaler", "check": "profile_version"},
+        )
     columns = state.get("feature_columns")
     if not isinstance(columns, list) or not columns or any(not isinstance(c, (str, int)) for c in columns):
-        raise ValueError("Invalid scaler feature order")
+        raise refusal(
+            ValueError("Invalid scaler feature order"),
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "scaler", "check": "feature_order"},
+        )
     if len(set(columns)) != len(columns) or (feature_columns is not None and columns != list(feature_columns)):
-        raise ValueError("Scaler feature order mismatch")
+        raise refusal(
+            ValueError("Scaler feature order mismatch"),
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "scaler", "check": "feature_order"},
+        )
     for key in ("mean", "scale", "variance", "n_samples_seen"):
         try:
             values = np.asarray(state[key], dtype=np.float64)
-        except (KeyError, TypeError, ValueError) as error:
-            raise ValueError(f"Invalid scaler {key}") from error
+        except (KeyError, TypeError, ValueError, OverflowError) as error:
+            raise refusal(
+                ValueError(f"Invalid scaler {key}"),
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "scaler", "check": "parameter"},
+            ) from error
         if values.shape != (len(columns),) or not np.isfinite(values).all():
-            raise ValueError(f"Invalid scaler {key} length or finite values")
+            raise refusal(
+                ValueError(f"Invalid scaler {key} length or finite values"),
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "scaler", "check": "parameter_shape"},
+            )
         if key in ("scale", "n_samples_seen") and (values <= 0).any():
-            raise ValueError(f"Scaler {key} must be positive")
+            raise refusal(
+                ValueError(f"Scaler {key} must be positive"),
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "scaler", "check": "parameter_range"},
+            )
         if key == "variance" and (values < 0).any():
-            raise ValueError("Scaler variance must be nonnegative")
+            raise refusal(
+                ValueError("Scaler variance must be nonnegative"),
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "scaler", "check": "variance"},
+            )
     fingerprint = state.get("training_sha256", "")
     if (
         not isinstance(fingerprint, str)
         or len(fingerprint) != 64
         or any(c not in "0123456789abcdef" for c in fingerprint)
     ):
-        raise ValueError("Invalid scaler training fingerprint")
+        raise refusal(
+            ValueError("Invalid scaler training fingerprint"),
+            "DECLARATION_INVALID",
+            variant="recover",
+            message="The recorded scaler semantics are invalid or inconsistent.",
+            details={"field": "scaler", "check": "training_fingerprint"},
+        )
     if training_sha is not None and fingerprint != training_sha:
-        raise ValueError("Scaler training source mismatch")
-    state_sha256(state)
+        raise refusal(
+            ValueError("Scaler training source mismatch"),
+            "DECLARATION_INVALID",
+            variant="recover",
+            message="The recorded scaler semantics are invalid or inconsistent.",
+            details={"field": "scaler", "check": "training_source"},
+        )
+    try:
+        state_sha256(state)
+    except ValueError as error:
+        raise refusal(
+            ValueError("Scaler state holds a value that is not finite JSON"),
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "scaler", "check": "parameter"},
+        ) from error
     return state
 
 
@@ -108,7 +165,13 @@ def transform_values(values, state: dict, inverse=False):
     validate_scaler(state)
     values = np.asarray(values, dtype=np.float64)
     if values.ndim < 1 or values.shape[-1] != len(state["feature_columns"]):
-        raise ValueError("Scaler/input feature length mismatch")
+        raise refusal(
+            ValueError("Scaler/input feature length mismatch"),
+            "RESULT_BINDING_MISMATCH",
+            variant="bound",
+            message="The scaler evidence differs from its bound feature length.",
+            details={"field": "scaler", "check": "feature_length"},
+        )
     mean, scale = np.asarray(state["mean"]), np.asarray(state["scale"])
     return values * scale + mean if inverse else (values - mean) / scale
 
@@ -138,5 +201,8 @@ def save_scaler(state: dict, path: str | Path) -> None:
 
 def load_scaler(path: str | Path, feature_columns=None, training_sha=None) -> dict:
     """Load and validate a saved numerical state and optional bindings."""
-    state = json.loads(Path(path).read_text(encoding="utf-8"))
+    try:
+        state = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise refusal(error, "DECLARATION_INVALID", variant="recover", details={"field": "scaler", "check": "decode"})
     return validate_scaler(state, feature_columns, training_sha)

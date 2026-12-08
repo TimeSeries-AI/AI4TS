@@ -25,8 +25,13 @@ created. Irregular sampling requires `allow_irregular=True`, acknowledging
 analysis by observation index without resampling. Values remain on their raw
 scale; non-overlapping windows limit context across window boundaries.
 
-Legacy registries remain readable for array reconstruction. Semantic CSV export
-requires source and prediction fingerprints and exact source-row coverage.
+Legacy registries remain readable for array reconstruction. A registry must
+number its windows 0 to n-1, one per prediction window, with each span inside
+its window, and sample IDs that are all text or all numbers. Outside forecasting,
+each sample's windows must cover it from step 0 once, and a row list must match
+its span. Otherwise reconstruction refuses the registry (`DECLARATION_INVALID`)
+rather than misplace or drop values. Semantic CSV export requires source and prediction
+fingerprints and exact source-row coverage.
 
 `split_source_rows` assigns entities (at least three) to independent splits or
 partitions one series in chronological/row order. Each single-series partition

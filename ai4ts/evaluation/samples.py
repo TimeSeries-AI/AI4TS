@@ -21,6 +21,8 @@ from sklearn.metrics import (
     silhouette_score,
 )
 
+from ai4ts.refusals import refusal
+
 from .receipts import SAMPLE_TEST_ARTIFACTS as SAMPLE_TEST_ARTIFACTS  # noqa: PLC0414
 from .receipts import check_artifacts, confirmatory_evidence, read_receipts, read_run, write_text
 from .sample_data import VERSIONS, create_plan, load_split, role_keys, validate_source
@@ -73,7 +75,12 @@ class SamplePredictionTable:
 def _check_table(positions, table):
     count = len(positions.ids)
     if table.positions_sha256 != positions.sha256 or table.predictions.shape != (count,):
-        raise ValueError("Predictions must match the evaluation positions.")
+        raise refusal(
+            ValueError("Predictions must match the evaluation positions."),
+            "EVALUATION_POSITIONS_MISMATCH",
+            variant="bound",
+            details={"check": "table_binding", "expected_count": count, "actual_count": int(table.predictions.size)},
+        )
     if not np.isin(table.predictions, np.arange(positions.prediction_count)).all():
         raise ValueError("Predicted codes must be within the declared class or cluster range.")
     classification = positions.table_schema.name == "classification"
@@ -169,12 +176,23 @@ def read_tables(path, positions, methods, receipt):
         float_precision="round_trip",
     )
     if rows["sample"].tolist() != list(positions.ids) or rows.pop("truth").tolist() != _truth(positions):
-        raise ValueError("Stored sample keys or truth do not match the source.")
+        raise refusal(
+            ValueError("Stored sample keys or truth do not match the source."),
+            "RESULT_BINDING_MISMATCH",
+            variant="bound",
+            message="The samples evidence differs from its bound truth.",
+            details={"field": "samples", "check": "truth"},
+        )
     tables = {}
     columns = {"sample"}
     for method in methods:
         if method not in rows:
-            raise ValueError(f"Missing predictions for {method}.")
+            raise refusal(
+                ValueError(f"Missing predictions for {method}."),
+                "ANALYSIS_BINDING_MISMATCH",
+                variant="restore",
+                details={"check": "coverage"},
+            )
         extras = [column for column in rows if column.startswith(method + "__")]
         columns.update([method, *extras])
         selected = rows[["sample", method, *extras]].rename(
@@ -185,7 +203,12 @@ def read_tables(path, positions, methods, receipt):
         )
         tables[method] = prediction_table_from_rows(positions, selected)
     if columns != set(rows):
-        raise ValueError("Unexpected columns in the sample prediction table.")
+        raise refusal(
+            ValueError("Unexpected columns in the sample prediction table."),
+            "ANALYSIS_BINDING_MISMATCH",
+            variant="restore",
+            details={"check": "shape"},
+        )
     return tables
 
 
@@ -222,7 +245,12 @@ def verify_run(output, *, task=None):
     manifest, source, plan = read_run(output)
     protocol = plan["protocol"]
     if task is not None and task != protocol:
-        raise ValueError(f"Expected a {task} run, received {protocol}.")
+        raise refusal(
+            ValueError(f"Expected a {task} run, received {protocol}."),
+            "PLAN_KIND_MISMATCH",
+            variant="matching_run",
+            details={"expected_kind": task, "plan_kind": str(protocol)},
+        )
     check_artifacts(output, manifest)
     validate_source(source, plan)
     state = read_json(output / "run.json")
@@ -236,7 +264,12 @@ def verify_run(output, *, task=None):
         compare_values(result["sample_count"], len(positions.ids), f"{role}.sample_count")
         scores = {row["method"]: row["score"] for row in result["candidates"] if row["status"] == "evaluated"}
         if set(scores) != evaluated:
-            raise ValueError("Test methods differ from the frozen validation methods.")
+            raise refusal(
+                ValueError("Test methods differ from the frozen validation methods."),
+                "TEST_ALREADY_USED",
+                variant="choice",
+                details={"action": "verify_test", "test_access": "recorded"},
+            )
         directory, receipt = (
             confirmatory_evidence(output, manifest)
             if role == "test"

@@ -13,6 +13,7 @@ from ..home_config import (
     set_base_url,
     timeseries_home,
 )
+from ..refusals import classified
 from .agent_contract import publish
 from .config_utils import get_api_key, get_base_url
 
@@ -34,6 +35,8 @@ def config_show():
         key, url = get_api_key(), get_base_url()
         account_url = get_account_base_url()
     except (OSError, ValueError, RuntimeError) as error:
+        if isinstance(error, OSError):
+            raise classified(click.ClickException(str(error)), "ENVIRONMENT") from error
         raise click.ClickException(str(error)) from error
 
     if publish(
@@ -68,6 +71,8 @@ def _set_account_value(setting, value):
             set_base_url(value)
             click.echo(f"Base URL saved to {timeseries_home() / 'config.toml'}")
     except (OSError, ValueError, RuntimeError) as error:
+        if isinstance(error, OSError):
+            raise classified(click.ClickException(str(error)), "ENVIRONMENT") from error
         raise click.ClickException(str(error)) from error
     publish({"setting": setting, "saved": True})
 

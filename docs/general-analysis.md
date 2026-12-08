@@ -85,7 +85,9 @@ Plan/run/inspect never install packages or call a provider.
 All plans bind source bytes, column order, original rows, entities, roles, scope,
 method parameters, limits and implementation/dependency identities. A relocated
 unchanged source works; changing its contents requires a new plan. An explicit
-`--rows START:STOP` selects original rows without implicit sampling. An existing
+`--rows START:STOP` selects original rows without implicit sampling. Malformed explicit row or period-range syntax exits 2;
+unsupported statistical parameters or insufficient observed support exit 1
+(`STATISTICAL_PARAMETER_INVALID` or `STATISTICAL_SUPPORT_TOO_SHORT` as applicable). An existing
 ingestion `--scope-plan` can bind train/val/test diagnosis. Default whole-source
 diagnosis is descriptive, not isolated model-selection evidence.
 
@@ -241,7 +243,7 @@ Use a new plan for a new method, data interval, model or computation budget.
 
 Python callers can use `ai4ts.analysis.diagnose`, `compare_baselines`,
 `inspect_analysis` and `available_methods`; plans come from the same CLI/shared
-analysis-plan API. For `run`, success, partial results, and failure return exit
-codes 0, 2, and 1 respectively. For `plan`, ready, needs clarification, and
-blocked return the same codes. A successful inspection exits 0 and preserves the
-recorded analysis outcome.
+analysis-plan API. For `run`, success exits 0, and partial results and failure
+exit 1. For `plan`, ready and needs clarification exit 0, and blocked exits 1.
+Invalid command lines exit 2. Read `status`, not only the exit code. A successful
+inspection exits 0 and preserves the recorded analysis outcome.

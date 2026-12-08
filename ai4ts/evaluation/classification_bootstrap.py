@@ -6,6 +6,8 @@ from numbers import Integral
 
 import numpy as np
 
+from ai4ts.refusals import refusal
+
 from .bootstrap import SHARED_TIME_BLOCKS, bootstrap_settings, percentile_interval, resampled_groups, resampled_sums
 from .sample_data import _identifiers, _source
 from .sample_provenance import SampleInputError, read_provenance
@@ -18,7 +20,12 @@ def _time_settings(plan, starts, replicates, block):
     if isinstance(block, str) and block.isdecimal():
         block = int(block)
     if block is not None and (isinstance(block, bool) or not isinstance(block, Integral) or block < 1):
-        raise SampleInputError("Window bootstrap needs a positive integer --block.", "Set --block in sampling steps.")
+        raise refusal(
+            SampleInputError("Window bootstrap needs a positive integer --block.", "Set --block in sampling steps."),
+            "BOOTSTRAP_BLOCK_INVALID",
+            variant="declare_block",
+            details={"check": "length", "unit": "sampling_steps", "minimum": 1},
+        )
     positions = [starts[index] for index in plan["roles"]["test"]]
     first = min(positions)
     span = max(positions) - first + 1
@@ -29,7 +36,12 @@ def _time_settings(plan, starts, replicates, block):
             try:
                 bootstrap_settings(span, length, replicates, plan["seed"])
             except ValueError as error:
-                raise SampleInputError(str(error), "Use a shorter --block or a longer test span.") from error
+                raise refusal(
+                    SampleInputError(str(error), "Use a shorter --block or a longer test span."),
+                    "BOOTSTRAP_SUPPORT_TOO_SHORT",
+                    variant="choice",
+                    details={"complete_blocks": int(count), "minimum": 20, "block": int(length)},
+                ) from error
         return {
             **settings,
             "scheme": None,
@@ -44,29 +56,54 @@ def _time_settings(plan, starts, replicates, block):
 def plan_bootstrap(source, plan, *, independent_samples=False, replicates=None, block=None):
     """Resolve test resampling units from declared dependence or window provenance."""
     if plan["protocol"] != "classification":
-        raise ValueError("Classification bootstrap settings apply only to classification.")
+        raise refusal(
+            ValueError("Classification bootstrap settings apply only to classification."),
+            "BOOTSTRAP_OPTIONS_INVALID",
+            variant="choice",
+            details={"field": "task", "task": "classification"},
+        )
     if type(independent_samples) is not bool:
-        raise TypeError("independent_samples must be an explicit boolean declaration.")
+        raise refusal(
+            TypeError("independent_samples must be an explicit boolean declaration."),
+            "BOOTSTRAP_OPTIONS_INVALID",
+            variant="choice",
+            details={"field": "independent_samples", "task": "classification"},
+        )
     metadata, _ = _source(source)
     declared = "entities" in metadata
     provenance = read_provenance(metadata, plan["shape"][0])
     replicates = 1000 if replicates is None else replicates
     if provenance is not None:
         if independent_samples:
-            raise SampleInputError(
-                "--independent-samples cannot be used with window provenance.",
-                "Remove --independent-samples to use timeline blocks or declared entities.",
+            raise refusal(
+                SampleInputError(
+                    "--independent-samples cannot be used with window provenance.",
+                    "Remove --independent-samples to use timeline blocks or declared entities.",
+                ),
+                "BOOTSTRAP_OPTIONS_INVALID",
+                variant="choice",
+                details={"field": "independent_samples", "task": "classification"},
             )
         if not declared:
             return _time_settings(plan, provenance[1], replicates, block)
     if isinstance(block, bool) or block not in (None, "1", 1):
-        raise SampleInputError(
-            "Classification uses one whole entity or independent sample per draw. Use --block 1.",
-            "Use --block 1 or omit --block.",
+        raise refusal(
+            SampleInputError(
+                "Classification uses one whole entity or independent sample per draw. Use --block 1.",
+                "Use --block 1 or omit --block.",
+            ),
+            "BOOTSTRAP_BLOCK_INVALID",
+            variant="declare_block",
+            details={"check": "unit", "unit": "entity_or_sample", "minimum": 1},
         )
     ids, entities = _identifiers(metadata, plan["shape"][0])
     if declared and independent_samples:
-        raise ValueError("Use the source entities or --independent-samples when entities are omitted.")
+        raise refusal(
+            ValueError("Use the source entities or --independent-samples when entities are omitted."),
+            "SAMPLE_DEPENDENCE_MISSING",
+            variant="choice",
+            details={"field": "independent_samples"},
+        )
     if not (declared or independent_samples):
         return {"scheme": None, "reason": UNDECLARED}, None
     heldout = plan["roles"]["test"]

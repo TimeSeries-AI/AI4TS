@@ -24,16 +24,23 @@ statistics and forecast baselines, and `service` for TimeSeries.AI requests.
 Each command accepts `--help` and `--json`. Explicit JSON output uses the
 [tsa-cli/1 contract](agent-contract.md) and is bounded at 8 KiB. The envelope
 has `status`, `diagnostics` and `next_steps`. Command stages, preview fields
-and artifact references are under `data`.
+and artifact references are under `data`. Invalid explicit options exit 2; invalid supplied documents,
+recorded-state conflicts, and environment errors exit 1. A duplicated inline
+`--reading` is `USAGE`; a conflict between a supplied `--readings` document
+and an inline option reports `VALUE_READING_INVALID` (`INPUT`). Follow the
+producer's outermost diagnostic and approval flag; execute only structured
+recovery commands, not legacy display notes.
 Each artifact entry gives an absolute `path` and a file `sha256`.
 Lists and maps preview up to 12 entries. The `truncated` field identifies
 sections shortened or omitted to fit. Diagnostics go to stderr.
 
 `data profile` and `data time-basis` save a full record under
-`data.artifacts.detail`. Use `--detail-output FILE` to choose its path. Without
+`data.artifacts.detail`. Use `--record-output FILE` to choose its path. Without
 this option, they use a new file in the system temporary directory. Other
 commands link to their existing artifacts. Inspection commands and
-`analyze capabilities` also accept `--detail-output` for a full view.
+`analyze capabilities` also accept `--record-output` for a full view.
+Every command accepts `--detail-output FILE`, which writes the full JSON
+response to that new file whatever its size.
 
 For source changes, command registration and option handling live in `ai4ts/cli/`.
 The analysis and data protocol libraries own plan validation and artifact
@@ -66,10 +73,15 @@ account next to the signed plan in `column-account.json`, so `data
 plan-summary` can display it without reopening the CSV.
 
 If repeated timestamps leave entity boundaries unresolved, the response's
-`tsa-cli/1` status is `needs_input`. Its questions list the structural
-candidates and the relevant options. Use `--sample-id` to confirm which
-column identifies the series. For long tables, use `data reshape plan` to
-declare the entity, variable and reading columns.
+`tsa-cli/1` status is `needs_input`. Each open decision is one question with a
+`reason` (for example `ENTITY_AMBIGUOUS`), the candidates in `details`, and an
+`answer` that runs the same command again into a fresh output: a choice adds
+its `args`, such as `--sample-id store`, or runs its own `argv`, such as
+`data compose --single-series`; a supply answer appends a value the user gives.
+Answer one question per run and read the new response. For long tables, use
+`data reshape plan` to declare the entity, variable and reading columns.
+Saved plans that are not ready keep these questions without commands, and
+`data plan-summary` shows them under `data.recorded` with status `ok`.
 
 Use `data validate FILE` to check a file against the AI4TS CSV protocol.
 For multiple entities, pass their identifier with `--sample-id` to `time-basis`. See
@@ -155,27 +167,32 @@ continues to use its existing verification contract.
 For a wide source containing local calendar fields, declare the column names
 in year, month, day, hour, minute, second order. Minute and second default to
 zero when omitted. Use an empty fifth position if supplying second without
-minute. Set the source's IANA timezone.
+minute. Set the source's IANA timezone. An explicit unknown or malformed
+`--timezone` key is `USAGE` (exit 2).
 
-1. Compose once. Repeat `--input` for station files with the same ordered
-   columns to keep all stations in one result.
+1. Compose once. Repeat `--input` for sensor files with the same ordered
+   columns to keep all sensors in one result.
 2. Inspect the result, then pass only `--result` as the source for
    `data time-basis` and `data plan`. If the recorded timestamps already
    meet the required frequency, omit candidate grid and time selection options.
 
 ```sh
-ai4ts-cli data compose --input station-a.csv --input station-b.csv \
-  --date-parts year,month,day,hour --timezone Asia/Shanghai --sample-id station --output clock
+ai4ts-cli data compose --input sensor-a.csv --input sensor-b.csv \
+  --date-parts year,month,day,hour --timezone Europe/Berlin --sample-id sensor --output clock
 ai4ts-cli data inspect --result clock
 ai4ts-cli data time-basis --result clock \
-  --sample-id station --features temperature,pressure --json
+  --sample-id sensor --features temperature,pressure --json
 ai4ts-cli data plan --result clock --task forecasting \
-  --sample_id station --features temperature,pressure --split_policy entity_chronological \
+  --sample_id sensor --features temperature,pressure --split_policy entity_chronological \
   --window_size 24h --n_pred_steps 6h --target_features temperature --output forecast-plan --json
 ```
 
+For `data inspect --result`, an absent, malformed or unsupported `result.json`
+is `DECLARATION_INVALID` (`INPUT`, exit 1); an unreadable file is
+`FILE_INACCESSIBLE` (`ENVIRONMENT`, exit 1).
+
 Composition copies each record's field values in input order and appends a UTC
-`timestamp` column. One time preview and one plan cover both stations.
+`timestamp` column. One time preview and one plan cover both sensors.
 Use `--timestamp` on the compose command to choose another output column name.
 With several input files, use `--sample-id` to confirm an existing entity
 column, `--source-entity NAME` to add a column numbered in input order for
@@ -202,6 +219,15 @@ pass it to `data compose`:
 
 ```sh
 ai4ts-cli data compose --input sales.csv --timestamp-column clock --readings readings.json --output composed
+```
+
+Or give one column's reading on the command line with the repeatable two-value option
+`--reading COLUMN RULE`, where `RULE` is the same JSON object. A column named twice, in
+either option, is refused before any source is read. A reading question's choices carry
+this option, so answering one runs `data compose` again into a fresh output:
+
+```sh
+ai4ts-cli data compose --input sales.csv --timestamp-column clock --reading load '{"missing": ["-"]}' --output composed-2
 ```
 
 The result stores the readings and replays them on `data inspect --result`. A cell
@@ -245,7 +271,7 @@ limit, export a subset of its columns or process smaller per-entity CSV files.
 `--features` selects model inputs after CSV intake. Composition also checks the
 combined input bytes and the output bytes and cells. Reshape, merge, and other
 temporal modes have separate output and declaration budgets.
-Splitting stations into entity groups to fit a limit gives up pooled training
+Splitting sensors into entity groups to fit a limit gives up pooled training
 across those groups. Split only if separate models per group are intended.
 
 ## Prepare a model input plan
@@ -283,7 +309,15 @@ coverage records.
 `data plan --json` includes per-role window counts and the plan digest.
 To see those facts for an existing plan, run
 `ai4ts-cli data plan-summary --plan PLAN.json --json`. It checks the plan's
-recorded digest using the saved contents. It reads the plan file alone.
+recorded digest using the saved contents, without reopening the source CSV.
+If an adjacent `column-account.json` exists, the command reads it as a
+recorded plan document. Malformed JSON, a non-object document or a missing
+`column_account` field gives `ANALYSIS_RECORD_INVALID` (`STATE`, exit 1);
+restore the matching original document. A mismatching plan digest gives
+`RESULT_BINDING_MISMATCH` (`STATE`, exit 1). An OS read failure gives
+`FILE_INACCESSIBLE` (`ENVIRONMENT`, exit 1). A recorded analysis, plan or
+verification document is distinct from a supplied declaration whose tool
+authorship has not been established.
 
 To reuse a confirmed time choice, save the complete `time_selection` object
 from `plan.json` as its own JSON file and pass it to `--time-selection`.

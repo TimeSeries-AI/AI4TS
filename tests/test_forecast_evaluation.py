@@ -307,6 +307,8 @@ def test_seasonal_period_names_observation_units_and_cadence():
         ("persistence", "persistence.validation"),
         ("origin_row", "alignment or truth mismatch"),
         ("hash", "protocol receipt mismatch"),
+        ("registry", "Unsupported registry format: 999"),
+        ("registry_structure", "Invalid registry structure"),
     ],
 )
 def test_verify_run_rejects_altered_table(plan_and_source, tmp_path, alteration, message):
@@ -356,6 +358,13 @@ def test_verify_run_rejects_altered_table(plan_and_source, tmp_path, alteration,
     # Reseal file hashes so each mutation reaches the protocol's semantic checks.
     if alteration == "hash":
         receipt["table_sha256"] = "0" * 64
+    elif alteration.startswith("registry"):
+        document = read_json(run / "val_registry.json")
+        if alteration == "registry":
+            document["format_version"] = 999
+        else:
+            document = {}
+        write_json(run / "val_registry.json", document)
     else:
         with csv_path.open(newline="", encoding="utf-8") as stream:
             rows = list(csv.DictReader(stream))
@@ -366,8 +375,23 @@ def test_verify_run_rejects_altered_table(plan_and_source, tmp_path, alteration,
             writer.writerows(rows)
         receipt["table_sha256"] = file_sha256(csv_path)
     write_manifest(run, state, None, [], receipt)
-    with pytest.raises(ValueError, match=message):
+    with pytest.raises(ValueError, match=message) as caught:
         verify_run(run)
+    if alteration.startswith("registry"):
+        from ai4ts.tsa_cli_core import from_error
+        from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
+
+        assert_produced(
+            from_error(caught.value, "ai4ts-cli"),
+            REGISTRY,
+            "ANALYSIS_RECORD_INVALID",
+            "restore",
+            details={
+                "path": "val_registry.json",
+                "field": "registry",
+                "check": "format_version" if alteration == "registry" else "structure",
+            },
+        )
 
 
 def test_prediction_csv_preserves_float64_bits(plan_and_source, tmp_path):

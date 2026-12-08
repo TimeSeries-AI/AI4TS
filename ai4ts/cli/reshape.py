@@ -20,7 +20,7 @@ class ReshapeGroup(JsonCommandGroup):
             if machine_requested():
                 raise
             message = error.format_message()
-            emit_json_result(lambda: {"status": "failed", "error": message})
+            emit_json_result(lambda: {"status": "failed", "error": message}, usage=isinstance(error, click.UsageError))
 
 
 @click.group(name="reshape", cls=ReshapeGroup, help="Explicit long-to-wide CSV preparation; no models")
@@ -83,6 +83,8 @@ def plan(**args):
             "preview": str(output / "preview.md"),
             "unresolved": value["unresolved"],
             "errors": value["errors"],
+            "questions": value.get("questions", []),
+            "diagnostics": value.get("diagnostics", []),
             "impact": value.get("preview"),
             "semantic_version": value["semantic_version"],
             "producer": value["producer"],
@@ -106,6 +108,9 @@ def plan(**args):
 @click.option("--seconds", default=60.0, type=float, show_default=True)
 def run(input_path, plan_path, output, seconds):
     def action():
+        from .resource_options import validate_worker_seconds
+
+        validate_worker_seconds(seconds, "run")
         from ai4ts.data_protocols import run_reshape
         from ai4ts.data_protocols.temporal.sources import declaration
 

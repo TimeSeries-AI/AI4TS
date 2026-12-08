@@ -5,12 +5,16 @@
 
 
 def describe(value, account):
+    from ai4ts.decisions import merge
+
     if account is None:
         return value
     value = dict(value, column_account=account)
     if account["questions"] and value["status"] in ("success", "ready", "needs_clarification"):
-        questions = list(dict.fromkeys([*account["questions"], *value.get("unresolved", ())]))
-        return dict(value, status="needs_clarification", unresolved=questions)
+        # Texts are display; structured questions merge by origin, reason and typed details, never by text.
+        texts = list(dict.fromkeys([*account["questions"], *value.get("unresolved", ())]))
+        questions = merge([*account.get("decisions", ()), *value.get("questions", ())])
+        return dict(value, status="needs_clarification", unresolved=texts, questions=questions)
     return value
 
 

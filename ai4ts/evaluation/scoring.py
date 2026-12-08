@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 
 from ai4ts.data_protocols.preparation.scaling import transform_targets
+from ai4ts.refusals import refusal
 
 from .tables import FALLBACK_ENTITY_MEAN, FALLBACK_GLOBAL_MEAN, _check_table
 
@@ -83,13 +84,28 @@ def block_steps(plan, value):
     cadence = {item["regular_step_seconds"] for item in plan["sampling"]}
     step = next(iter(cadence)) if len(cadence) == 1 else None
     if plan["time_basis"] != "regular_timestamp" or not step:
-        raise ValueError("Use --block with a positive number of origins for an observation-index plan.")
+        raise refusal(
+            ValueError("Use --block with a positive number of origins for an observation-index plan."),
+            "BOOTSTRAP_BLOCK_INVALID",
+            variant="declare_block",
+            details={"check": "unit", "unit": "origins"},
+        )
     try:
         origins = pd.Timedelta(value).total_seconds() / (step * plan["parameters"].get("window_stride", 1))
     except (ValueError, OverflowError) as error:
-        raise ValueError("Use --block with a positive duration such as 7d, or a number of origins.") from error
+        raise refusal(
+            ValueError("Use --block with a positive duration such as 7d, or a number of origins."),
+            "BOOTSTRAP_BLOCK_INVALID",
+            variant="declare_block",
+            details={"check": "unit", "unit": "origins"},
+        ) from error
     if not math.isfinite(origins) or origins <= 0:
-        raise ValueError("Use --block with a positive duration or number of origins.")
+        raise refusal(
+            ValueError("Use --block with a positive duration or number of origins."),
+            "BOOTSTRAP_BLOCK_INVALID",
+            variant="declare_block",
+            details={"check": "unit", "unit": "origins"},
+        )
     return math.ceil(origins)
 
 

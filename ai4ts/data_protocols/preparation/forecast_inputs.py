@@ -10,6 +10,8 @@ import math
 import numpy as np
 import pandas as pd
 
+from ai4ts.refusals import refusal
+
 from .covariates import _read_csv, validate_future_covariates
 from .scaling import transform_targets
 
@@ -36,7 +38,12 @@ def input_layout(features, targets, covariates):
             layout.append((name, feature, None))
     names = [name for name, _, _ in layout]
     if len(names) != len(set(names)) or any(name != source and name in features for name, source, _ in layout):
-        raise ValueError("Generated forecast input names collide with source or model columns")
+        raise refusal(
+            ValueError("Generated forecast input names collide with source or model columns"),
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "forecast_encoding", "check": "input_layout"},
+        )
     return layout
 
 
@@ -75,7 +82,12 @@ def _finite_mean(value):
 
 def validate_categorical_encoding(encoding, columns, targets):
     if not isinstance(encoding, dict) or set(encoding) != (set(targets) if columns else set()):
-        raise ValueError("Invalid forecast categorical encoding targets")
+        raise refusal(
+            ValueError("Invalid forecast categorical encoding targets"),
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "forecast_encoding", "check": "encoding_targets"},
+        )
     for target in encoding.values():
         if (
             not isinstance(target, dict)
@@ -84,7 +96,12 @@ def validate_categorical_encoding(encoding, columns, targets):
             or not target["entities"]
             or any(not isinstance(sid, str) for sid in target["entities"])
         ):
-            raise ValueError("Invalid forecast categorical encoding target statistics")
+            raise refusal(
+                ValueError("Invalid forecast categorical encoding target statistics"),
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "forecast_encoding", "check": "encoding_target_statistics"},
+            )
         for entity in target["entities"].values():
             if (
                 not isinstance(entity, dict)
@@ -92,7 +109,12 @@ def validate_categorical_encoding(encoding, columns, targets):
                 or not isinstance(entity.get("columns"), dict)
                 or set(entity["columns"]) != set(columns)
             ):
-                raise ValueError("Invalid forecast categorical encoding entity statistics")
+                raise refusal(
+                    ValueError("Invalid forecast categorical encoding entity statistics"),
+                    "DECLARATION_INVALID",
+                    variant="recover",
+                    details={"field": "forecast_encoding", "check": "encoding_entity_statistics"},
+                )
             for table in entity["columns"].values():
                 if (
                     not isinstance(table, dict)
@@ -101,7 +123,12 @@ def validate_categorical_encoding(encoding, columns, targets):
                     or any(not isinstance(k, str) or not _finite_mean(v) for k, v in table["values"].items())
                     or (table.get("missing") is not None and not _finite_mean(table["missing"]))
                 ):
-                    raise ValueError("Invalid forecast categorical encoding lookup")
+                    raise refusal(
+                        ValueError("Invalid forecast categorical encoding lookup"),
+                        "DECLARATION_INVALID",
+                        variant="recover",
+                        details={"field": "forecast_encoding", "check": "encoding_lookup"},
+                    )
 
 
 def _encode(values, target_state, sid, column):
@@ -119,7 +146,12 @@ def prepare_live_future(history, roles, targets, horizon, covariates, future_csv
     """Validate the external horizon against the selected history before using any values."""
     timestamp = roles["timestamp_col"]
     if not timestamp:
-        raise ValueError("A timestamp column is required to validate future covariates")
+        raise refusal(
+            ValueError("A timestamp column is required to validate future covariates"),
+            "COLUMN_ROLES_INVALID",
+            variant="rerun",
+            details={"check": "future_timestamp", "role": "timestamp"},
+        )
     future, sha256 = _read_csv(future_csv)
     user_roles = {col: item for col, item in covariates.items() if item.get("evidence", {}).get("origin") != "default"}
     validated = validate_future_covariates(

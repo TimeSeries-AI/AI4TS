@@ -187,7 +187,11 @@ def test_durations_gaps_and_independent_policy(tmp_path):
         allow_irregular=True,
     )
     assert bad["status"] == "blocked" and "regular frequency" in bad["errors"][0]
-    assert plan_for(source_file(tmp_path), "classification")["status"] == "blocked"
+    missing_label = plan_for(source_file(tmp_path), "classification")
+    assert missing_label["status"] == "needs_clarification"
+    assert missing_label["unresolved"] == ["Classification requires a confirmed sample label"]
+    assert missing_label["questions"][0]["reason"] == "ROLES_UNDECLARED"
+    assert missing_label["questions"][0]["target"] == "--label"
     with pytest.raises(ValueError, match="Two entities"):
         pipeline.split_source_rows(source_file(tmp_path), ROLES)
 

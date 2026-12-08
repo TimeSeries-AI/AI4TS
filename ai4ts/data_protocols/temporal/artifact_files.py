@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from ...refusals import refusal
 from ..contracts.limits import MAX_ARTIFACT_BYTES, REDUCE_TRANSFORM, enforce_limit
 
 LIMITATIONS = [
@@ -21,23 +22,80 @@ LIMITATIONS = [
 def _read(root, name):
     relative = Path(name)
     if relative.is_absolute() or ".." in relative.parts:
-        raise ValueError("Unsafe artifact path")
+        raise refusal(
+            ValueError("Unsafe artifact path"),
+            "ANALYSIS_FILE_UNSAFE",
+            variant="restore",
+            details={"path": "result.json", "check": "path_escape"},
+        )
     path = root / relative
     current = root
     for part in relative.parts:
         current = current / part
         if current.is_symlink():
-            raise ValueError("Artifact symlinks are unsupported")
-    if not path.is_file() or not path.resolve().is_relative_to(root.resolve()):
-        raise ValueError("Missing or unsafe artifact")
-    enforce_limit(path.stat().st_size, MAX_ARTIFACT_BYTES, f"Artifact {name}", "bytes", REDUCE_TRANSFORM)
+            raise refusal(
+                ValueError("Artifact symlinks are unsupported"),
+                "ANALYSIS_FILE_UNSAFE",
+                variant="restore",
+                details={"path": "result.json", "check": "symlink"},
+            )
+    locus = str(relative) if len(str(relative)) <= 256 else "result.json"
+    if not path.is_file():
+        raise refusal(
+            ValueError("Missing or unsafe artifact"),
+            "ANALYSIS_ARTIFACT_MISSING",
+            variant="restore",
+            details={"path": locus, "artifact": "result artifact", "check": "file_missing"},
+        )
+    if not path.resolve().is_relative_to(root.resolve()):
+        raise refusal(
+            ValueError("Missing or unsafe artifact"),
+            "ANALYSIS_FILE_UNSAFE",
+            variant="restore",
+            details={"path": locus, "check": "path_escape"},
+        )
+    enforce_limit(
+        path.stat().st_size,
+        MAX_ARTIFACT_BYTES,
+        f"Artifact {name}",
+        "bytes",
+        REDUCE_TRANSFORM,
+        budget="artifact_bytes",
+        bound=True,
+    )
     return path
 
 
 def _json(root, name):
-    return json.loads(_read(root, name).read_text(encoding="utf-8"))
+    path = _read(root, name)
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise refusal(
+            error,
+            "ANALYSIS_RECORD_INVALID",
+            variant="restore",
+            details={"path": path.name, "field": "json", "check": "decode"},
+        )
+    except OSError as error:
+        if isinstance(error, FileNotFoundError):
+            raise refusal(
+                error,
+                "ANALYSIS_ARTIFACT_MISSING",
+                variant="restore",
+                details={"path": path.name, "artifact": "result artifact", "check": "file_missing"},
+            )
+        raise refusal(
+            error,
+            "FILE_INACCESSIBLE",
+            variant="restore_access",
+            details={"path": Path(name).as_posix(), "error": type(error).__name__},
+        )
 
 
-def _require(condition, message):
+def _require(condition, message, *, reason=None, variant=None, details=None):
     if not condition:
-        raise ValueError(message)
+        error = ValueError(message)
+        if reason is not None:
+            error = refusal(error, reason, variant=variant, details=details)
+        raise error

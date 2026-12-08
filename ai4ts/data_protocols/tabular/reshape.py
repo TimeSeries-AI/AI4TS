@@ -12,6 +12,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from ...refusals import refusal, stated
+from ..contracts.entries import PlanNotReady, asked, blocked, entry
 from ..contracts.fingerprints import content_sha256
 from ..contracts.limits import (
     MAX_CONTRIBUTION_REFERENCES,
@@ -127,16 +129,32 @@ def create_reshape_plan(
     )
     try:
         if Path(csv_path).is_symlink():
-            raise ValueError("Source symlinks are unsupported")
+            raise refusal(
+                ValueError("Source symlinks are unsupported"),
+                "SOURCE_PATH_UNSAFE",
+                variant="rerun",
+                details={"path": Path(csv_path).name, "check": "symlink"},
+                message="The selected source is a symbolic link.",
+            )
         initial = inspect_csv(csv_path, _legacy=True)
         plan["source"] = initial
         prior = declaration(confirmed_plan) if confirmed_plan is not None else None
         if prior:
             expected = content_sha256({k: v for k, v in prior.items() if k != "sha256"})
             if prior.get("schema") != PLAN_SCHEMA or expected != prior.get("sha256"):
-                raise ValueError("Invalid confirmed reshape plan")
+                raise stated(
+                    ValueError("Invalid confirmed reshape plan"),
+                    "Pass a verified reshape plan.json from this source to --confirmed-plan.",
+                    requires_approval=False,
+                )
             if prior.get("source", {}).get("sha256") != file_sha256(csv_path):
-                raise ValueError("Confirmed reshape plan belongs to another source")
+                raise refusal(
+                    ValueError("Confirmed reshape plan belongs to another source"),
+                    "PLAN_OVERRIDE_MISMATCH",
+                    variant="inherit",
+                    message="The current confirmed_plan differs from the verified declaration.",
+                    details={"check": "source", "field": "confirmed_plan"},
+                )
             previous = prior["request"]
             roles = previous["roles"] if roles is None else roles
             variables = previous["variables"] if variables is None else variables
@@ -159,28 +177,62 @@ def create_reshape_plan(
             }
         )
         if policy not in ("error", "keep-first", "keep-last"):
-            raise ValueError("Unsupported duplicate policy")
+            raise stated(
+                ValueError("Unsupported duplicate policy"),
+                "Use --duplicate-policy error, keep-first or keep-last according to the confirmed duplicate policy.",
+                requires_approval=False,
+            )
         source, roles, facts, times = _read_long(csv_path, roles, timezone)
         if initial != facts:
-            raise ValueError("Source changed while planning")
+            raise refusal(
+                ValueError("Source changed while planning"),
+                "SOURCE_CHANGED",
+                variant="during_read",
+                message="The source changed before the local read completed.",
+                details={"check": "during_read", "stage": "reshape"},
+            )
         if variables is None:
             plan["candidates"] = list(dict.fromkeys(source[roles["variable_col"]]))
-            raise Clarification("Confirm the selected measurement variables and their order")
+            raise Clarification(
+                "Confirm the selected measurement variables and their order",
+                reason="VARIABLES_UNDECLARED",
+                why="The variables become the ordered features of every series.",
+                target="--feature",
+                details={"variable_column": roles["variable_col"]},
+            )
         if (
             not isinstance(variables, list)
             or not variables
             or any(not isinstance(v, str) or not v.strip() for v in variables)
             or len(set(variables)) != len(variables)
         ):
-            raise ValueError("Select distinct nonempty variable names")
+            raise stated(
+                ValueError("Select distinct nonempty variable names"),
+                "Use one --feature for each distinct nonempty variable.",
+                requires_approval=False,
+            )
         if not set(variables).issubset(set(source[roles["variable_col"]])):
-            raise ValueError("Selected variables are absent from the source")
+            raise refusal(
+                ValueError("Selected variables are absent from the source"),
+                "SOURCE_COLUMNS_MISSING",
+                variant="select_columns",
+                details={"check": "column_absent", "role": "variable"},
+                message="Selected measurement variables are absent.",
+            )
         if not isinstance(drops, list) or len(set(drops)) != len(drops):
-            raise ValueError("drop_columns must be a list of unique source columns")
+            raise stated(
+                ValueError("drop_columns must be a list of unique source columns"),
+                "Repeat --drop-column once per unique source column to be excluded.",
+                requires_approval=False,
+            )
         structural = {roles[k] for k in ("variable_col", "value_col", "unit_col") if roles[k]}
         special = {value for value in roles.values() if value}
         if not set(drops).issubset(set(facts["columns"]) - special):
-            raise ValueError("Only non-role metadata columns can be explicitly dropped")
+            raise stated(
+                ValueError("Only non-role metadata columns can be explicitly dropped"),
+                "Remove role names from --drop-column.",
+                requires_approval=False,
+            )
         metadata = [
             c
             for c in facts["columns"]
@@ -189,14 +241,26 @@ def create_reshape_plan(
         prefix = [roles[k] for k in ("sample_id_col", "timestamp_col") if roles[k]]
         columns = prefix + variables + metadata
         if len(set(columns)) != len(columns):
-            raise ValueError("Variable names conflict with output role or metadata headers")
+            raise refusal(
+                ValueError("Variable names conflict with output role or metadata headers"),
+                "OUTPUT_ROLE_OCCUPIED",
+                variant="naming",
+                details={"column": next(str(c) for c in columns if columns.count(c) > 1)},
+                message="A variable name conflicts with an output role or metadata column.",
+            )
         selected = source[roles["variable_col"]].isin(variables)
         numeric = pd.to_numeric(source.loc[selected, roles["value_col"]].replace("", np.nan), errors="raise").astype(
             float
         )
         raw = source.loc[selected, roles["value_col"]]
         if np.isinf(numeric).any() or (numeric.isna() & raw.ne("")).any():
-            raise ValueError("Nonempty readings must be finite numbers")
+            raise refusal(
+                ValueError("Nonempty readings must be finite numbers"),
+                "ARRAY_VALUES_INVALID",
+                variant="recover",
+                details={"check": "finite", "column": roles["value_col"]},
+                message="A nonempty measurement is not a finite number.",
+            )
         entities, keys, excluded = {}, {}, []
         chosen_names = set(variables)
         for index in source.index:
@@ -209,15 +273,25 @@ def create_reshape_plan(
             key = (entity, times[index])
             keys.setdefault(key, {}).setdefault(variable, []).append(int(index))
         count, width = len(keys), len(variables)
-        enforce_limit(count, LIMITS["output_rows"], "Wide output", "rows", REDUCE_TRANSFORM)
-        enforce_limit(count * width, LIMITS["feature_cells"], "Wide feature output", "cells", REDUCE_TRANSFORM)
-        enforce_limit(count * len(columns), MAX_SOURCE_CELLS, "Wide output", "cells", REDUCE_TRANSFORM)
+        enforce_limit(count, LIMITS["output_rows"], "Wide output", "rows", REDUCE_TRANSFORM, budget="output_rows")
+        enforce_limit(
+            count * width,
+            LIMITS["feature_cells"],
+            "Wide feature output",
+            "cells",
+            REDUCE_TRANSFORM,
+            budget="feature_cells",
+        )
+        enforce_limit(
+            count * len(columns), MAX_SOURCE_CELLS, "Wide output", "cells", REDUCE_TRANSFORM, budget="source_cells"
+        )
         enforce_limit(
             int(selected.sum()),
             LIMITS["contribution_references"],
             "Wide contributions",
             "references",
             REDUCE_TRANSFORM,
+            budget="contribution_references",
         )
         rows, discarded = [], []
         missing, present, finite = 0, 0, 0
@@ -226,7 +300,18 @@ def create_reshape_plan(
             measurements, retained = {}, []
             for variable, indexes in keys[key].items():
                 if len(indexes) > 1 and policy == "error":
-                    raise ValueError(f"Duplicate measurement key: {entity}/{variable}")
+                    raise refusal(
+                        ValueError(f"Duplicate measurement key: {entity}/{variable}"),
+                        "SOURCE_TIMESTAMP_MISMATCH",
+                        variant="choice",
+                        details={
+                            "entity": str(entity),
+                            "column": str(variable),
+                            "rows": [int(i) for i in indexes[:20]],
+                            "rows_total": len(indexes),
+                        },
+                        message="The source has duplicate measurement keys.",
+                    )
                 chosen = indexes[-1] if policy == "keep-last" else indexes[0]
                 measurements[variable] = {"source_rows": indexes, "selected_row": chosen}
                 retained.append(chosen)
@@ -240,7 +325,11 @@ def create_reshape_plan(
             for column in metadata:
                 labels = {source.at[i, column] for i in retained}
                 if len(labels) != 1:
-                    raise ValueError(f"Conflicting metadata or label {column}; explicitly drop non-role metadata")
+                    raise stated(
+                        ValueError(f"Conflicting metadata or label {column}; explicitly drop non-role metadata"),
+                        "Obtain approval to resolve conflicting metadata/label readings; use --drop-column only for approved non-role metadata.",
+                        requires_approval=True,
+                    )
                 values[column] = next(iter(labels))
             rows.append({"entity": entity, "time_ns": key[1], "measurements": measurements, "metadata": values})
         semantics, evidence = _units(source, roles, rows, variables, feature_units, facts["sha256"])
@@ -249,7 +338,7 @@ def create_reshape_plan(
         for row in rows:
             byte_bound += 3 * len(columns) + 1 + 40 + width * 26
             byte_bound += 2 * (len(row["entity"].encode()) + sum(len(v.encode()) for v in row["metadata"].values())) + 8
-        enforce_limit(byte_bound, MAX_CSV_BYTES, "Estimated wide output", "bytes", REDUCE_TRANSFORM)
+        enforce_limit(byte_bound, MAX_CSV_BYTES, "Estimated wide output", "bytes", REDUCE_TRANSFORM, budget="csv_bytes")
         request = {
             "roles": roles,
             "variables": list(variables),
@@ -294,22 +383,36 @@ def create_reshape_plan(
             },
         )
         if file_sha256(csv_path) != facts["sha256"]:
-            raise ValueError("Source changed while planning")
+            raise refusal(
+                ValueError("Source changed while planning"),
+                "SOURCE_CHANGED",
+                variant="during_read",
+                message="The source changed before the local read completed.",
+                details={"check": "during_read", "stage": "reshape"},
+            )
     except Clarification as error:
-        plan.update(status="needs_clarification", unresolved=[str(error)])
+        plan.update(status="needs_clarification", unresolved=[str(error)], **asked(error))
     except (ValueError, TypeError, KeyError, OSError, OverflowError) as error:
-        plan.update(status="blocked", errors=[str(error)])
+        blocked(plan, error)
     plan["sha256"] = content_sha256(plan)
     # The exact CLI serialization must fit the declaration reader as well as the CSV.
     plan_bytes = len((json.dumps(plan, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode())
     try:
-        enforce_limit(plan_bytes, MAX_PLAN_BYTES, "Reshape plan declaration", "bytes", REDUCE_TRANSFORM)
+        enforce_limit(
+            plan_bytes,
+            MAX_PLAN_BYTES,
+            "Reshape plan declaration",
+            "bytes",
+            REDUCE_TRANSFORM,
+            budget="declaration_bytes",
+        )
     except ValueError as error:
         plan = dict(
             schema=PLAN_SCHEMA,
             status="blocked",
             unresolved=[],
             errors=[str(error)],
+            **entry(error),
             limits=dict(LIMITS, declaration_bytes=MAX_PLAN_BYTES),
             budget=plan["budget"],
             source={"sha256": plan.get("source", {}).get("sha256")},
@@ -334,10 +437,24 @@ def validate_reshape_plan(plan, csv_path, *, verify=False):
     dict
         The validated plan, unchanged.
     """
-    if plan.get("schema") != PLAN_SCHEMA or plan.get("status") != "ready":
-        raise ValueError("A ready supported reshape plan is required")
+    if plan.get("schema") != PLAN_SCHEMA:
+        raise refusal(
+            ValueError("A ready supported reshape plan is required"),
+            "PLAN_KIND_MISMATCH",
+            variant="matching",
+            message="The supplied plan does not describe the requested operation or a supported plan kind.",
+            details={"expected_kind": "reshape"},
+        )
+    if plan.get("status") != "ready":
+        raise PlanNotReady(plan, "reshape")
     remedy = "Run ai4ts-cli data reshape plan with the current source and confirmed settings."
     identity = preparation_plan_identity(plan, RESHAPE_SEMANTICS, RESHAPE_RESULT_VERSIONS, remedy, verify)
     if create_reshape_plan(csv_path, **plan["request"], _identity=identity) != plan:
-        raise ValueError(f"Reshape plan/source/implementation changed. {remedy}")
+        raise refusal(
+            ValueError(f"Reshape plan/source/implementation changed. {remedy}"),
+            "PLAN_CHANGED",
+            variant="bound_or_unknown",
+            message="The reshape plan differs from its recorded content or replay.",
+            details={"plan_kind": "reshape", "path": "plan.json", "check": "replay"},
+        )
     return plan

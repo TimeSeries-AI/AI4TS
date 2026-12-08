@@ -135,7 +135,9 @@ def test_date_parts_requires_explicit_timezone_and_columns(tmp_path):
     source.write_text("year,month,day,clock,x\n2024,2,1,0,1\n")
     root = tmp_path / "composed"
     args = ("compose", "--input", source, "--date-parts", "year,month,day,hour", "--output", root)
-    assert "--timezone" in invoke(*args)["error"]
+    asked = invoke(*args)
+    assert asked["status"] == "needs_clarification" and asked["questions"][0]["reason"] == "TIMEZONE_UNDECLARED"
+    assert not root.exists()
     result = invoke(*args, "--timezone", "UTC")
     assert result["status"] == "failed" and "hour" in result["error"]
 
@@ -184,7 +186,6 @@ def test_timestamp_composition_preserves_sources_and_verifies(tmp_path):
         ("2024-01-01T06:00Z,one,1\n2024-01-01T06:00Z,one,2\n", "", (), "Duplicate composition timestamp"),
         ("bad,one,1\n", "", (), "ISO 8601"),
         ("now,one,1\n", "", ("--timezone", "UTC"), "ISO 8601"),
-        ("2024-01-01 06:00,one,1\n", "", (), "--timezone"),
         ("2024-11-03 01:00,one,1\n", "", ("--timezone", "America/New_York"), "ambiguous"),
         ("2024-03-10 02:00,one,1\n", "", ("--timezone", "America/New_York"), "nonexistent"),
     ],

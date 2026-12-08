@@ -9,6 +9,8 @@ import hashlib
 import json
 import math
 
+from ai4ts.refusals import refusal
+
 from ..contracts.limits import (
     MAX_WINDOW_CELLS,
     SEPARATE_ENTITIES,
@@ -114,7 +116,13 @@ def _preview(source, roles, task, parameters, split, temporal_result=None):
             if len(group) < minimum:
                 raise ValueError(f"Entity {sid!r} {role} too short: need at least {minimum} rows")
             if task in INDEPENDENT and len(group) > length:
-                raise ValueError("Sample exceeds training window; truncation is forbidden")
+                raise refusal(
+                    ValueError("Sample exceeds training window; truncation is forbidden"),
+                    "CONTEXT_LENGTH_INVALID",
+                    variant="rerun",
+                    details={"field": "window_size", "actual": length, "minimum": len(group)},
+                    message="The context would truncate a complete sample.",
+                )
             position = original.index.get_loc(group.index[0]) if phase == "aligned" else 0
             spans.append((len(group), position))
         lengths = [n for n, _ in spans]
@@ -131,14 +139,22 @@ def _preview(source, roles, task, parameters, split, temporal_result=None):
             for n, position in spans
         )
         if task == "forecasting" and phase == "aligned" and not windows:
-            raise ValueError(f"No aligned forecast windows in {role}; use a shorter window or smaller stride")
+            raise refusal(
+                ValueError(f"No aligned forecast windows in {role}; use a shorter window or smaller stride"),
+                "FORECAST_WINDOWS_MISSING",
+                variant="choice",
+                details={"role": role, "window": length, "horizon": horizon, "stride": stride},
+                message="No complete aligned forecast windows exist for the declared evaluation role.",
+            )
         input_cells = windows * length * features
         target_cells = windows * horizon * targets
         if task != "forecasting":
             remedy = temporal_limit_remedy(
                 f"Use a shorter window or select fewer input features. {SEPARATE_ENTITIES}", temporal_result
             )
-            enforce_limit(input_cells, MAX_WINDOW_CELLS, f"Prepared windows in {role}", "cells", remedy)
+            enforce_limit(
+                input_cells, MAX_WINDOW_CELLS, f"Prepared windows in {role}", "cells", remedy, budget="window_cells"
+            )
             if task not in INDEPENDENT + ("imputation",):
                 enforce_limit(
                     len(source) * length * features,
@@ -146,6 +162,7 @@ def _preview(source, roles, task, parameters, split, temporal_result=None):
                     f"Prepared window conservative bound in {role}",
                     "cells",
                     remedy,
+                    budget="window_cells",
                 )
         padding = 0 if task == "forecasting" else windows * length - sum(lengths)
         data = source.loc[source.index.isin(selected), roles["feature_cols"]]
@@ -184,7 +201,13 @@ def verify_prepared_plan(plan, role, result):
         or sum(e.pad_length for e in registry.entries) != expected["padding_steps"]
         or registry_mapping_sha256(registry) != expected["mapping_sha256"]
     ):
-        raise ValueError(f"Prepared {role} shape/window/padding/source mapping differs from plan")
+        raise refusal(
+            ValueError(f"Prepared {role} shape/window/padding/source mapping differs from plan"),
+            "RESULT_BINDING_MISMATCH",
+            variant="bound",
+            message="The preparation evidence differs from its bound mapping.",
+            details={"field": "preparation", "check": "mapping"},
+        )
 
 
 def render_ingestion_preview(plan):

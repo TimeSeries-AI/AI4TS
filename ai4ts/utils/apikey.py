@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 from ..home_config import get_api_key
+from ..refusals import classified
 
 
 def determine_api_key(api_key: str | None = None) -> str:
@@ -23,7 +24,10 @@ def determine_api_key(api_key: str | None = None) -> str:
     """
     api_key = get_api_key(api_key)
     if api_key is None:
-        raise ValueError(
-            "API key not configured. Pass api_key, set TIMESERIESAI_API_KEY, or use ai4ts-cli config set-key."
+        raise classified(
+            ValueError(
+                "API key not configured. Pass api_key, set TIMESERIESAI_API_KEY, or use ai4ts-cli config set-key."
+            ),
+            "ENVIRONMENT",
         )
     return api_key

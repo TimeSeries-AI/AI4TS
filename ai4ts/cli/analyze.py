@@ -5,8 +5,9 @@
 
 import click
 
+from ..refusals import refusal
 from .derived_input import derived_result_option, input_notices, resolve_input
-from .json_output import JsonCommandGroup, detail_option, emit_json_result, json_option
+from .json_output import JsonCommandGroup, emit_json_result, json_option, record_option
 from .source_account import describe_csv
 
 
@@ -17,7 +18,7 @@ def analyze():
 
 @analyze.command("capabilities")
 @json_option
-@detail_option
+@record_option
 def capabilities():
     from ai4ts.analysis import available_methods
 
@@ -85,16 +86,23 @@ def plan(**args):
             try:
                 start, stop = map(int, args["rows"].split(":"))
             except ValueError as error:
-                raise ValueError("Use --rows START:STOP with integer offsets and an exclusive stop.") from error
+                raise click.UsageError("Use --rows START:STOP with integer offsets and an exclusive stop.") from error
             if not 0 <= start < stop or stop - start > 32768:
-                raise ValueError("Explicit row range exceeds its bounded limit")
+                raise refusal(
+                    click.UsageError("Explicit row range exceeds its bounded limit"),
+                    "RESOURCE_OPTIONS_INVALID",
+                    variant="rerun",
+                    details={"option": "--rows", "actual": "invalid range", "minimum": 1, "maximum": 32768},
+                )
             selected = list(range(start, stop))
         period_range = args["period_range"]
         if period_range:
             try:
                 period_range = [float(pd.Timedelta(p).total_seconds()) for p in period_range.split(",")]
             except (ValueError, OverflowError) as error:
-                raise ValueError("Use --period-range LOWER,UPPER with two confirmed physical durations.") from error
+                raise click.UsageError(
+                    "Use --period-range LOWER,UPPER with two confirmed physical durations."
+                ) from error
         units = read_json(args["units"]) if args["units"] else previous.get("feature_units")
         if units is None and prior and prior.get("feature_semantics"):
             state = prior["feature_semantics"]
@@ -128,6 +136,8 @@ def plan(**args):
             preview=str(output / "preview.md"),
             unresolved=result["unresolved"],
             errors=result["errors"],
+            questions=result.get("questions", []),
+            diagnostics=result.get("diagnostics", []),
             budget=result.get("budget"),
             **result["request"]["execution_identity"],
             **input_notices(input_path, result.get("source", {}).get("sha256"), **results),
@@ -158,7 +168,7 @@ def run(input_path, plan_path, output):
 
 @analyze.command("inspect")
 @json_option
-@detail_option
+@record_option
 @click.option("--analysis", required=True, type=click.Path(exists=True, file_okay=False))
 @click.option("--view", type=click.Choice(["summary", "feature", "entity", "method"]), default="summary")
 @click.option("--feature")

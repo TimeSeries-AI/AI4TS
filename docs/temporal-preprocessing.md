@@ -15,6 +15,10 @@ ai4ts-cli data temporal run --input sensors.csv --plan clock-plan/plan.json --ou
 ai4ts-cli data inspect --result clock-result
 ```
 
+For `data inspect --result`, an absent, malformed or unsupported `result.json` is
+`DECLARATION_INVALID` (`INPUT`, exit 1); an unreadable file is
+`FILE_INACCESSIBLE` (`ENVIRONMENT`, exit 1).
+
 ```python
 from ai4ts.data_protocols import (
     create_temporal_plan, validate_temporal_plan,

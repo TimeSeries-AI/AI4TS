@@ -4,6 +4,7 @@ import hashlib
 import re
 from pathlib import Path
 
+from ai4ts.refusals import refusal
 from ai4ts.version import __version__
 
 LEGACY_NOTICE = "This artifact predates semantic versions. Its recorded producer is shown for provenance."
@@ -45,7 +46,13 @@ def require_version(identity, versions, remedy):
         or not is_sha256(producer.get("code_sha256"))
         or any(not isinstance(producer.get(key), str) for key in ("package_version", "numpy", "pandas"))
     ):
-        raise ValueError(f"Invalid producer provenance. {remedy}")
+        raise refusal(
+            ValueError(f"Invalid producer provenance. {remedy}"),
+            "PRODUCER_IDENTITY_INVALID",
+            variant="recover",
+            message="The saved producer identity is missing or invalid.",
+            details={"field": "producer"},
+        )
 
 
 def preparation_plan_identity(plan, current, known, remedy, verify):
@@ -58,7 +65,13 @@ def preparation_plan_identity(plan, current, known, remedy, verify):
         or not is_sha256(legacy.get("code_sha256"))
         or any(not isinstance(legacy.get(key), str) for key in ("schema", "pandas", "numpy"))
     ):
-        raise ValueError(f"Invalid legacy implementation identity. {remedy}")
+        raise refusal(
+            ValueError(f"Invalid legacy implementation identity. {remedy}"),
+            "PRODUCER_IDENTITY_INVALID",
+            variant="recover",
+            message="The saved producer identity is missing or invalid.",
+            details={"field": "implementation"},
+        )
     if not verify and legacy["code_sha256"] != code_sha256():
         raise ValueError(f"Legacy plan code differs. {remedy}")
     return {"implementation": legacy}

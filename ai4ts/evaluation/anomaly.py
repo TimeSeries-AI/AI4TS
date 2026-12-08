@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 
 from ai4ts.data_protocols.preparation.registry import file_sha256
+from ai4ts.refusals import refusal
 
 from . import ANOMALY_PROTOCOL_VERSION
 from .receipts import (
@@ -104,7 +105,13 @@ def _build_plan(
     for entity, refs in entities.items():
         optional = {"train_truth", "time_grid"} if mode == "point" else set()
         if set(refs) - optional != set(SOURCE_ROLES[mode]):
-            raise ValueError(f"Source roles do not match {mode} for {entity}.")
+            raise refusal(
+                ValueError(f"Source roles do not match {mode} for {entity}."),
+                "COLUMN_ROLES_INVALID",
+                variant="rerun",
+                details={"check": "anomaly_source_roles"},
+                message="The source roles do not match the declared anomaly mode.",
+            )
         for name, ref in refs.items():
             if name == "time_grid":
                 continue
@@ -152,7 +159,13 @@ def _load(root, ref):
     path = root / ref["path"]
     payload = path.read_bytes()
     if sha256(payload).hexdigest() != ref["sha256"]:
-        raise ValueError(f"Source array hash mismatch for {path}.")
+        raise refusal(
+            ValueError(f"Source array hash mismatch for {path}."),
+            "SOURCE_CHANGED",
+            variant="bound",
+            message="The source differs from its recorded fingerprint.",
+            details={"check": "digest", "stage": "anomaly"},
+        )
     array = np.load(BytesIO(payload), allow_pickle=False)
     if not isinstance(array, np.ndarray) or array.ndim == 0 or len(array) != ref["rows"]:
         raise ValueError(f"Invalid source array shape for {path}.")
@@ -173,8 +186,22 @@ def build_positions(source, plan, role):
         plan["anomaly_rate"],
         version=plan["version"],
     )
-    if plan != expected or role not in expected["roles"] or not expected["roles"][role]:
-        raise ValueError("Anomaly plan or requested role does not match the bound source.")
+    if plan != expected:
+        raise refusal(
+            ValueError("Anomaly plan or requested role does not match the bound source."),
+            "PLAN_CHANGED",
+            variant="bound_or_unknown",
+            details={"plan_kind": "anomaly", "check": "replay"},
+            message="The anomaly plan differs from its source replay.",
+        )
+    if role not in expected["roles"] or not expected["roles"][role]:
+        raise refusal(
+            ValueError("Anomaly plan or requested role does not match the bound source."),
+            "PLAN_OVERRIDE_MISMATCH",
+            variant="inherit",
+            details={"field": "role", "check": "split"},
+            message="The requested role is not present in the anomaly plan.",
+        )
     entities = loads(raw)["entities"]
     mode = plan["mode"]
     frames, inputs = [], []
@@ -325,7 +352,12 @@ def _point_metrics(scores, truth, groups, version, threshold, role="test", quant
     event_tp, event_fp, event_total = _event_curve(truth, groups, order, boundaries)
     if threshold is None:
         if role == "test":
-            raise ValueError("Point test scoring requires a frozen validation threshold.")
+            raise refusal(
+                ValueError("Point test scoring requires a frozen validation threshold."),
+                "VALIDATION_THRESHOLD_MISSING",
+                variant="used_or_unknown",
+                details={},
+            )
         threshold = (
             float(np.quantile(scores, quantile))
             if quantile is not None

@@ -9,6 +9,7 @@ from contextlib import contextmanager
 import click
 
 from ..home_config import parse_web_url, set_account_token
+from ..tsa_cli_core import fallback_category
 from .agent_contract import CommandError, publish
 from .json_output import OptionalJsonCommand, emit_json_result, json_option, summary_requested
 
@@ -21,7 +22,7 @@ def _account_errors(command):
         message = str(error)
         if "ai4ts-cli " not in message:
             message = f"{message} Check the shared settings with ai4ts-cli config show, then retry ai4ts-cli {command}."
-        raise CommandError(message) from error
+        raise CommandError(message, category=getattr(error, "category", fallback_category(error))) from error
 
 
 @click.command()

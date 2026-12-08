@@ -69,7 +69,7 @@ def required_args(command, tmp_path):
 def test_usage_error(path, command):
     result = CliRunner().invoke(cli, [*path, "--json", "--unknown-option"])
     response = assert_response(result, path, "error", 2)
-    assert response["diagnostics"][0]["code"] == "AI4TS_USAGE"
+    assert response["diagnostics"][0]["category"] == "USAGE"
     assert "--unknown-option" in response["diagnostics"][0]["message"]
 
 
@@ -83,7 +83,7 @@ def test_input_error(path, command, tmp_path, monkeypatch):
     monkeypatch.setattr(command, "callback", invalid_input)
     result = CliRunner().invoke(cli, [*path, *required_args(command, tmp_path), "--json"])
     response = assert_response(result, path, "error", 1)
-    assert response["diagnostics"][0]["code"] == "AI4TS_INPUT"
+    assert response["diagnostics"][0]["category"] == "INPUT"
     assert "operation detail" in result.stderr
 
 
@@ -99,8 +99,7 @@ def test_invalid_plan_is_a_real_input_error(tmp_path):
     path = ("data", "plan-summary")
     result = CliRunner().invoke(cli, [*path, "--plan", str(plan), "--json"])
     response = assert_response(result, path, "error", 1)
-    assert response["diagnostics"][0]["code"] == "AI4TS_INPUT"
-    assert response["diagnostics"][0]["fix"]
+    assert response["diagnostics"][0]["category"] == "INPUT"
 
 
 def test_group_successes(tmp_path, monkeypatch):
@@ -181,7 +180,7 @@ def test_cause_and_remedy_survive_at_exit(monkeypatch):
     def failed():
         try:
             raise CommandError(
-                "Plan is changed.", code="AI4TS_STATE", target="plan.json", fix="Restore the original plan."
+                "Plan is changed.", category="STATE", target="plan.json", fix="Restore the original plan."
             )
         except CommandError as error:
             raise CommandError("Plan did not verify.", target="--plan", fix="Check the saved plan.") from error
@@ -190,14 +189,16 @@ def test_cause_and_remedy_survive_at_exit(monkeypatch):
     response = assert_response(CliRunner().invoke(cli, ["version", "--json"]), ("version",), "error", 1)
     assert response["diagnostics"][0]["cause"] == {
         "severity": "error",
-        "code": "AI4TS_STATE",
+        "origin": "ai4ts-cli",
+        "category": "STATE",
         "message": "Plan is changed.",
         "target": "plan.json",
         "fix": "Restore the original plan.",
+        "requires_approval": True,
     }
 
 
-def test_unreadable_result_is_usage_error(tmp_path):
+def test_unreadable_result_is_input_error(tmp_path):
     path = ("data", "plan")
     result = CliRunner().invoke(
         cli,
@@ -212,11 +213,172 @@ def test_unreadable_result_is_usage_error(tmp_path):
             str(tmp_path),
         ],
     )
-    response = assert_response(result, path, "error", 2)
-    assert response["diagnostics"][0]["code"] == "AI4TS_USAGE"
+    response = assert_response(result, path, "error", 1)
+    assert response["diagnostics"][0]["category"] == "INPUT"
     assert "--result" in response["diagnostics"][0]["message"]
 
 
 def test_command_uses_registered_name_with_module_launcher():
     result = CliRunner().invoke(cli, ["version", "--json"], prog_name="python -m tools.cli")
     assert_response(result, ("version",), "ok", 0)
+
+
+@pytest.mark.parametrize(
+    "fault,reason,code",
+    [
+        ("occupied", "DETAIL_OUTPUT_OCCUPIED", 1),
+        ("inside", "DETAIL_OUTPUT_INVALID", 2),
+    ],
+)
+def test_detail_destination_refusal(tmp_path, monkeypatch, fault, reason, code):
+    from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
+
+    source = tmp_path / "source.csv"
+    source.write_text("x\n1\n")
+    output = tmp_path / "output"
+
+    if fault == "occupied":
+        detail = tmp_path / "detail.json"
+        detail.write_text("original")
+        args = ["analyze", "capabilities"]
+    else:
+        detail = output / "detail.json"
+        args = ["data", "plan", "--task", "forecasting", "--output", str(output), "--input", str(source)]
+    result = CliRunner().invoke(cli, [*args, "--detail-output", str(detail)])
+    assert result.exit_code == code, (result.output, result.exception)
+    response = json.loads(result.stdout)
+    assert_produced(response, REGISTRY, reason, "fresh")
+    if fault == "occupied":
+        assert detail.read_text() == "original"
+    assert not output.exists()
+
+
+def test_recovery_is_producer_owned_not_extracted_from_prose(monkeypatch):
+    from ai4ts import tsa_cli_core as core
+    from ai4ts.cli.agent_contract import publish
+    from tests.test_tsa_cli_reasons import REGISTRY
+
+    recovery = core.step(
+        ["ai4ts-cli", "data", "plan-summary", "--plan", "original.json", "--json"], requires_approval=True
+    )
+    guidance = "Run `ai4ts-cli data plan-summary --plan other.json --json` instead."
+    entries = [
+        core.diagnostic(
+            message="Resource declaration invalid.",
+            **core.reason_fields(
+                REGISTRY,
+                "RESOURCE_DECLARATION_INVALID",
+                variant="correct_request",
+                details={"parameter": "diagnostic_compute_seconds", "check": "tier"},
+            ),
+        ),
+        core.diagnostic(
+            message="Call order invalid.",
+            **core.reason_fields(REGISTRY, "ANALYSIS_CALL_ORDER_INVALID", details={"check": "call_order"}),
+        ),
+        core.diagnostic(
+            "ai4ts-cli",
+            "STATE",
+            "Binding differs.",
+            reason="PLAN_CHANGED",
+            fix="Restore original evidence.",
+            requires_approval=True,
+            fix_commands=[recovery],
+        ),
+    ]
+    explicit = core.step(["ai4ts-cli", "version", "--json"], requires_approval=False, why="Inspect the version.")
+    for entry in entries:
+
+        def fail(entry=entry):
+            publish({"next_steps": [guidance]}, stage="blocked", entries={"diagnostics": [entry]}, steps=[explicit])
+
+        monkeypatch.setattr(cli.commands["version"], "callback", fail)
+        response = assert_response(CliRunner().invoke(cli, ["version", "--json"]), ("version",), "error", 1)
+        assert response["diagnostics"] == [entry]
+        assert response["next_steps"] == []
+        assert {note["text"] for note in response["data"]["notes"]} == {guidance, explicit["command"]}
+
+    def succeed():
+        publish({"next_steps": [guidance]}, stage="ready", steps=[explicit])
+
+    monkeypatch.setattr(cli.commands["version"], "callback", succeed)
+    response = assert_response(CliRunner().invoke(cli, ["version", "--json"]), ("version",), "ok", 0)
+    assert response["next_steps"] == [explicit]
+    assert response["data"]["notes"] == [{"text": guidance}]
+
+
+@pytest.mark.parametrize("fault", ["empty", "wrong_kind", "missing_data", "inaccessible"])
+def test_derived_result_content_refusal(tmp_path, monkeypatch, fault):
+    from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
+
+    root = tmp_path / "result"
+    root.mkdir()
+    manifest = root / "result.json"
+    if fault != "empty":
+        manifest.write_text(
+            json.dumps({"schema": "timeseries-temporal-result-v1" if fault == "missing_data" else "wrong-schema"})
+        )
+    if fault == "inaccessible":
+        original = Path.open
+
+        def deny(self, *args, **kwargs):
+            if self == manifest:
+                raise PermissionError(13, "Permission denied", str(self))
+            return original(self, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "open", deny)
+    args = ["data", "plan", "--task", "forecasting", "--result", str(root), "--output", str(tmp_path / "plan")]
+    for mode in ([], ["--json"]):
+        result = CliRunner().invoke(cli, [*args, *mode])
+        assert result.exit_code == 1, (result.output, result.exception)
+        if mode:
+            reason, variant = {
+                "missing_data": ("ANALYSIS_ARTIFACT_MISSING", "restore"),
+                "inaccessible": ("FILE_INACCESSIBLE", "restore_access"),
+            }.get(fault, ("DECLARATION_INVALID", "recover"))
+            assert_produced(json.loads(result.stdout), REGISTRY, reason, variant)
+    assert not (tmp_path / "plan").exists()
+
+
+@pytest.mark.parametrize(
+    "fault", ["broken_config", "bad_account_url", "missing_key", "io_failure", "missing_dependency"]
+)
+def test_environment_fallback_is_not_input(tmp_path, monkeypatch, fault):
+    import ai4ts.file_conversion as conversion
+    from ai4ts import home_config
+    from ai4ts.cli import config_cmd
+
+    args = ["config", "show"]
+    home = home_config.timeseries_home()
+    home.mkdir(parents=True, exist_ok=True)
+    if fault == "broken_config":
+        (home / "config.toml").write_text("[broken")
+    elif fault == "bad_account_url":
+        monkeypatch.setenv("TIMESERIESAI_ACCOUNT_BASE_URL", "invalid")
+    elif fault == "missing_key":
+        monkeypatch.delenv("TIMESERIESAI_API_KEY", raising=False)
+        source = tmp_path / "input.csv"
+        source.write_text("x\n1\n")
+        args = ["service", "learn", str(source)]
+    elif fault == "io_failure":
+
+        def denied():
+            raise PermissionError(13, "Permission denied")
+
+        monkeypatch.setattr(config_cmd, "get_api_key", denied)
+    else:
+        source = tmp_path / "input.csv"
+        source.write_text("x\n1\n")
+
+        def unavailable(*args, **kwargs):
+            raise ImportError("synthetic missing dependency")
+
+        monkeypatch.setattr(conversion, "convert_file", unavailable)
+        args = ["data", "convert", str(source), "--output", str(tmp_path / "out.npy")]
+    for mode in ([], ["--json"]):
+        result = CliRunner().invoke(cli, [*args, *mode])
+        assert result.exit_code == 1, (result.output, result.exception)
+        if mode:
+            entry = json.loads(result.stdout)["diagnostics"][0]
+            assert entry["category"] == "ENVIRONMENT", entry
+            assert "reason" not in entry

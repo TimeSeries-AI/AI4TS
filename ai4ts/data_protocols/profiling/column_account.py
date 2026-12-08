@@ -3,12 +3,16 @@
 # Created by Wenjie Du <wdu@time-series.ai>
 # SPDX-License-Identifier: Apache-2.0
 
+import json
 import re
 from itertools import combinations, pairwise
 from pathlib import Path
 
 import pandas as pd
 
+from ai4ts.refusals import refusal
+
+from ..contracts import entries
 from ..contracts.constants import CLAF_TARGET_SYMBOL, COL_NAME_SAMPLE_ID, COL_NAME_TIMESTAMP, RESERVED_COLUMNS
 from ..contracts.limits import MAX_SOURCE_SAMPLE_CELL_BYTES, MAX_SOURCE_SAMPLE_ROWS
 from ..preparation import values as value_readings
@@ -124,14 +128,26 @@ def account_columns(csv_path, frame=None, *, roles=None, composition=None, task=
     bound_entity = composition.get("sample_id_col")
     declared_entity = roles.get("sample_id_col") or bound_entity
     if composition.get("single_series") and declared_entity:
-        raise ValueError(
-            "The composition binds all rows to one timeline. Omit --sample-id here, "
-            "or recompose with --sample-id to bind the intended entity column."
+        raise refusal(
+            ValueError(
+                "The composition binds all rows to one timeline. Omit --sample-id here, "
+                "or recompose with --sample-id to bind the intended entity column."
+            ),
+            "PLAN_OVERRIDE_MISMATCH",
+            variant="inherit",
+            message="The current sample_id_col differs from the verified declaration.",
+            details={"check": "entity", "field": "sample_id_col"},
         )
     if bound_entity is not None and declared_entity != bound_entity:
-        raise ValueError(
-            f"The composition binds rows to {bound_entity!r} entities. "
-            "Use that column or recompose with the intended --sample-id."
+        raise refusal(
+            ValueError(
+                f"The composition binds rows to {bound_entity!r} entities. "
+                "Use that column or recompose with the intended --sample-id."
+            ),
+            "PLAN_OVERRIDE_MISMATCH",
+            variant="inherit",
+            message="The current sample_id_col differs from the verified declaration.",
+            details={"check": "entity", "field": "sample_id_col"},
         )
     numeric = [name for name in header if pd.api.types.is_numeric_dtype(frame[name])]
     clocks = {name: value for name in header if (value := _clock(raw[name])) is not None}
@@ -279,40 +295,101 @@ def account_columns(csv_path, frame=None, *, roles=None, composition=None, task=
             if name not in declared_roles and columns[name]["role"] in ("feature_cols", "sample_id_col"):
                 columns[name].update(role="value_col", reason="Numeric value alongside two recurring keys.")
 
-    questions = []
+    questions, decisions = [], []
+
+    def ask(reason, text, why, **fields):
+        questions.append(text)
+        decisions.append(entries.ask(reason, text, why, **fields))
+
+    def rule_args(rule):
+        return {"epoch_unit": rule["epoch_unit"]} if "epoch_unit" in rule else {"timestamp_format": rule["format"]}
+
     if not declared_time and len(clocks) > 1:
-        questions.append(f"Which timestamp defines the analysis clock among {', '.join(clocks)}? Set --timestamp.")
-    if not timestamp and len({name.casefold() for name in date_parts} & {"year", "month", "day", "hour"}) == 4:
-        questions.append(
-            f"Which clock do the date parts represent? Use {COMPOSE_TIME_COMMAND} with --date-parts and --timezone."
+        ask(
+            "CLOCK_AMBIGUOUS",
+            f"Which timestamp defines the analysis clock among {', '.join(clocks)}? Set --timestamp.",
+            "The clock orders every observation and decides the split and the windows.",
+            target="--timestamp",
+            details={"candidates": list(clocks)},
+            choices=[
+                entries.option(name, evidence=f"{values.min()} to {values.max()}", set={"timestamp": name})
+                for name, values in clocks.items()
+            ],
         )
+    if not timestamp and len({name.casefold() for name in date_parts} & {"year", "month", "day", "hour"}) == 4:
+        ask(
+            "DATE_PARTS_UNDECLARED",
+            f"Which clock do the date parts represent? Use {COMPOSE_TIME_COMMAND} with --date-parts and --timezone.",
+            "Date parts become one timestamp only in a declared time zone; the zone shifts every observation.",
+            target="--timezone",
+            details={"columns": date_parts},
+            answer={"run": "compose", "set": {"date_parts": ",".join(date_parts)}, "supply": "timezone",
+                    "value_type": "timezone"},
+        )  # fmt: skip
     for name, rules in timestamp_rules.items():
         command = f"{COMPOSE_TIME_COMMAND} --timestamp-column {name}"
+        not_clock = entries.option("not_a_clock", label="It is not a clock: declare it as a measurement")
         if len(rules) == 1 and "format" in rules[0]:
-            questions.append(
+            ask(
+                "TIMESTAMP_FORMAT_UNDECLARED",
                 f"Timestamps in {name!r} are not ISO 8601. Record their reading with `{command} "
-                f"{formats.describe(rules[0])}`, adding --timezone for local times."
-            )
+                f"{formats.describe(rules[0])}`, adding --timezone for local times.",
+                "Timestamps are never read by guess; the recorded reading decides every observation's time.",
+                target=name,
+                details={"column": name},
+                choices=[
+                    entries.option(
+                        rules[0], label=formats.describe(rules[0]), run="compose",
+                        set={"timestamp_column": name, **rule_args(rules[0])},
+                    ),
+                    not_clock,
+                ],
+            )  # fmt: skip
         else:
-            readings = []
+            readings, options = [], []
             for rule in rules:
                 stamps = formats.parse(raw[name][raw[name].ne("")], rule)
                 readings.append(f"{formats.describe(rule)} ({stamps.min()} to {stamps.max()})")
-            questions.append(
+                options.append(
+                    entries.option(
+                        rule, label=formats.describe(rule), evidence=f"{stamps.min()} to {stamps.max()}",
+                        run="compose", set={"timestamp_column": name, **rule_args(rule)},
+                    )
+                )  # fmt: skip
+            ask(
+                "TIMESTAMP_FORMAT_AMBIGUOUS",
                 f"How should {name!r} be read as time? It fits {'; '.join(readings)}. "
-                f"Confirm one with `{command}`; if it is not a clock, declare it as a measurement."
+                f"Confirm one with `{command}`; if it is not a clock, declare it as a measurement.",
+                "Each reading gives different times, and the readings cannot be told apart from the values.",
+                target=name,
+                details={"column": name},
+                choices=[*options, not_clock],
             )
     unclocked = clock is None and not declared_time and not timestamp_rules and not date_parts
     if task in TEMPORAL_TASKS and unclocked and not row_order:
         maybe = [name for name, item in columns.items() if "may be a clock" in item["reason"]]
-        questions.append(
+        ask(
+            "CLOCK_UNDECLARED",
             f"No column was read as a clock for {task}. Name the time column and record its reading with "
             f"`{COMPOSE_TIME_COMMAND} --timestamp-column COLUMN`"
             + (f" (possible clocks: {', '.join(maybe)})" if maybe else "")
             + ", or confirm that rows are in time order at a regular interval by planning with an explicit "
             "`--split_policy` (row_order, chronological or entity_chronological). Positions then stand in for time, "
-            "and gaps, irregular sampling and calendar effects cannot be detected."
-        )
+            "and gaps, irregular sampling and calendar effects cannot be detected.",
+            "Without a clock, positions stand in for time, and gaps or irregular sampling go undetected.",
+            details={"task": task, "candidates": maybe},
+            choices=[
+                *(entries.option(name, run="compose", set={"timestamp_column": name}) for name in maybe),
+                entries.option(
+                    "other_column", label="Another column is the clock", run="compose", supply="timestamp_column",
+                    value_type="string",
+                ),
+                entries.option(
+                    "row_order", label="Rows are in time order at a regular interval",
+                    set={"split_policy": "row_order"},
+                ),
+            ],
+        )  # fmt: skip
     for name, rules in value_rules.items():
         readings = [f"{value_readings.describe(rule)} ({value_readings.evidence(raw[name], rule)})" for rule in rules]
         lead = (
@@ -320,47 +397,119 @@ def account_columns(csv_path, frame=None, *, roles=None, composition=None, task=
             if len(rules) == 1
             else f"How should {name!r} be read? It fits "
         )
-        questions.append(
+        ask(
+            "VALUE_READING_UNDECLARED",
             lead
             + "; or ".join(readings)
-            + ". Record it in a readings file (JSON: column to reading) for `ai4ts-cli data compose --readings FILE`."
-        )
+            + ". Record it in a readings file (JSON: column to reading) for `ai4ts-cli data compose --readings FILE`.",
+            "Cells are read by one recorded rule; the rule decides which cells are numbers and which are missing.",
+            target=name,
+            details={"column": name},
+            choices=[
+                entries.option(
+                    rule, label=value_readings.describe(rule), evidence=value_readings.evidence(raw[name], rule),
+                    run="compose", set={"reading": [name, json.dumps(rule, sort_keys=True)]},
+                )
+                for rule in rules
+            ],
+        )  # fmt: skip
     if task in LABEL_TASKS and not roles.get("label_col"):
         for name in sorted(flags):
-            questions.append(
+            ask(
+                "LABEL_ROLE_AMBIGUOUS",
                 f"Is {name!r} the label or event flag, or an input? Using a label as an input leaks it into the "
-                "model. Declare it as the label, or confirm it as an input feature."
+                "model. Declare it as the label, or confirm it as an input feature.",
+                "A label used as an input leaks the answer into the model.",
+                target=name,
+                details={"column": name},
+                choices=[
+                    entries.option("label", label="The label or event flag", set={"label": name}),
+                    entries.option("input", label="An input feature"),
+                ],
             )
     if layouts:
         alternatives = ", ".join("/".join(layout["key_columns"]) for layout in layouts)
-        questions.append(
+        ask(
+            "LAYOUT_KEYS_AMBIGUOUS",
             f"Which recurring key is the entity and which is the variable among {alternatives}? "
-            "Use ai4ts-cli data reshape plan with --sample-id, --variable and --value."
+            "Use ai4ts-cli data reshape plan with --sample-id, --variable and --value.",
+            "The entity key decides the series; the variable key decides the measurements of each series.",
+            details={"layouts": layouts, "timestamp": timestamp},
+            choices=[
+                entries.option(
+                    {"sample_id": entity, "variable": variable, "value": value},
+                    label=f"{entity} is the entity, {variable} the variable, {value} the value",
+                    run="reshape plan",
+                    set={"sample_id": entity, "variable": variable, "value": value, "timestamp": timestamp},
+                )
+                for layout in layouts
+                for entity, variable in (layout["key_columns"], layout["key_columns"][::-1])
+                for value in layout["value_columns"]
+            ],
         )
     elif not declared_entity and repeated and not candidates and not source_entity:
-        questions.append(
+        ask(
+            "ENTITY_UNDECLARED",
             f"Timestamps in {timestamp!r} repeat. To keep observations on the right timeline, "
-            "supply an entity column with --sample-id or resolve repeated observations in the source."
+            "supply an entity column with --sample-id or resolve repeated observations in the source.",
+            "Repeated timestamps mix observations of different series unless an entity separates them.",
+            target="--sample-id",
+            details={"timestamp": timestamp},
+            choices=[
+                entries.option(
+                    "entity_column", label="A column identifies the series", supply="sample_id", value_type="string"
+                ),
+                entries.option("resolve_in_source", label="Resolve the repeated observations in the source"),
+            ],
         )
     if not declared_entity and not composition.get("single_series"):
         if not layouts and (len(candidates) > 1 or candidates and (repeated or len(sources) > 1)):
-            questions.append(
-                f"Which column identifies the series among {', '.join(candidates)}? Set --sample-id to confirm entity boundaries."
-                + (" For nonoverlapping segments of one series, recompose with --single-series." if segments else "")
-            )
+            ask(
+                "ENTITY_AMBIGUOUS",
+                f"Which column identifies the series among {', '.join(candidates)}? Set --sample-id to confirm "
+                "entity boundaries."
+                + (" For nonoverlapping segments of one series, recompose with --single-series." if segments else ""),
+                "Series boundaries decide which rows form one history, and how the split treats each series.",
+                target="--sample-id",
+                details={"candidates": candidates},
+                choices=[
+                    *(entries.option(name, set={"sample_id": name}) for name in candidates),
+                    *(
+                        [entries.option("segments", label="The sources are segments of one series", run="compose",
+                                        set={"single_series": True})]
+                        if segments
+                        else []
+                    ),
+                ],
+            )  # fmt: skip
         if source_entity:
             files = ", ".join(Path(source["path"]).name for source in sources[:3])
             if len(sources) > 3:
                 files += f" and {len(sources) - 3} more"
-            questions.append(
+            ask(
+                "SOURCE_SEGMENTS_AMBIGUOUS" if segments else "SOURCE_IDENTITY_UNDECLARED",
                 f"Do the sources ({files}) represent separate series"
                 + (
                     " or time segments of one series? Recompose with --single-series for segments. "
                     if segments
                     else "? "
                 )
-                + "Recompose with --source-entity COLUMN to identify series by source file."
-            )
+                + "Recompose with --source-entity COLUMN to identify series by source file.",
+                "Separate series keep separate histories; segments of one series form one timeline.",
+                details={"sources": len(sources)},
+                choices=[
+                    *(
+                        [entries.option("segments", label="Segments of one series", run="compose",
+                                        set={"single_series": True})]
+                        if segments
+                        else []
+                    ),
+                    entries.option(
+                        "separate", label="Separate series, identified by source file", run="compose",
+                        supply="source_entity", value_type="string",
+                    ),
+                ],
+            )  # fmt: skip
     return {
         "header": header,
         "columns": columns,
@@ -376,6 +525,7 @@ def account_columns(csv_path, frame=None, *, roles=None, composition=None, task=
         "nonoverlapping_source_ranges": segments,
         "long_layouts": layouts,
         "questions": questions,
+        "decisions": decisions,
     }
 
 

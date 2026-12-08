@@ -5,6 +5,7 @@
 
 import csv
 import json
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -14,9 +15,13 @@ from ai4ts.cli import cli
 
 
 def invoke(*args):
-    result = CliRunner().invoke(cli, ["data", *map(str, args), "--json"])
+    """The full response, read from the detail file, as an agent reads it before acting."""
+    detail = Path(tempfile.mkdtemp()) / "response.json"
+    result = CliRunner().invoke(cli, ["data", *map(str, args), "--json", "--detail-output", str(detail)])
     assert result.exit_code == 0, result.output
-    return json.loads(result.stdout)
+    response = json.loads(detail.read_text())
+    assert response["status"] == json.loads(result.stdout)["status"]
+    return response
 
 
 def assert_account(reply, header):
@@ -50,9 +55,25 @@ def test_composition_entity_evidence(tmp_path, case):
     plan = invoke("plan", "--result", root, "--task", "imputation", "--output", tmp_path / "plan")
     raw_inspection = invoke("inspect", root / "data.csv")
     plan_summary = invoke("plan-summary", "--plan", tmp_path / "plan" / "plan.json")
+    # A command that only displays a saved plan returns ok and shows the plan's recorded questions in data.
+    assert plan_summary["status"] == "ok" and plan_summary["questions"] == []
+    recorded = {item["reason"] for item in plan_summary["data"]["recorded"]["questions"]}
+    assert recorded & {"ENTITY_AMBIGUOUS", "SOURCE_SEGMENTS_AMBIGUOUS", "SOURCE_IDENTITY_UNDECLARED"}
+    (asked,) = (item for item in composed["questions"] if item["reason"] != "CLOCK_AMBIGUOUS")
+    assert asked["answer"]["argv"][asked["answer"]["argv"].index("--output") + 1] == f"{root}-2"
+    if case in ("string", "numeric"):
+        assert asked["reason"] == "ENTITY_AMBIGUOUS" and asked["choices"][0]["args"] == ["--sample-id", "branch"]
+    else:
+        assert asked["reason"] == ("SOURCE_SEGMENTS_AMBIGUOUS" if case == "segments" else "SOURCE_IDENTITY_UNDECLARED")
+        separate = next(item for item in asked["choices"] if item["value"] == "separate")
+        assert separate["supply"] == {"option": "--source-entity", "value_type": "string"}
+        assert separate["argv"][:3] == ["ai4ts-cli", "data", "compose"] and "--source-entity" not in separate["argv"]
+        if case == "segments":
+            segments = next(item for item in asked["choices"] if item["value"] == "segments")
+            assert "--single-series" in segments["argv"]
     for reply in (composed, inspected, profile, basis, plan, raw_inspection, plan_summary):
         account = assert_account(reply, header)
-        assert reply["status"] == "needs_input"
+        assert reply["status"] == ("ok" if reply is plan_summary else "needs_input")
         question = " ".join(account["questions"])
         if case in ("string", "numeric"):
             assert account["entity_candidates"] == ["branch"]

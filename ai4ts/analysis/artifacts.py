@@ -15,7 +15,9 @@ from pathlib import Path
 from ai4ts.data_protocols.contracts.fingerprints import content_sha256
 from ai4ts.data_protocols.metadata.semantic_identity import is_sha256, producer_provenance, require_version
 
+from ..data_protocols.contracts.entries import entry
 from ..data_protocols.temporal import formats
+from ..refusals import refusal, stated
 from .capabilities import available_methods, backend_packages, legacy_code_files
 
 SCHEMA = "timeseries-analysis-v1"
@@ -31,7 +33,11 @@ def write_json(path, value):
 def read_json(path, limit=8 * 1024 * 1024):
     path = Path(path)
     if path.is_symlink() or not path.is_file() or path.stat().st_size > limit:
-        raise ValueError("Missing, linked or oversized analysis JSON")
+        raise stated(
+            ValueError("Missing, linked or oversized analysis JSON"),
+            "Pass the intended existing regular analysis JSON within its size bound; do not restore or edit evidence.",
+            requires_approval=False,
+        )
     return json.loads(path.read_text(encoding="utf-8"), parse_constant=lambda value: _bad_constant(value))
 
 
@@ -66,8 +72,15 @@ def create_plan(csv_path, **request):
     catalog = available_methods()["methods"]
     missing = [name for name in methods if name in catalog and catalog[name]["dependency_status"] == "not_installed"]
     if missing:
+        error = stated(
+            ImportError("Optional backend missing for: " + ", ".join(missing)),
+            "Use the supported backend environment identified by ai4ts-cli analyze capabilities --json; user approves any installation or environment change.",
+            requires_approval=True,
+        )
+        error.details = {"methods": missing}
         result["status"] = "blocked"
-        result["errors"].append("Optional backend missing for: " + ", ".join(missing))
+        result["errors"].append(str(error))
+        result["diagnostics"] = [*result.get("diagnostics", ()), *entry(error)["diagnostics"]]
         result.pop("sha256")
         result["sha256"] = content_sha256(result)
     return result
@@ -81,7 +94,13 @@ def _validate(plan, source, *, verify=False):
     identity = request["execution_identity"]
     remedy = "Run ai4ts-cli analyze plan with the current source and confirmed scope."
     if not isinstance(identity, dict):
-        raise ValueError(f"Missing analysis identity. {remedy}")  # noqa: TRY004 - preserve the public exception type
+        raise refusal(
+            ValueError(f"Missing analysis identity. {remedy}"),
+            "PRODUCER_IDENTITY_INVALID",
+            variant="recover",
+            message="The saved producer identity is missing or invalid.",
+            details={"field": "analysis_identity"},
+        )
     if "semantic_version" in identity or "producer" in identity:
         kind = request["kind"]
         versions = ANALYSIS_RESULT_VERSIONS[kind] if verify else (ANALYSIS_SEMANTICS[kind],)
@@ -96,10 +115,22 @@ def _validate(plan, source, *, verify=False):
         or not all(is_sha256(value) for value in files.values())
         or not isinstance(identity.get("packages"), dict)
     ):
-        raise ValueError(f"Invalid legacy analysis identity. {remedy}")
+        raise refusal(
+            ValueError(f"Invalid legacy analysis identity. {remedy}"),
+            "PRODUCER_IDENTITY_INVALID",
+            variant="recover",
+            message="The saved producer identity is missing or invalid.",
+            details={"field": "legacy_identity"},
+        )
     digest = content_sha256(files)
     if not verify and digest != content_sha256(legacy_code_files()):
-        raise ValueError(f"Legacy analysis plan code differs. {remedy}")
+        raise refusal(
+            ValueError(f"Legacy analysis plan code differs. {remedy}"),
+            "PRODUCER_IDENTITY_INVALID",
+            variant="recover",
+            message="The saved producer identity is missing or invalid.",
+            details={"field": "code_sha256"},
+        )
     return {"code_sha256": digest, "packages": identity["packages"]}
 
 
@@ -274,10 +305,22 @@ def _report(root, plan, result, meta):
 def _execute(csv_path, plan, output_dir, expected_kind):
     _validate(plan, csv_path)
     if plan["request"]["kind"] != expected_kind:
-        raise ValueError("Plan kind does not match the selected analysis operation")
+        raise refusal(
+            ValueError("Plan kind does not match the selected analysis operation"),
+            "PLAN_KIND_MISMATCH",
+            variant="matching",
+            message="The supplied plan does not describe the requested operation or a supported plan kind.",
+            details={"expected_kind": expected_kind},
+        )
     output = Path(output_dir).absolute()
     if output.exists() or output.is_symlink():
-        raise FileExistsError("Choose a new analysis output directory")
+        raise refusal(
+            FileExistsError("Choose a new analysis output directory"),
+            "OUTPUT_OCCUPIED",
+            variant="rerun",
+            message="The requested output destination already exists.",
+            details={"output_kind": "analysis"},
+        )
     output.mkdir(parents=True, exist_ok=False)
     started = time.monotonic()
     meta = {
@@ -299,12 +342,32 @@ def _execute(csv_path, plan, output_dir, expected_kind):
         from ai4ts.data_protocols.contracts.limits import MAX_ANALYSIS_CSV_BYTES, REDUCE_SOURCE, enforce_limit
 
         path = Path(csv_path)
-        enforce_limit(path.stat().st_size, MAX_ANALYSIS_CSV_BYTES, "Analysis input", "bytes", REDUCE_SOURCE)
+        enforce_limit(
+            path.stat().st_size,
+            MAX_ANALYSIS_CSV_BYTES,
+            "Analysis input",
+            "bytes",
+            REDUCE_SOURCE,
+            budget="analysis_csv_bytes",
+        )
         with path.open("rb") as stream:
             snapshot = stream.read(MAX_ANALYSIS_CSV_BYTES + 1)
-        enforce_limit(len(snapshot), MAX_ANALYSIS_CSV_BYTES, "Analysis snapshot", "bytes", REDUCE_SOURCE)
+        enforce_limit(
+            len(snapshot),
+            MAX_ANALYSIS_CSV_BYTES,
+            "Analysis snapshot",
+            "bytes",
+            REDUCE_SOURCE,
+            budget="analysis_csv_bytes",
+        )
         if hashlib.sha256(snapshot).hexdigest() != meta["source_sha256"]:
-            raise ValueError("Source changed before snapshot")
+            raise refusal(
+                ValueError("Source changed before snapshot"),
+                "SOURCE_CHANGED",
+                variant="during_read",
+                message="The source changed before the local read completed.",
+                details={"check": "during_read", "stage": "snapshot"},
+            )
         (output / "source.csv").write_bytes(snapshot)
         write_json(output / "plan.json", plan)
         (output / "calls.jsonl").touch()
@@ -319,6 +382,7 @@ def _execute(csv_path, plan, output_dir, expected_kind):
                 timeout=plan["budget"]["compute_seconds"],
             )
         if process.returncode:
+            # The cause is unknown until the log is read: INTERNAL, which carries no fix.
             raise RuntimeError("Analysis worker failed; inspect saved compute.stderr.log; no automatic retry")
         meta = read_json(output / "analysis.json")
         meta.update(stage="complete", elapsed_seconds=time.monotonic() - started)

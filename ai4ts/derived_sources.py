@@ -13,15 +13,20 @@ RESULT_OPTIONS = {
 }
 
 
-def result_manifest(root):
-    manifest = root / "result.json"
-    if not manifest.is_file():
-        return None
-
+def read_result_manifest(root):
+    """Read the complete bounded manifest once, retaining its actual failure."""
     from .data_protocols.temporal.sources import declaration
 
+    saved = declaration(root / "result.json")
+    if result_option(saved) is None:
+        raise ValueError("Unsupported result schema")
+    return saved
+
+
+def result_manifest(root):
+    """Optional handoff detection never requires a readable result."""
     try:
-        return declaration(manifest)
+        return read_result_manifest(root)
     except (OSError, ValueError):
         return None
 

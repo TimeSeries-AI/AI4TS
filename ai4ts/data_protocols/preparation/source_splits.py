@@ -10,9 +10,28 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from ...refusals import refusal
 from ..contracts.constants import COL_NAME_SAMPLE_ID
 from ..profiling.dataset import SchemaMapping
 from .source_data import read_source
+
+
+def split_option_problem(set_type, missing_rate):
+    """Return the invalid field using the preparation guard's original predicate."""
+    if set_type not in ("train", "val", "test", "full"):
+        return "set_type"
+    if not np.isfinite(missing_rate) or not 0 <= missing_rate <= 1:
+        return "missing_rate"
+    return None
+
+
+def fraction_problem(validation_fraction, test_fraction):
+    """Return the invalid fraction using the sample plan guard's original predicate."""
+    if not 0 < validation_fraction < 1:
+        return "validation_fraction"
+    if not 0 < test_fraction < 1:
+        return "test_fraction"
+    return None
 
 
 def split_by_sample_id(
@@ -59,8 +78,21 @@ def split_by_sample_id(
 
     n = len(unique_ids)
     ratios = [train_ratio, val_ratio, test_ratio]
-    if any(r < 0 for r in ratios) or n < sum(r > 0 for r in ratios):
-        raise ValueError("Insufficient samples for nonempty requested splits")
+    if any(r < 0 for r in ratios):
+        raise refusal(
+            ValueError("Insufficient samples for nonempty requested splits"),
+            "SPLIT_DECLARATION_INVALID",
+            variant="correct",
+            message="A split ratio is negative.",
+            details={"check": "range", "field": "split_ratio", "minimum": 0},
+        )
+    if n < sum(r > 0 for r in ratios):
+        raise refusal(
+            ValueError("Insufficient samples for nonempty requested splits"),
+            "SPLIT_SUPPORT_TOO_SHORT",
+            variant="choice",
+            details={"measured": n, "minimum": sum(r > 0 for r in ratios), "unit": "entities"},
+        )
     counts = [max(int(n * r), int(r > 0)) for r in ratios]
     while sum(counts) > n:
         largest = max(range(3), key=lambda i: counts[i])
@@ -116,7 +148,12 @@ def split_source_rows(
     id_col = profile.schema_mapping.sample_id_col
     groups = list(df.groupby(id_col, sort=True)) if id_col else [(0, df)]
     if policy not in (None, "entity", "chronological", "row_order", "entity_chronological"):
-        raise ValueError("Unsupported source split policy")
+        raise refusal(
+            ValueError("Unsupported source split policy"),
+            "SPLIT_POLICY_UNSUPPORTED",
+            variant="choice",
+            details={"operation": "split"},
+        )
     if policy == "entity_chronological":
         rows = {name: [] for name in ("train", "val", "test")}
         for sid, group in groups:
@@ -147,7 +184,12 @@ def split_source_rows(
         }
         policy = "chronological" if profile.schema_mapping.timestamp_col else "row_order"
     else:
-        raise ValueError("Two entities cannot form three independent splits")
+        raise refusal(
+            ValueError("Two entities cannot form three independent splits"),
+            "SPLIT_SUPPORT_TOO_SHORT",
+            variant="choice",
+            details={"measured": len(groups), "minimum": 3, "unit": "entities"},
+        )
     return {"policy": policy, "seed": seed, "rows": rows}
 
 
@@ -165,23 +207,53 @@ def validate_source_split(source, roles, split_info, task, row_indices=None, set
     if (strict or temporal) and (
         set(assigned) != set(source.index) or any(not rows.get(r) for r in ("train", "val", "test"))
     ):
-        raise ValueError("Split must cover source rows exactly once with three nonempty roles")
+        raise refusal(
+            ValueError("Split must cover source rows exactly once with three nonempty roles"),
+            "SPLIT_COVERAGE_INVALID",
+            variant="bound",
+            details={"check": "coverage", "expected_rows": len(source), "actual_rows": len(assigned)},
+        )
     if set_type != "full" and set(row_indices if row_indices is not None else source.index) != set(
         rows.get(set_type, [])
     ):
-        raise ValueError("Split role/rows mismatch")
+        raise refusal(
+            ValueError("Split role/rows mismatch"),
+            "SPLIT_COVERAGE_INVALID",
+            variant="bound",
+            details={
+                "check": "role_rows",
+                "role": set_type,
+                "expected_rows": len(rows.get(set_type, [])),
+                "actual_rows": len(row_indices if row_indices is not None else source.index),
+            },
+        )
     id_col = roles.get("sample_id_col")
     independent = task in ("classification", "clustering", "representation")
     if temporal and independent:
-        raise ValueError("Independent samples cannot use entity_chronological")
+        raise refusal(
+            ValueError("Independent samples cannot use entity_chronological"),
+            "SPLIT_POLICY_UNSUPPORTED",
+            variant="choice",
+            details={"policy": "entity_chronological", "operation": "independent_samples"},
+        )
     groups = [source.loc[source.index.isin(rows.get(r, []))] for r in ("train", "val", "test")]
     multi = bool(id_col and source[id_col].nunique() > 1)
     if not temporal and (independent or multi):
         if not id_col:
-            raise ValueError("Independent samples require sample identifiers")
+            raise refusal(
+                ValueError("Independent samples require sample identifiers"),
+                "SAMPLE_DEPENDENCE_MISSING",
+                variant="choice",
+                details={"field": "sample_id"},
+            )
         ids = [set(g[id_col]) for g in groups]
         if any(ids[i] & ids[j] for i in range(3) for j in range(i)):
-            raise ValueError("Sample entities overlap between splits")
+            raise refusal(
+                ValueError("Sample entities overlap between splits"),
+                "SPLIT_ISOLATION_INVALID",
+                variant="redesign",
+                details={"check": "entity_overlap"},
+            )
         return
     entities = source.groupby(id_col, sort=True) if id_col else [(0, source)]
     for sid, group in entities:

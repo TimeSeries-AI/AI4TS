@@ -7,6 +7,7 @@ from math import ceil
 import numpy as np
 
 from ai4ts import __version__
+from ai4ts.refusals import refusal
 
 # The rules are included in the confirmed plan, before any statistics are calculated.
 TEST_RULES = {
@@ -233,16 +234,37 @@ def _trend(x, alpha, step_unit, positions=None):
     )
 
 
+def _parameter_details(parameter, value, check, **bounds):
+    details = {"parameter": parameter, "check": check, **bounds}
+    if type(value) in (int, float) and abs(value) <= 2**53 and np.isfinite(value):
+        details["actual"] = value
+    else:
+        details["actual_type"] = type(value).__name__
+    return details
+
+
 def _trend_bins(x, min_bins):
     if np.isinf(x).any():
         raise ValueError("trend needs complete finite and nonconstant observations.")
     if min_bins is not None and (type(min_bins) is not int or min_bins < 5):
-        raise ValueError("Trend min_bins must be an integer of at least 5.")
+        raise refusal(
+            ValueError("Trend min_bins must be an integer of at least 5."),
+            "STATISTICAL_PARAMETER_INVALID",
+            variant="recover",
+            details=_parameter_details(
+                "min_bins", min_bins, "type" if type(min_bins) is not int else "range", minimum=5
+            ),
+        )
     missing = np.isnan(x)
     n_used = len(x) - np.count_nonzero(missing)
     required = min_bins if min_bins is not None else (max(10, ceil(0.75 * len(x))) if missing.any() else 5)
     if n_used < required:
-        raise ValueError(f"trend needs at least {required} observed bins; found {n_used}.")
+        raise refusal(
+            ValueError(f"trend needs at least {required} observed bins; found {n_used}."),
+            "STATISTICAL_SUPPORT_TOO_SHORT",
+            variant="choice",
+            details={"parameter": "min_bins", "minimum": int(required), "available": int(n_used)},
+        )
     return missing
 
 
@@ -477,9 +499,19 @@ def run_test(
 ):
     """Run one planned test family on a regular time grid, in input/response order."""
     if not 0 < alpha < 1:
-        raise ValueError("Alpha must be between zero and one.")
+        raise refusal(
+            ValueError("Alpha must be between zero and one."),
+            "STATISTICAL_PARAMETER_INVALID",
+            variant="recover",
+            details=_parameter_details("alpha", alpha, "range", minimum=0, maximum=1),
+        )
     if method is not None and (family != "trend" or method != "seasonal_trend"):
-        raise ValueError("The supported method selector is seasonal_trend in the trend family.")
+        raise refusal(
+            ValueError("The supported method selector is seasonal_trend in the trend family."),
+            "STATISTICAL_PARAMETER_INVALID",
+            variant="recover",
+            details=_parameter_details("method", method, "range"),
+        )
     minimum = {
         "trend": 5,
         "stationarity": 16,
@@ -509,10 +541,29 @@ def run_test(
         if np.ptp(observed) == 0:
             raise ValueError("trend needs complete finite and nonconstant observations.")
         if n > 5000:
-            raise ValueError("Exact Sen slope supports up to 5000 points. Declare a coarser aggregation.")
+            raise refusal(
+                ValueError("Exact Sen slope supports up to 5000 points. Declare a coarser aggregation."),
+                "RESOURCE_LIMIT_EXCEEDED",
+                variant="scope_limit",
+                details={"limit": "sen_slope_points", "measured": n, "maximum": 5000, "unit": "points"},
+            )
         if method == "seasonal_trend":
-            if type(period) is not int or not 2 <= period <= n // 2:
-                raise ValueError("Declare a seasonal period of at least two steps and provide at least two cycles.")
+            if type(period) is not int or period < 2:
+                raise refusal(
+                    ValueError("Declare a seasonal period of at least two steps and provide at least two cycles."),
+                    "STATISTICAL_PARAMETER_INVALID",
+                    variant="recover",
+                    details=_parameter_details(
+                        "period", period, "type" if type(period) is not int else "range", minimum=2
+                    ),
+                )
+            if period > n // 2:
+                raise refusal(
+                    ValueError("Declare a seasonal period of at least two steps and provide at least two cycles."),
+                    "STATISTICAL_SUPPORT_TOO_SHORT",
+                    variant="choice",
+                    details={"parameter": "period", "minimum": 2 * period, "available": n},
+                )
             record = _seasonal_trend(x, period, step_unit)
         else:
             record = _trend(observed, alpha, step_unit, positions)
@@ -524,12 +575,36 @@ def run_test(
             )
         return [record]
     if family == "seasonality":
-        if type(period) is not int or not 2 <= period <= n // 2:
-            raise ValueError("Declare a seasonal period of at least two steps and provide at least two cycles.")
+        if type(period) is not int or period < 2:
+            raise refusal(
+                ValueError("Declare a seasonal period of at least two steps and provide at least two cycles."),
+                "STATISTICAL_PARAMETER_INVALID",
+                variant="recover",
+                details=_parameter_details("period", period, "type" if type(period) is not int else "range", minimum=2),
+            )
+        if period > n // 2:
+            raise refusal(
+                ValueError("Declare a seasonal period of at least two steps and provide at least two cycles."),
+                "STATISTICAL_SUPPORT_TOO_SHORT",
+                variant="choice",
+                details={"parameter": "period", "minimum": 2 * period, "available": n},
+            )
         return [_seasonality(x, period)]
     if family == "autocorrelation":
-        if type(lag) is not int or not 1 <= lag < n:
-            raise ValueError("Declare a Ljung–Box lag between 1 and n - 1.")
+        if type(lag) is not int or lag < 1:
+            raise refusal(
+                ValueError("Declare a Ljung–Box lag between 1 and n - 1."),
+                "STATISTICAL_PARAMETER_INVALID",
+                variant="recover",
+                details=_parameter_details("lag", lag, "type" if type(lag) is not int else "range", minimum=1),
+            )
+        if lag >= n:
+            raise refusal(
+                ValueError("Declare a Ljung–Box lag between 1 and n - 1."),
+                "STATISTICAL_SUPPORT_TOO_SHORT",
+                variant="choice",
+                details={"parameter": "lag", "maximum": n - 1, "available": n},
+            )
         statistic, p_value = _ljung_box(x, lag)
         return [
             evidence(
@@ -542,8 +617,20 @@ def run_test(
                 checks=[check("lag specified before execution", "recorded", lag=lag)],
             )
         ]
-    if type(max_lag) is not int or max_lag < 1 or max_lag > (n - 5) // (3 if family == "granger" else 1):
-        raise ValueError("The stated maximum lag is too large for the available observations.")
+    if type(max_lag) is not int or max_lag < 1:
+        raise refusal(
+            ValueError("The stated maximum lag is too large for the available observations."),
+            "STATISTICAL_PARAMETER_INVALID",
+            variant="recover",
+            details=_parameter_details("max_lag", max_lag, "type" if type(max_lag) is not int else "range", minimum=1),
+        )
+    if max_lag > (n - 5) // (3 if family == "granger" else 1):
+        raise refusal(
+            ValueError("The stated maximum lag is too large for the available observations."),
+            "STATISTICAL_SUPPORT_TOO_SHORT",
+            variant="choice",
+            details={"parameter": "max_lag", "maximum": (n - 5) // (3 if family == "granger" else 1), "available": n},
+        )
     if family == "ccf":
         return [_ccf(*columns, max_lag, alpha, step_unit)]
     return [_granger(*columns, max_lag, alpha)]

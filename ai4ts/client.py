@@ -22,6 +22,7 @@ from .home_config import (
     parse_web_url,
     set_account_token,
 )
+from .refusals import classified, refusal, stated
 from .utils import (
     check_file_size,
     determine_api_key,
@@ -57,21 +58,26 @@ def _account_request(base_url, route, command, *, body=None, token=None):
         ) as response:
             status = response.status_code
             if status == 401 and token:
-                raise ValueError("The account API rejected the saved token. Run ai4ts-cli login.")
+                raise classified(
+                    ValueError("The account API rejected the saved token. Run ai4ts-cli login."), "ENVIRONMENT"
+                )
             if status == 429:
-                raise ValueError(f"The account API is rate limiting requests. Wait, then run ai4ts-cli {command}.")
+                raise classified(
+                    ValueError(f"The account API is rate limiting requests. Wait, then run ai4ts-cli {command}."),
+                    "ENVIRONMENT",
+                )
             if status != 200 and (status != 400 or route != "/v1/device/token"):
-                raise ValueError(f"The account API returned HTTP {status}. {retry}")
+                raise classified(ValueError(f"The account API returned HTTP {status}. {retry}"), "ENVIRONMENT")
             try:
                 data = response.json()
             except ValueError:
                 data = None
     except requests.Timeout:
-        raise ValueError(f"The account API request timed out. {retry}") from None
+        raise classified(ValueError(f"The account API request timed out. {retry}"), "ENVIRONMENT") from None
     except requests.RequestException:
-        raise ValueError(f"Could not reach the account API. {retry}") from None
+        raise classified(ValueError(f"Could not reach the account API. {retry}"), "ENVIRONMENT") from None
     if not isinstance(data, dict):
-        raise ValueError(f"The account API returned an invalid response. {retry}")  # noqa: TRY004 - preserve the public exception type
+        raise classified(ValueError(f"The account API returned an invalid response. {retry}"), "ENVIRONMENT")
     return status, data
 
 
@@ -101,12 +107,12 @@ def login_account(show_verification):
         or not _account_text(user_code, 32)
         or not _account_text(uri, 2048)
     ):
-        raise ValueError(invalid)
+        raise classified(ValueError(invalid), "ENVIRONMENT")
     try:
         parse_web_url(uri)
         expires_at = monotonic() + lifetime
     except (ValueError, OverflowError):
-        raise ValueError(invalid) from None
+        raise classified(ValueError(invalid), "ENVIRONMENT") from None
 
     show_verification(uri, user_code, grant.get("verification_uri_complete"))
     poll = dict(client, grant_type="urn:ietf:params:oauth:grant-type:device_code", device_code=device_code)
@@ -114,14 +120,16 @@ def login_account(show_verification):
         try:
             sleep(min(interval, remaining))
         except OverflowError:
-            raise ValueError(invalid) from None
+            raise classified(ValueError(invalid), "ENVIRONMENT") from None
         if interval >= remaining or monotonic() >= expires_at:
             break
         status, data = _account_request(base_url, "/v1/device/token", "login", body=poll)
         if status == 200:
             token = data.get("access_token")
             if data.get("token_type") != "Bearer" or not _valid_bearer_token(token):
-                raise ValueError("The account API returned an invalid token. Run ai4ts-cli login again.")
+                raise classified(
+                    ValueError("The account API returned an invalid token. Run ai4ts-cli login again."), "ENVIRONMENT"
+                )
             set_account_token(token, base_url)
             return
         error = data.get("error")
@@ -132,8 +140,8 @@ def login_account(show_verification):
             interval += 5
             continue
         reason = _DEVICE_ERRORS.get(code) if isinstance(code, str) else None
-        raise ValueError(f"{reason or 'Device sign-in failed.'} Run ai4ts-cli login again.")
-    raise ValueError(f"{_DEVICE_ERRORS['expired_token']} Run ai4ts-cli login again.")
+        raise classified(ValueError(f"{reason or 'Device sign-in failed.'} Run ai4ts-cli login again."), "ENVIRONMENT")
+    raise classified(ValueError(f"{_DEVICE_ERRORS['expired_token']} Run ai4ts-cli login again."), "ENVIRONMENT")
 
 
 def get_account_profile():
@@ -141,11 +149,13 @@ def get_account_profile():
     base_url = get_account_base_url()
     token = get_account_token(base_url)
     if not _valid_bearer_token(token):
-        raise ValueError("No valid account token is saved. Run ai4ts-cli login.")
+        raise classified(ValueError("No valid account token is saved. Run ai4ts-cli login."), "ENVIRONMENT")
     _, data = _account_request(base_url, "/v1/me", "whoami", token=token)
     email, mfa_enabled = data.get("email"), data.get("mfa_enabled")
     if not _account_text(email, 254) or type(mfa_enabled) is not bool:
-        raise ValueError("The account API returned an invalid profile. Run ai4ts-cli whoami again.")
+        raise classified(
+            ValueError("The account API returned an invalid profile. Run ai4ts-cli whoami again."), "ENVIRONMENT"
+        )
     return {"email": email, "mfa_enabled": mfa_enabled}
 
 
@@ -221,7 +231,11 @@ class TimeSeriesAI:
 
     def _require_session(self):
         if self.chat_session_id is None:
-            raise ValueError("Chat session is not initialized. Call learn or restore first.")
+            raise stated(
+                ValueError("Chat session is not initialized. Call learn or restore first."),
+                "Obtain approval before ai4ts-cli service learn or restore; use the returned actual --session-id. Never invent an ID.",
+                requires_approval=True,
+            )
 
     def _post_to_endpoint(self, route, data, **options):
         self._require_session()
@@ -234,7 +248,15 @@ class TimeSeriesAI:
 
         # A resumed session may not carry a local copy of the service's upload limit.
         if self.max_file_size_in_mb is not None and not check_file_size(data, self.max_file_size_in_mb):
-            raise ValueError(f"File exceeds the maximum size limit of {self.max_file_size_in_mb} MB")
+            raise refusal(
+                ValueError(f"File exceeds the maximum size limit of {self.max_file_size_in_mb} MB"),
+                "UPLOAD_LIMIT_EXCEEDED",
+                variant="choice",
+                details={
+                    "measured_bytes": os.path.getsize(data),
+                    "maximum_bytes": int(self.max_file_size_in_mb * 1024 * 1024),
+                },
+            )
         with open(data, "rb") as stream:
             return self._post(route, headers=headers, files={"file": (os.path.basename(data), stream, "text/csv")})
 
@@ -258,7 +280,9 @@ class TimeSeriesAI:
         result = self._post("init_chat", headers={"Accept": "application/json"}, json=session_config)
         session_id = result.get("chat_session_id") if isinstance(result, dict) else None
         if not isinstance(session_id, str) or not session_id.strip():
-            raise RuntimeError("Service did not return a session ID")
+            error = RuntimeError("Service did not return a session ID")
+            error.category = "ENVIRONMENT"
+            raise error
         self.chat_session_id = session_id
         self.max_file_size_in_mb = result.get("max_file_size_in_mb")
         return self._post_to_endpoint("learn", data)

@@ -14,6 +14,7 @@ from ai4ts.data_protocols.preparation.ingestion_plans import validate_ingestion_
 from ai4ts.data_protocols.preparation.ingestion_preview import _descriptors, _groups, registry_mapping_sha256
 from ai4ts.data_protocols.preparation.registry import WindowEntry, WindowRegistry
 from ai4ts.data_protocols.preparation.source_data import read_source
+from ai4ts.refusals import refusal
 
 POSITION_KEYS = ["entity", "origin_row", "horizon", "target"]
 POSITION_COLUMNS = [
@@ -132,7 +133,12 @@ def _forecast_registry(raw, plan, role, registry=None):
         != plan["preview"][role]["X_pred_shape"]
         or registry_mapping_sha256(registry) != plan["preview"][role]["mapping_sha256"]
     ):
-        raise ValueError(f"{role}_registry.json does not match the plan's forecast window mapping.")
+        raise refusal(
+            ValueError(f"{role}_registry.json does not match the plan's forecast window mapping."),
+            "EVALUATION_POSITIONS_MISMATCH",
+            variant="bound",
+            details={"check": "forecast_registry"},
+        )
     return registry
 
 
@@ -177,7 +183,13 @@ def build_registry_positions(raw, registry):
         entry.window_id != index or len(entry.target_row_indices) != registry.n_pred_steps
         for index, entry in enumerate(registry.entries)
     ):
-        raise ValueError("The forecast registry contains unknown future rows. Use complete held-out windows.")
+        raise refusal(
+            ValueError("The forecast registry contains unknown future rows. Use complete held-out windows."),
+            "FORECAST_WINDOWS_MISSING",
+            variant="choice",
+            details={"horizon": registry.n_pred_steps},
+            message="The forecast registry lacks complete held-out windows.",
+        )
     truth = np.empty(shape)
     metadata = []
     for entry in registry.entries:
@@ -202,10 +214,21 @@ def build_registry_positions(raw, registry):
 
     mask = np.isfinite(truth)
     if not mask.any():
-        raise ValueError("No scorable forecast targets. Generate a plan with observed held-out truth.")
+        raise refusal(
+            ValueError("No scorable forecast targets. Generate a plan with observed held-out truth."),
+            "FORECAST_WINDOWS_MISSING",
+            variant="choice",
+            details={"horizon": registry.n_pred_steps},
+            message="No forecast targets have observed held-out truth.",
+        )
     frame = pd.DataFrame.from_records(metadata, columns=POSITION_COLUMNS)
     if frame.duplicated(POSITION_KEYS).any():
-        raise ValueError("Duplicate forecast evaluation positions.")
+        raise refusal(
+            ValueError("Duplicate forecast evaluation positions."),
+            "EVALUATION_POSITIONS_MISMATCH",
+            variant="bound",
+            details={"check": "duplicate_positions"},
+        )
     if time_col:
         origin = pd.to_datetime(frame["origin_time"], format="ISO8601", utc=True)
         target = pd.to_datetime(frame["target_time"], format="ISO8601", utc=True)

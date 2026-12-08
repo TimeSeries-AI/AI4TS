@@ -10,6 +10,7 @@ import re
 
 import pandas as pd
 
+from ...refusals import refusal, stated
 from ..temporal import formats
 from .ingestion_preview import _groups
 
@@ -22,7 +23,13 @@ def _sampling(source, roles):
         if column:
             raw = group[column]
             if pd.to_numeric(raw, errors="coerce").notna().all():
-                raise ValueError("Numeric timestamps need explicit upstream date/unit conversion")
+                raise refusal(
+                    ValueError("Numeric timestamps need explicit upstream date/unit conversion"),
+                    "TIMESTAMP_UNREADABLE",
+                    variant="repair_clock",
+                    details={"check": "epoch", "column": str(column)},
+                    message="The source numeric timestamps lack explicit upstream conversion.",
+                )
             times = formats.strict(raw, column)
             differences = times.diff().dropna().dt.total_seconds()
             if len(differences) and differences.nunique() == 1 and differences.iloc[0] > 0:
@@ -37,17 +44,33 @@ def _steps(value, sampling, allow_irregular):
     if isinstance(value, str) and value.isdecimal() and int(value) > 0:
         return int(value)
     if not isinstance(value, str):
-        raise ValueError("History/window and horizon require positive steps or an exact duration")  # noqa: TRY004 - preserve the public exception type
+        raise stated(
+            ValueError("History/window and horizon require positive steps or an exact duration"),
+            "Use a positive integer or exact duration for --window_size and --n_pred_steps.",
+            requires_approval=False,
+        )
     match = re.fullmatch(r"([0-9]+(?:\.[0-9]+)?)(s|min|h|d)", value)
     if not match:
-        raise ValueError("Use positive steps or a duration such as 30min, 24h, 2d")
+        raise stated(
+            ValueError("Use positive steps or a duration such as 30min, 24h, 2d"),
+            "Correct --window_size or --n_pred_steps using one of those forms.",
+            requires_approval=False,
+        )
     frequencies = {item["regular_step_seconds"] for item in sampling}
     if allow_irregular or None in frequencies or len(frequencies) != 1:
-        raise ValueError(
-            "Duration requires one confirmed regular frequency; use explicit observation steps or preprocess"
+        raise stated(
+            ValueError(
+                "Duration requires one confirmed regular frequency; use explicit observation steps or preprocess"
+            ),
+            "Rerun the draft with integer --window_size and --n_pred_steps for observation counts, or inspect the physical cadence with data time-basis before declaring physical durations.",
+            requires_approval=False,
         )
     seconds = float(match[1]) * {"s": 1, "min": 60, "h": 3600, "d": 86400}[match[2]]
     count = seconds / frequencies.pop()
     if count <= 0 or not math.isfinite(count) or not count.is_integer():
-        raise ValueError("Duration must be an exact positive multiple of the sampling interval")
+        raise stated(
+            ValueError("Duration must be an exact positive multiple of the sampling interval"),
+            "Rerun the draft with --window_size or --n_pred_steps representable as an exact number of observed steps.",
+            requires_approval=False,
+        )
     return int(count)

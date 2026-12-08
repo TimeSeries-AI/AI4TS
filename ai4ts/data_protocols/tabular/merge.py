@@ -10,6 +10,11 @@ import json
 
 import numpy as np
 
+from ai4ts.refusals import refusal
+
+from ...refusals import stated
+from ..contracts import entries
+from ..contracts.entries import PlanNotReady, blocked, entry, forward_failure
 from ..contracts.fingerprints import content_sha256
 from ..contracts.limits import (
     MAX_MERGE_SOURCES,
@@ -73,41 +78,98 @@ def _create(
     )
     try:
         if not isinstance(sources, list) or len(sources) < 2:
-            raise ValueError("Declare at least two wide sources")
-        enforce_limit(len(sources), MAX_MERGE_SOURCES, "Merge input", "sources", "Use fewer sources per merge")
+            raise stated(
+                ValueError("Declare at least two wide sources"),
+                "Obtain approval to correct --sources to contain 2–4 actual wide source entries.",
+                requires_approval=True,
+            )
+        enforce_limit(
+            len(sources),
+            MAX_MERGE_SOURCES,
+            "Merge input",
+            "sources",
+            "Use fewer sources per merge",
+            budget="merge_sources",
+        )
         enforce_limit(
             len(json.dumps(request, allow_nan=False).encode()),
             LIMITS["declaration_bytes"],
             "Merge source declarations",
             "bytes",
             "Remove unnecessary fields or use fewer source declarations",
+            budget="declaration_bytes",
         )
         if preserve_split is not False:
-            raise ValueError("Preserving input evaluation splits is unsupported; merge is unsplit")
+            raise refusal(
+                ValueError("Preserving input evaluation splits is unsupported; merge is unsplit"),
+                "SPLIT_POLICY_UNSUPPORTED",
+                variant="choice",
+                details={"operation": "merge"},
+            )
         if join is None:
-            raise Clarification("Choose left or outer join")
+            raise Clarification(
+                "Choose left or outer join",
+                reason="JOIN_UNDECLARED",
+                why="The join decides whether timestamps missing from the primary source are kept.",
+                target="--join",
+                details={
+                    "sources": [
+                        item["source_id"]
+                        for item in sources
+                        if isinstance(item, dict) and isinstance(item.get("source_id"), str)
+                    ]
+                },
+                choices=[entries.option(join, set={"join": join}) for join in ("left", "outer")],
+            )
         if join not in ("left", "outer") or type(single_series) is not bool:
             raise ValueError("Unsupported join or single-series declaration")
         if any(not isinstance(s, dict) for s in sources):
-            raise ValueError("Each source must be an object")
+            raise stated(
+                ValueError("Each source must be an object"),
+                "Obtain approval to correct --sources to an array of source objects under the sources key.",
+                requires_approval=True,
+            )
         for source in request["sources"]:
             source["path"] = str(safe_path(source["path"]))
         sources = request["sources"]
         ids = [s.get("source_id") for s in sources]
         if len(set(ids)) != len(ids):
-            raise ValueError("source_id values must be unique")
+            raise stated(
+                ValueError("source_id values must be unique"),
+                "Obtain approval to correct repeated source_id declarations in --sources to distinct actual source identities.",
+                requires_approval=True,
+            )
         primary = primary if primary is not None else ids[0]
         if primary not in ids:
-            raise ValueError("Primary source must be declared")
+            raise stated(
+                ValueError("Primary source must be declared"),
+                "Obtain approval to correct --primary to the intended source_id in --sources.",
+                requires_approval=True,
+            )
         items = _inputs(sources, snapshots)
         main = next(s for s in items if s["source_id"] == primary)
         identified = [bool(s["roles"]["sample_id_col"]) for s in items]
         if any(identified) != all(identified):
             raise ValueError("Mixed entity/no-entity inputs cannot be broadcast")
         if all(identified) and (not isinstance(entity_meaning, str) or not entity_meaning.strip()):
-            raise Clarification("Confirm the common entity identifier meaning")
+            raise Clarification(
+                "Confirm the common entity identifier meaning",
+                reason="ENTITY_MEANING_UNDECLARED",
+                why="Sources are joined on the entity only when its values mean the same thing in each.",
+                target="--entity-meaning",
+                answer={"supply": "entity_meaning", "value_type": "string"},
+            )
         if not any(identified) and single_series is not True:
-            raise Clarification("Confirm that all inputs describe one series")
+            raise Clarification(
+                "Confirm that all inputs describe one series",
+                reason="SINGLE_SERIES_NOT_CONFIRMED",
+                why="Inputs without entities are merged onto one timeline only when they describe one series.",
+                target="--single-series",
+                choices=[
+                    entries.option("one_series", label="All inputs describe one series", set={"single_series": True}),
+                    entries.option("separate", label="The inputs describe different series"),
+                ],
+            )
         feature_sources, units = {}, {}
         retained = []
         source_bindings = []
@@ -122,7 +184,13 @@ def _create(
                 metadata.add(label)
             keep, drop = declared.get("retain_columns"), declared.get("drop_columns")
             if keep is None or drop is None:
-                raise Clarification(f"Declare retained/excluded metadata for {sid}, including empty lists")
+                raise Clarification(
+                    f"Declare retained/excluded metadata for {sid}, including empty lists",
+                    reason="METADATA_RETENTION_UNDECLARED",
+                    why="Retained metadata becomes part of the merged result.",
+                    target="--sources",
+                    details={"source": sid},
+                )
             if (
                 not isinstance(keep, list)
                 or not isinstance(drop, list)
@@ -130,12 +198,22 @@ def _create(
                 or set(keep + drop) != metadata
                 or (sid != primary and keep)
             ):
-                raise ValueError(f"Explicit metadata projection conflict in {sid}")
+                raise stated(
+                    ValueError(f"Explicit metadata projection conflict in {sid}"),
+                    "Obtain approval to correct retain_columns/drop_columns in --sources, assigning each metadata column one disposition.",
+                    requires_approval=True,
+                )
             if sid == primary:
                 retained = keep
             for feature in roles["feature_cols"]:
                 if feature in feature_sources:
-                    raise ValueError("Output feature names conflict; explicitly project variables")
+                    raise refusal(
+                        ValueError("Output feature names conflict; explicitly project variables"),
+                        "COLUMN_ROLES_INVALID",
+                        variant="rerun",
+                        details={"check": "output_feature", "column": str(feature)},
+                        message="Projected source features have conflicting output names.",
+                    )
                 feature_sources[feature] = sid
                 units[feature] = item["semantics"]["units"][feature] if item["semantics"] else "unknown"
             binding = {
@@ -153,15 +231,35 @@ def _create(
         structure = [main["roles"][k] for k in ("sample_id_col", "timestamp_col") if main["roles"][k]]
         columns = [*structure, *feature_sources, *retained]
         if len(set(columns)) != len(columns):
-            raise ValueError("Output feature/role/retained metadata names conflict")
+            raise refusal(
+                ValueError("Output feature/role/retained metadata names conflict"),
+                "OUTPUT_ROLE_OCCUPIED",
+                variant="naming",
+                details={"column": next(str(c) for c in columns if columns.count(c) > 1)},
+                message="An output column name conflicts with a retained role or feature.",
+            )
         keys = set(main["index"])
         if join == "outer":
             for item in items:
                 keys.update(item["index"])
         count, width = len(keys), len(feature_sources)
-        enforce_limit(count, LIMITS["output_rows"], "Merge output", "rows", REDUCE_TRANSFORM)
-        enforce_limit(count * width, LIMITS["feature_cells"], "Merge feature output", "cells", REDUCE_TRANSFORM)
-        enforce_limit(count * len(columns), LIMITS["output_cells"], "Merge output", "cells", REDUCE_TRANSFORM)
+        enforce_limit(count, LIMITS["output_rows"], "Merge output", "rows", REDUCE_TRANSFORM, budget="output_rows")
+        enforce_limit(
+            count * width,
+            LIMITS["feature_cells"],
+            "Merge feature output",
+            "cells",
+            REDUCE_TRANSFORM,
+            budget="feature_cells",
+        )
+        enforce_limit(
+            count * len(columns),
+            LIMITS["output_cells"],
+            "Merge output",
+            "cells",
+            REDUCE_TRANSFORM,
+            budget="output_cells",
+        )
         entities = list(
             dict.fromkeys(e for item in [main, *(s for s in items if s is not main)] for e, _ in item["index"])
         )
@@ -186,13 +284,21 @@ def _create(
             "Merge cell contributions",
             "references",
             REDUCE_TRANSFORM,
+            budget="contribution_references",
         )
         byte_bound = 2 * sum(len(c.encode()) + 3 for c in columns)
         for entity, point in ordered:
             row = main["index"].get((entity, point))
             meta_bytes = sum(len(str(main["frame"].at[row, c]).encode()) for c in retained) if row is not None else 0
             byte_bound += 2 * (len(entity.encode()) + meta_bytes) + 48 + width * 26 + 3 * len(columns)
-        enforce_limit(byte_bound, LIMITS["output_bytes"], "Estimated merge output", "bytes", REDUCE_TRANSFORM)
+        enforce_limit(
+            byte_bound,
+            LIMITS["output_bytes"],
+            "Estimated merge output",
+            "bytes",
+            REDUCE_TRANSFORM,
+            budget="output_bytes",
+        )
         rows = [
             {"entity": e, "time_ns": t, "source_rows": {s["source_id"]: s["index"].get((e, t)) for s in items}}
             for e, t in ordered
@@ -251,21 +357,30 @@ def _create(
         )
         for item in items:
             if file_sha256(item["path"]) != item["facts"]["sha256"]:
-                raise ValueError("Source changed while planning")
+                raise refusal(
+                    ValueError("Source changed while planning"),
+                    "SOURCE_CHANGED",
+                    variant="during_read",
+                    message="The source changed before the local read completed.",
+                    details={"check": "during_read", "stage": "merge"},
+                )
     except Clarification as error:
-        result.update(status="needs_clarification", unresolved=[str(error)])
+        result.update(status="needs_clarification", unresolved=[str(error)], **entries.asked(error))
     except (ValueError, TypeError, KeyError, OSError, OverflowError) as error:
-        result.update(status="blocked", errors=[str(error)])
+        blocked(result, error)
     result["sha256"] = content_sha256(result)
     plan_bytes = len((json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode())
     try:
-        enforce_limit(plan_bytes, LIMITS["declaration_bytes"], "Merge plan", "bytes", REDUCE_TRANSFORM)
+        enforce_limit(
+            plan_bytes, LIMITS["declaration_bytes"], "Merge plan", "bytes", REDUCE_TRANSFORM, budget="declaration_bytes"
+        )
     except ValueError as error:
         result = dict(
             schema=PLAN_SCHEMA,
             status="blocked",
             unresolved=[],
             errors=[str(error)],
+            **entry(error),
             limits=dict(LIMITS),
             **identity,
         )
@@ -316,11 +431,25 @@ def validate_merge_plan(plan, *, snapshots=None, verify=False):
         The validated unchanged plan.
     """
     remedy = "Run ai4ts-cli data merge plan with the verified sources and confirmed settings."
-    if plan.get("schema") != PLAN_SCHEMA or plan.get("status") != "ready":
-        raise ValueError(f"Merge plan/source/parent/implementation changed. {remedy}")
+    if plan.get("schema") != PLAN_SCHEMA:
+        raise refusal(
+            ValueError(f"Merge plan/source/parent/implementation changed. {remedy}"),
+            "PLAN_CHANGED",
+            variant="bound_or_unknown",
+            message="The merge plan differs from its recorded content or replay.",
+            details={"plan_kind": "merge", "path": "plan.json", "check": "replay"},
+        )
+    if plan.get("status") != "ready":
+        raise PlanNotReady(plan, "merge")
     identity = preparation_plan_identity(plan, MERGE_SEMANTICS, MERGE_RESULT_VERSIONS, remedy, verify)
     if _create(**plan["request"], snapshots=snapshots, _identity=identity) != plan:
-        raise ValueError(f"Merge plan/source/parent/implementation changed. {remedy}")
+        raise refusal(
+            ValueError(f"Merge plan/source/parent/implementation changed. {remedy}"),
+            "PLAN_CHANGED",
+            variant="bound_or_unknown",
+            message="The merge plan differs from its recorded content or replay.",
+            details={"plan_kind": "merge", "path": "plan.json", "check": "replay"},
+        )
     return plan
 
 
@@ -349,14 +478,34 @@ def merge_context(result, csv_path, roles=None):
     if supplied and (
         set(supplied) != {"path", "result_sha256", "derived_sha256"} or supplied["result_sha256"] != digest
     ):
-        raise ValueError("Merge reference changed")
+        raise refusal(
+            ValueError("Merge reference changed"),
+            "RESULT_BINDING_MISMATCH",
+            variant="bound",
+            message="The merge evidence differs from its bound reference.",
+            details={"field": "merge", "check": "reference"},
+        )
     verified = _verify(root) if temporal_artifacts._IN_WORKER else inspect_merge_result(root)
     if verified["status"] != "success" or file_sha256(csv_path) != verified["derived_sha256"]:
-        raise ValueError("Merge result verification/source binding failed: " + verified.get("error", "unknown"))
+        raise forward_failure(
+            ValueError("Merge result verification/source binding failed: " + verified.get("error", "unknown")), verified
+        )
     if supplied and supplied["derived_sha256"] != verified["derived_sha256"]:
-        raise ValueError("Merge derived identity changed")
+        raise refusal(
+            ValueError("Merge derived identity changed"),
+            "RESULT_BINDING_MISMATCH",
+            variant="bound",
+            message="The merge evidence differs from its bound derived identity.",
+            details={"field": "merge", "check": "derived_identity"},
+        )
     if file_sha256(root / "result.json") != digest:
-        raise ValueError("Merge result changed while reading")
+        raise refusal(
+            ValueError("Merge result changed while reading"),
+            "RESULT_BINDING_MISMATCH",
+            variant="bound",
+            message="The merge evidence differs from its bound read.",
+            details={"field": "merge", "check": "read"},
+        )
     bound = verified["roles"]
     if roles is not None:
         requested = dict(copy.deepcopy(bound), **roles)
@@ -367,7 +516,13 @@ def merge_context(result, csv_path, roles=None):
             or not set(requested["feature_cols"]).issubset(bound["feature_cols"])
             or any(requested[k] != bound[k] for k in bound if k != "feature_cols")
         ):
-            raise ValueError("Merge derived roles conflict")
+            raise refusal(
+                ValueError("Merge derived roles conflict"),
+                "PLAN_OVERRIDE_MISMATCH",
+                variant="inherit",
+                message="The current roles differs from the verified declaration.",
+                details={"check": "roles", "field": "roles"},
+            )
         bound = requested
     semantics = verified["feature_semantics"]
     if bound["feature_cols"] != semantics["feature_columns"]:

@@ -15,6 +15,8 @@ from sklearn.model_selection import (
 )
 
 from ai4ts.data_protocols.preparation.registry import file_sha256
+from ai4ts.data_protocols.preparation.source_splits import fraction_problem
+from ai4ts.refusals import refusal
 
 from . import CLASSIFICATION_PROTOCOL_VERSION, CLUSTERING_PROTOCOL_VERSION
 from .receipts import read_json
@@ -40,7 +42,10 @@ def _source(source):
     source = Path(source)
     metadata = read_json(source)
     if not isinstance(metadata, dict) or not isinstance(metadata.get("values"), str):
-        raise TypeError("An input JSON manifest must specify a values NPY file.")
+        error = TypeError("An input JSON manifest must specify a values NPY file.")
+        error.category = "INPUT"
+        error.origin = "ai4ts-cli"
+        raise error
     values = (source.parent / metadata["values"]).resolve()
     return metadata, values
 
@@ -116,7 +121,12 @@ def _entity_roles(groups, provided, validation_fraction, test_fraction, seed, la
         roles = np.asarray(provided)
         pool, test = np.flatnonzero(roles == "train"), np.flatnonzero(roles == "test")
         if set(groups[pool]) & set(groups[test]):
-            raise ValueError("The supplied train/test split has entities in both roles.")
+            raise refusal(
+                ValueError("The supplied train/test split has entities in both roles."),
+                "SPLIT_ISOLATION_INVALID",
+                variant="redesign",
+                details={"check": "entity_overlap"},
+            )
     train, val, stratification = _divide(pool, groups, validation_fraction, seed, labels)
     return {
         "train": sorted(train.tolist()),
@@ -138,8 +148,13 @@ def create_plan(
     """Plan evaluation roles with an embargo of at least one window length on shared timelines."""
     if task not in VERSIONS:
         raise ValueError(f"Unknown sample evaluation task: {task!r}.")
-    if not 0 < validation_fraction < 1 or not 0 < test_fraction < 1:
-        raise ValueError("Split fractions must be between zero and one.")
+    if field := fraction_problem(validation_fraction, test_fraction):
+        raise refusal(
+            ValueError("Split fractions must be between zero and one."),
+            "SPLIT_DECLARATION_INVALID",
+            variant="correct",
+            details={"check": "range", "field": field, "minimum": 0, "maximum": 1},
+        )
     source = Path(source)
     metadata, path = _source(source)
     shape = _array(path).shape
@@ -148,17 +163,32 @@ def create_plan(
     provenance = read_provenance(metadata, count)
     gap = 0 if embargo is _LEGACY_EMBARGO else shape[1] if embargo is None else embargo
     if embargo is not _LEGACY_EMBARGO and (type(gap) is not int or gap < shape[1]):
-        raise SampleInputError(
-            f"The embargo must be at least one window length ({shape[1]} positions) "
-            "to separate serially correlated observations across roles.",
-            f"Set embargo to an integer of at least {shape[1]}, or omit it to use the window length.",
+        raise refusal(
+            SampleInputError(
+                f"The embargo must be at least one window length ({shape[1]} positions) "
+                "to separate serially correlated observations across roles.",
+                f"Set embargo to an integer of at least {shape[1]}, or omit it to use the window length.",
+            ),
+            "SPLIT_ISOLATION_INVALID",
+            variant="redesign",
+            details={"check": "embargo", "window": shape[1], "minimum": shape[1]},
         )
     labels = _labels(metadata, count)
     if task == "classification" and labels is None:
         raise ValueError("Classification requires one label per sample.")
     provided = _column(metadata, "split", count)
     if provided is not None and set(provided) != {"train", "test"}:
-        raise ValueError("The supplied split must contain train and test roles.")
+        raise refusal(
+            ValueError("The supplied split must contain train and test roles."),
+            "SPLIT_ROLES_MISSING",
+            variant="declare",
+            details={
+                "roles": [r for r in sorted(map(str, set(provided)))[:20] if len(r) <= 128],
+                "roles_total": len(set(provided)),
+                "required_roles": ["train", "test"],
+                "required_roles_total": 2,
+            },
+        )
     split_basis = "provided train/test" if provided is not None else "entity"
     purged = []
     if provenance is not None and "entities" not in metadata:
@@ -214,7 +244,20 @@ def validate_source(source, plan):
     """Authenticate both source files and reproduce the planned split."""
     task = plan["protocol"]
     if plan["version"] != VERSIONS.get(task) or file_sha256(source) != plan["source_sha256"]:
-        raise ValueError("Sample source or protocol version does not match the plan.")
+        raise refusal(
+            ValueError("Sample source or protocol version does not match the plan."),
+            "RESULT_BINDING_MISMATCH",
+            variant="bound",
+            message="The sample_plan evidence differs from its bound source.",
+            details={"field": "sample_plan", "check": "source"},
+        )
+    if field := fraction_problem(plan["validation_fraction"], plan["test_fraction"] or 0.2):
+        raise refusal(
+            ValueError("Split fractions must be between zero and one."),
+            "SPLIT_COVERAGE_INVALID",
+            variant="bound",
+            details={"check": field},
+        )
     actual = create_plan(
         source,
         task,
@@ -225,11 +268,23 @@ def validate_source(source, plan):
         embargo=plan.get("embargo", _LEGACY_EMBARGO),
     )
     if actual["values_sha256"] != plan["values_sha256"]:
-        raise ValueError("Sample values SHA-256 mismatch. Restore the bound NPY file.")
+        raise refusal(
+            ValueError("Sample values SHA-256 mismatch. Restore the bound NPY file."),
+            "SOURCE_CHANGED",
+            variant="bound",
+            message="The source differs from its recorded fingerprint.",
+            details={"check": "digest", "stage": "samples"},
+        )
     if actual != plan:
-        raise ValueError(
-            "Sample split does not match the bound source and settings. "
-            "Restore the matching manifest and plan to verify role boundaries and existing receipts."
+        raise refusal(
+            ValueError(
+                "Sample split does not match the bound source and settings. "
+                "Restore the matching manifest and plan to verify role boundaries and existing receipts."
+            ),
+            "RESULT_BINDING_MISMATCH",
+            variant="bound",
+            message="The sample_plan evidence differs from its bound split.",
+            details={"field": "sample_plan", "check": "split"},
         )
 
 
@@ -246,7 +301,16 @@ def role_keys(source, plan, role):
         if plan["protocol"] == "classification":
             codes = {label: i for i, label in enumerate(plan["classes"])}
             if any(label not in codes for label in role_labels):
-                raise ValueError(f"The {role} split has classes absent from train.")
+                raise refusal(
+                    ValueError(f"The {role} split has classes absent from train."),
+                    "TRAINING_CLASS_MISSING",
+                    variant="choice",
+                    details={
+                        "role": role,
+                        "classes": [r for r in sorted(map(str, set(role_labels) - codes.keys()))[:20] if len(r) <= 128],
+                        "classes_total": len(set(role_labels) - codes.keys()),
+                    },
+                )
             truth = np.asarray([codes[label] for label in role_labels], dtype=int)
         else:
             truth = np.asarray(role_labels)

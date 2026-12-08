@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 
 import json
+import math
 import os
 import shlex
 from contextlib import contextmanager
@@ -11,10 +12,56 @@ from hashlib import sha256
 from pathlib import Path
 
 from ai4ts.data_protocols.preparation.registry import file_sha256
+from ai4ts.refusals import refusal
 
 
 def read_json(path):
     return json.loads(path.read_bytes())
+
+
+def _read_record(path):
+    """Read an existing run record, preserving the original read/decode failure."""
+    try:
+        return read_json(path)
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise refusal(
+            error,
+            "ANALYSIS_RECORD_INVALID",
+            variant="restore",
+            details={"path": path.name, "field": "json", "check": "decode"},
+        )
+    except FileNotFoundError as error:
+        raise refusal(
+            error,
+            "ANALYSIS_ARTIFACT_MISSING",
+            variant="restore",
+            details={"path": path.name, "artifact": "run record", "check": "file_missing"},
+        )
+    except OSError as error:
+        raise refusal(
+            error,
+            "FILE_INACCESSIBLE",
+            variant="restore_access",
+            details={"path": path.name, "error": type(error).__name__},
+        )
+
+
+def read_recorded_task_state(path, task):
+    """Read a task state the tools recorded in a run; invalid content is recorded state, not a supplied declaration."""
+    from ai4ts.data_protocols.preparation.task_state import validate_task_state
+
+    state = _read_record(path)
+    try:
+        return validate_task_state(state, task)
+    except ValueError as error:
+        if getattr(error, "reason", None) != "DECLARATION_INVALID":
+            raise
+        raise refusal(
+            error,
+            "ANALYSIS_RECORD_INVALID",
+            variant="restore",
+            details={"path": path.name, "field": "task_state", "check": error.details.get("check", "structure")},
+        )
 
 
 def write_bytes(path, contents):
@@ -62,30 +109,143 @@ def check_artifacts(output, manifest, *, ignore=()):
     actual = artifact_hashes(output, ("manifest.json", *ignore))
     for name in sorted(expected.keys() | actual.keys()):
         if expected.get(name) != actual.get(name):
-            raise ValueError(f"Artifact hash mismatch for {name}. Restore the run artifacts or use a new run.")
+            raise refusal(
+                ValueError(f"Artifact hash mismatch for {name}. Restore the run artifacts or use a new run."),
+                "ARTIFACT_DIGEST_MISMATCH",
+                variant="recover",
+                message="A run artifact differs from its recorded digest.",
+                details={"check": "run_artifact", "path": name},
+            )
+
+
+def _receipt_version_error(manifest, error):
+    version = manifest.get("version")
+    if type(version) is int and version == 1:
+        return refusal(
+            error, "RUN_RECEIPT_LEGACY", variant="choice", details={"version": version, "required_version": 2}
+        )
+    return refusal(
+        error,
+        "ANALYSIS_RECORD_INVALID",
+        variant="restore",
+        details={"path": "manifest.json", "field": "version", "check": "unsupported_version"},
+    )
+
+
+def selection_resume_allowed(output, manifest):
+    """Read-only proof of an unused holdout and remaining recorded selection budget."""
+    # Only grant the resume recovery if existing records establish an unused
+    # holdout and remaining recorded budget. Unknown evidence is blocked.
+    resumable = False
+    try:
+        unused = (
+            manifest.get("selection_status") == "incomplete"
+            and manifest.get("test_access") == []
+            and manifest.get("active_test") is None
+            and not manifest.get("failed_test_attempts")
+            and not (output / ".test-attempts").exists()
+            and not any((output / name).exists() for names in _TEST_ARTIFACTS.values() for name in names)
+        )
+        if unused:
+            state_path = output / "run.json"
+            progress_path = output / "progress.jsonl"
+            if state_path.stat().st_size <= 1048576 and progress_path.stat().st_size <= 1048576:
+                state = read_json(state_path)
+                budget = state["identity"]["budget_seconds"]
+                spent = json.loads(progress_path.read_text().splitlines()[-1])["budget_seconds_used"]
+                commands = state["commands"]
+                resumable = (
+                    type(budget) in (int, float)
+                    and type(spent) in (int, float)
+                    and math.isfinite(budget)
+                    and math.isfinite(spent)
+                    and 0 <= spent < budget
+                    and isinstance(commands, list)
+                    and bool(commands)
+                    and isinstance(commands[0], list)
+                    and bool(commands[0])
+                )
+    except (OSError, ValueError, TypeError, KeyError, IndexError, OverflowError):
+        pass
+    return resumable
+
+
+def _selection_incomplete_error(output, manifest, error):
+    return refusal(
+        error,
+        "SELECTION_NOT_DONE",
+        variant="resume" if selection_resume_allowed(output, manifest) else "blocked",
+        details={"stage": "selection", "path": "manifest.json"},
+    )
+
+
+def attempt_option_problem(mode, reason):
+    """Independent test-mode declaration check shared with CLI boundaries."""
+    reason = reason.strip() if reason else None
+    return mode not in ("first", "retry", "exploratory") or bool(mode != "exploratory" and reason)
 
 
 def read_run(output):
     """Load a Phase B run and authenticate its source and plan before using them."""
     recover_pending(output)
     try:
-        manifest = read_json(output / "manifest.json")
+        manifest = _read_record(output / "manifest.json")
     except FileNotFoundError as error:
         inspect = shlex.join(["pypots-cli", "backtest", "status", "--run", str(output)])
-        raise ValueError(
-            f"Missing manifest.json. Run {inspect}; resume selection with --resume if interrupted."
+        raise refusal(
+            ValueError(f"Missing manifest.json. Run {inspect}; resume selection with --resume if interrupted."),
+            "RUN_MANIFEST_MISSING",
+            variant="restore",
+            details={"path": "manifest.json"},
         ) from error
     if manifest.get("version") != 2:
-        raise ValueError("This run predates test access tracking. Run backtest select in a new directory.")
+        raise _receipt_version_error(
+            manifest, ValueError("This run predates test access tracking. Run backtest select in a new directory.")
+        )
     if manifest.get("selection_status") != "completed":
-        raise ValueError("Selection is incomplete. Repeat the original backtest select command with --resume.")
-    state = read_json(output / "run.json")
+        raise _selection_incomplete_error(
+            output,
+            manifest,
+            ValueError("Selection is incomplete. Repeat the original backtest select command with --resume."),
+        )
+    state = _read_record(output / "run.json")
     source = Path(state["source"])
-    if file_sha256(source) != manifest["source_sha256"]:
-        raise ValueError("Source SHA-256 mismatch. Restore the original source CSV.")
-    if file_sha256(output / "plan.json") != manifest["plan_sha256"]:
-        raise ValueError("Plan SHA-256 mismatch. Restore the bound plan.json.")
-    return _test_view(output, manifest)[0], source, read_json(output / "plan.json")
+    try:
+        source_digest = file_sha256(source)
+    except FileNotFoundError as error:
+        raise refusal(
+            error,
+            "SOURCE_CHANGED",
+            variant="bound",
+            details={"check": "missing", "stage": "run"},
+            message="The source recorded in the run no longer exists.",
+        )
+    if source_digest != manifest["source_sha256"]:
+        raise refusal(
+            ValueError("Source SHA-256 mismatch. Restore the original source CSV."),
+            "SOURCE_CHANGED",
+            variant="bound",
+            message="The source differs from its recorded fingerprint.",
+            details={"check": "digest", "stage": "run"},
+        )
+    try:
+        plan_digest = file_sha256(output / "plan.json")
+    except FileNotFoundError as error:
+        raise refusal(
+            error,
+            "ANALYSIS_ARTIFACT_MISSING",
+            variant="restore",
+            details={"path": "plan.json", "artifact": "run plan", "check": "file_missing"},
+        )
+    if plan_digest != manifest["plan_sha256"]:
+        raise refusal(
+            ValueError("Plan SHA-256 mismatch. Restore the bound plan.json."),
+            "PLAN_CHANGED",
+            variant="bound_or_unknown",
+            message="The run plan differs from its recorded content or replay.",
+            details={"plan_kind": "run", "path": "plan.json", "check": "digest"},
+        )
+    return _test_view(output, manifest)[0], source, _read_record(output / "plan.json")
 
 
 def write_manifest(
@@ -118,32 +278,76 @@ def write_manifest(
 
 
 def _receipt(run, name, digest):
-    raw = (run / name).read_bytes()
+    try:
+        raw = (run / name).read_bytes()
+    except FileNotFoundError as error:
+        raise refusal(
+            error,
+            "ANALYSIS_ARTIFACT_MISSING",
+            variant="restore",
+            details={"path": name, "artifact": "run receipt", "check": "file_missing"},
+        )
+    except OSError as error:
+        raise refusal(
+            error,
+            "FILE_INACCESSIBLE",
+            variant="restore_access",
+            details={"path": str(name), "error": type(error).__name__},
+        )
     if sha256(raw).hexdigest() != digest:
-        raise ValueError(f"Artifact hash mismatch for {name}. Restore the original {name} listed in manifest.json.")
-    return json.loads(raw)
+        raise refusal(
+            ValueError(f"Artifact hash mismatch for {name}. Restore the original {name} listed in manifest.json."),
+            "ARTIFACT_DIGEST_MISMATCH",
+            variant="recover",
+            message="A run artifact differs from its recorded digest.",
+            details={"check": "run_artifact", "path": name},
+        )
+    try:
+        return json.loads(raw)
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise refusal(
+            error,
+            "ANALYSIS_RECORD_INVALID",
+            variant="restore",
+            details={"path": name, "field": "json", "check": "decode"},
+        )
 
 
 def read_receipts(run, *, selection=False, test=False):
     recover_pending(run)
     try:
-        manifest = read_json(run / "manifest.json")
+        manifest = _read_record(run / "manifest.json")
     except FileNotFoundError as error:
         inspect = shlex.join(["pypots-cli", "backtest", "status", "--run", str(run)])
-        raise ValueError(
-            f"Missing manifest.json. Run {inspect}; resume selection with --resume if interrupted."
+        raise refusal(
+            ValueError(f"Missing manifest.json. Run {inspect}; resume selection with --resume if interrupted."),
+            "RUN_MANIFEST_MISSING",
+            variant="restore",
+            details={"path": "manifest.json"},
         ) from error
     if manifest.get("version") != 2:
-        raise ValueError("A version 2 selection receipt is required. Run backtest select with a new --output_dir.")
+        raise _receipt_version_error(
+            manifest,
+            ValueError("A version 2 selection receipt is required. Run backtest select with a new --output_dir."),
+        )
     if manifest.get("selection_status") != "completed":
-        raise ValueError("Selection is incomplete. Repeat the original backtest select command with --resume.")
+        raise _selection_incomplete_error(
+            run,
+            manifest,
+            ValueError("Selection is incomplete. Repeat the original backtest select command with --resume."),
+        )
     hashes = manifest["artifacts"]
     selected = _receipt(run, "selection.json", hashes["selection.json"]) if selection else None
     tested = None
     if test:
         _, state = _test_view(run, manifest)
         if state["used"] and state["confirmatory"] is None:
-            raise ValueError(NO_CONFIRMATORY)
+            raise refusal(
+                ValueError(NO_CONFIRMATORY),
+                "CONFIRMATORY_RESULT_MISSING",
+                variant="recover",
+                details={"path": "manifest.json", "artifact": "test.json"},
+            )
         if attempt := state["confirmatory"]:
             _receipt(run, "selection.json", hashes["selection.json"])
             tested = _receipt(run / attempt.get("directory", "."), "test.json", attempt["artifacts"]["test.json"])
@@ -234,6 +438,17 @@ def _test_view(output, manifest):
     }
 
 
+def inspect_test_state(output, manifest):
+    """Return the effective manifest and test state without recovering or writing any files.
+
+    Callers must authenticate their recorded artifact inventory. A pending
+    selection commit is not safe to use as recovery evidence.
+    """
+    if (output / _SELECTION_JOURNAL).exists():
+        return None, None
+    return _test_view(output, manifest)
+
+
 def test_state(output):
     """Read the test ledger, including the effective outcome of any interrupted attempt."""
     recover_pending(output)
@@ -247,7 +462,13 @@ def confirmatory_evidence(output, manifest):
     protocol = _protocol(manifest)
     hashes = _test_hashes(directory, _TEST_ARTIFACTS[protocol])
     if hashes != attempt["artifacts"]:
-        raise ValueError("Test artifact hash mismatch. Restore the confirmatory artifacts.")
+        raise refusal(
+            ValueError("Test artifact hash mismatch. Restore the confirmatory artifacts."),
+            "ARTIFACT_DIGEST_MISMATCH",
+            variant="recover",
+            message="The confirmatory artifact inventory differs from its receipt.",
+            details={"check": "test_artifacts"},
+        )
     receipt = manifest.get(f"{protocol}_protocol", {}).get("test")
     if attempt.get("directory") and receipt and receipt.get("table_sha256") not in hashes.values():
         receipt = None
@@ -272,23 +493,53 @@ def begin_test(output, *, mode, reason=None, bootstrap=None, command=()):
     recover_test(output)
     manifest, state = _test_view(output, read_json(path))
     reason = reason.strip() if reason else None
-    if mode not in ("first", "retry", "exploratory") or (mode != "exploratory" and reason):
-        raise ValueError("Use a first attempt, --retry, or --exploratory with --reason.")
+    if attempt_option_problem(mode, reason):
+        raise refusal(
+            ValueError("Use a first attempt, --retry, or --exploratory with --reason."),
+            "TEST_ATTEMPT_DECLARATION_INVALID",
+            variant="recover",
+            details={"check": "mode_reason"},
+        )
     if mode == "exploratory" and (not state["used"] or not reason):
-        raise ValueError("Use --exploratory with a nonempty --reason after a test use.")
+        raise refusal(
+            ValueError("Use --exploratory with a nonempty --reason after a test use."),
+            "TEST_ATTEMPT_NOT_READY",
+            variant=None,
+            details={"stage": "exploratory"},
+        )
     if mode != "exploratory" and state["used"]:
-        raise ValueError("Test was already used. Use --exploratory with --reason for a new attempt.")
+        raise refusal(
+            ValueError("Test was already used. Use --exploratory with --reason for a new attempt."),
+            "TEST_ALREADY_USED",
+            variant="choice",
+            details={"action": mode, "test_access": "used"},
+        )
     if mode == "first" and state["attempts"]:
-        raise ValueError("An earlier attempt failed before metrics. Use --retry.")
+        raise refusal(
+            ValueError("An earlier attempt failed before metrics. Use --retry."),
+            "TEST_ATTEMPT_NOT_READY",
+            variant="retry_allowed",
+            details={"stage": "first"},
+        )
     if mode == "retry" and not state["retry_allowed"]:
-        raise ValueError("--retry requires an earlier failed attempt. Start with a first attempt.")
+        raise refusal(
+            ValueError("--retry requires an earlier failed attempt. Start with a first attempt."),
+            "TEST_ATTEMPT_NOT_READY",
+            variant=None,
+            details={"stage": "retry"},
+        )
     selection = manifest["artifacts"]["selection.json"]
     if mode == "exploratory" and any(
         attempt.get("mode") and attempt["selection_sha256"] != selection
         for attempt in state["attempts"]
         if attempt["status"] == "completed"
     ):
-        raise ValueError("The selection digest differs from the frozen scoring attempt. Restore the selection.")
+        raise refusal(
+            ValueError("The selection digest differs from the frozen scoring attempt. Restore the selection."),
+            "SELECTION_CHANGED",
+            variant="restore",
+            details={"check": "selection_sha256", "path": "selection.json"},
+        )
     check_artifacts(output, manifest)
     number = len(state["attempts"]) + 1
     attempt = {
@@ -316,14 +567,30 @@ def _close_test(output, attempt, protocol_receipt, error):
     manifest = read_json(path)
     recorded = manifest["test_access"][-1]
     if recorded != attempt or recorded["status"] != "started":
-        raise ValueError("Expected the current started test attempt.")
+        raise refusal(
+            ValueError("Expected the current started test attempt."),
+            "TEST_ATTEMPT_NOT_READY",
+            variant=None,
+            details={"stage": "close"},
+        )
     protocol = _protocol(manifest)
     directory = output / attempt.get("directory", ".")
     names = _TEST_ARTIFACTS[protocol]
     hashes = _test_hashes(directory, names)
     if error is None:
         if set(hashes) != set(names):
-            raise ValueError("Cannot complete the test attempt without all expected artifacts.")
+            if attempt.get("exploratory"):
+                raise refusal(
+                    ValueError("Cannot complete the test attempt without all expected artifacts."),
+                    "TEST_ATTEMPT_NOT_READY",
+                    details={"stage": "close_exploratory"},
+                )
+            raise refusal(
+                ValueError("Cannot complete the test attempt without all expected artifacts."),
+                "CONFIRMATORY_RESULT_MISSING",
+                variant="recover",
+                details={"path": "manifest.json"},
+            )
         recorded.update(status="completed", completed_at=datetime.now(timezone.utc).isoformat(), artifacts=hashes)
         if not attempt.get("exploratory"):
             manifest.setdefault(f"{protocol}_protocol", {})["test"] = protocol_receipt
@@ -374,7 +641,12 @@ def _apply_selection(output):
         ("manifest.json", update["manifest"], update["before_manifest"]),
     ):
         if file_sha256(output / name) not in (prior, sha256(contents.encode()).hexdigest()):
-            raise ValueError(f"{name} changed during a pending selection commit. Restore the run receipts.")
+            raise refusal(
+                ValueError(f"{name} changed during a pending selection commit. Restore the run receipts."),
+                "SELECTION_CHANGED",
+                variant="restore",
+                details={"check": "pending_commit", "path": name},
+            )
     write_text(output / "selection.json", update["selection"])
     write_text(output / "manifest.json", update["manifest"])
     if update.get("legacy"):
@@ -397,9 +669,16 @@ def commit_selection(output, receipt, *, selector, prior_sha256):
         _apply_selection(output)
         manifest = read_json(manifest_path)
         if manifest.get("selection_status") != "completed":
-            raise ValueError("Complete validation selection before committing a choice.")
+            raise _selection_incomplete_error(
+                output, manifest, ValueError("Complete validation selection before committing a choice.")
+            )
         if _test_view(output, manifest)[1]["used"] or (output / "test.json").exists():
-            raise ValueError("Selection is frozen after test use. Start a new run directory.")
+            raise refusal(
+                ValueError("Selection is frozen after test use. Start a new run directory."),
+                "TEST_ALREADY_USED",
+                variant="choice",
+                details={"action": "commit_selection", "test_access": "used_or_artifact_present"},
+            )
         contents = json.dumps(receipt, ensure_ascii=False, indent=2, allow_nan=False) + "\n"
         digest = sha256(contents.encode()).hexdigest()
         legacy_path = output / ".workflow-selection.json"
@@ -410,7 +689,12 @@ def commit_selection(output, receipt, *, selector, prior_sha256):
         accepted = (prior_sha256, digest) if legacy else (prior_sha256,)
         previous = file_sha256(selection_path)
         if previous not in accepted or manifest["artifacts"]["selection.json"] not in accepted:
-            raise ValueError("The validation selection changed. Read the current selection receipt and try again.")
+            raise refusal(
+                ValueError("The validation selection changed. Read the current selection receipt and try again."),
+                "SELECTION_CHANGED",
+                variant="restore",
+                details={"check": "compare_and_swap", "path": "selection.json"},
+            )
         manifest["artifacts"]["selection.json"] = digest
         manifest["selector"] = selector
         write_json(

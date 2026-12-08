@@ -10,6 +10,9 @@ import copy
 import numpy as np
 import pandas as pd
 
+from ai4ts.refusals import refusal
+
+from ..contracts.limits import MAX_WINDOW_CELLS, MAX_WINDOW_PADDING_FACTOR, MAX_WINDOW_STEPS, enforce_limit
 from ..metadata.feature_semantics import (
     prepare_feature_semantics,
     resolve_covariates,
@@ -91,9 +94,10 @@ def prepare_task(
         raise ValueError("A future covariate CSV is only supported for full forecasting")
     if frequency is not None and future_csv is None:
         raise ValueError("A forecast frequency override requires a future covariate CSV")
-    routed = task == "forecasting" and (task_state is None or "input_features" in task_state)
     if task_state is not None:
         validate_task_state(task_state, task)
+    routed = task == "forecasting" and (task_state is None or "input_features" in task_state)
+    if task_state is not None:
         if schema_mapping is None:
             schema_mapping = task_state["roles"]
         if window_size is None:
@@ -102,13 +106,28 @@ def prepare_task(
             n_pred_steps = task_state["n_pred_steps"] if n_pred_steps is None else n_pred_steps
             target_features = task_state["target_features"] if target_features is None else target_features
         if preprocessing != task_state["preprocessing"]:
-            raise ValueError("Task state preprocessing mismatch")
+            raise refusal(
+                ValueError("Task state preprocessing mismatch"),
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "task_state", "check": "preprocessing"},
+            )
         if scaler_state is not None and scaler_state != task_state["scaler_state"]:
-            raise ValueError("Task state/scaler mismatch")
+            raise refusal(
+                ValueError("Task state/scaler mismatch"),
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "task_state", "check": "scaler"},
+            )
         scaler_state = task_state["scaler_state"]
         saved_units = task_state.get("feature_semantics")
         if unit_state is not None and unit_state != saved_units:
-            raise ValueError("Task state/units mismatch")
+            raise refusal(
+                ValueError("Task state/units mismatch"),
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "task_state", "check": "units"},
+            )
         unit_state = saved_units
     elif set_type != "train":
         raise ValueError("Classification/forecasting requires saved training task state for val/test/full")
@@ -139,7 +158,12 @@ def prepare_task(
     labels = None
     if task in ("classification", "clustering", "representation"):
         if not id_col or (task == "classification" and not label_col):
-            raise ValueError("Classification requires confirmed sample and label roles")
+            raise refusal(
+                ValueError("Classification requires confirmed sample and label roles"),
+                "SAMPLE_DEPENDENCE_MISSING",
+                variant="choice",
+                details={"field": "sample_id" if not id_col else "label"},
+            )
         if label_col:
             labels = _labels(df, id_col, label_col)
     if not routed:
@@ -147,14 +171,30 @@ def prepare_task(
     if task in ("classification", "clustering", "representation"):
         window_size = max(map(len, samples)) if window_size is None else window_size
         if any(len(s) > window_size for s in samples):
-            raise ValueError("Sample exceeds training window; truncation is forbidden")
-    if type(window_size) is not int or window_size < 1:
-        raise ValueError("Task requires a positive history/window size")
+            raise refusal(
+                ValueError("Sample exceeds training window; truncation is forbidden"),
+                "CONTEXT_LENGTH_INVALID",
+                variant="rerun",
+                details={"field": "window_size", "actual": window_size, "minimum": max(map(len, samples))},
+                message="The context would truncate a complete sample.",
+            )
+    if type(window_size) is not int or not 1 <= window_size <= MAX_WINDOW_STEPS:
+        raise refusal(
+            ValueError("Task requires a positive history/window size within the supported range"),
+            "CONTEXT_LENGTH_INVALID",
+            variant="rerun",
+            details={"field": "window_size"},
+        )
     if task == "forecasting":
         if label_col:
             raise ValueError("Forecast targets are numeric feature columns, not a label role")
-        if type(n_pred_steps) is not int or n_pred_steps < 1:
-            raise ValueError("Forecasting requires a positive horizon")
+        if type(n_pred_steps) is not int or not 1 <= n_pred_steps <= MAX_WINDOW_STEPS:
+            raise refusal(
+                ValueError("Forecasting requires a positive horizon within the supported range"),
+                "CONTEXT_LENGTH_INVALID",
+                variant="rerun",
+                details={"field": "n_pred_steps"},
+            )
         if (
             not target_features
             or len(set(target_features)) != len(target_features)
@@ -167,13 +207,24 @@ def prepare_task(
             if saved_covariates is None:
                 saved_covariates = resolve_covariates(None, features, target_features)
             if covariates is not None and resolved_covariates != saved_covariates:
-                raise ValueError("Covariates differ from the saved training declaration")
+                raise refusal(
+                    ValueError("Covariates differ from the saved training declaration"),
+                    "DECLARATION_INVALID",
+                    variant="recover",
+                    details={"field": "task_state", "check": "covariates"},
+                )
             resolved_covariates = saved_covariates
         if routed:
             layout = input_layout(features, target_features, resolved_covariates)
             input_features = [name for name, _, _ in layout]
             if planned_input_width is not None and len(input_features) != planned_input_width:
-                raise ValueError("Forecast input width differs from plan. Replan with the same covariate declaration")
+                raise refusal(
+                    ValueError("Forecast input width differs from plan. Replan with the same covariate declaration"),
+                    "FEATURE_SEMANTICS_MISMATCH",
+                    variant="restore_or_match",
+                    message="The recorded covariates semantics are invalid or inconsistent.",
+                    details={"check": "covariates"},
+                )
             static = [
                 i
                 for i, (_, source_col, _) in enumerate(layout)
@@ -197,7 +248,12 @@ def prepare_task(
         if preprocessing:
             fitted = fit_scaler(df[numeric].to_numpy(), numeric)
             if scaler_state is not None and scaler_state != fitted:
-                raise ValueError("Provided scaler differs from training observations")
+                raise refusal(
+                    ValueError("Provided scaler differs from training observations"),
+                    "DECLARATION_INVALID",
+                    variant="recover",
+                    details={"field": "scaler", "check": "scaler"},
+                )
             scaler_state = fitted
         elif scaler_state is not None:
             raise ValueError("Scaler requires standard-v1")
@@ -228,23 +284,49 @@ def prepare_task(
             )
     validate_task_state(task_state, task)
     if roles != task_state["roles"] or window_size != task_state["window_size"]:
-        raise ValueError("Task state feature/role/window mismatch")
+        raise refusal(
+            ValueError("Task state feature/role/window mismatch"),
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "task_state", "check": "task_state"},
+        )
     if training is not None and _training_hash(training, roles) != task_state["training_sha256"]:
-        raise ValueError("Task state training source mismatch")
+        raise refusal(
+            ValueError("Task state training source mismatch"),
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "task_state", "check": "source"},
+        )
     if (
         training is not None
         and (task == "classification" or (task == "representation" and labels is not None))
         and sorted(set(_labels(training, id_col, label_col).values())) != task_state["classes"]
     ):
-        raise ValueError("Task state training class mapping mismatch")
+        raise refusal(
+            ValueError("Task state training class mapping mismatch"),
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "task_state", "check": "task_state"},
+        )
     if task == "forecasting" and (
         n_pred_steps != task_state["n_pred_steps"] or list(target_features) != task_state["target_features"]
     ):
-        raise ValueError("Task state forecast target/horizon mismatch")
+        raise refusal(
+            ValueError("Task state forecast target/horizon mismatch"),
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "task_state", "check": "targets"},
+        )
     if task == "classification" or (task == "representation" and labels is not None):
         mapping = {c: i for i, c in enumerate(task_state["classes"])}
-        if not set(labels.values()).issubset(mapping):
-            raise ValueError("Unknown class outside training mapping")
+        unknown = sorted(map(str, set(labels.values()) - mapping.keys()))
+        if unknown:
+            raise refusal(
+                ValueError("Unknown class outside training mapping"),
+                "TRAINING_CLASS_MISSING",
+                variant="choice",
+                details={"role": set_type, "classes": unknown[:20], "classes_total": len(unknown)},
+            )
     if preprocessing:
         df = df.copy()
         df[numeric] = transform_values(df[numeric].to_numpy(), scaler_state)
@@ -257,6 +339,19 @@ def prepare_task(
     original_positions = {
         sid: {row: position for position, row in enumerate(rows)} for sid, rows in original_rows.items()
     }
+    if task != "forecasting":
+        # A supplied state or option sets the window size; refuse windows that are almost all padding before allocating.
+        independent = task in ("classification", "clustering", "representation")
+        count = len(samples) if independent else sum(-(-len(sample) // window_size) for sample in samples)
+        data_cells = sum(map(len, samples)) * len(features)
+        enforce_limit(
+            count * window_size * len(features),
+            max(MAX_WINDOW_CELLS, MAX_WINDOW_PADDING_FACTOR * data_cells),
+            f"Prepared windows in {set_type}",
+            "cells",
+            "Use the training window size or a shorter window",
+            budget="window_cells",
+        )
     if task in ("classification", "clustering", "representation"):
         original, registry = _transform(samples, ids, window_size, "pad_only", True)
         for entry in registry.entries:
@@ -285,7 +380,17 @@ def prepare_task(
         indices = [input_features.index(c) for c in target_features]
         minimum = window_size + (0 if set_type == "full" else n_pred_steps)
         if any(len(rows) < minimum for rows in source_rows.values()):
-            raise ValueError("Sample too short for history and future within its split")
+            raise refusal(
+                ValueError("Sample too short for history and future within its split"),
+                "SPLIT_SUPPORT_TOO_SHORT",
+                variant="choice",
+                details={
+                    "role": set_type,
+                    "measured": min(len(rows) for rows in source_rows.values()),
+                    "minimum": minimum,
+                    "unit": "observations",
+                },
+            )
         phase_positions = {
             sid: phase_position(window_phase, rows, original_positions[sid]) for sid, rows in source_rows.items()
         }
@@ -349,7 +454,13 @@ def prepare_task(
                 target[: len(target_rows)] = sample[end : end + len(target_rows), indices]
                 future.append(target)
         if window_phase == "aligned" and not history:
-            raise ValueError(f"No aligned forecast windows in {set_type}; use a shorter window or smaller stride")
+            raise refusal(
+                ValueError(f"No aligned forecast windows in {set_type}; use a shorter window or smaller stride"),
+                "FORECAST_WINDOWS_MISSING",
+                variant="choice",
+                details={"role": set_type, "window": window_size, "horizon": n_pred_steps, "stride": window_stride},
+                message="No complete aligned forecast windows exist for the declared evaluation role.",
+            )
         original, targets = np.stack(history), np.stack(future)
         registry.target_features, registry.n_pred_steps = list(target_features), n_pred_steps
         registry.covariates = copy.deepcopy(resolved_covariates)

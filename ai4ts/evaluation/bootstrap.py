@@ -7,21 +7,42 @@ from numbers import Integral
 import numpy as np
 import pandas as pd
 
+from ai4ts.refusals import refusal
+
 SHARED_TIME_BLOCKS = "shared_time_blocks"
 
 
 def bootstrap_settings(span, block, replicates, seed, *, require_minimum=True):
     """Validate a planned time span and describe its block resampling."""
-    if any(
-        isinstance(value, bool) or not isinstance(value, Integral) or value < 1 for value in (span, block, replicates)
-    ):
-        raise ValueError("Use a positive evaluated span, --block length and --bootstrap replicate count.")
+    for field, value in (("span", span), ("block", block), ("replicates", replicates)):
+        if isinstance(value, bool) or not isinstance(value, Integral) or value < 1:
+            error = ValueError("Use a positive evaluated span, --block length and --bootstrap replicate count.")
+            if field == "block":
+                raise refusal(
+                    error,
+                    "BOOTSTRAP_BLOCK_INVALID",
+                    variant="declare_block",
+                    details={"check": "length", "unit": "positions", "minimum": 1},
+                )
+            raise refusal(
+                error, "BOOTSTRAP_OPTIONS_INVALID", variant="choice", details={"field": field, "task": "bootstrap"}
+            )
     if isinstance(seed, bool) or not isinstance(seed, Integral) or seed < 0:
-        raise ValueError("Use a nonnegative integer bootstrap seed.")
+        raise refusal(
+            ValueError("Use a nonnegative integer bootstrap seed."),
+            "BOOTSTRAP_OPTIONS_INVALID",
+            variant="choice",
+            details={"field": "seed", "task": "bootstrap"},
+        )
     count = span // block
     if require_minimum and count < 20:
-        raise ValueError(
-            f"--block leaves {count} complete blocks in the evaluated span. Use a shorter block for at least 20 blocks."
+        raise refusal(
+            ValueError(
+                f"--block leaves {count} complete blocks in the evaluated span. Use a shorter block for at least 20 blocks."
+            ),
+            "BOOTSTRAP_SUPPORT_TOO_SHORT",
+            variant="choice",
+            details={"complete_blocks": int(count), "minimum": 20, "block": int(block)},
         )
     return {
         "scheme": SHARED_TIME_BLOCKS,
@@ -89,14 +110,24 @@ def time_grid(timestamps, step_seconds=None):
     """Map timestamps to a single ordered grid, keeping gaps on a declared regular cadence."""
     values = pd.DatetimeIndex(pd.to_datetime(timestamps, format="ISO8601", utc=True)).as_unit("ns").asi8
     if not len(values) or (values == pd.NaT.value).any():
-        raise ValueError("Block bootstrap requires a nonempty time grid without missing timestamps.")
+        raise refusal(
+            ValueError("Block bootstrap requires a nonempty time grid without missing timestamps."),
+            "DEPENDENCE_GRID_INVALID",
+            variant="choice",
+            details={"field": "timestamps"},
+        )
     if step_seconds is None:
         ordered, indices = np.unique(values, return_inverse=True)
         return indices, len(ordered)
     step = round(step_seconds * 1_000_000_000)
     indices, offset = np.divmod(values - values.min(), step)
     if offset.any():
-        raise ValueError("Timestamps do not align on one time grid. Use aligned timestamps or a shorter stride.")
+        raise refusal(
+            ValueError("Timestamps do not align on one time grid. Use aligned timestamps or a shorter stride."),
+            "DEPENDENCE_GRID_INVALID",
+            variant="choice",
+            details={"field": "timestamps"},
+        )
     return indices, int(indices.max()) + 1
 
 

@@ -5,21 +5,48 @@
 
 import click
 
+from ..refusals import refusal, stated
 from .derived_input import derived_result_option, input_notices, resolve_input
-from .json_output import JsonCommandGroup, detail_option, emit_json_result, json_option
+from .json_output import JsonCommandGroup, emit_json_result, json_option, record_option
 from .source_account import describe_csv, describe_result
 
 
-def _read_readings(path):
-    if path is None:
-        return None
+def _read_readings(path, pairs=()):
+    """Value readings from --readings FILE and repeated --reading COLUMN RULE; a column named twice is refused."""
     import json
 
-    with open(path, encoding="utf-8") as stream:
-        value = json.load(stream)
-    if not isinstance(value, dict):
-        raise TypeError("--readings must be a JSON object mapping each column to its reading")
-    return value
+    value = {}
+    if path is not None:
+        with open(path, encoding="utf-8") as stream:
+            value = json.load(stream)
+        if not isinstance(value, dict):
+            raise refusal(
+                TypeError("--readings must be a JSON object mapping each column to its reading"),
+                "VALUE_READING_INVALID",
+                variant="recover",
+                details={"field": "readings"},
+                message="The supplied readings declaration is not a JSON object.",
+            )
+    file_columns = set(value)
+    for column, text in pairs:
+        if column in value:
+            problem = click.UsageError(f"Column {column!r} has more than one reading in --reading and --readings.")
+            if column in file_columns:
+                raise refusal(
+                    problem,
+                    "VALUE_READING_INVALID",
+                    variant="recover",
+                    details={"column": column, "field": "duplicate_reading"},
+                )
+            raise problem
+        try:
+            rule = json.loads(text)
+        except ValueError as error:
+            raise click.BadParameter(f"The rule of {column!r} is not JSON: {error}.", param_hint="--reading") from error
+        if not isinstance(rule, dict):
+            raise click.BadParameter(f"The rule of {column!r} must be a JSON object.", param_hint="--reading")
+        value[column] = rule
+    return value or None
 
 
 @click.group(name="temporal", cls=JsonCommandGroup, help="Explicit physical-time preparation; no imputation or models")
@@ -33,7 +60,7 @@ def temporal():
     help="Compose sources into one table, recording how to read time, entities and values",
 )
 @json_option
-@detail_option
+@record_option
 @click.option("--input", "sources", multiple=True, required=True, type=click.Path(exists=True, dir_okay=False))
 @click.option("--date-parts", help="Column names in year,month,day,hour[,minute[,second]] order")
 @click.option("--timestamp-column", help="Existing timestamp column to normalize")
@@ -46,6 +73,14 @@ def temporal():
     "--readings",
     type=click.Path(exists=True, dir_okay=False),
     help="JSON mapping of column to value reading: missing, thousands, decimal or boolean",
+)
+@click.option(
+    "--reading",
+    "reading",
+    type=(str, str),
+    multiple=True,
+    metavar="COLUMN RULE",
+    help="Value reading of COLUMN as a JSON rule with missing, thousands, decimal or boolean; repeatable",
 )
 @click.option("--timezone", help="IANA timezone for naive timestamps and date parts")
 @click.option("--timestamp", help="Output column name (defaults to the existing timestamp column or 'timestamp')")
@@ -60,31 +95,71 @@ def compose(
     timestamp_format,
     epoch_unit,
     readings,
+    reading,
     timezone,
     timestamp,
     output,
 ):
     def action():
-        from ai4ts.data_protocols.preparation.composition import compose_sources
+        from ai4ts.data_protocols.contracts.entries import Clarification, asked
+        from ai4ts.data_protocols.preparation.composition import compose_sources, validate_composition_options
+
+        # Both reading options are checked before any source is read.
+        readings_by_column = _read_readings(readings, reading)
 
         parts = [part.strip() for part in date_parts.split(",")] if date_parts is not None else None
-        value = compose_sources(
-            sources,
-            parts,
-            timezone,
-            timestamp,
-            output,
-            timestamp_column=timestamp_column,
-            sample_id=sample_id,
-            source_entity=source_entity,
-            single_series=single_series,
-            timestamp_rule={
-                **({"format": timestamp_format} if timestamp_format is not None else {}),
-                **({"epoch_unit": epoch_unit} if epoch_unit is not None else {}),
-            }
-            or None,
-            value_readings_by_column=_read_readings(readings),
-        )
+        rule = {
+            **({"format": timestamp_format} if timestamp_format is not None else {}),
+            **({"epoch_unit": epoch_unit} if epoch_unit is not None else {}),
+        } or None
+        try:
+            try:
+                validate_composition_options(
+                    sources,
+                    parts,
+                    timezone,
+                    timestamp
+                    if timestamp is not None
+                    else ("timestamp" if timestamp_column is None else timestamp_column),
+                    timestamp_column,
+                    sample_id,
+                    source_entity,
+                    single_series,
+                    rule,
+                )
+            except ValueError as error:
+                if check := getattr(error, "composition_check", None):
+                    if check == "timezone":
+                        raise refusal(
+                            click.UsageError(str(error)),
+                            "TIMEZONE_INVALID",
+                            variant="rerun",
+                            details={"option": "--timezone", "timezone": str(timezone)},
+                            message="The explicitly supplied timezone is unsupported.",
+                        ) from error
+                    raise refusal(
+                        click.UsageError(str(error)),
+                        "COMPOSITION_OPTIONS_INVALID",
+                        variant="rerun",
+                        details={"check": check},
+                    ) from error
+                raise
+            value = compose_sources(
+                sources,
+                parts,
+                timezone,
+                timestamp,
+                output,
+                timestamp_column=timestamp_column,
+                sample_id=sample_id,
+                source_entity=source_entity,
+                single_series=single_series,
+                timestamp_rule=rule,
+                value_readings_by_column=readings_by_column,
+            )
+        except Clarification as error:
+            # No result is published (a missing parent of --output may exist, as after any refusal); it is asked.
+            return {"status": "needs_clarification", "unresolved": [str(error)], "errors": [], **asked(error)}
         return describe_result(value)
 
     emit_json_result(action)
@@ -128,7 +203,11 @@ def plan(**args):
         if args["reducers"]:
             pairs = [pair.split("=") for pair in args["reducers"].split(",")]
             if any(len(pair) != 2 for pair in pairs) or len({pair[0] for pair in pairs}) != len(pairs):
-                raise ValueError("reducers must be unique feature=method pairs")
+                raise stated(
+                    ValueError("reducers must be unique feature=method pairs"),
+                    "Use --reducers FEATURE=mean,OTHER_FEATURE=last with distinct column names.",
+                    requires_approval=False,
+                )
             reducers = dict(pairs)
         value = create_temporal_plan(
             input_path,
@@ -152,6 +231,8 @@ def plan(**args):
             preview=str(output / "preview.md"),
             unresolved=value["unresolved"],
             errors=value["errors"],
+            questions=value.get("questions", []),
+            diagnostics=value.get("diagnostics", []),
             impact=value.get("preview"),
             semantic_version=value["semantic_version"],
             producer=value["producer"],
@@ -172,6 +253,9 @@ def plan(**args):
 @click.option("--seconds", default=60.0, type=float, show_default=True)
 def run(input_path, plan_path, output, seconds):
     def action():
+        from .resource_options import validate_worker_seconds
+
+        validate_worker_seconds(seconds, "run")
         from ai4ts.data_protocols.temporal.results import run_temporal_preprocessing
         from ai4ts.data_protocols.temporal.sources import declaration
 

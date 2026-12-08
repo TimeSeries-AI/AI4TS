@@ -14,10 +14,10 @@ from shlex import quote
 
 import click
 
+from ..refusals import classified, refusal, shown, stated
 from .agent_contract import publish
-from .derived_input import resolve_temporal_handoff
-from .guidance import present_error
-from .json_output import JsonCommand, cli_diagnostics, detail_option, emit_json_result, json_option, summary_requested
+from .derived_input import explicit_result_kind, resolve_temporal_handoff
+from .json_output import JsonCommand, cli_diagnostics, emit_json_result, json_option, record_option, summary_requested
 from .merge import merge
 from .plan import data_plan, data_plan_summary
 from .profile import data_profile
@@ -43,7 +43,7 @@ def validate(file):
         with cli_diagnostics():
             validate_dataframe(validate_csv_file(file))
     except ValidationError as error:
-        raise click.ClickException(f"Validation failed: {present_error(str(error))}") from error
+        raise click.ClickException(f"Validation failed: {shown(error)}") from error
 
     if not publish({"valid": True}):
         click.echo("Validation passed.")
@@ -53,15 +53,21 @@ def _verify_result(result, seconds):
     from ai4ts.data_protocols.tabular.merge import inspect_merge_result
     from ai4ts.data_protocols.tabular.reshape_results import inspect_reshape_result
     from ai4ts.data_protocols.temporal.results import inspect_temporal_result
-    from ai4ts.derived_sources import result_manifest, result_option
 
+    kind = explicit_result_kind(
+        Path(result).absolute(),
+        click.UsageError(
+            f"{result} does not provide a readable, supported result.json from data compose, temporal run, reshape or merge."
+        ),
+    )
     verify = {
         "temporal_result": inspect_temporal_result,
         "reshape_result": inspect_reshape_result,
         "merge_result": inspect_merge_result,
-    }.get(result_option(result_manifest(Path(result).absolute())))
-    if verify is None:
-        raise click.UsageError(f"{result} has no result.json from data compose, temporal run, reshape or merge.")
+    }[kind]
+    from .resource_options import validate_worker_seconds
+
+    validate_worker_seconds(seconds, "inspect")
     return verify(result, timeout=seconds)
 
 
@@ -74,7 +80,7 @@ def _verify_result(result, seconds):
 @click.option("--all-columns", is_flag=True, help="Show every column instead of a preview.")
 @click.option("--sample-id", help="Confirmed entity column")
 @click.option("--timestamp", help="Confirmed timestamp column")
-@detail_option
+@record_option
 def inspect(file, result, seconds, all_columns, sample_id, timestamp):
     """Report columns, inferred types, and missing cells in a CSV, or verify a derived result."""
     if result is not None:
@@ -90,7 +96,9 @@ def inspect(file, result, seconds, all_columns, sample_id, timestamp):
     try:
         suffix = Path(file).suffix
         if suffix.lower() != ".csv":
-            raise ValueError(f"Unsupported file extension: {suffix}")
+            raise stated(
+                ValueError(f"Unsupported file extension: {suffix}"), "Pass a .csv file.", requires_approval=False
+            )
         with cli_diagnostics():
             reference = {"temporal_result": None}
             resolve_temporal_handoff(file, reference)
@@ -99,7 +107,7 @@ def inspect(file, result, seconds, all_columns, sample_id, timestamp):
             roles.update({key: val for key, val in (("sample_id_col", sample_id), ("timestamp_col", timestamp)) if val})
             facts, frame = _inspect_csv(file, roles=roles, composition=context.get("composition"))
     except (OSError, UnicodeError, ValueError, csv.Error) as error:
-        raise click.ClickException(f"Inspection failed: {present_error(str(error))}") from error
+        raise click.ClickException(f"Inspection failed: {shown(error)}") from error
 
     rows, columns = frame.shape
     counts = frame.isna().sum()
@@ -217,11 +225,14 @@ def convert(file, output, fmt, mode, key, context_len, scaler, missing_value_str
             missing_value_strategy=missing_value_strategy,
         )
     except ImportError as error:
-        raise click.ClickException(
-            f"Conversion dependencies unavailable: {error}. Use the AI4TS environment with NumPy and pandas."
+        raise classified(
+            click.ClickException(
+                f"Conversion dependencies unavailable: {error}. Use the AI4TS environment with NumPy and pandas."
+            ),
+            "ENVIRONMENT",
         ) from error
     except Exception as error:
-        raise click.ClickException(f"Conversion failed: {present_error(str(error))}") from error
+        raise click.ClickException(f"Conversion failed: {shown(error)}") from error
 
     if publish({"path": str(out_path), "format": fmt, "shape": shape}):
         return
@@ -249,7 +260,15 @@ def export_tsfm(history, future, sample_id, timestamp, features, targets, n_pred
         from ai4ts.data_protocols.temporal.sources import declaration
 
         from ..data_protocols import export_tsfm_frames
+        from ..data_protocols.preparation.covariates import valid_horizon
 
+        if not valid_horizon(n_pred_steps):
+            raise refusal(
+                click.UsageError("n_pred_steps must be a positive integer"),
+                "RESOURCE_OPTIONS_INVALID",
+                variant="rerun",
+                details={"option": "--n-pred-steps", "actual": n_pred_steps, "minimum": 1},
+            )
         return export_tsfm_frames(
             history,
             output,

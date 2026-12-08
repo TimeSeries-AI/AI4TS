@@ -10,6 +10,7 @@ import pandas as pd
 
 from ai4ts._deprecations import warn_deprecated_import
 
+from ...refusals import refusal
 from ..profiling.dataset import analyze_dataset
 from ..temporal import formats
 
@@ -30,23 +31,59 @@ def read_source(csv_path, task, schema_mapping, allow_irregular, categorical_col
     df = pd.read_csv(csv_path)
     numeric = _parse_feature_values(df, csv_path, roles, feature_cols, categorical_columns)
     if np.isinf(df[numeric].to_numpy(dtype=float)).any():
-        raise ValueError("Features contain infinite values")
+        raise refusal(
+            ValueError("Features contain infinite values"),
+            "ARRAY_VALUES_INVALID",
+            variant="recover",
+            details={"check": "finite"},
+            message="Source measurements contain infinity.",
+        )
     if sample_id_col and (df[sample_id_col].isna().any() or df[sample_id_col].eq("").any()):
-        raise ValueError("Sample identifiers cannot be missing")
+        raise refusal(
+            ValueError("Sample identifiers cannot be missing"),
+            "ENTITY_VALUE_MISSING",
+            variant="recover",
+            details={"column": sample_id_col},
+            message="A source sample identifier is missing.",
+        )
     if schema.timestamp_col:
         raw = df[schema.timestamp_col]
         if raw.isna().any() or raw.astype(str).str.strip().eq("").any():
-            raise ValueError("Timestamps cannot be missing")
+            raise refusal(
+                ValueError("Timestamps cannot be missing"),
+                "TIMESTAMP_UNREADABLE",
+                variant="repair_clock",
+                details={"check": "missing", "column": schema.timestamp_col},
+                message="A source timestamp is missing.",
+            )
         ts = formats.strict(raw, schema.timestamp_col)
         keys = [df[sample_id_col], ts] if sample_id_col else [ts]
         if pd.MultiIndex.from_arrays(keys).duplicated().any():
-            raise ValueError("Duplicate timestamps within a sample")
+            raise refusal(
+                ValueError("Duplicate timestamps within a sample"),
+                "SOURCE_TIMESTAMP_MISMATCH",
+                variant="choice",
+                details={"column": schema.timestamp_col},
+                message="The source has duplicate timestamps within a sample.",
+            )
         if not profile.timestamp_info.is_regular and not allow_irregular:
-            raise ValueError("Irregular sampling requires explicit record-index analysis")
+            raise refusal(
+                ValueError("Irregular sampling requires explicit record-index analysis"),
+                "CLOCK_CADENCE_MISMATCH",
+                variant="choice",
+                details={"check": "irregular", "column": schema.timestamp_col},
+                message="The source is irregularly sampled.",
+            )
         df = df.loc[ts.sort_values(kind="stable").index]
 
     if not feature_cols:
-        raise ValueError(f"No numeric feature columns found in {csv_path}")
+        raise refusal(
+            ValueError(f"No numeric feature columns found in {csv_path}"),
+            "SOURCE_COLUMNS_MISSING",
+            variant="select_columns",
+            details={"check": "no_numeric_feature"},
+            message="The source has no numeric measurement features.",
+        )
 
     return df, profile
 

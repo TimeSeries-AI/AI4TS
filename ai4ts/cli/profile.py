@@ -9,14 +9,14 @@ from shlex import quote
 
 import click
 
+from ..refusals import refusal, shown
 from .derived_input import derived_result_option, resolve_temporal_handoff
-from .guidance import present_error
 from .json_output import (
     OptionalJsonCommand,
     cli_diagnostics,
-    detail_option,
     emit_json_result,
     json_option,
+    record_option,
     summary_requested,
 )
 from .source_account import describe
@@ -39,7 +39,7 @@ from .summaries import MAX_ITEMS
 @click.option("--sample-id", help="Confirmed entity column")
 @click.option("--timestamp", help="Confirmed timestamp column")
 @json_option
-@detail_option
+@record_option
 def data_profile(input_path, temporal_result, task, sample_id, timestamp):
     """Summarize a dataset's observed structure and sampling."""
 
@@ -50,7 +50,13 @@ def data_profile(input_path, temporal_result, task, sample_id, timestamp):
         from ai4ts.data_protocols.temporal.results import temporal_context
 
         if (input_path is None) == (temporal_result is None):
-            raise ValueError("Supply exactly one of --input and --result to identify the profiled source")
+            raise refusal(
+                click.UsageError("Supply exactly one of --input and --result to identify the profiled source"),
+                "COMPOSITION_OPTIONS_INVALID",
+                variant="source_selection",
+                details={"check": "source_count"},
+                message="The invocation does not identify exactly one source.",
+            )
         supplied = {key: name for key, name in (("sample_id_col", sample_id), ("timestamp_col", timestamp)) if name}
         context = None
         source = input_path
@@ -86,7 +92,7 @@ def data_profile(input_path, temporal_result, task, sample_id, timestamp):
         with cli_diagnostics():
             d = action()
     except (ValueError, OSError) as error:
-        raise click.ClickException(present_error(str(error))) from error
+        raise click.ClickException(shown(error)) from error
     for name, item in islice(d["column_account"]["columns"].items(), 4):
         print(f"  {name}: {item['role']}. {item['reason']}")
     for question in d.get("unresolved", ()):
@@ -118,7 +124,7 @@ def data_profile(input_path, temporal_result, task, sample_id, timestamp):
     for feature, rate in islice(stats["per_feature_missing_rate"].items(), MAX_ITEMS):
         print(f"    {feature}: {rate:.2%}")
     if len(stats["per_feature_missing_rate"]) > MAX_ITEMS:
-        print(f"    Full profile: ai4ts-cli data profile {source_option} --detail-output PROFILE.json")
+        print(f"    Full profile: ai4ts-cli data profile {source_option} --json --record-output PROFILE.json")
 
     print("\n  Schema:")
     print(f"    SAMPLE_ID:      {schema['sample_id_col'] or '(not present)'}")

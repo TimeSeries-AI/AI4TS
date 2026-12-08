@@ -104,7 +104,8 @@ def test_result_only_binds_plan_and_preview_and_rejects_other_files(tmp_path, co
         ("data", "time-basis", "--result", composition),
         ("analyze", "plan", "--result", composition, "--output", tmp_path / "bad-analysis"),
     ):
-        reply = run_json(*cmd, "--input", other, code=1)
+        # An invalid combination of options is a usage error, exit 2, in every command and both output modes.
+        reply = run_json(*cmd, "--input", other, code=2)
         assert "--input" in reply["error"] and "--result" in reply["error"]
         assert str(derived) in reply["error"]
     assert not (tmp_path / "bad").exists()
@@ -282,7 +283,8 @@ def test_grid_limits_put_verified_handoff_first(tmp_path, composition, monkeypat
     )
     assert result.exit_code == 1, result.output
     response = json.loads(result.stdout)
-    assert [step["command"] for step in response["next_steps"]] == [
+    assert response["next_steps"] == []
+    assert [step["command"] for step in response["diagnostics"][0]["fix_commands"]] == [
         f"ai4ts-cli data time-basis --result {quote(str(composition))} --sample-id station --features x --json"
     ]
     for reply in (plan, response["data"]):
@@ -318,8 +320,10 @@ def test_window_limit_keeps_smallest_stride_after_handoff(tmp_path, composition,
         "1",
         "--output",
         tmp_path / "blocked",
+        code=1,
     )
     error = summary["errors"][0]
+    assert error.count("--window-stride 3") == 1
     assert summary["status"] == "blocked"
     assert f"--result {quote(str(composition))}" in error
     assert error.index("--result") < error.index("--window-stride 3")
@@ -423,8 +427,17 @@ def test_saved_time_selection_schema_precedes_conflicts(tmp_path, composition):
         "--time-selection",
         selection,
         *conflicts,
-        code=1,
+        code=2,
     )["error"]
+    human = CliRunner().invoke(
+        cli,
+        list(map(str, [*plan_args[:-1], "--output", tmp_path / "wrong", "--time-selection", selection, *conflicts])),
+    )
+    assert human.exit_code == 2 and "Remove --time-confirmation" in human.output
+    machine = CliRunner().invoke(
+        cli, list(map(str, [*plan_args, "--output", tmp_path / "wrong", "--time-selection", selection, *conflicts]))
+    )
+    assert json.loads(machine.stdout)["diagnostics"][0]["category"] == "USAGE"
     for option in ("--time-confirmation", "--timezone", "--frequency", "--origin", "--grid-mode"):
         assert option in error
     seen = run_json(*plan_args, "--output", tmp_path / "reused", "--time-selection", selection)
@@ -468,5 +481,21 @@ def test_other_plan_commands_take_the_result_as_input(tmp_path):
         assert not reply["notices"]
         plan = json.loads(Path(reply["plan"]).read_text())
         assert plan["reshape_result"]["derived_sha256"] == file_sha256(root / "data.csv")
-        reply = run_json(*command, "--result", root, "--input", source, "--output", out, code=1)
+        reply = run_json(*command, "--result", root, "--input", source, "--output", out, code=2)
         assert "--input" in reply["error"] and "--result" in reply["error"]
+
+
+@pytest.mark.parametrize(
+    ("flag", "value", "message"),
+    [("--rows", "oops", "Use --rows START:STOP"), ("--period-range", "oops", "Use --period-range LOWER,UPPER")],
+)
+def test_analysis_malformed_explicit_option_is_usage(tmp_path, composition, flag, value, message):
+    args = list(
+        map(str, ["analyze", "plan", "--input", composition / "data.csv", "--output", tmp_path / "plan", flag, value])
+    )
+    for mode in ([], ["--json"]):
+        reply = CliRunner().invoke(cli, [*args, *mode])
+        assert reply.exit_code == 2, reply.output
+        assert message in reply.output
+        if mode:
+            assert json.loads(reply.stdout)["diagnostics"][0]["category"] == "USAGE"

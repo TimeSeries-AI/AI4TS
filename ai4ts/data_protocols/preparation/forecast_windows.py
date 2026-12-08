@@ -5,19 +5,28 @@
 
 from itertools import chain
 
+from ...refusals import stated
 from ..contracts.limits import MAX_FORECAST_WINDOW_CELLS, enforce_limit, temporal_limit_remedy
 
 
 def validate_window_stride(task, stride):
     if type(stride) is not int or stride < 1:
-        raise ValueError("window_stride must be a positive integer")
+        raise stated(
+            ValueError("window_stride must be a positive integer"),
+            "Set --window-stride to an integer of at least 1.",
+            requires_approval=False,
+        )
     if stride != 1 and task != "forecasting":
         raise ValueError("window_stride is only supported for forecasting")
 
 
 def validate_window_phase(task, phase):
     if not isinstance(phase, str) or phase not in ("split", "aligned"):
-        raise ValueError("window_phase must be 'split' or 'aligned'")
+        raise stated(
+            ValueError("window_phase must be 'split' or 'aligned'"),
+            "Set --window-phase split or --window-phase aligned.",
+            requires_approval=False,
+        )
     if phase == "aligned" and task != "forecasting":
         raise ValueError("window_phase is only supported for forecasting")
 
@@ -59,10 +68,12 @@ def check_forecast_budget(spans, length, horizon, stride, full, features, target
         return
     remedy = "Use a shorter window or select fewer input features"
     # With nonzero positions, changing the stride can move the first aligned start in either direction.
+    search = {"stride_search": "not_evaluated"}
     if not any(position for _, position in spans):
         low, high = stride + 1, max(n for n, _ in spans)
         if cells(high) > budget:
             remedy = f"No --window-stride fits this budget. {remedy}"
+            search = {"stride_search": "no_fit"}
         else:
             while low < high:
                 mid = (low + high) // 2
@@ -71,5 +82,14 @@ def check_forecast_budget(spans, length, horizon, stride, full, features, target
                 else:
                     low = mid + 1
             remedy = f"Use --window-stride {low}, a shorter window, or fewer input features"
+            search = {"stride_search": "found", "min_stride": low}
     remedy = temporal_limit_remedy(remedy, temporal_result)
-    enforce_limit(measured, budget, f"Prepared forecast windows ({role} role)", "cells", remedy)
+    enforce_limit(
+        measured,
+        budget,
+        f"Prepared forecast windows ({role} role)",
+        "cells",
+        remedy,
+        budget="forecast_window_cells",
+        search=search,
+    )

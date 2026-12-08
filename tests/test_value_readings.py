@@ -87,3 +87,26 @@ def test_row_index_and_label_flags_are_structural_hints(tmp_path):
     assert any("'is_fault' the label or event flag" in question for question in account["questions"])
     forecast = _run("data", "profile", "--input", source, "--task", "forecasting")["data"]["column_account"]
     assert not any("is_fault" in question for question in forecast["questions"])
+
+
+def test_duplicate_reading_file_content_vs_inline(tmp_path):
+    from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
+
+    source = tmp_path / "source.csv"
+    source.write_text("time,value\n2024-01-01T00:00:00Z,1\n")
+    readings = tmp_path / "readings.json"
+    readings.write_text(json.dumps({"value": {}}))
+    base = ["data", "compose", "--input", str(source), "--output", str(tmp_path / "output"), "--reading", "value", "{}"]
+    for extra, code in ((["--readings", str(readings)], 1), (["--reading", "value", "{}"], 2)):
+        for mode in ([], ["--json"]):
+            reply = CliRunner().invoke(cli, [*base, *extra, *mode])
+            assert reply.exit_code == code, reply.output
+            if mode and code == 1:
+                assert_produced(
+                    json.loads(reply.stdout),
+                    REGISTRY,
+                    "VALUE_READING_INVALID",
+                    "recover",
+                    details={"column": "value", "field": "duplicate_reading"},
+                )
+    assert not (tmp_path / "output").exists()

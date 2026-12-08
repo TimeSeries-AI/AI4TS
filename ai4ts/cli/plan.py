@@ -7,6 +7,7 @@ from pathlib import Path
 
 import click
 
+from ..refusals import refusal, stated
 from .agent_contract import machine_requested
 from .derived_input import derived_result_option, input_notices, resolve_input, resolve_temporal_handoff
 from .json_output import (
@@ -120,11 +121,21 @@ def data_plan(
 ):
     """Write a new plan directory; aliases remain suggestions until roles are declared."""
     if window_stride is not None and task != "forecasting":
-        raise click.UsageError(
-            "--window-stride is only supported for forecasting. Remove --window-stride for this task."
+        raise refusal(
+            click.UsageError(
+                "--window-stride is only supported for forecasting. Remove --window-stride for this task."
+            ),
+            "RESOURCE_OPTIONS_INVALID",
+            variant="rerun",
+            details={"option": "--window-stride"},
         )
     if window_phase is not None and task != "forecasting":
-        raise click.UsageError("--window-phase is only supported for forecasting. Remove --window-phase for this task.")
+        raise refusal(
+            click.UsageError("--window-phase is only supported for forecasting. Remove --window-phase for this task."),
+            "RESOURCE_OPTIONS_INVALID",
+            variant="rerun",
+            details={"option": "--window-phase"},
+        )
     roles = (
         {
             "sample_id_col": sample_id,
@@ -163,11 +174,13 @@ def data_plan(
     results = {"temporal_result": temporal_result, "reshape_result": reshape_result, "merge_result": merge_result}
     try:
         handoff = resolve_temporal_handoff(input_path, results)
-    except click.UsageError as error:
+    except click.ClickException as error:
         if machine_requested():
             raise
         message = error.format_message()
-        return emit_json_result(lambda: {"status": "failed", "error": message})
+        return emit_json_result(
+            lambda: {"status": "failed", "error": message}, usage=isinstance(error, click.UsageError)
+        )
 
     def make_plan(selection=None):
         source = resolve_input(input_path, **results)
@@ -175,7 +188,11 @@ def data_plan(
             from ai4ts.data_protocols.preparation.ingestion_plans import create_ingestion_plan
             from ai4ts.data_protocols.temporal.sources import declaration
         except ImportError as error:
-            raise click.ClickException("Installed AI4TS lacks ingestion plans; install matching packages") from error
+            raise stated(
+                click.ClickException("Installed AI4TS lacks ingestion plans; install matching packages"),
+                "Use an installation providing the required AI4TS data plan capability; user approves installation or version change.",
+                requires_approval=True,
+            ) from error
         description = {}
         plan = create_ingestion_plan(
             source,
@@ -226,7 +243,7 @@ def data_plan(
         return emit_json_result(action)
 
     if summary_requested() or covariates is not None:
-        return emit_json_result(write_plan, keep_plan_exit=True)
+        return emit_json_result(write_plan)
 
     try:
         plan, description, notices = make_plan()
@@ -234,7 +251,7 @@ def data_plan(
         if temporal_result is None and reshape_result is None:
             raise
         message = error.format_message()
-        return emit_json_result(lambda: {"status": "failed", "error": message})
+        return emit_json_result(lambda: {"status": "failed", "error": message}, usage=error.exit_code == 2)
 
     def write_legacy_plan():
         from ai4ts.data_protocols.preparation.plan_files import write_ingestion_plan
@@ -245,11 +262,13 @@ def data_plan(
             plan=str(output / "plan.json"),
             unresolved=plan["unresolved"],
             errors=plan["errors"],
+            questions=plan.get("questions", []),
+            diagnostics=plan.get("diagnostics", []),
             **description,
             **notices,
         )
 
-    return emit_json_result(write_legacy_plan, keep_plan_exit=True)
+    return emit_json_result(write_legacy_plan)
 
 
 def save_plan(plan, output_path, description):
@@ -258,13 +277,21 @@ def save_plan(plan, output_path, description):
 
     output = write_ingestion_plan(plan, output_path, description=description)
     if summary_requested():
-        return dict(_plan_summary(plan, output / "plan.json"), preview=str(output / "preview.md"), **description)
+        return dict(
+            _plan_summary(plan, output / "plan.json"),
+            preview=str(output / "preview.md"),
+            questions=plan.get("questions", []),
+            diagnostics=plan.get("diagnostics", []),
+            **description,
+        )
     return {
         "status": plan["status"],
         "plan": str(output / "plan.json"),
         "preview": str(output / "preview.md"),
         "unresolved": plan["unresolved"],
         "errors": plan["errors"],
+        "questions": plan.get("questions", []),
+        "diagnostics": plan.get("diagnostics", []),
         "time_selection": plan.get("time_selection"),
         "next_step": plan.get("next_step"),
         **description,
@@ -291,6 +318,9 @@ def _plan_summary(plan, path):
         "time_selection": plan.get("time_selection"),
         "next_step": plan.get("next_step"),
     }
+    # A displayed plan shows its recorded entries as observations; only the invocation that asks lifts questions.
+    if recorded := {key: plan[key] for key in ("diagnostics", "questions") if plan.get(key)}:
+        summary["recorded"] = recorded
     declaration = request.get("covariates")
     if isinstance(declaration, dict):
         summary["covariate_roles"] = {
@@ -312,16 +342,28 @@ def data_plan_summary(plan_path):
         result = _plan_summary(plan, plan_path.absolute())
         account_path = plan_path.with_name("column-account.json")
         if account_path.is_file():
-            from ai4ts.data_protocols.temporal.sources import declaration
+            from ai4ts.data_protocols.temporal.sources import recorded_declaration
 
-            account = declaration(account_path)
+            account = recorded_declaration(account_path, "column_account")
+            if "column_account" not in account:
+                raise refusal(
+                    KeyError("column_account"),
+                    "ANALYSIS_RECORD_INVALID",
+                    variant="restore",
+                    details={"path": account_path.name, "field": "column_account", "check": "structure"},
+                )
             if account.get("plan_sha256") != plan["sha256"]:
-                raise ValueError(
-                    "The column account belongs to a different plan. Restore the matching column-account.json "
-                    "to describe the source for this plan."
+                raise refusal(
+                    ValueError(
+                        "The column account belongs to a different plan. Restore the matching column-account.json "
+                        "to describe the source for this plan."
+                    ),
+                    "RESULT_BINDING_MISMATCH",
+                    variant="bound",
+                    details={"field": "column_account", "check": "plan_digest", "path": "column-account.json"},
                 )
             result["column_account"] = account["column_account"]
         return result
 
     click.get_current_context().meta["json_summary"] = True
-    emit_json_result(action, keep_plan_exit=True)
+    emit_json_result(action, observe=True)

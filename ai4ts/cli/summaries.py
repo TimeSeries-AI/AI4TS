@@ -65,10 +65,8 @@ def _artifacts(result, files):
     return {key: _artifact(path) for key, path in paths.items() if Path(path).is_file()}
 
 
-def next_steps(result, command):
-    if result.get("next_steps"):
-        return result["next_steps"]
-    steps = [result["next_step"]] if result.get("next_step") else []
+def inspection_argv(result, command):
+    """Construct the next read-only inspection from known command and result fields."""
     args = None
     if command == ["data", "plan"] and result.get("plan"):
         args = ["data", "plan-summary", "--plan", result["plan"]]
@@ -76,10 +74,16 @@ def next_steps(result, command):
         args = [*command[:-1], "inspect", "--result", result["result"]]
     elif result.get("analysis") and command == ["analyze", "run"] and result["status"] != "failed":
         args = ["analyze", "inspect", "--analysis", result["analysis"]]
-    elif result["status"] == "failed" and command:
-        steps.append(join(["ai4ts-cli", *command, "--help"]))
-    if args:
-        steps.append(join(["ai4ts-cli", *args, "--json"]))
+    return ["ai4ts-cli", *args, "--json"] if args else None
+
+
+def next_steps(result, command):
+    """Legacy display only: the machine contract never parses these strings."""
+    if result.get("next_steps"):
+        return result["next_steps"]
+    steps = [result["next_step"]] if result.get("next_step") else []
+    if argv := inspection_argv(result, command):
+        steps.append(join(argv))
     return steps
 
 
