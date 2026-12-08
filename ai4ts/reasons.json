@@ -232,6 +232,9 @@
         "properties": {
           "column": {
             "type": "string"
+          },
+          "source": {
+            "type": "string"
           }
         }
       },
@@ -254,6 +257,9 @@
         "properties": {
           "column": {
             "type": "string"
+          },
+          "source": {
+            "type": "string"
           }
         }
       },
@@ -275,6 +281,9 @@
         "type": "object",
         "properties": {
           "column": {
+            "type": "string"
+          },
+          "source": {
             "type": "string"
           }
         }

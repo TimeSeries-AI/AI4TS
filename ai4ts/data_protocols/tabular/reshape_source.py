@@ -91,7 +91,7 @@ def _read_long(path, roles, timezone, timestamp_rule=None):
             details={"column": roles["variable_col"]},
             message="A measurement variable name is empty.",
         )
-    times = _timestamps(_clock(source[roles["timestamp_col"]], timestamp_rule), timezone)
+    times = _timestamps(formats.iso_clock(source[roles["timestamp_col"]], timestamp_rule, run="reshape plan"), timezone)
     if file_sha256(path) != facts["sha256"]:
         raise refusal(
             ValueError("Source changed while reading"),
@@ -101,29 +101,6 @@ def _read_long(path, roles, timezone, timestamp_rule=None):
             details={"check": "during_read", "stage": "reshape"},
         )
     return source, roles, facts, times
-
-
-def _clock(raw, rule):
-    """ISO text of the clock read by its recorded RULE; without one, a non-ISO clock is asked about, never guessed."""
-    if rule is None:
-        present = raw[raw.str.strip().ne("")]
-        if not present.str.strip().str.match(formats.ISO).all() and (rules := formats.candidate_rules(present)):
-            text, item = formats.question(str(raw.name), present, rules, run="reshape plan")
-            raise Clarification(text, questions=[item])
-        return raw  # ISO, or refused by _timestamps with its normalising hint
-    try:
-        stamps = formats.parse(raw, rule)
-    except ValueError as error:
-        if getattr(error, "reason", None):
-            raise
-        raise refusal(
-            ValueError(f"Timestamps in {raw.name!r} do not fit the declared reading {formats.describe(rule)}: {error}"),
-            "TIMESTAMP_UNREADABLE",
-            variant="repair_clock",
-            details={"check": "format", "column": str(raw.name)},
-            message="The source timestamps do not match the declared reading.",
-        ) from error
-    return pd.Series([stamp.isoformat() for stamp in stamps], index=raw.index, name=raw.name)
 
 
 def readings_of(source, column, rule, rows):

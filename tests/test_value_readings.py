@@ -110,3 +110,38 @@ def test_duplicate_reading_file_content_vs_inline(tmp_path):
                     details={"column": "value", "field": "duplicate_reading"},
                 )
     assert not (tmp_path / "output").exists()
+
+
+@pytest.mark.parametrize(
+    ("rule", "field"),
+    [
+        ({"missing": "-999"}, "missing"),  # a string would be matched by substring: "9" read as missing
+        ({"missing": [" "]}, "missing"),
+        ({"missing": [-999]}, "missing"),
+        ({"thousands": ",,"}, "thousands"),
+        ({"decimal": "a"}, "decimal"),
+        ({"thousands": ".", "decimal": "."}, "thousands"),
+        ({"thousands": "."}, "thousands"),  # the default decimal point
+        ({"boolean": {"true": "yes", "false": ["no"]}}, "boolean"),
+        ({"boolean": {"true": ["y"], "false": ["y"]}}, "boolean"),
+        ({"boolean": {"yes": ["y"], "no": ["n"]}}, "boolean"),
+    ],
+)
+def test_a_malformed_reading_field_is_refused_by_name(rule, field):
+    with pytest.raises(ValueError) as caught:
+        values.validate(rule)
+    assert (caught.value.reason, caught.value.details["field"]) == ("VALUE_READING_INVALID", field)
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        {"missing": ["-999", "n/a"]},
+        {"missing": []},  # the column has no codes: its -999 cells are real values
+        {"decimal": ","},
+        {"thousands": ".", "decimal": ","},
+        {"thousands": ","},
+    ],
+)
+def test_well_formed_readings_are_accepted(rule):
+    assert values.validate(rule) == rule

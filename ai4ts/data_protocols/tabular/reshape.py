@@ -73,10 +73,12 @@ def _check_readings(timestamp_rule, readings, roles):
         or timestamp_rule.get("epoch_unit", "s") not in formats.EPOCH_UNITS
         or not str(timestamp_rule.get("format", "x")).strip()
     ):
-        raise stated(
-            ValueError("Declare one of --timestamp-format or --epoch-unit (s, ms, us, ns)"),
-            "Pass exactly one of --timestamp-format FORMAT or --epoch-unit UNIT for the --timestamp column.",
-            requires_approval=False,
+        raise refusal(
+            ValueError("Declare one of --timestamp-format FORMAT or --epoch-unit (s, ms, us, ns)"),
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "timestamp_reading", "check": "one_rule"},
+            message="The clock reading must be one strftime format or one epoch unit.",
         )
     if readings is None:
         return

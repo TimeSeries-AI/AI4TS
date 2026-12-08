@@ -118,6 +118,50 @@ def validate(rule):
             details={"field": "reading", "allowed": sorted(RULE_KEYS), "allowed_total": len(RULE_KEYS)},
             message="The measurement reading declaration is invalid.",
         )
+
+    def strings(value, empty=False):
+        return (
+            isinstance(value, list)
+            and (empty or bool(value))
+            and all(isinstance(item, str) and item.strip() for item in value)
+        )
+
+    def separator(value):
+        return isinstance(value, str) and len(value) == 1 and not value.isalnum() and not value.isspace()
+
+    boolean = rule.get("boolean", {"true": ["1"], "false": ["0"]})
+    wrong = [
+        field
+        for field, fits in (
+            # An empty list declares that the column has no codes: its -999 cells are real values.
+            ("missing", "missing" not in rule or strings(rule["missing"], empty=True)),
+            ("thousands", "thousands" not in rule or separator(rule["thousands"])),
+            ("decimal", "decimal" not in rule or separator(rule["decimal"])),
+            (
+                "boolean",
+                isinstance(boolean, dict)
+                and set(boolean) == {"true", "false"}
+                and strings(boolean["true"])
+                and strings(boolean["false"])
+                and not set(boolean["true"]) & set(boolean["false"]),
+            ),
+        )
+        if not fits
+    ]
+    if not wrong and "thousands" in rule and rule["thousands"] == rule.get("decimal", "."):
+        wrong = ["thousands"]
+    if wrong:
+        # A string where a list belongs would be matched by substring: "9" would read as the missing "-999".
+        raise refusal(
+            ValueError(
+                f"Value reading field {wrong[0]!r} is malformed: missing is a list of codes, thousands and decimal are"
+                " single separator characters, boolean maps true and false to distinct lists of labels."
+            ),
+            "VALUE_READING_INVALID",
+            variant="recover",
+            details={"field": wrong[0]},
+            message="The measurement reading declaration is invalid.",
+        )
     if "boolean" in rule and set(rule) - {"boolean", "missing"}:
         raise refusal(
             ValueError("A boolean reading cannot also declare number separators"),
@@ -190,33 +234,39 @@ def evidence(raw, rule):
 READING_COMMANDS = {"compose": "ai4ts-cli data compose", "reshape plan": "ai4ts-cli data reshape plan"}
 
 
-def question(name, raw, rules, *, run="compose"):
+def question(name, raw, rules, *, run="compose", source=None):
     """The question that records how measurement column NAME is read, answered by the command RUN.
 
-    Returns the display text and the structured question. Every reader asks it in these words.
+    Returns the display text and the structured question. Every reader asks it in these words. merge plan reads it
+    from SOURCE's ``readings`` in --sources, which the user edits, so its choices run nothing.
     """
     from ..contracts import entries
 
+    merge = run == "merge plan"
     readings = [f"{describe(rule)} ({evidence(raw, rule)})" for rule in rules]
-    lead = (
-        f"Values in {name!r} need a declared reading: " if len(rules) == 1 else f"How should {name!r} be read? It fits "
-    )
-    text = (
-        lead
-        + "; or ".join(readings)
-        + f". Record it in a readings file (JSON: column to reading) for `{READING_COMMANDS[run]} --readings FILE`."
+    of = f"{name!r}" + (f" of source {source!r}" if merge else "")
+    lead = f"Values in {of} need a declared reading: " if len(rules) == 1 else f"How should {of} be read? It fits "
+    where = (
+        f"Declare it in the `readings` of source {source!r} in --sources (JSON: column to reading)."
+        if merge
+        else f"Record it in a readings file (JSON: column to reading) for `{READING_COMMANDS[run]} --readings FILE`."
     )
     choices = [
         entries.option(
             rule,
-            label=describe(rule),
+            label=json.dumps({name: rule}, sort_keys=True) if merge else describe(rule),
             evidence=evidence(raw, rule),
-            run=run,
-            set={"reading": [name, json.dumps(rule, sort_keys=True)]},
+            **({} if merge else {"run": run, "set": {"reading": [name, json.dumps(rule, sort_keys=True)]}}),
         )
         for rule in rules
     ]
     why = "Cells are read by one recorded rule; the rule decides which cells are numbers and which are missing."
+    text = lead + "; or ".join(readings) + ". " + where
     return text, entries.ask(
-        "VALUE_READING_UNDECLARED", text, why, target=name, details={"column": name}, choices=choices
+        "VALUE_READING_UNDECLARED",
+        text,
+        why,
+        target="--sources" if merge else name,
+        details={"column": name, **({"source": source} if merge else {})},
+        choices=choices,
     )

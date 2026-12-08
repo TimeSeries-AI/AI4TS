@@ -219,7 +219,12 @@ def iso(nanos):
     return pd.Timestamp(nanos, unit="ns", tz="UTC").isoformat().replace("+00:00", "Z")
 
 
-def _source(csv_path, roles, timezone):
+def _source(csv_path, roles, timezone, *, timestamp_rule=None, readings=None, run="compose", source=None):
+    """Read a source's measurements and physical clock.
+
+    A merge source states its own readings (TIMESTAMP_RULE, READINGS), and its questions name SOURCE; other callers
+    keep the strict ISO clock, refused with a normalising hint.
+    """
     from ..profiling.analysis_source import read_analysis_source
 
     path = Path(csv_path)
@@ -231,7 +236,7 @@ def _source(csv_path, roles, timezone):
             details={"path": path.name, "check": "symlink"},
             message="The selected source is a symbolic link.",
         )
-    source, roles, facts = read_analysis_source(path, roles, max_bytes=None)
+    frame, roles, facts = read_analysis_source(path, roles, max_bytes=None, readings=readings, run=run, source=source)
     if not roles["timestamp_col"]:
         raise Clarification(
             f"Confirm a physical timestamp column or use {COMPOSE_TIME_COMMAND} for date parts",
@@ -240,8 +245,11 @@ def _source(csv_path, roles, timezone):
             target="--timestamp",
             answer={"supply": "timestamp", "value_type": "string"},
         )
-    times = _timestamps(source[roles["timestamp_col"]], timezone)
-    return source, roles, facts, times
+    clock = frame[roles["timestamp_col"]]
+    if timestamp_rule is not None or run != "compose":
+        clock = formats.iso_clock(clock, timestamp_rule, run=run, source=source)
+    times = _timestamps(clock, timezone)
+    return frame, roles, facts, times
 
 
 def _partition(source, roles, times, split_plan, csv_path):

@@ -352,7 +352,7 @@ def test_a_value_reading_is_asked_then_recorded_and_replayed(tmp_path, cells, de
     assert asked["status"] == "needs_clarification", asked
     (question,) = asked["questions"]
     assert (question["reason"], question["details"]) == ("VALUE_READING_UNDECLARED", {"column": "value"})
-    _, root, records, verified = execute(
+    _, root, records, _ = execute(
         tmp_path, path, variables=["a"], drop_columns=["note"], readings={"value": declared}
     )
     assert [record["a"] for record in records] == expected
@@ -372,3 +372,15 @@ def test_a_clock_reading_is_asked_then_recorded_and_replayed(tmp_path):
     )
     assert [record["time"] for record in records][:2] == ["2024-01-02T00:00:00Z", "2024-01-02T01:00:00Z"]
     assert json.loads((root / "plan.json").read_text())["request"]["timestamp_rule"] == rule
+
+
+@pytest.mark.parametrize(
+    "rule", [{"format": " "}, {"epoch_unit": "minutes"}, {"format": "%Y", "epoch_unit": "s"}, ["%Y"]]
+)
+def test_a_malformed_clock_reading_is_refused(tmp_path, rule):
+    path = source(tmp_path, "001,2024/01/02 00:00:00,a,1,k\n")
+    value = plan(path, variables=["a"], drop_columns=["note"], timezone="UTC", timestamp_rule=rule)
+    assert value["status"] == "blocked", value
+    assert [(d["reason"], d["details"]["field"]) for d in value["diagnostics"]] == [
+        ("DECLARATION_INVALID", "timestamp_reading")
+    ]

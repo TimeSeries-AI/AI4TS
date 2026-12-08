@@ -22,6 +22,7 @@ from ..contracts.limits import (
     enforce_limit,
 )
 from ..metadata.feature_semantics import prepare_feature_semantics
+from ..temporal.formats import EPOCH_UNITS
 from ..temporal.sources import Clarification, _source
 
 LIMITS = {
@@ -41,6 +42,9 @@ FIELDS = {
     "path",
     "roles",
     "timezone",
+    "timestamp_format",
+    "epoch_unit",
+    "readings",
     "feature_units",
     "retain_columns",
     "drop_columns",
@@ -145,7 +149,46 @@ def _inputs(sources, snapshots=None):
                 target="--sources",
                 details={"source": source_id},
             )
-        frame, roles, facts, times = _source(path, roles, item.get("timezone"))
+        timestamp_format, epoch_unit = item.get("timestamp_format"), item.get("epoch_unit")
+        if (
+            (timestamp_format is not None and epoch_unit is not None)
+            or (timestamp_format is not None and not (isinstance(timestamp_format, str) and timestamp_format.strip()))
+            or (epoch_unit is not None and epoch_unit not in EPOCH_UNITS)
+        ):
+            raise refusal(
+                ValueError(
+                    f"Source {source_id} declares its clock reading by one timestamp_format (a strftime format) or "
+                    "one epoch_unit (s, ms, us or ns) in --sources"
+                ),
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "timestamp_reading", "check": "one_rule"},
+                message="The clock reading must be one strftime format or one epoch unit.",
+            )
+        if item.get("readings") is not None and not isinstance(item["readings"], dict):
+            raise refusal(
+                TypeError(f"readings of source {source_id} must map feature columns to readings"),
+                "VALUE_READING_INVALID",
+                variant="recover",
+                details={"field": "readings"},
+                message="The supplied readings declaration is not a JSON object.",
+            )
+        rule = (
+            {"format": item["timestamp_format"]}
+            if item.get("timestamp_format") is not None
+            else {"epoch_unit": item["epoch_unit"]}
+            if item.get("epoch_unit") is not None
+            else None
+        )
+        frame, roles, facts, times = _source(
+            path,
+            roles,
+            item.get("timezone"),
+            timestamp_rule=rule,
+            readings=item.get("readings"),
+            run="merge plan",
+            source=source_id,
+        )
         total_bytes += facts["bytes"]
         total_cells += facts["rows"] * len(facts["columns"])
         enforce_limit(

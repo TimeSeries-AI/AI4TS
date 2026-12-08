@@ -1639,6 +1639,13 @@
       "validate",
       "refusal",
       "VALUE_READING_INVALID",
+      "b33a8e924fe10495ab62",
+      1
+    ],
+    [
+      "validate",
+      "refusal",
+      "VALUE_READING_INVALID",
       "e864bad6929ef383ca28",
       1
     ]
@@ -1664,7 +1671,7 @@
       "read_analysis_source",
       "refusal",
       "ARRAY_VALUES_INVALID",
-      "68183bf1d769f294cd92",
+      "11c3a74f147b360cb627",
       1
     ],
     [
@@ -1685,7 +1692,7 @@
       "read_analysis_source",
       "refusal",
       "ENTITY_VALUE_MISSING",
-      "d4ec41729e99b80e8241",
+      "6a66c0a2b683f5433862",
       1
     ],
     [
@@ -1693,6 +1700,13 @@
       "refusal",
       "MEASUREMENT_UNREADABLE",
       "151ee95536eb631deafb",
+      1
+    ],
+    [
+      "read_analysis_source",
+      "refusal",
+      "VALUE_READING_INVALID",
+      "6e46fcacb9d82a91befe",
       1
     ],
     [
@@ -1753,8 +1767,22 @@
     [
       "_inputs",
       "refusal",
+      "DECLARATION_INVALID",
+      "60ca7dfd5f9967d2ca5c",
+      1
+    ],
+    [
+      "_inputs",
+      "refusal",
       "SOURCE_TIMESTAMP_MISMATCH",
       "b39d15392eb628ddf10b",
+      1
+    ],
+    [
+      "_inputs",
+      "refusal",
+      "VALUE_READING_INVALID",
+      "4703ee113f4a9353a3eb",
       1
     ],
     [
@@ -1766,6 +1794,13 @@
     ]
   ],
   "data_protocols/tabular/reshape.py": [
+    [
+      "_check_readings",
+      "refusal",
+      "DECLARATION_INVALID",
+      "e85e61d53ad50516e6eb",
+      1
+    ],
     [
       "_check_readings",
       "refusal",
@@ -1826,13 +1861,6 @@
     ]
   ],
   "data_protocols/tabular/reshape_source.py": [
-    [
-      "_clock",
-      "refusal",
-      "TIMESTAMP_UNREADABLE",
-      "151ee95536eb631deafb",
-      1
-    ],
     [
       "_read_long",
       "refusal",
@@ -1907,6 +1935,13 @@
     ]
   ],
   "data_protocols/temporal/formats.py": [
+    [
+      "iso_clock",
+      "refusal",
+      "TIMESTAMP_UNREADABLE",
+      "151ee95536eb631deafb",
+      1
+    ],
     [
       "parse",
       "refusal",

@@ -20,7 +20,9 @@ from ..preparation.registry import file_sha256
 from ..temporal import formats
 
 
-def read_analysis_source(csv_path, roles, *, max_bytes=MAX_ANALYSIS_CSV_BYTES):
+def read_analysis_source(
+    csv_path, roles, *, max_bytes=MAX_ANALYSIS_CSV_BYTES, readings=None, run="compose", source=None
+):
     """Read bounded CSV data without sorting or repairing temporal defects.
 
     Parameters
@@ -31,6 +33,10 @@ def read_analysis_source(csv_path, roles, *, max_bytes=MAX_ANALYSIS_CSV_BYTES):
         Explicit feature and optional identifier/time/label columns.
     max_bytes : int or None
         Analysis snapshot bound by default. None uses the general CSV input bound.
+    readings : dict or None
+        Declared readings of feature columns, ``{column: rule}`` (see ``preparation.values``).
+    run, source : str
+        The command, and for merge plan the source, whose declarations answer a reading question.
 
     Returns
     -------
@@ -65,20 +71,33 @@ def read_analysis_source(csv_path, roles, *, max_bytes=MAX_ANALYSIS_CSV_BYTES):
             details={"check": "features_special_roles"},
             message="Feature and special roles are not unique available columns.",
         )
-    source = pd.read_csv(csv_path, dtype=str, keep_default_na=False, encoding="utf-8-sig")
+    readings = {name: value_readings.validate(rule) for name, rule in (readings or {}).items()}
+    if unknown := sorted(set(readings) - set(features)):
+        raise refusal(
+            ValueError(f"Value readings apply to declared features only; got {unknown}"),
+            "VALUE_READING_INVALID",
+            variant="recover",
+            details={"field": "role"},
+            message="A measurement reading refers to a column that is not a declared feature.",
+        )
+    frame = pd.read_csv(csv_path, dtype=str, keep_default_na=False, encoding="utf-8-sig")
     # A feature whose cells need a reading (codes, separators, booleans) is asked about, never read by default.
     asked = [
-        value_readings.question(column, source[column], rules)
+        value_readings.question(column, frame[column], rules, run=run, source=source)
         for column in features
-        if (rules := value_readings.candidate_rules(source[column]))
+        if column not in readings and (rules := value_readings.candidate_rules(frame[column]))
     ]
     if asked:
         raise Clarification(" ".join(text for text, _ in asked), questions=[item for _, item in asked])
     for column in features:
-        values = source[column].str.strip()
+        if column in readings:
+            cells = frame[column].map(lambda cell, rule=readings[column]: value_readings.apply(cell, rule))
+            frame[column] = pd.to_numeric(cells.replace("", np.nan), errors="raise").astype(float)
+            continue
+        values = frame[column].str.strip()
         values = values.mask(values.isin(value_readings.STANDARD_MISSING))
         try:
-            source[column] = pd.to_numeric(values, errors="raise").astype(float)
+            frame[column] = pd.to_numeric(values, errors="raise").astype(float)
         except ValueError as error:
             raise refusal(
                 ValueError(f"Values in {column!r} are neither numbers nor in a reading that fits the column: {error}"),
@@ -87,7 +106,7 @@ def read_analysis_source(csv_path, roles, *, max_bytes=MAX_ANALYSIS_CSV_BYTES):
                 details={"column": column},
                 message="A measurement column holds values that no reading fits.",
             ) from error
-    if np.isinf(source[features].to_numpy()).any():
+    if np.isinf(frame[features].to_numpy()).any():
         raise refusal(
             ValueError("Features contain infinite values"),
             "ARRAY_VALUES_INVALID",
@@ -95,7 +114,7 @@ def read_analysis_source(csv_path, roles, *, max_bytes=MAX_ANALYSIS_CSV_BYTES):
             details={"check": "finite"},
             message="Source measurements contain infinity.",
         )
-    if roles["sample_id_col"] and source[roles["sample_id_col"]].str.strip().eq("").any():
+    if roles["sample_id_col"] and frame[roles["sample_id_col"]].str.strip().eq("").any():
         raise refusal(
             ValueError("Entity identifiers cannot be empty"),
             "ENTITY_VALUE_MISSING",
@@ -111,7 +130,7 @@ def read_analysis_source(csv_path, roles, *, max_bytes=MAX_ANALYSIS_CSV_BYTES):
             message="The source changed before the local read completed.",
             details={"check": "during_read", "stage": "analysis"},
         )
-    return source, roles, facts
+    return frame, roles, facts
 
 
 def require_readable_clock(source, roles):

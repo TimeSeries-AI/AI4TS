@@ -412,7 +412,7 @@
   ],
   "data_protocols/preparation/values.py": [
     ["apply", "ValueError", "MEASUREMENT_UNREADABLE", 3],
-    ["validate", "ValueError", "VALUE_READING_INVALID", 2]
+    ["validate", "ValueError", "VALUE_READING_INVALID", 3]
   ],
   "data_protocols/preparation/window_preparation.py": [
     ["_determine_strategy", "ValueError", "CONTEXT_LENGTH_INVALID", 2]
@@ -437,6 +437,7 @@
     ["read_analysis_source", "ValueError", "ENTITY_VALUE_MISSING", 1],
     ["read_analysis_source", "ValueError", "MEASUREMENT_UNREADABLE", 1],
     ["read_analysis_source", "ValueError", "SOURCE_CHANGED", 1],
+    ["read_analysis_source", "ValueError", "VALUE_READING_INVALID", 1],
     ["require_readable_clock", "Clarification", "none", 1],
     ["time_profile", "ValueError", "FREQUENCY_INVALID", 1]
   ],
@@ -480,6 +481,8 @@
   ],
   "data_protocols/tabular/merge_sources.py": [
     ["_inputs", "Clarification", "ROLES_UNDECLARED", 1],
+    ["_inputs", "TypeError", "VALUE_READING_INVALID", 1],
+    ["_inputs", "ValueError", "DECLARATION_INVALID", 1],
     ["_inputs", "ValueError", "SOURCE_TIMESTAMP_MISMATCH", 1],
     ["_inputs", "ValueError", "none", 2],
     ["_parents", "ValueError", "none", 7],
@@ -490,8 +493,8 @@
   ],
   "data_protocols/tabular/reshape.py": [
     ["_check_readings", "TypeError", "VALUE_READING_INVALID", 1],
+    ["_check_readings", "ValueError", "DECLARATION_INVALID", 1],
     ["_check_readings", "ValueError", "VALUE_READING_INVALID", 1],
-    ["_check_readings", "ValueError", "none", 1],
     ["create_reshape_plan", "Clarification", "VARIABLES_UNDECLARED", 1],
     ["create_reshape_plan", "ValueError", "ARRAY_VALUES_INVALID", 1],
     ["create_reshape_plan", "ValueError", "OUTPUT_ROLE_OCCUPIED", 1],
@@ -517,9 +520,6 @@
     ["reshape_context", "ValueError", "none", 1]
   ],
   "data_protocols/tabular/reshape_source.py": [
-    ["_clock", "<bare>", "none", 1],
-    ["_clock", "Clarification", "none", 1],
-    ["_clock", "ValueError", "TIMESTAMP_UNREADABLE", 1],
     ["_read_long", "Clarification", "ROLES_UNDECLARED", 2],
     ["_read_long", "ValueError", "COLUMN_ROLES_INVALID", 2],
     ["_read_long", "ValueError", "ENTITY_VALUE_MISSING", 1],
@@ -556,6 +556,9 @@
     ["supervise", "ValueError", "none", 2]
   ],
   "data_protocols/temporal/formats.py": [
+    ["iso_clock", "<bare>", "none", 1],
+    ["iso_clock", "Clarification", "none", 1],
+    ["iso_clock", "ValueError", "TIMESTAMP_UNREADABLE", 1],
     ["parse", "ValueError", "TIMESTAMP_UNREADABLE", 2],
     ["strict", "ValueError", "TIMESTAMP_UNREADABLE", 1],
     ["strict", "ValueError", "none", 1]
