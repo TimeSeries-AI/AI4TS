@@ -10,7 +10,7 @@ import pandas as pd
 import pytest
 
 from ai4ts.data_protocols import analysis as a
-from ai4ts.data_protocols.ingestion import create_ingestion_plan
+from ai4ts.data_protocols.ingestion import create_ingestion_plan, validate_ingestion_plan
 
 
 @pytest.fixture
@@ -157,3 +157,29 @@ def test_unknown_units_and_feature_role_conflicts(csv):
     confirmed = a.create_analysis_plan(csv, roles=ROLES, feature_units={"x": "degC"})
     assert confirmed["feature_semantics"]["units"]["x"] == "degC"
     assert a.create_analysis_plan(csv, roles={**ROLES, "feature_cols": ["id"]})["status"] == "blocked"
+
+
+@pytest.mark.parametrize("content", ["{not json", "[]", "42", "null", '{"version": 9}'])
+def test_a_scope_plan_that_is_not_an_ingestion_plan_is_refused_with_its_reason(csv, tmp_path, content):
+    import json
+
+    from click.testing import CliRunner
+
+    from ai4ts.cli import cli
+
+    scope_plan = tmp_path / "scope.json"
+    scope_plan.write_text(content)
+    reply = CliRunner().invoke(
+        cli,
+        ["analyze", "plan", "--input", str(csv), "--sample-id", "id", "--timestamp", "time", "--features", "x",
+         "--scope", "train", "--scope-plan", str(scope_plan), "--output", str(tmp_path / "plan"), "--json"],
+    )  # fmt: skip
+    assert reply.exit_code == 1, reply.output
+    diagnostic = json.loads(reply.stdout)["diagnostics"][0]
+    assert (diagnostic["category"], diagnostic["reason"]) == ("INPUT", "PLAN_KIND_MISMATCH")
+    assert diagnostic["details"] == {"expected_kind": "ingestion"}
+    assert not (tmp_path / "plan").exists()
+    if content != "{not json":
+        with pytest.raises(ValueError, match="supported ready plan") as caught:
+            validate_ingestion_plan(json.loads(content), csv)
+        assert caught.value.reason == "PLAN_KIND_MISMATCH"

@@ -64,10 +64,13 @@ def capabilities():
 @derived_result_option("temporal_result", "reshape_result", "merge_result")
 def plan(**args):
     def action():
+        from pathlib import Path
+
         import pandas as pd
 
-        from ai4ts.analysis.artifacts import create_plan, read_json
+        from ai4ts.analysis.artifacts import create_plan
         from ai4ts.analysis.plan_files import read_confirmed_plan, write_analysis_plan
+        from ai4ts.data_protocols.preparation.plan_files import read_ingestion_plan
 
         results = {key: args[key] for key in ("temporal_result", "reshape_result", "merge_result")}
         handoff = resolve_handoff(args["input_path"], results)
@@ -129,7 +132,7 @@ def plan(**args):
             "expected_frequency": args["expected_frequency"] or previous.get("expected_frequency"),
             "time_basis": args["time_basis"] or previous.get("time_basis"),
             "scope": args["scope"],
-            "scope_plan": read_json(args["scope_plan"]) if args["scope_plan"] else None,
+            "scope_plan": read_ingestion_plan(Path(args["scope_plan"])) if args["scope_plan"] else None,
             "rows": selected,
             "targets": args["targets"].split(",") if args["targets"] else None,
             "split_policy": args["split_policy"],

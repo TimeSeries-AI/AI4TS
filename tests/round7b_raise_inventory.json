@@ -319,7 +319,7 @@
     ["create_ingestion_plan", "ValueError", "none", 12],
     ["validate_ingestion_plan", "PlanNotReady", "none", 1],
     ["validate_ingestion_plan", "ValueError", "PLAN_CHANGED", 2],
-    ["validate_ingestion_plan", "ValueError", "none", 1]
+    ["validate_ingestion_plan", "ValueError", "PLAN_KIND_MISMATCH", 1]
   ],
   "data_protocols/preparation/ingestion_preview.py": [
     ["_preview", "ValueError", "CONTEXT_LENGTH_INVALID", 1],
