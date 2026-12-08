@@ -15,7 +15,7 @@ and result contracts used by the corresponding CLI workflows.
 | `ai4ts.data_protocols.preparation.forecast_inputs` | `categorical_columns`, `entity_groups`, `forecast_sample`, `input_layout`, `prepare_live_future` |
 | `ai4ts.data_protocols.preparation.ingestion_plans` | `create_ingestion_plan`, `validate_ingestion_plan` |
 | `ai4ts.data_protocols.preparation.ingestion_preview` | `render_ingestion_preview` |
-| `ai4ts.data_protocols.preparation.plan_files` | `write_ingestion_plan` |
+| `ai4ts.data_protocols.preparation.plan_files` | `write_ingestion_plan`, `read_ingestion_plan` |
 | `ai4ts.data_protocols.preparation.pipeline` | `prepare_for_pypots` |
 | `ai4ts.data_protocols.preparation.reconstruction` | `reconstruct_from_predictions`, `reconstruct_semantic_csv` |
 | `ai4ts.data_protocols.preparation.registry` | `WindowEntry`, `WindowRegistry`, `file_sha256` |
