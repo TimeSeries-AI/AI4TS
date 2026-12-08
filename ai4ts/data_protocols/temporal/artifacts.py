@@ -345,9 +345,13 @@ def supervise(operation, source, plan, output, timeout, *, kind="temporal"):
             env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"),
         )
         stdout, stderr = process.stdout, process.stderr
-        result = json.loads(stdout)
         if process.returncode:
-            raise ValueError(f"{kind.capitalize()} worker failed")
+            # Name the worker's own failure: an empty stdout would otherwise surface as a JSON decode error.
+            last = (stderr.strip().splitlines() or [""])[-1][:300]
+            raise ValueError(
+                f"{kind.capitalize()} worker failed (exit {process.returncode}); see worker.stderr.log: {last}"
+            )
+        result = json.loads(stdout)
     except subprocess.TimeoutExpired as error:
         stdout = (
             (error.stdout or b"").decode(errors="replace") if isinstance(error.stdout, bytes) else error.stdout or ""

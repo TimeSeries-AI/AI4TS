@@ -65,6 +65,8 @@
     ["ContractGroup.main", "SystemExit", "none", 1]
   ],
   "cli/analyze.py": [
+    ["_units_file", "<bare>", "none", 1],
+    ["_units_file", "<value error>", "UNIT_DECLARATION_INVALID", 1],
     ["plan.action", "click.UsageError", "RESOURCE_OPTIONS_INVALID", 1],
     ["plan.action", "click.UsageError", "none", 2]
   ],
@@ -89,7 +91,7 @@
   ],
   "cli/derived_input.py": [
     ["explicit_result_kind", "<value problem>", "DECLARATION_INVALID", 1],
-    ["explicit_result_kind", "<value problem>", "FILE_INACCESSIBLE", 1],
+    ["explicit_result_kind", "<value unreadable>", "FILE_INACCESSIBLE", 1],
     ["explicit_result_kind", "ValueError", "none", 1],
     ["resolve_input", "<value problem>", "ANALYSIS_ARTIFACT_MISSING", 1],
     ["resolve_input", "<value problem>", "DECLARATION_INVALID", 1],
@@ -137,6 +139,7 @@
   "cli/source_account.py": [],
   "cli/summaries.py": [],
   "cli/temporal.py": [
+    ["_read_readings", "<value error>", "VALUE_READING_INVALID", 1],
     ["_read_readings", "<value problem>", "<dynamic>", 1],
     ["_read_readings", "<value problem>", "VALUE_READING_INVALID", 1],
     ["_read_readings", "TypeError", "VALUE_READING_INVALID", 1],
