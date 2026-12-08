@@ -221,10 +221,9 @@ def _produce(source_path, plan, root):
         "split_status": "inherited" if split_record else "unsplit",
         "limitations": LIMITATIONS,
     }
-    if plan.get("reshape_result"):
-        result["reshape_result"] = plan["reshape_result"]
-    if plan.get("merge_result"):
-        result["merge_result"] = plan["merge_result"]
+    for parent in ("temporal_result", "reshape_result", "merge_result"):
+        if plan.get(parent):
+            result[parent] = plan[parent]
     write_json(root / "pending-result.json", result)
     return {
         "status": "success",
@@ -298,7 +297,9 @@ def supervise(operation, source, plan, output, timeout, *, kind="temporal"):
         )
     root = None
     if operation == "run":
-        if kind == "temporal" and not plan.get("reshape_result") and not plan.get("merge_result"):
+        if kind == "temporal" and not any(
+            plan.get(key) for key in ("temporal_result", "reshape_result", "merge_result")
+        ):
             validate_temporal_plan(plan, source)
         elif plan.get("schema") != f"timeseries-{kind}-plan-v1":
             raise refusal(

@@ -198,6 +198,15 @@
       1
     ]
   ],
+  "cli/derived_input.py": [
+    [
+      "require_derived_bytes",
+      "enforce_limit",
+      "RESOURCE_LIMIT_EXCEEDED",
+      "e1841c4a37b2ea912d30",
+      1
+    ]
+  ],
   "cli/plan.py": [
     [
       "action",

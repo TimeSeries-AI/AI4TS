@@ -48,8 +48,9 @@ ai4ts-cli data merge run --plan merge-plan/plan.json --output merged
 ai4ts-cli data inspect --result merged
 ```
 
-For `data inspect --result`, an absent, malformed or unsupported `result.json` is
-`DECLARATION_INVALID` (`INPUT`, exit 1); an unreadable file is
+For `data inspect --result`, an absent or unsupported `result.json` is
+`DECLARATION_INVALID` (`INPUT`, exit 1). One that cannot be decoded is
+`RESULT_RECEIPT_INVALID` (`STATE`, exit 1), and an unreadable file is
 `FILE_INACCESSIBLE` (`ENVIRONMENT`, exit 1).
 
 Read `merge-plan/preview.md` and proceed once the plan is ready. This left join

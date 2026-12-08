@@ -1007,6 +1007,13 @@
       "_verify_data",
       "require_binding",
       "ANALYSIS_BINDING_MISMATCH",
+      "34ffda1caae1774b167f",
+      1
+    ],
+    [
+      "_verify_data",
+      "require_binding",
+      "ANALYSIS_BINDING_MISMATCH",
       "3f6070b65f6c05035f4c",
       1
     ],

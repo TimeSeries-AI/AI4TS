@@ -22,14 +22,21 @@
       "explicit_result_kind",
       "refusal",
       "DECLARATION_INVALID",
-      "151ee95536eb631deafb",
+      "b0fd1aea44bedd74aef7",
       1
     ],
     [
-      "explicit_result_kind",
+      "require_derived_bytes",
       "refusal",
       "FILE_INACCESSIBLE",
       "4fd303ae91317ac54bf0",
+      1
+    ],
+    [
+      "resolve_handoff",
+      "refusal",
+      "RESULT_INPUT_UNSUPPORTED",
+      "e2688ea9e3263e0bba87",
       1
     ],
     [
@@ -54,7 +61,7 @@
       "action",
       "refusal",
       "COMPOSITION_OPTIONS_INVALID",
-      "a6f6bfd8cc46f565cd60",
+      "4144916548e5b5990b6b",
       1
     ]
   ],
@@ -1898,6 +1905,13 @@
     [
       "create_temporal_plan",
       "refusal",
+      "RESULT_INPUT_UNSUPPORTED",
+      "6a9f99444c29201d16e4",
+      1
+    ],
+    [
+      "create_temporal_plan",
+      "refusal",
       "SOURCE_TIMESTAMP_MISMATCH",
       "d0cb3ad060e20db3c2dc",
       1
@@ -2057,6 +2071,22 @@
     ],
     [
       "recorded_declaration",
+      "refusal",
+      "FILE_INACCESSIBLE",
+      "4fd303ae91317ac54bf0",
+      1
+    ]
+  ],
+  "derived_sources.py": [
+    [
+      "refuse_saved_result",
+      "refusal",
+      "RESULT_INPUT_UNSUPPORTED",
+      "4f53cda18c2baa0c0354",
+      1
+    ],
+    [
+      "result_receipt",
       "refusal",
       "FILE_INACCESSIBLE",
       "4fd303ae91317ac54bf0",

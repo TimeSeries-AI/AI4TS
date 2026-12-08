@@ -51,6 +51,7 @@ def plan(**args):
         from ai4ts.data_protocols import create_reshape_plan
         from ai4ts.data_protocols.tabular.plan_files import write_reshape_plan
         from ai4ts.data_protocols.temporal.sources import declaration
+        from ai4ts.derived_sources import refuse_saved_result
 
         roles = {}
         for flag, key in (
@@ -63,6 +64,7 @@ def plan(**args):
         ):
             if args[flag] is not None:
                 roles[key] = args[flag]
+        refuse_saved_result(args["input_path"], "original_source")
         prior = declaration(args["confirmed_plan"]) if args["confirmed_plan"] else None
         if prior and roles:
             roles = dict(prior["request"]["roles"], **roles)

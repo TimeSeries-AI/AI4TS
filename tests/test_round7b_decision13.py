@@ -133,6 +133,11 @@ def test_named_result_manifest_refusal(tmp_path, monkeypatch, consumer, fault):
                     assert_produced(
                         reply, REGISTRY, "FILE_INACCESSIBLE", "restore_access", details={"path": "result.json"}
                     )
+                elif fault in ("malformed", "decode"):
+                    # A receipt that cannot be decoded is a broken saved result, not a wrong option.
+                    assert_produced(
+                        reply, REGISTRY, "RESULT_RECEIPT_INVALID", "restore", details={"path": "result.json"}
+                    )
                 else:
                     assert_produced(
                         reply,

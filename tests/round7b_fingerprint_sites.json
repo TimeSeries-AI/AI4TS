@@ -40,10 +40,10 @@
   ],
   "cli/derived_input.py": [
     [
-      "resolve_temporal_handoff",
+      "require_derived_bytes",
       "refusal",
       "ARTIFACT_DIGEST_MISMATCH",
-      "7605ddfffc12b4ff895a",
+      "76dfa133e4f813768631",
       1
     ]
   ],
@@ -801,6 +801,15 @@
       "refusal",
       "ARTIFACT_DIGEST_MISMATCH",
       "f0a1920c7b65bd07c804",
+      1
+    ]
+  ],
+  "derived_sources.py": [
+    [
+      "result_receipt",
+      "refusal",
+      "RESULT_RECEIPT_INVALID",
+      "151ee95536eb631deafb",
       1
     ]
   ],

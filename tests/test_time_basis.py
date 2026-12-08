@@ -311,6 +311,7 @@ def test_verified_derived_selection_keeps_origin_and_input_separate(tmp_path):
         row_indices=rows,
         split_info=final["split"],
         window_size=2,
+        ingestion_plan=final,
     )
     assert raw["scaler_state"] is None if "scaler_state" in raw else True
     assert set(functools.reduce(operator.iadd, [entry.row_indices for entry in raw["registry"].entries], [])) == set(

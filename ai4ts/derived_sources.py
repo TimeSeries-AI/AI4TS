@@ -1,8 +1,9 @@
-"""Recognize saved derived sources and verify temporal handoff digests."""
+"""Recognize saved derived results by their receipts."""
 
 # Created by Wenjie Du <wdu@time-series.ai>
 # SPDX-License-Identifier: Apache-2.0
 
+import os
 from pathlib import Path
 
 RESULT_OPTIONS = {
@@ -36,16 +37,75 @@ def result_option(saved):
     return RESULT_OPTIONS.get(schema) if isinstance(schema, str) else None
 
 
-def temporal_handoff(input_path):
-    """Return the canonical temporal CSV and whether it matches its manifest."""
+def result_receipt(root):
+    """The saved result recorded in ROOT, or None when ROOT has no result.json or a foreign one.
+
+    A result.json that is present but cannot be read or decoded is refused, so that a saved result never loses its
+    lineage by being read as raw data.
+    """
+    root = Path(root).absolute()
+    if not os.path.lexists(root / "result.json"):
+        return None
+    from .data_protocols.temporal.sources import declaration
+    from .refusals import refusal
+
+    try:
+        saved = declaration(root / "result.json")
+    except OSError as error:
+        raise refusal(
+            OSError(f"result.json in {root} cannot be read: {error.strerror or error}."),
+            "FILE_INACCESSIBLE",
+            variant="restore_access",
+            details={"path": "result.json"},
+        ) from error
+    except ValueError as error:
+        raise refusal(
+            ValueError(f"result.json in {root} is not a readable result record."),
+            "RESULT_RECEIPT_INVALID",
+            variant="restore",
+            details={"path": "result.json"},
+        ) from error
+    return saved if result_option(saved) else None
+
+
+def input_result(input_path):
+    """(root, receipt) when INPUT_PATH holds a saved result's data: its data.csv, or a copy of it beside its receipt.
+
+    A copy is a regular file that the receipt does not record, with the recorded data's bytes: a recorded file such as
+    the original source.csv keeps its own identity even when its bytes are equal. Links are not followed: path safety
+    stays with each reader.
+    """
     source = Path(input_path).absolute()
-    if source.name != "data.csv" or not source.is_file():
+    if not source.is_file():
         return None
     root = source.parent
-    saved = result_manifest(root)
-    if result_option(saved) != "temporal_result":
+    if source.name == "data.csv":
+        saved = result_receipt(root)
+        return None if saved is None else (root, saved)
+    if source.is_symlink():
         return None
-
+    try:
+        saved = result_receipt(root)
+    except (OSError, ValueError):
+        return None  # a receipt that cannot be read names no other file as its data
+    if saved is None or source.name in (saved.get("files") or {}):
+        return None
     from .data_protocols.preparation.registry import file_sha256
 
-    return source, file_sha256(source) == saved.get("derived_sha256")
+    return (root, saved) if file_sha256(source) == saved.get("derived_sha256") else None
+
+
+def refuse_saved_result(input_path, variant):
+    """Refuse a saved result's data.csv where only original sources are read: its lineage and units would be lost."""
+    found = input_result(input_path)
+    if found is None:
+        return
+    from .refusals import refusal
+
+    root, saved = found
+    raise refusal(
+        ValueError(f"{input_path} holds the data of a saved result, not an original source."),
+        "RESULT_INPUT_UNSUPPORTED",
+        variant=variant,
+        details={"path": str(root), "schema": saved["schema"]},
+    )

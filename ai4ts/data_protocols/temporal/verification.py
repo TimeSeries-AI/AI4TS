@@ -66,6 +66,11 @@ def _verify_data(root):
     require_binding(
         saved.get("merge_result") == plan.get("merge_result"), "Merge parent reference differs", "merge_parent"
     )
+    require_binding(
+        saved.get("temporal_result") == plan.get("temporal_result"),
+        "Composition parent reference differs",
+        "composition_parent",
+    )
     source, roles, _, times = _source(root / "source.csv", plan["roles"], plan["request"]["timezone"])
     data = pd.read_csv(_read(root, "data.csv"), dtype=str, keep_default_na=False)
     require_binding(

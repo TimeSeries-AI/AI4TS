@@ -7,9 +7,9 @@ from pathlib import Path
 
 import click
 
-from ..refusals import refusal, stated
+from ..refusals import refusal, shown, stated
 from .agent_contract import machine_requested
-from .derived_input import derived_result_option, input_notices, resolve_input, resolve_temporal_handoff
+from .derived_input import derived_result_option, resolve_handoff, resolve_input
 from .json_output import (
     JsonCommand,
     OptionalJsonCommand,
@@ -173,11 +173,11 @@ def data_plan(
     )
     results = {"temporal_result": temporal_result, "reshape_result": reshape_result, "merge_result": merge_result}
     try:
-        handoff = resolve_temporal_handoff(input_path, results)
-    except click.ClickException as error:
+        handoff = resolve_handoff(input_path, results)
+    except (click.ClickException, OSError, ValueError) as error:
         if machine_requested():
             raise
-        message = error.format_message()
+        message = error.format_message() if isinstance(error, click.ClickException) else shown(error)
         return emit_json_result(
             lambda: {"status": "failed", "error": message}, usage=isinstance(error, click.UsageError)
         )
@@ -213,7 +213,7 @@ def data_plan(
             covariates=declaration(covariates) if covariates is not None else None,
             **results,
         )
-        return plan, description, handoff or input_notices(source, plan.get("source", {}).get("sha256"), **results)
+        return plan, description, handoff
 
     def write_plan(selection=None):
         plan, description, notices = make_plan(selection)
