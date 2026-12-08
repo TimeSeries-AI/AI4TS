@@ -342,9 +342,16 @@ def data_plan_summary(plan_path):
         result = _plan_summary(plan, plan_path.absolute())
         account_path = plan_path.with_name("column-account.json")
         if account_path.is_file():
-            from ai4ts.data_protocols.temporal.sources import declaration
+            from ai4ts.data_protocols.temporal.sources import recorded_declaration
 
-            account = declaration(account_path)
+            account = recorded_declaration(account_path, "column_account")
+            if "column_account" not in account:
+                raise refusal(
+                    KeyError("column_account"),
+                    "ANALYSIS_RECORD_INVALID",
+                    variant="restore",
+                    details={"path": account_path.name, "field": "column_account", "check": "structure"},
+                )
             if account.get("plan_sha256") != plan["sha256"]:
                 raise refusal(
                     ValueError(

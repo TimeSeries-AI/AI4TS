@@ -114,6 +114,7 @@
     ["data_plan", "<bare>", "none", 2],
     ["data_plan", "click.UsageError", "RESOURCE_OPTIONS_INVALID", 2],
     ["data_plan.make_plan", "click.ClickException", "none", 1],
+    ["data_plan_summary.action", "KeyError", "ANALYSIS_RECORD_INVALID", 1],
     ["data_plan_summary.action", "ValueError", "RESULT_BINDING_MISMATCH", 1]
   ],
   "cli/profile.py": [
@@ -227,7 +228,9 @@
     ["validate_feature_semantics", "ValueError", "FEATURE_SEMANTICS_MISMATCH", 4],
     ["validate_feature_semantics", "ValueError", "SOURCE_FORMAT_UNSUPPORTED", 1],
     ["validate_feature_semantics", "ValueError", "UNIT_DECLARATION_INVALID", 1],
-    ["validate_semantic_binding", "ValueError", "FEATURE_SEMANTICS_MISMATCH", 1]
+    ["validate_semantic_binding", "<bare>", "none", 1],
+    ["validate_semantic_binding", "<value error>", "DECLARATION_INVALID", 1],
+    ["validate_semantic_binding", "ValueError", "DECLARATION_INVALID", 1]
   ],
   "data_protocols/metadata/semantic_identity.py": [
     ["preparation_plan_identity", "ValueError", "PRODUCER_IDENTITY_INVALID", 1],
@@ -335,6 +338,8 @@
     ["WindowRegistry.from_dict", "ValueError", "DECLARATION_INVALID", 5],
     ["WindowRegistry.from_json", "<value error>", "DECLARATION_INVALID", 1],
     ["WindowRegistry.validate_binding", "ValueError", "DECLARATION_INVALID", 6],
+    ["WindowRegistry.validate_semantics", "<bare>", "none", 1],
+    ["WindowRegistry.validate_semantics", "<value error>", "DECLARATION_INVALID", 1],
     ["WindowRegistry.validate_semantics", "ValueError", "DECLARATION_INVALID", 1],
     ["WindowRegistry.validate_task_binding", "ValueError", "DECLARATION_INVALID", 10],
     ["_json_serializer", "TypeError", "none", 1]
@@ -347,8 +352,7 @@
     ["fit_scaler", "ValueError", "none", 2],
     ["transform_targets", "ValueError", "none", 2],
     ["transform_values", "ValueError", "RESULT_BINDING_MISMATCH", 1],
-    ["validate_scaler", "ValueError", "FEATURE_SEMANTICS_MISMATCH", 2],
-    ["validate_scaler", "ValueError", "none", 7]
+    ["validate_scaler", "ValueError", "DECLARATION_INVALID", 9]
   ],
   "data_protocols/preparation/source_data.py": [
     ["__getattr__", "AttributeError", "none", 1],
@@ -388,8 +392,9 @@
   ],
   "data_protocols/preparation/task_state.py": [
     ["_labels", "ValueError", "none", 2],
-    ["validate_task_state", "ValueError", "FEATURE_SEMANTICS_MISMATCH", 6],
-    ["validate_task_state", "ValueError", "none", 11]
+    ["validate_task_state", "<bare>", "none", 1],
+    ["validate_task_state", "<value error>", "DECLARATION_INVALID", 1],
+    ["validate_task_state", "ValueError", "DECLARATION_INVALID", 17]
   ],
   "data_protocols/preparation/values.py": [
     ["apply", "ValueError", "MEASUREMENT_UNREADABLE", 3],
@@ -579,7 +584,10 @@
     ["_timestamps", "ValueError", "LOCAL_TIME_INVALID", 2],
     ["_timestamps", "ValueError", "TIMESTAMP_UNREADABLE", 3],
     ["declaration", "<value error>", "DECLARATION_INVALID", 1],
-    ["declaration", "ValueError", "DECLARATION_INVALID", 2]
+    ["declaration", "ValueError", "DECLARATION_INVALID", 2],
+    ["recorded_declaration", "<bare>", "none", 1],
+    ["recorded_declaration", "<value error>", "ANALYSIS_RECORD_INVALID", 1],
+    ["recorded_declaration", "<value error>", "FILE_INACCESSIBLE", 1]
   ],
   "data_protocols/temporal/time_basis.py": [
     ["_derived", "ValueError", "none", 1],
@@ -754,6 +762,8 @@
     ["write_tables", "ValueError", "none", 1]
   ],
   "evaluation/verification.py": [
+    ["_forecasts", "<bare>", "none", 1],
+    ["_forecasts", "<value error>", "ANALYSIS_RECORD_INVALID", 1],
     ["_forecasts", "ValueError", "ANALYSIS_BINDING_MISMATCH", 2],
     ["_verify_test", "ValueError", "ANALYSIS_RECORD_INVALID", 2],
     ["_verify_test", "ValueError", "SELECTION_CHANGED", 1],

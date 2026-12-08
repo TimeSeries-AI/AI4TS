@@ -200,6 +200,13 @@
   ],
   "cli/plan.py": [
     [
+      "action",
+      "refusal",
+      "ANALYSIS_RECORD_INVALID",
+      "501f826eca3360de57e6",
+      1
+    ],
+    [
       "data_plan",
       "refusal",
       "RESOURCE_OPTIONS_INVALID",
@@ -589,6 +596,13 @@
       "RESOURCE_LIMIT_EXCEEDED",
       "0871c2f6756759da47c1",
       1
+    ],
+    [
+      "recorded_declaration",
+      "refusal",
+      "ANALYSIS_RECORD_INVALID",
+      "151ee95536eb631deafb",
+      1
     ]
   ],
   "data_protocols/temporal/verification.py": [
@@ -624,6 +638,13 @@
     ]
   ],
   "evaluation/verification.py": [
+    [
+      "_forecasts",
+      "refusal",
+      "ANALYSIS_RECORD_INVALID",
+      "151ee95536eb631deafb",
+      1
+    ],
     [
       "_verify_test",
       "refusal",

@@ -47,23 +47,58 @@ def validate_scaler(state: dict, feature_columns=None, training_sha=None) -> dic
         The validated state.
     """
     if not isinstance(state, dict) or state.get("profile") != "standard-v1" or state.get("version") != 1:
-        raise ValueError("Unsupported scaler profile/version")
+        raise refusal(
+            ValueError("Unsupported scaler profile/version"),
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "scaler", "check": "profile_version"},
+        )
     columns = state.get("feature_columns")
     if not isinstance(columns, list) or not columns or any(not isinstance(c, (str, int)) for c in columns):
-        raise ValueError("Invalid scaler feature order")
+        raise refusal(
+            ValueError("Invalid scaler feature order"),
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "scaler", "check": "feature_order"},
+        )
     if len(set(columns)) != len(columns) or (feature_columns is not None and columns != list(feature_columns)):
-        raise ValueError("Scaler feature order mismatch")
+        raise refusal(
+            ValueError("Scaler feature order mismatch"),
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "scaler", "check": "feature_order"},
+        )
     for key in ("mean", "scale", "variance", "n_samples_seen"):
         try:
             values = np.asarray(state[key], dtype=np.float64)
         except (KeyError, TypeError, ValueError) as error:
-            raise ValueError(f"Invalid scaler {key}") from error
+            raise refusal(
+                ValueError(f"Invalid scaler {key}"),
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "scaler", "check": "parameter"},
+            ) from error
         if values.shape != (len(columns),) or not np.isfinite(values).all():
-            raise ValueError(f"Invalid scaler {key} length or finite values")
+            raise refusal(
+                ValueError(f"Invalid scaler {key} length or finite values"),
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "scaler", "check": "parameter_shape"},
+            )
         if key in ("scale", "n_samples_seen") and (values <= 0).any():
-            raise ValueError(f"Scaler {key} must be positive")
+            raise refusal(
+                ValueError(f"Scaler {key} must be positive"),
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "scaler", "check": "parameter_range"},
+            )
         if key == "variance" and (values < 0).any():
-            raise ValueError("Scaler variance must be nonnegative")
+            raise refusal(
+                ValueError("Scaler variance must be nonnegative"),
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "scaler", "check": "variance"},
+            )
     fingerprint = state.get("training_sha256", "")
     if (
         not isinstance(fingerprint, str)
@@ -72,18 +107,18 @@ def validate_scaler(state: dict, feature_columns=None, training_sha=None) -> dic
     ):
         raise refusal(
             ValueError("Invalid scaler training fingerprint"),
-            "FEATURE_SEMANTICS_MISMATCH",
-            variant="restore_or_match",
+            "DECLARATION_INVALID",
+            variant="recover",
             message="The recorded scaler semantics are invalid or inconsistent.",
-            details={"check": "scaler"},
+            details={"field": "scaler", "check": "training_fingerprint"},
         )
     if training_sha is not None and fingerprint != training_sha:
         raise refusal(
             ValueError("Scaler training source mismatch"),
-            "FEATURE_SEMANTICS_MISMATCH",
-            variant="restore_or_match",
+            "DECLARATION_INVALID",
+            variant="recover",
             message="The recorded scaler semantics are invalid or inconsistent.",
-            details={"check": "scaler"},
+            details={"field": "scaler", "check": "training_source"},
         )
     state_sha256(state)
     return state

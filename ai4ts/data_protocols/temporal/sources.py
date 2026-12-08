@@ -66,6 +66,28 @@ def declaration(value):
     return json.loads(json.dumps(value, allow_nan=False))
 
 
+def recorded_declaration(path, field):
+    """Read a declaration located by a verified layout, not an explicit user path."""
+    try:
+        return declaration(path)
+    except ValueError as error:
+        if getattr(error, "reason", None) != "DECLARATION_INVALID":
+            raise
+        raise refusal(
+            error,
+            "ANALYSIS_RECORD_INVALID",
+            variant="restore",
+            details={"path": path.name, "field": field, "check": error.details.get("check", "structure")},
+        )
+    except OSError as error:
+        raise refusal(
+            error,
+            "FILE_INACCESSIBLE",
+            variant="restore_access",
+            details={"path": path.name, "error": type(error).__name__},
+        )
+
+
 def _confirmed(value, source):
     value = declaration(value)
     body = {k: v for k, v in value.items() if k not in ("sha256", "execution_identity")}

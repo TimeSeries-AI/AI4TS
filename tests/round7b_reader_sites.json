@@ -386,6 +386,20 @@
       "UNIT_DECLARATION_INVALID",
       "a13a328525626e73155c",
       1
+    ],
+    [
+      "validate_semantic_binding",
+      "refusal",
+      "DECLARATION_INVALID",
+      "151ee95536eb631deafb",
+      1
+    ],
+    [
+      "validate_semantic_binding",
+      "refusal",
+      "DECLARATION_INVALID",
+      "d624570101f01c630948",
+      1
     ]
   ],
   "data_protocols/preparation/composition.py": [
@@ -1028,6 +1042,13 @@
       "validate_semantics",
       "refusal",
       "DECLARATION_INVALID",
+      "52aa82dd67045a598083",
+      1
+    ],
+    [
+      "validate_semantics",
+      "refusal",
+      "DECLARATION_INVALID",
       "9b169ba3ce170d54ae26",
       1
     ],
@@ -1108,6 +1129,71 @@
       "refusal",
       "TIMESTAMP_UNREADABLE",
       "a10aeb711354c17059fe",
+      1
+    ]
+  ],
+  "data_protocols/preparation/scaling.py": [
+    [
+      "validate_scaler",
+      "refusal",
+      "DECLARATION_INVALID",
+      "2554688fa4013874a308",
+      1
+    ],
+    [
+      "validate_scaler",
+      "refusal",
+      "DECLARATION_INVALID",
+      "314bd7bc7c77093b2ad7",
+      1
+    ],
+    [
+      "validate_scaler",
+      "refusal",
+      "DECLARATION_INVALID",
+      "56ceb540f1eb1a6159d7",
+      1
+    ],
+    [
+      "validate_scaler",
+      "refusal",
+      "DECLARATION_INVALID",
+      "5972ae6e97256460cca6",
+      1
+    ],
+    [
+      "validate_scaler",
+      "refusal",
+      "DECLARATION_INVALID",
+      "80d19386701e60c39c92",
+      1
+    ],
+    [
+      "validate_scaler",
+      "refusal",
+      "DECLARATION_INVALID",
+      "8e29e71bf64a9ae63fd4",
+      1
+    ],
+    [
+      "validate_scaler",
+      "refusal",
+      "DECLARATION_INVALID",
+      "dcf9e9d1416b58ddc251",
+      1
+    ],
+    [
+      "validate_scaler",
+      "refusal",
+      "DECLARATION_INVALID",
+      "e1636a9608a0ff84423f",
+      1
+    ],
+    [
+      "validate_scaler",
+      "refusal",
+      "DECLARATION_INVALID",
+      "f522dfd8b64b2db4905f",
       1
     ]
   ],
@@ -1254,6 +1340,134 @@
       "refusal",
       "DECLARATION_INVALID",
       "8f00273a451652bb0b97",
+      1
+    ]
+  ],
+  "data_protocols/preparation/task_state.py": [
+    [
+      "validate_task_state",
+      "refusal",
+      "DECLARATION_INVALID",
+      "11cb40d5c55176960afe",
+      1
+    ],
+    [
+      "validate_task_state",
+      "refusal",
+      "DECLARATION_INVALID",
+      "154e9e2efdef4c7256fd",
+      1
+    ],
+    [
+      "validate_task_state",
+      "refusal",
+      "DECLARATION_INVALID",
+      "1988d80f9128a7ed6b03",
+      1
+    ],
+    [
+      "validate_task_state",
+      "refusal",
+      "DECLARATION_INVALID",
+      "1a98df333bff70449568",
+      1
+    ],
+    [
+      "validate_task_state",
+      "refusal",
+      "DECLARATION_INVALID",
+      "1fa1aa756dfa821178ca",
+      1
+    ],
+    [
+      "validate_task_state",
+      "refusal",
+      "DECLARATION_INVALID",
+      "2d6fa463eed8b9ec40f1",
+      1
+    ],
+    [
+      "validate_task_state",
+      "refusal",
+      "DECLARATION_INVALID",
+      "33a2cc76abb10fb9d4de",
+      1
+    ],
+    [
+      "validate_task_state",
+      "refusal",
+      "DECLARATION_INVALID",
+      "37160762c9a2e1a67ceb",
+      1
+    ],
+    [
+      "validate_task_state",
+      "refusal",
+      "DECLARATION_INVALID",
+      "4bdbe269811d38bed704",
+      1
+    ],
+    [
+      "validate_task_state",
+      "refusal",
+      "DECLARATION_INVALID",
+      "54303849894b6f15fc53",
+      1
+    ],
+    [
+      "validate_task_state",
+      "refusal",
+      "DECLARATION_INVALID",
+      "6e7d6fdf4ac5ac266d5b",
+      1
+    ],
+    [
+      "validate_task_state",
+      "refusal",
+      "DECLARATION_INVALID",
+      "76cea6a3a8b0bc5e77f4",
+      1
+    ],
+    [
+      "validate_task_state",
+      "refusal",
+      "DECLARATION_INVALID",
+      "78b30ee207a970011e20",
+      1
+    ],
+    [
+      "validate_task_state",
+      "refusal",
+      "DECLARATION_INVALID",
+      "7b2075e827b7e2cea6c0",
+      1
+    ],
+    [
+      "validate_task_state",
+      "refusal",
+      "DECLARATION_INVALID",
+      "897daaaa26b4a29f5182",
+      1
+    ],
+    [
+      "validate_task_state",
+      "refusal",
+      "DECLARATION_INVALID",
+      "a6ddaa551a76af250053",
+      1
+    ],
+    [
+      "validate_task_state",
+      "refusal",
+      "DECLARATION_INVALID",
+      "b881e81240f9c43a2d8c",
+      1
+    ],
+    [
+      "validate_task_state",
+      "refusal",
+      "DECLARATION_INVALID",
+      "ca96bd3e4d5d3f92d440",
       1
     ]
   ],
@@ -1704,6 +1918,13 @@
       "refusal",
       "DECLARATION_INVALID",
       "b180ea9c5b1013c80c35",
+      1
+    ],
+    [
+      "recorded_declaration",
+      "refusal",
+      "FILE_INACCESSIBLE",
+      "4fd303ae91317ac54bf0",
       1
     ]
   ],

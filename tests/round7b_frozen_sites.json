@@ -71,12 +71,30 @@
       1
     ]
   ],
+  "cli/plan.py": [
+    [
+      "action",
+      "refusal",
+      "ANALYSIS_RECORD_INVALID",
+      "501f826eca3360de57e6",
+      1
+    ]
+  ],
   "data_protocols/temporal/artifact_files.py": [
     [
       "_json",
       "refusal",
       "ANALYSIS_RECORD_INVALID",
       "9f61942ab106b609e5e1",
+      1
+    ]
+  ],
+  "data_protocols/temporal/sources.py": [
+    [
+      "recorded_declaration",
+      "refusal",
+      "ANALYSIS_RECORD_INVALID",
+      "151ee95536eb631deafb",
       1
     ]
   ],
@@ -241,6 +259,13 @@
     ]
   ],
   "evaluation/verification.py": [
+    [
+      "_forecasts",
+      "refusal",
+      "ANALYSIS_RECORD_INVALID",
+      "151ee95536eb631deafb",
+      1
+    ],
     [
       "_verify_test",
       "refusal",

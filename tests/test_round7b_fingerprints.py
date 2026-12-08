@@ -187,12 +187,19 @@ def test_fingerprint_binding_producers(tmp_path, monkeypatch):
         )
     )
     semantics = prepare_feature_semantics({"x": "m"}, ["x"], file_sha256(source))
+    _library(
+        lambda: validate_semantic_binding(semantics, "0" * 64),
+        "DECLARATION_INVALID",
+        "recover",
+        {"field": "feature_semantics", "check": "units"},
+    )
+    # The separate recorded-evidence consumer still produces the retained STATE reason.
     pairs.add(
         _library(
-            lambda: validate_semantic_binding(semantics, "0" * 64),
+            lambda: resolve_covariates({"z": {"role": "known", "kind": "numeric"}}, ["x", "z"], ["x"], saved=True),
             "FEATURE_SEMANTICS_MISMATCH",
             "restore_or_match",
-            {"check": "units"},
+            {"check": "covariates"},
         )
     )
     temporal = create_temporal_plan(source, mode="normalize", roles=ROLES, timezone="UTC")

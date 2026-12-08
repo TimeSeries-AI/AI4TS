@@ -244,3 +244,61 @@ def test_declaration_decode(tmp_path, contents, error_type):
         "recover",
         details={"field": "file", "check": "decode", "path": path.name},
     )
+
+
+@pytest.mark.parametrize("contents,check", [(b"{", "decode"), (b"[]", "structure"), (b"{}", "structure")])
+def test_malformed_recorded_column_account(tmp_path, contents, check):
+    from click.testing import CliRunner
+
+    from ai4ts.cli import cli
+    from tests.test_round7b_fingerprints import _cli, _source
+
+    source = _source(tmp_path / "source.csv")
+    root = tmp_path / "plan"
+    result = CliRunner().invoke(
+        cli, ["data", "plan", "--input", str(source), "--task", "imputation", "--output", str(root), "--json"]
+    )
+    assert result.exit_code == 0, result.output
+    path = root / "column-account.json"
+    path.write_bytes(contents)
+    _cli(
+        ["data", "plan-summary", "--plan", root / "plan.json"],
+        "ANALYSIS_RECORD_INVALID",
+        "restore",
+        1,
+        {"field": "column_account", "check": check, "path": path.name},
+    )
+    assert path.read_bytes() == contents
+
+
+def test_recorded_column_account_read_failure(tmp_path, monkeypatch):
+    import errno
+    from pathlib import Path
+
+    from click.testing import CliRunner
+
+    from ai4ts.cli import cli
+    from tests.test_round7b_fingerprints import _cli, _source
+
+    source = _source(tmp_path / "source.csv")
+    root = tmp_path / "plan"
+    result = CliRunner().invoke(
+        cli, ["data", "plan", "--input", str(source), "--task", "imputation", "--output", str(root), "--json"]
+    )
+    assert result.exit_code == 0, result.output
+    path = root / "column-account.json"
+    original = Path.read_text
+
+    def denied(self, *args, **kwargs):
+        if self == path:
+            raise PermissionError(errno.EACCES, "injected read failure")
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", denied)
+    _cli(
+        ["data", "plan-summary", "--plan", root / "plan.json"],
+        "FILE_INACCESSIBLE",
+        "restore_access",
+        1,
+        {"path": path.name, "error": "PermissionError"},
+    )

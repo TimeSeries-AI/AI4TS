@@ -15,7 +15,7 @@ from ai4ts.refusals import refusal
 from ..contracts.entries import asked, blocked
 from ..contracts.fingerprints import content_sha256
 from ..preparation.registry import file_sha256
-from .sources import Clarification, _duration, declaration
+from .sources import Clarification, _duration, declaration, recorded_declaration
 from .time_basis import preview_time_basis
 
 
@@ -133,7 +133,7 @@ def _selection(csv_path, supplied, preview, arguments):
                 details={"field": "transition"},
             )
         reference = preview["derived_reference"]
-        temporal = declaration(Path(reference["path"]) / "plan.json")
+        temporal = recorded_declaration(Path(reference["path"]) / "plan.json", "temporal_plan")
         if temporal["source"]["sha256"] != origin or previous not in {origin, current}:
             raise refusal(
                 ValueError("Time selection origin/input does not match the verified temporal transition"),

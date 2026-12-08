@@ -270,14 +270,24 @@ def validate_semantic_binding(state, digest, features=None, source_sha256=None):
     """
     if state is None and digest is None:
         return None
-    _validate_recorded_semantics(state, features, source_sha256)
+    try:
+        _validate_recorded_semantics(state, features, source_sha256)
+    except ValueError as error:
+        if getattr(error, "reason", None) != "FEATURE_SEMANTICS_MISMATCH":
+            raise
+        raise refusal(
+            error,
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "feature_semantics", "check": error.details["check"]},
+        )
     if state_sha256(state) != digest:
         raise refusal(
             ValueError("Feature semantics binding mismatch"),
-            "FEATURE_SEMANTICS_MISMATCH",
-            variant="restore_or_match",
+            "DECLARATION_INVALID",
+            variant="recover",
             message="The recorded units semantics are invalid or inconsistent.",
-            details={"check": "units"},
+            details={"field": "feature_semantics", "check": "units"},
         )
     return state
 

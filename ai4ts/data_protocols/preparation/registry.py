@@ -327,7 +327,17 @@ class WindowRegistry:
                     variant="recover",
                     details={"field": "registry", "check": "task"},
                 )
-            validate_covariate_binding(self.covariates, self.covariates_sha256, features, self.target_features)
+            try:
+                validate_covariate_binding(self.covariates, self.covariates_sha256, features, self.target_features)
+            except ValueError as error:
+                if getattr(error, "reason", None) != "FEATURE_SEMANTICS_MISMATCH":
+                    raise
+                raise refusal(
+                    error,
+                    "DECLARATION_INVALID",
+                    variant="recover",
+                    details={"field": "registry", "check": error.details["check"]},
+                )
 
     def validate_task_binding(self, source_csv, binding, task_state) -> None:
         """Check split-aware source, training state, and task-specific positions."""

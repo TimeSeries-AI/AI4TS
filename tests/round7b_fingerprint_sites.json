@@ -126,13 +126,6 @@
       "FEATURE_SEMANTICS_MISMATCH",
       "e65a963fe111c132438e",
       1
-    ],
-    [
-      "validate_semantic_binding",
-      "refusal",
-      "FEATURE_SEMANTICS_MISMATCH",
-      "d624570101f01c630948",
-      1
     ]
   ],
   "data_protocols/metadata/semantic_identity.py": [
@@ -415,20 +408,6 @@
       "RESULT_BINDING_MISMATCH",
       "abf69a5bc27e978079b7",
       1
-    ],
-    [
-      "validate_scaler",
-      "refusal",
-      "FEATURE_SEMANTICS_MISMATCH",
-      "2554688fa4013874a308",
-      1
-    ],
-    [
-      "validate_scaler",
-      "refusal",
-      "FEATURE_SEMANTICS_MISMATCH",
-      "5972ae6e97256460cca6",
-      1
     ]
   ],
   "data_protocols/preparation/task_data.py": [
@@ -500,50 +479,6 @@
       "refusal",
       "FEATURE_SEMANTICS_MISMATCH",
       "f86e2aaab49e49391938",
-      1
-    ]
-  ],
-  "data_protocols/preparation/task_state.py": [
-    [
-      "validate_task_state",
-      "refusal",
-      "FEATURE_SEMANTICS_MISMATCH",
-      "154e9e2efdef4c7256fd",
-      1
-    ],
-    [
-      "validate_task_state",
-      "refusal",
-      "FEATURE_SEMANTICS_MISMATCH",
-      "1a98df333bff70449568",
-      1
-    ],
-    [
-      "validate_task_state",
-      "refusal",
-      "FEATURE_SEMANTICS_MISMATCH",
-      "4bdbe269811d38bed704",
-      1
-    ],
-    [
-      "validate_task_state",
-      "refusal",
-      "FEATURE_SEMANTICS_MISMATCH",
-      "7b2075e827b7e2cea6c0",
-      1
-    ],
-    [
-      "validate_task_state",
-      "refusal",
-      "FEATURE_SEMANTICS_MISMATCH",
-      "a6ddaa551a76af250053",
-      1
-    ],
-    [
-      "validate_task_state",
-      "refusal",
-      "FEATURE_SEMANTICS_MISMATCH",
-      "b881e81240f9c43a2d8c",
       1
     ]
   ],

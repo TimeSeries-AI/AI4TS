@@ -2628,7 +2628,7 @@
     "ANALYSIS_RECORD_INVALID": {
       "form": "diagnostic",
       "category": "STATE",
-      "definition": "A recorded analysis/verification field has an unsupported type, invalid value or unknown required schema/state.",
+      "definition": "A recorded analysis, plan or verification document or field has an unsupported type, invalid value or unknown required schema/state.",
       "protects": "Verification interprets only supported finite, well-formed producer records.",
       "details": {
         "type": "object",

@@ -584,6 +584,15 @@
       1
     ]
   ],
+  "cli/plan.py": [
+    [
+      "action",
+      "refusal",
+      "ANALYSIS_RECORD_INVALID",
+      "501f826eca3360de57e6",
+      1
+    ]
+  ],
   "data_protocols/tabular/merge_artifacts.py": [
     [
       "_parent_rows",
@@ -935,6 +944,15 @@
       1
     ]
   ],
+  "data_protocols/temporal/sources.py": [
+    [
+      "recorded_declaration",
+      "refusal",
+      "ANALYSIS_RECORD_INVALID",
+      "151ee95536eb631deafb",
+      1
+    ]
+  ],
   "data_protocols/temporal/verification.py": [
     [
       "_verify_data",
@@ -1229,6 +1247,13 @@
       "refusal",
       "ANALYSIS_BINDING_MISMATCH",
       "9e5a1f38afdc7a6e84f0",
+      1
+    ],
+    [
+      "_forecasts",
+      "refusal",
+      "ANALYSIS_RECORD_INVALID",
+      "151ee95536eb631deafb",
       1
     ],
     [

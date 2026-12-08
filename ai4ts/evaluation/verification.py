@@ -10,7 +10,7 @@ from ai4ts.refusals import refusal
 from . import FORECAST_PROTOCOL_VERSION
 from .bootstrap import SHARED_TIME_BLOCKS, bootstrap_settings
 from .positions import forecast_bootstrap_grid, positions_from_registry, read_forecast_source
-from .receipts import NO_CONFIRMATORY, check_artifacts, confirmatory_evidence, read_json, read_run
+from .receipts import NO_CONFIRMATORY, _read_record, check_artifacts, confirmatory_evidence, read_json, read_run
 from .scoring import block_steps, forecast_selection_winner, score, test_report
 from .tables import check_table_receipt, read_tables
 
@@ -66,7 +66,23 @@ def _forecasts(output, manifest, plan, role, raw, period, methods, reference_tab
     receipt = manifest.get("forecast_protocol", {}).get(role)
     if role == "test":
         output, receipt = confirmatory_evidence(output, manifest)
-    registry = WindowRegistry.from_dict(read_json(output / f"{role}_registry.json"))
+    registry_path = output / f"{role}_registry.json"
+    document = _read_record(registry_path)
+    try:
+        registry = WindowRegistry.from_dict(document)
+    except ValueError as error:
+        if getattr(error, "reason", None) != "DECLARATION_INVALID":
+            raise
+        raise refusal(
+            error,
+            "ANALYSIS_RECORD_INVALID",
+            variant="restore",
+            details={
+                "path": registry_path.name,
+                "field": error.details["field"],
+                "check": error.details["check"],
+            },
+        )
     positions = positions_from_registry(raw, plan, role, registry)
     path = output / f"{role}_forecasts.csv"
     tables = read_tables(path, positions, methods)
