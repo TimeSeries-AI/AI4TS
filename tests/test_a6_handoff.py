@@ -666,7 +666,30 @@ def test_an_unreadable_result_csv_is_an_access_refusal(results, tmp_path, comman
         args = [*map(str, result_reader(command, source, tmp_path))]
         human = CliRunner().invoke(cli, args)
         assert human.exit_code == 1 and isinstance(human.exception, SystemExit), human.output
+        assert "restore read access" in " ".join(human.output.split())  # the fix, not only the message
         reply = run(*result_reader(command, source, tmp_path / "json"), code=1)
         assert_produced(reply, REGISTRY, "FILE_INACCESSIBLE", "restore_access", details={"path": "data.csv"})
     finally:
         data.chmod(0o644)
+
+
+@pytest.mark.parametrize("given", ["--input", "--result"])
+@pytest.mark.parametrize("command", CHANGED)
+def test_human_mode_shows_how_to_recover_a_broken_receipt(results, tmp_path, command, given):
+    root = tmp_path / "copy"
+    shutil.copytree(results / "reshape", root)
+    (root / "result.json").write_text("{not json")
+    source = (given, root / "data.csv" if given == "--input" else root)
+    human = CliRunner().invoke(cli, [*map(str, result_reader(command, source, tmp_path))])
+    assert human.exit_code == 1 and "Traceback" not in human.output, human.output
+    assert "Restore the result's original result.json" in " ".join(human.output.split())
+    diagnostic = run(*result_reader(command, source, tmp_path / "json"), code=1)["diagnostics"][0]
+    assert diagnostic["reason"] == "RESULT_RECEIPT_INVALID"
+    assert "Restore" not in diagnostic["message"] and diagnostic["fix"].startswith("Restore")
+
+
+def test_human_profile_says_which_result_it_resolved(results):
+    root = results / "reshape"
+    human = CliRunner().invoke(cli, ["data", "profile", "--input", str(root / "data.csv")])
+    assert human.exit_code == 0, human.output
+    assert f"Resolved --result {root} from --input." in human.output

@@ -4692,7 +4692,7 @@
         "prepare_plan": {
           "when": "array preparation without an ingestion plan",
           "requires_approval": false,
-          "fix": "Create an ingestion plan with ai4ts-cli data plan --result on the result directory in details.path, then prepare the arrays with that plan."
+          "fix": "Create an ingestion plan with ai4ts-cli data plan --result on the result directory in details.path, then prepare the arrays with that plan: pypots-cli data prepare --plan, or ingestion_plan= in Python."
         },
         "temporal_parent": {
           "when": "a temporal run result as the parent of a temporal plan",
