@@ -1,6 +1,6 @@
 """Bind fixed-shape sample data to disjoint training, validation and test roles."""
 
-# SPDX-License-Identifier: BSD-3-Clause
+# SPDX-License-Identifier: Apache-2.0
 
 from __future__ import annotations
 

@@ -1,6 +1,6 @@
 """Source-bound evaluation receipts and the held-out access ledger."""
 
-# SPDX-License-Identifier: BSD-3-Clause
+# SPDX-License-Identifier: Apache-2.0
 
 import json
 import math

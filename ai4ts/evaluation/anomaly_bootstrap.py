@@ -1,6 +1,6 @@
 """Paired uncertainty for anomaly runs with a declared resampling unit."""
 
-# SPDX-License-Identifier: BSD-3-Clause
+# SPDX-License-Identifier: Apache-2.0
 
 import math
 from numbers import Real

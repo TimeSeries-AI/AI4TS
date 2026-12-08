@@ -1,6 +1,6 @@
 """Keyed prediction tables, scoring and receipt verification for sample-level tasks."""
 
-# SPDX-License-Identifier: BSD-3-Clause
+# SPDX-License-Identifier: Apache-2.0
 
 from __future__ import annotations
 
