@@ -15,6 +15,17 @@ ai4ts-cli data reshape run --input sensors-long.csv --plan reshape-plan/plan.jso
 ai4ts-cli data inspect --result reshape-result
 ```
 
+A table whose clock is not ISO 8601, or whose value column needs a reading,
+records both on the plan. Here the clock is `2024/01/02 00:00:00` local time and
+`-999` marks a missing reading:
+
+```sh
+ai4ts-cli data reshape plan --input meter-long.csv --output meter-plan \
+  --timestamp time --variable metric --value reading --feature load \
+  --timestamp-format '%Y/%m/%d %H:%M:%S' --timezone Europe/Berlin \
+  --reading reading '{"missing": ["-999"]}'
+```
+
 For `data inspect --result`, an absent or unsupported `result.json` is
 `DECLARATION_INVALID` (`INPUT`, exit 1). One that cannot be decoded is
 `RESULT_RECEIPT_INVALID` (`STATE`, exit 1), and an unreadable file is
@@ -48,8 +59,12 @@ retain source identity and confirmed fields so a missing timezone can be added.
 
 Physical time defines each entity/time output key. Offset-equivalent timestamps
 coincide; three-second differences remain different rows. Naive clocks require
-an explicit timezone; numeric epoch, mixed naive/aware and ambiguous/nonexistent
-DST are unsupported. UTC output preserves timestamp precision. Entity IDs such
+an explicit timezone. A clock that is not ISO 8601, such as `2024/01/02 00:00`
+or Unix seconds, is asked about with the readings that fit it, and is read only
+by a declared `--timestamp-format FORMAT` or `--epoch-unit s|ms|us|ns`
+(`timestamp_rule={"format": ...}` or `{"epoch_unit": ...}` in Python). Mixed
+naive/aware and ambiguous/nonexistent DST are unsupported. UTC output preserves
+timestamp precision. Entity IDs such
 as `001` and `NA` remain strings; a missing entity column means one stream.
 
 The output row set is the union of selected measurement timestamps per entity.
@@ -62,7 +77,14 @@ Duplicates default to error on entity/time/variable. Explicit keep-first or
 keep-last chooses one complete original measurement, including its NaN, units
 and metadata. There is no averaging, summing or last-nonempty fallback. Missing
 measurement records and records with empty readings both become NaN with distinct
-lineage reasons; zero stays zero. Nonempty invalid/infinite readings are rejected.
+lineage reasons; zero stays zero. The standard missing spellings (`NaN`, `NA`,
+`NULL` and the like) are empty readings. A value column that needs a reading,
+such as repeated codes like `-999`, thousands separators, a decimal comma or
+yes/no labels, is asked about by name. It is read only by a declared
+`--reading COLUMN RULE` or `--readings FILE` (`readings={column: rule}` in
+Python), in the form described in the [CLI guide](cli-guide.md#read-values-by-a-declared-rule).
+Other nonempty invalid or infinite readings are rejected. The plan records the
+declared readings, and `run` and `inspect` apply them again.
 
 Variable names become headers without renaming, trimming or numeric encoding.
 Header/role collisions block. Labels and metadata may be copied only when selected

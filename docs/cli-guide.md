@@ -131,7 +131,7 @@ Choose a transformation based on the input and the required output.
 | --- | --- | --- |
 | One measurement per row | `data reshape` | [Long-to-wide ingestion](long-format-ingestion.md) |
 | Separate date parts | `data compose` | [Date-part columns](#compose-a-timestamp-from-date-parts) |
-| Timestamps that are not ISO 8601, or Unix time | `data compose` | [Non-ISO timestamps](#read-non-iso-timestamps-by-a-declared-rule) |
+| Timestamps that are not ISO 8601, or Unix time | `data compose`; `data reshape plan` for a long table | [Non-ISO timestamps](#read-non-iso-timestamps-by-a-declared-rule) |
 | A normalized clock, fixed grid, or time buckets | `data temporal` | [Temporal preprocessing](temporal-preprocessing.md) |
 | Two to four wide sources with matching timestamps | `data merge` | [Exact-time merge](merge.md) |
 
@@ -234,6 +234,15 @@ ai4ts-cli data compose --input sales.csv --timestamp-column clock --reading load
 
 The result stores the readings and replays them on `data inspect --result`. A cell
 that fits neither its column's reading nor a declared missing value is refused.
+
+A long table declares the reading of its value column on `data reshape plan`, with the
+same `--reading` and `--readings` options. A merge source declares `readings` in its
+`--sources` entry. See [long-to-wide ingestion](long-format-ingestion.md) and
+[exact-time merge](merge.md). Each field of a reading is checked:
+- `missing` is a list of codes; an empty list, `{"missing": []}`, declares that the column
+  has no codes, so its `-999` cells are real values;
+- `thousands` and `decimal` are single separator characters;
+- `boolean` maps `true` and `false` to distinct lists of labels.
 Each column in the account also states the `origin` of its role: `declared`,
 `structural` (from evidence such as consecutive row numbers or a 0/1 flag) or
 `default` (from the dtype alone). A default is a candidate, not a decision.
@@ -256,9 +265,11 @@ ai4ts-cli data compose --input meter.csv --timestamp-column clock \
 
 The result stores the rule and replays it on inspection. Its data carry ISO
 8601 UTC timestamps, so every later command reads them without a rule. A value
-that does not fit the declared rule is refused. Commands that read a source
-timestamp column directly accept only ISO 8601 and name the compose command
-otherwise.
+that does not fit the declared rule is refused. `data reshape plan` takes the
+same `--timestamp-format` and `--epoch-unit` for a long table, and a merge source
+declares `timestamp_format` or `epoch_unit` in its `--sources` entry. Other
+commands that read a source timestamp column directly accept only ISO 8601 and
+name the compose command otherwise.
 
 Invalid calendar values, missing declared parts, and ambiguous or nonexistent
 local times fail. The result records each input's SHA-256, output start position,

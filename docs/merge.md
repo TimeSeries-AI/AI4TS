@@ -61,11 +61,39 @@ keeps timestamps from the temperature source. The completed result includes
 
 `create_merge_plan(sources, join, primary=None, entity_meaning=None, single_series=False)` plans two to four wide CSV sources. `validate_merge_plan(plan)` rechecks all inputs/parents; `run_merge(plan, new_directory, timeout=60)` produces once, and `inspect_merge_result(directory, timeout=30)` independently checks saved snapshots and actual values. No model, estimator or scaler is constructed/fitted.
 
-Each source declares `source_id`, `path`, `roles`, optional `timezone`/`feature_units`, and explicit ordered `retain_columns`/`drop_columns` lists (empty lists are meaningful). Roles contain ordered `feature_cols` plus entity, physical timestamp and optional label roles. IDs retain literal strings. All identified inputs need a confirmed common `entity_meaning`; all no-entity inputs require `single_series=True`. Mixed inputs cannot be broadcast. Source IDs are an ASCII letter followed by at most 63 ASCII letters/digits/underscores/hyphens. Source/result paths reject symlinks.
+Each source declares `source_id`, `path`, `roles`, optional `timezone`/`feature_units`, optional readings (see below), and explicit ordered `retain_columns`/`drop_columns` lists (empty lists are meaningful). Roles contain ordered `feature_cols` plus entity, physical timestamp and optional label roles. IDs retain literal strings. All identified inputs need a confirmed common `entity_meaning`; all no-entity inputs require `single_series=True`. Mixed inputs cannot be broadcast. Source IDs are an ASCII letter followed by at most 63 ASCII letters/digits/underscores/hyphens. Source/result paths reject symlinks.
 
-`join="left"` retains primary keys; `join="outer"` retains the union. Primary defaults to the first source. Entity order follows primary first appearance then auxiliary new appearances; each entity is ordered by physical time. Feature order follows source declaration and selected variable order. Structural columns use primary names. Exact matching uses entity/UTC nanoseconds: equivalent offsets match, subsecond differences stay distinct. No nearest/as-of matching, rounding, resampling, interpolation, ID normalization or clock correction. Duplicate keys and feature/role/projection conflicts block before production. Naive clocks need timezone; mixed/invalid/numeric/ambiguous clocks fail.
+`join="left"` retains primary keys; `join="outer"` retains the union. Primary defaults to the first source. Entity order follows primary first appearance then auxiliary new appearances; each entity is ordered by physical time. Feature order follows source declaration and selected variable order. Structural columns use primary names. Exact matching uses entity/UTC nanoseconds: equivalent offsets match, subsecond differences stay distinct. No nearest/as-of matching, rounding, resampling, interpolation, ID normalization or clock correction. Duplicate keys and feature/role/projection conflicts block before production. Naive clocks need timezone; mixed/invalid/ambiguous clocks fail.
 
 Primary metadata/label must explicitly be retained or dropped; auxiliary metadata must explicitly be dropped. Confirmed auxiliary labels are unsupported. Outer-only keys have unknown primary metadata/labels. Units retain per-source evidence and the existing `unknown` sentinel, without conversion or inference.
+
+## Source readings
+
+Each source is read by its own declarations. A source whose clock is not ISO 8601, such as
+`2024/01/02 00:00:00` or Unix seconds, declares one `timestamp_format` (a strftime format) or
+one `epoch_unit` (`s`, `ms`, `us` or `ns`). A source whose feature columns need a reading, such
+as repeated codes like `-999`, thousands separators, a decimal comma or yes/no labels, declares
+`readings`, which maps each such feature to its reading in the form described in the
+[CLI guide](cli-guide.md#read-values-by-a-declared-rule):
+
+```json
+{
+  "source_id": "temperature",
+  "path": "temperature.csv",
+  "roles": {"sample_id_col": null, "timestamp_col": "time", "feature_cols": ["temperature"], "label_col": null},
+  "timestamp_format": "%Y/%m/%d %H:%M:%S",
+  "timezone": "Europe/Berlin",
+  "readings": {"temperature": {"missing": ["-999"]}},
+  "retain_columns": [],
+  "drop_columns": []
+}
+```
+
+Without these declarations, `merge plan` asks instead of guessing. The question names the
+column and the source, its target is `--sources`, and each choice is the JSON to add to that
+source's entry. The plan keeps the declarations, and `run` and `inspect` apply them again. A
+malformed clock reading is `DECLARATION_INVALID`; a malformed value reading, or one for a
+column that is not a feature of its source, is `VALUE_READING_INVALID`.
 
 ## Inputs and limits
 
