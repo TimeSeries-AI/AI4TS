@@ -914,6 +914,13 @@
       "reconstruct_from_predictions",
       "refusal",
       "DECLARATION_INVALID",
+      "3f346c53646f0a934a05",
+      1
+    ],
+    [
+      "reconstruct_from_predictions",
+      "refusal",
+      "DECLARATION_INVALID",
       "6777897312ac5151013b",
       1
     ],
@@ -958,13 +965,6 @@
       "from_dict",
       "refusal",
       "DECLARATION_INVALID",
-      "4c361c57e66a3fbc551c",
-      1
-    ],
-    [
-      "from_dict",
-      "refusal",
-      "DECLARATION_INVALID",
       "55cadc2eae42643373e3",
       1
     ],
@@ -980,6 +980,13 @@
       "refusal",
       "DECLARATION_INVALID",
       "b509629759ac1def9c4b",
+      1
+    ],
+    [
+      "from_dict",
+      "refusal",
+      "DECLARATION_INVALID",
+      "ecc544935f78450c29dc",
       1
     ],
     [
@@ -1134,6 +1141,20 @@
   ],
   "data_protocols/preparation/scaling.py": [
     [
+      "load_scaler",
+      "refusal",
+      "DECLARATION_INVALID",
+      "9f61942ab106b609e5e1",
+      1
+    ],
+    [
+      "validate_scaler",
+      "refusal",
+      "DECLARATION_INVALID",
+      "151ee95536eb631deafb",
+      1
+    ],
+    [
       "validate_scaler",
       "refusal",
       "DECLARATION_INVALID",
@@ -1179,14 +1200,14 @@
       "validate_scaler",
       "refusal",
       "DECLARATION_INVALID",
-      "dcf9e9d1416b58ddc251",
+      "c19bb2bea6b142d3f776",
       1
     ],
     [
       "validate_scaler",
       "refusal",
       "DECLARATION_INVALID",
-      "e1636a9608a0ff84423f",
+      "dcf9e9d1416b58ddc251",
       1
     ],
     [
@@ -1412,6 +1433,13 @@
       "refusal",
       "DECLARATION_INVALID",
       "11cb40d5c55176960afe",
+      1
+    ],
+    [
+      "validate_task_state",
+      "refusal",
+      "DECLARATION_INVALID",
+      "151ee95536eb631deafb",
       1
     ],
     [
@@ -1967,6 +1995,13 @@
       "refusal",
       "TIMESTAMP_UNREADABLE",
       "e16db37ff68242527738",
+      1
+    ],
+    [
+      "declaration",
+      "refusal",
+      "DECLARATION_INVALID",
+      "151ee95536eb631deafb",
       1
     ],
     [

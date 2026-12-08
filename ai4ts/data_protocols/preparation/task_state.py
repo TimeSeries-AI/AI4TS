@@ -212,7 +212,15 @@ def validate_task_state(state, task=None):
         features,
         state["training_source_sha256"],
     )
-    state_sha256(state)
+    try:
+        state_sha256(state)
+    except ValueError as error:
+        raise refusal(
+            ValueError("Task state holds a value that is not finite JSON"),
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "task_state", "check": "structure"},
+        ) from error
     return state
 
 

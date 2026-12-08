@@ -71,7 +71,7 @@ def validate_scaler(state: dict, feature_columns=None, training_sha=None) -> dic
     for key in ("mean", "scale", "variance", "n_samples_seen"):
         try:
             values = np.asarray(state[key], dtype=np.float64)
-        except (KeyError, TypeError, ValueError) as error:
+        except (KeyError, TypeError, ValueError, OverflowError) as error:
             raise refusal(
                 ValueError(f"Invalid scaler {key}"),
                 "DECLARATION_INVALID",
@@ -120,7 +120,15 @@ def validate_scaler(state: dict, feature_columns=None, training_sha=None) -> dic
             message="The recorded scaler semantics are invalid or inconsistent.",
             details={"field": "scaler", "check": "training_source"},
         )
-    state_sha256(state)
+    try:
+        state_sha256(state)
+    except ValueError as error:
+        raise refusal(
+            ValueError("Scaler state holds a value that is not finite JSON"),
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "scaler", "check": "parameter"},
+        ) from error
     return state
 
 
@@ -193,5 +201,8 @@ def save_scaler(state: dict, path: str | Path) -> None:
 
 def load_scaler(path: str | Path, feature_columns=None, training_sha=None) -> dict:
     """Load and validate a saved numerical state and optional bindings."""
-    state = json.loads(Path(path).read_text(encoding="utf-8"))
+    try:
+        state = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise refusal(error, "DECLARATION_INVALID", variant="recover", details={"field": "scaler", "check": "decode"})
     return validate_scaler(state, feature_columns, training_sha)

@@ -33,11 +33,14 @@ def _integer(value):
 
 
 def _entry_shape(entry):
-    """Field types a consumer relies on; NumPy scalars from an in-memory registry are accepted."""
+    """Field types and step order a consumer relies on; NumPy scalars from an in-memory registry are accepted."""
     return (
         all(_integer(entry.get(key, 0)) for key in ("window_id", "start_step", "end_step", "pad_length"))
+        and 0 <= entry["start_step"] < entry["end_step"]
         and isinstance(entry.get("is_padded", False), (bool, np.bool_))
         and not isinstance(entry["original_sample_id"], (dict, list))
+        # A NaN sample id never equals itself, so its window would silently drop out of the reconstruction.
+        and entry["original_sample_id"] == entry["original_sample_id"]
         and all(
             isinstance(entry.get(key, []), list) and all(_integer(item) for item in entry.get(key, []))
             for key in ("row_indices", "target_row_indices")
@@ -216,6 +219,7 @@ class WindowRegistry:
         if (
             not isinstance(d, dict)
             or not {"window_size", "n_features"} <= d.keys()
+            or not all(_integer(d[key]) and d[key] >= 0 for key in ("window_size", "n_features"))
             or not isinstance(d.get("column_roles", {}), dict)
             or not _string_list(d.get("column_roles", {}).get("feature_cols", []))
             or not all(_string_list(d.get(key, [])) for key in ("columns", "feature_columns", "target_features"))
@@ -224,6 +228,8 @@ class WindowRegistry:
                 not isinstance(entry, dict) or not required <= entry.keys() <= entry_fields or not _entry_shape(entry)
                 for entry in d.get("entries", [])
             )
+            # Each window id indexes one prediction window: producers number them 0..n-1.
+            or sorted(entry["window_id"] for entry in d.get("entries", [])) != list(range(len(d.get("entries", []))))
         ):
             raise refusal(
                 ValueError("Invalid registry structure"),

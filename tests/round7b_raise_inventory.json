@@ -328,11 +328,12 @@
     ["prepare_for_pypots", "ValueError", "none", 13]
   ],
   "data_protocols/preparation/plan_files.py": [
+    ["read_ingestion_plan", "<value error>", "PLAN_KIND_MISMATCH", 1],
     ["read_ingestion_plan", "ValueError", "PLAN_CHANGED", 1],
     ["read_ingestion_plan", "ValueError", "PLAN_KIND_MISMATCH", 1]
   ],
   "data_protocols/preparation/reconstruction.py": [
-    ["reconstruct_from_predictions", "ValueError", "DECLARATION_INVALID", 1],
+    ["reconstruct_from_predictions", "ValueError", "DECLARATION_INVALID", 2],
     ["reconstruct_semantic_csv", "ValueError", "DECLARATION_INVALID", 5]
   ],
   "data_protocols/preparation/registry.py": [
@@ -351,9 +352,10 @@
   ],
   "data_protocols/preparation/scaling.py": [
     ["fit_scaler", "ValueError", "none", 2],
+    ["load_scaler", "<value error>", "DECLARATION_INVALID", 1],
     ["transform_targets", "ValueError", "none", 2],
     ["transform_values", "ValueError", "RESULT_BINDING_MISMATCH", 1],
-    ["validate_scaler", "ValueError", "DECLARATION_INVALID", 9]
+    ["validate_scaler", "ValueError", "DECLARATION_INVALID", 10]
   ],
   "data_protocols/preparation/source_data.py": [
     ["__getattr__", "AttributeError", "none", 1],
@@ -383,8 +385,9 @@
     ["prepare_task", "ValueError", "FEATURE_SEMANTICS_MISMATCH", 1],
     ["prepare_task", "ValueError", "FORECAST_WINDOWS_MISSING", 1],
     ["prepare_task", "ValueError", "SAMPLE_DEPENDENCE_MISSING", 1],
+    ["prepare_task", "ValueError", "SPLIT_SUPPORT_TOO_SHORT", 1],
     ["prepare_task", "ValueError", "TRAINING_CLASS_MISSING", 1],
-    ["prepare_task", "ValueError", "none", 18]
+    ["prepare_task", "ValueError", "none", 17]
   ],
   "data_protocols/preparation/task_exports.py": [
     ["export_anomalies", "ValueError", "DECLARATION_INVALID", 4],
@@ -397,7 +400,7 @@
     ["_labels", "ValueError", "none", 2],
     ["validate_task_state", "<bare>", "none", 1],
     ["validate_task_state", "<value error>", "DECLARATION_INVALID", 1],
-    ["validate_task_state", "ValueError", "DECLARATION_INVALID", 18]
+    ["validate_task_state", "ValueError", "DECLARATION_INVALID", 19]
   ],
   "data_protocols/preparation/values.py": [
     ["apply", "ValueError", "MEASUREMENT_UNREADABLE", 3],
@@ -587,7 +590,7 @@
     ["_timestamps", "ValueError", "LOCAL_TIME_INVALID", 2],
     ["_timestamps", "ValueError", "TIMESTAMP_UNREADABLE", 3],
     ["declaration", "<value error>", "DECLARATION_INVALID", 1],
-    ["declaration", "ValueError", "DECLARATION_INVALID", 2],
+    ["declaration", "ValueError", "DECLARATION_INVALID", 3],
     ["recorded_declaration", "<bare>", "none", 1],
     ["recorded_declaration", "<value error>", "ANALYSIS_RECORD_INVALID", 1],
     ["recorded_declaration", "<value error>", "FILE_INACCESSIBLE", 1]

@@ -23,6 +23,10 @@ MAX_SOURCE_SAMPLE_CELL_BYTES = 256
 
 MAX_WINDOW_CELLS = 10_000_000
 
+# Without a plan, windows beyond MAX_WINDOW_CELLS are refused only when they also exceed this multiple of the data:
+# real data is never capped, but a window size that is almost all padding is.
+MAX_WINDOW_PADDING_FACTOR = 100
+
 
 MAX_FORECAST_WINDOW_CELLS = 50_000_000
 

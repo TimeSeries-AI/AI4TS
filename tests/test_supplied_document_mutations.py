@@ -1,7 +1,7 @@
-"""Structurally mutated supplied documents are refused with a typed reason, never an untyped crash.
+"""Mutated supplied documents are refused with a typed reason, never an untyped crash or a wrong result.
 
-Task and scaler states go through their validators; registries go through decoding and both reconstructions, as
-`data reconstruct` consumes a supplied registry.
+Task states are decoded and used to prepare held-out data; scaler states go through their validator; registries go
+through decoding and both reconstructions, as `data reconstruct` consumes a supplied registry.
 """
 
 # Created by Wenjie Du <wdu@time-series.ai>
@@ -17,25 +17,31 @@ from ai4ts.data_protocols.preparation.pipeline import prepare_for_pypots
 from ai4ts.data_protocols.preparation.reconstruction import reconstruct_from_predictions, reconstruct_semantic_csv
 from ai4ts.data_protocols.preparation.registry import WindowRegistry
 from ai4ts.data_protocols.preparation.scaling import validate_scaler
-from ai4ts.data_protocols.preparation.task_state import validate_task_state
+from ai4ts.data_protocols.temporal.sources import declaration
 from ai4ts.tsa_cli_core import from_error
 
 DELETE = object()
-REPLACEMENTS = (DELETE, None, [], {}, "x", -1, True)
+# Valid JSON values of every type, plus integers no float can hold and the non-finite numbers Python's parser accepts.
+REPLACEMENTS = (DELETE, None, [], {}, "x", -1, 0, True, 10**100, 10**400, float("inf"), float("nan"))
 
 
 def _paths(document, prefix=()):
-    """Every key path; a list contributes its first item."""
+    """The root and every key path; a list contributes its first and last items."""
+    if not prefix:
+        yield ()
     if isinstance(document, dict):
         for key, value in document.items():
             yield (*prefix, key)
             yield from _paths(value, (*prefix, key))
     elif isinstance(document, list) and document:
-        yield (*prefix, 0)
-        yield from _paths(document[0], (*prefix, 0))
+        for index in sorted({0, len(document) - 1}):
+            yield (*prefix, index)
+            yield from _paths(document[index], (*prefix, index))
 
 
 def _mutated(document, path, replacement):
+    if not path:
+        return copy.deepcopy(document if replacement is DELETE else replacement)
     changed = copy.deepcopy(document)
     parent = changed
     for key in path[:-1]:
@@ -114,24 +120,35 @@ def _documents(tmp_path):
         return json.loads(json.dumps(value, allow_nan=False))
 
     def reconstructed(base, semantic=None):
-        """Decode a registry as `data reconstruct` does, then reconstruct predictions with it."""
-        predictions = np.zeros((base.n_windows, base.window_size, base.n_features))
+        """Decode a registry as `data reconstruct` does, then reconstruct predictions with it.
+
+        Every prediction cell is distinct, so an accepted registry must use each claimed step exactly once.
+        """
+        predictions = np.arange(base.n_windows * base.window_size * base.n_features, dtype=float)
+        predictions = predictions.reshape(base.n_windows, base.window_size, base.n_features)
 
         def consume(document):
             registry = WindowRegistry.from_dict(document)
-            reconstruct_from_predictions(predictions, registry)
+            result = reconstruct_from_predictions(predictions, registry)
+            rows = np.concatenate([np.empty((0, base.n_features)), *result.values()])
+            claimed = sum(entry.actual_length for entry in registry.entries)
+            assert len(rows) == claimed == len(np.unique(rows[:, 0])), "accepted registry misindexes predictions"
             if semantic is not None:
                 reconstruct_semantic_csv(predictions, registry, *semantic)
 
         return consume
 
     def prepared(source, task, preprocessing):
-        """Validate a task state, then prepare held-out data with it, as `data prepare --task_state` does."""
+        """Decode a task state and prepare held-out data with it, as `data prepare --task_state` does."""
 
         def consume(document):
-            validate_task_state(copy.deepcopy(document), task)
             prepare_for_pypots(
-                source, task=task, set_type="test", task_state=document, preprocessing=preprocessing, missing_rate=0
+                source,
+                task=task,
+                set_type="test",
+                task_state=declaration(document),
+                preprocessing=preprocessing,
+                missing_rate=0,
             )
 
         return consume

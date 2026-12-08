@@ -91,3 +91,62 @@ def test_recorded_task_state_reader(tmp_path):
     path.unlink()
     diagnostic = _refused(lambda: read_recorded_task_state(path, "forecasting"), FileNotFoundError)
     assert (diagnostic["category"], diagnostic["reason"]) == ("STATE", "ANALYSIS_ARTIFACT_MISSING")
+
+
+@pytest.mark.parametrize("root", [42, True, []])
+def test_non_object_state_is_refused_before_use(tmp_path, root):
+    source, _ = _forecast_state(tmp_path)
+    options = {"schema_mapping": ROLES, "preprocessing": "standard-v1", "missing_rate": 0, **FORECAST}
+    diagnostic = _refused(lambda: prepare_for_pypots(source, set_type="test", task_state=root, **options))
+    assert (diagnostic["category"], diagnostic["reason"]) == ("INPUT", "DECLARATION_INVALID")
+    assert diagnostic["details"] == {"field": "task_state", "check": "version_task"}
+
+
+def test_split_too_short_for_the_supplied_horizon_is_typed(tmp_path):
+    source, state = _forecast_state(tmp_path)
+    options = {"schema_mapping": ROLES, "preprocessing": "standard-v1", "missing_rate": 0, **FORECAST}
+    options["n_pred_steps"] = state["n_pred_steps"] = 10**20
+    diagnostic = _refused(lambda: prepare_for_pypots(source, set_type="test", task_state=state, **options))
+    assert (diagnostic["category"], diagnostic["reason"]) == ("INPUT", "SPLIT_SUPPORT_TOO_SHORT")
+    assert diagnostic["details"] == {"role": "test", "measured": 8, "minimum": 4 + 10**20, "unit": "observations"}
+
+
+def test_non_finite_values_in_supplied_states_are_typed(tmp_path):
+    """Library callers may pass a decoded mapping that holds a non-finite value outside the checked fields."""
+    from ai4ts.data_protocols.preparation.scaling import validate_scaler
+    from ai4ts.data_protocols.preparation.task_state import validate_task_state
+
+    _, state = _forecast_state(tmp_path)
+    diagnostic = _refused(lambda: validate_task_state({**state, "extra": float("inf")}, "forecasting"))
+    assert diagnostic["details"] == {"field": "task_state", "check": "structure"}
+    diagnostic = _refused(lambda: validate_scaler({**state["scaler_state"], "extra": float("nan")}))
+    assert diagnostic["details"] == {"field": "scaler", "check": "parameter"}
+
+
+def test_undecodable_scaler_and_plan_files_are_typed(tmp_path):
+    from ai4ts.data_protocols.preparation.plan_files import read_ingestion_plan
+    from ai4ts.data_protocols.preparation.scaling import load_scaler
+
+    path = tmp_path / "broken.json"
+    path.write_bytes(b"\xff{")
+    diagnostic = _refused(lambda: load_scaler(path), UnicodeDecodeError)
+    assert (diagnostic["category"], diagnostic["reason"]) == ("INPUT", "DECLARATION_INVALID")
+    assert diagnostic["details"] == {"field": "scaler", "check": "decode"}
+    path.write_text("{")
+    diagnostic = _refused(lambda: read_ingestion_plan(path), json.JSONDecodeError)
+    assert (diagnostic["category"], diagnostic["reason"]) == ("INPUT", "PLAN_KIND_MISMATCH")
+
+
+def test_window_size_budget_spares_data_and_refuses_padding(tmp_path, monkeypatch):
+    """Windows over the cell budget are refused only when nearly all padding; real data is never capped."""
+    from ai4ts.data_protocols.preparation import task_data
+
+    source = tmp_path / "labelled.csv"
+    source.write_text("id,label,a,b\n" + "".join(f"{i // 4},{'ab'[i // 8 % 2]},{i},{i}\n" for i in range(32)))
+    options = {"task": "classification", "missing_rate": 0, "preprocessing": None}
+    options["schema_mapping"] = {"sample_id_col": "id", "label_col": "label", "feature_cols": ["a", "b"]}
+    monkeypatch.setattr(task_data, "MAX_WINDOW_CELLS", 10)
+    assert prepare_for_pypots(source, **options)["X"].shape == (8, 4, 2)  # 64 data cells exceed the budget
+    diagnostic = _refused(lambda: prepare_for_pypots(source, window_size=10**9, **options))
+    assert (diagnostic["category"], diagnostic["reason"]) == ("INPUT", "RESOURCE_LIMIT_EXCEEDED")
+    assert diagnostic["details"]["measured"] == 8 * 10**9 * 2

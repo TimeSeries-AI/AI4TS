@@ -335,6 +335,15 @@
       1
     ]
   ],
+  "data_protocols/preparation/task_data.py": [
+    [
+      "prepare_task",
+      "enforce_limit",
+      "RESOURCE_LIMIT_EXCEEDED",
+      "7733940cb02d5e877e35",
+      1
+    ]
+  ],
   "data_protocols/profiling/analysis_plans.py": [
     [
       "create_analysis_plan",

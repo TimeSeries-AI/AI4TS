@@ -12,6 +12,7 @@ import pandas as pd
 
 from ai4ts.refusals import refusal
 
+from ..contracts.limits import MAX_WINDOW_CELLS, MAX_WINDOW_PADDING_FACTOR, enforce_limit
 from ..metadata.feature_semantics import (
     prepare_feature_semantics,
     resolve_covariates,
@@ -93,9 +94,10 @@ def prepare_task(
         raise ValueError("A future covariate CSV is only supported for full forecasting")
     if frequency is not None and future_csv is None:
         raise ValueError("A forecast frequency override requires a future covariate CSV")
-    routed = task == "forecasting" and (task_state is None or "input_features" in task_state)
     if task_state is not None:
         validate_task_state(task_state, task)
+    routed = task == "forecasting" and (task_state is None or "input_features" in task_state)
+    if task_state is not None:
         if schema_mapping is None:
             schema_mapping = task_state["roles"]
         if window_size is None:
@@ -327,6 +329,19 @@ def prepare_task(
     original_positions = {
         sid: {row: position for position, row in enumerate(rows)} for sid, rows in original_rows.items()
     }
+    if task != "forecasting":
+        # A supplied state or option sets the window size; refuse windows that are almost all padding before allocating.
+        independent = task in ("classification", "clustering", "representation")
+        count = len(samples) if independent else sum(-(-len(sample) // window_size) for sample in samples)
+        data_cells = sum(map(len, samples)) * len(features)
+        enforce_limit(
+            count * window_size * len(features),
+            max(MAX_WINDOW_CELLS, MAX_WINDOW_PADDING_FACTOR * data_cells),
+            f"Prepared windows in {set_type}",
+            "cells",
+            "Use the training window size or a shorter window",
+            budget="window_cells",
+        )
     if task in ("classification", "clustering", "representation"):
         original, registry = _transform(samples, ids, window_size, "pad_only", True)
         for entry in registry.entries:
@@ -355,7 +370,17 @@ def prepare_task(
         indices = [input_features.index(c) for c in target_features]
         minimum = window_size + (0 if set_type == "full" else n_pred_steps)
         if any(len(rows) < minimum for rows in source_rows.values()):
-            raise ValueError("Sample too short for history and future within its split")
+            raise refusal(
+                ValueError("Sample too short for history and future within its split"),
+                "SPLIT_SUPPORT_TOO_SHORT",
+                variant="choice",
+                details={
+                    "role": set_type,
+                    "measured": min(len(rows) for rows in source_rows.values()),
+                    "minimum": minimum,
+                    "unit": "observations",
+                },
+            )
         phase_positions = {
             sid: phase_position(window_phase, rows, original_positions[sid]) for sid, rows in source_rows.items()
         }

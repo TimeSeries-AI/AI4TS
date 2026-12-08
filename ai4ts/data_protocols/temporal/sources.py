@@ -63,7 +63,15 @@ def declaration(value):
             details={"field": "object"},
             message="The declaration is not a JSON object.",
         )
-    return json.loads(json.dumps(value, allow_nan=False))
+    try:
+        return json.loads(json.dumps(value, allow_nan=False))
+    except ValueError as error:
+        raise refusal(
+            ValueError("A declaration value is not finite JSON"),
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "object", "check": "finite"},
+        ) from error
 
 
 def recorded_declaration(path, field):

@@ -32,7 +32,16 @@ def write_ingestion_plan(plan, output_path, *, legacy=False, description=None):
 
 def read_ingestion_plan(plan_path):
     with plan_path.open(encoding="utf-8") as stream:
-        plan = json.load(stream)
+        try:
+            plan = json.load(stream)
+        except (json.JSONDecodeError, UnicodeDecodeError) as error:
+            raise refusal(
+                error,
+                "PLAN_KIND_MISMATCH",
+                variant="matching",
+                message="The supplied plan is not valid JSON.",
+                details={"expected_kind": "ingestion"},
+            )
     if not isinstance(plan, dict) or type(plan.get("version")) is not int or plan["version"] not in (1, 2):
         raise refusal(
             ValueError("Expected a supported AI4TS ingestion plan (version 1 or 2)"),

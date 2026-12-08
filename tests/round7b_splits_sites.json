@@ -118,6 +118,13 @@
     [
       "prepare_task",
       "refusal",
+      "SPLIT_SUPPORT_TOO_SHORT",
+      "2946ee52aca70bf651b8",
+      1
+    ],
+    [
+      "prepare_task",
+      "refusal",
       "TRAINING_CLASS_MISSING",
       "ef7ecc8aef7271d38a0a",
       1
