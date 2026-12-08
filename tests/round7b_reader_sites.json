@@ -951,6 +951,13 @@
       "from_dict",
       "refusal",
       "DECLARATION_INVALID",
+      "840a951a85e748999c5a",
+      1
+    ],
+    [
+      "from_dict",
+      "refusal",
+      "DECLARATION_INVALID",
       "ab225b96f3f4e7cbb4ba",
       1
     ],
@@ -966,6 +973,13 @@
       "refusal",
       "DECLARATION_INVALID",
       "f9246811e96d0d4e0e6a",
+      1
+    ],
+    [
+      "from_json",
+      "refusal",
+      "DECLARATION_INVALID",
+      "9f61942ab106b609e5e1",
       1
     ],
     [
@@ -1676,6 +1690,13 @@
       "refusal",
       "DECLARATION_INVALID",
       "8f26f805cdc6e03f321d",
+      1
+    ],
+    [
+      "declaration",
+      "refusal",
+      "DECLARATION_INVALID",
+      "abcdc716311c90480b04",
       1
     ],
     [

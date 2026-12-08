@@ -197,3 +197,50 @@ def test_forecast_only_options(tmp_path, option, value):
         2,
         {"option": option},
     )
+
+
+@pytest.mark.parametrize(
+    "contents,check,error_type",
+    [
+        (b"{", "decode", json.JSONDecodeError),
+        (b"\xff", "decode", UnicodeDecodeError),
+        (b"{}", "structure", ValueError),
+        (b"[]", "structure", ValueError),
+        (b'{"window_size": 2, "n_features": 1, "entries": [{"unknown": 1}]}', "structure", ValueError),
+        (b'{"window_size": 2, "n_features": 1, "entries": {}}', "structure", ValueError),
+    ],
+)
+def test_malformed_registry(tmp_path, contents, check, error_type):
+    path = tmp_path / "registry.json"
+    path.write_bytes(contents)
+    with pytest.raises(error_type) as caught:
+        WindowRegistry.from_json(path)
+    assert type(caught.value) is error_type
+    assert_produced(
+        from_error(caught.value, "ai4ts-cli"),
+        REGISTRY,
+        "DECLARATION_INVALID",
+        "recover",
+        details={"field": "registry", "check": check},
+    )
+    if check == "structure":
+        refused(lambda: WindowRegistry.from_dict(json.loads(contents)), check)
+    assert path.read_bytes() == contents
+
+
+@pytest.mark.parametrize("contents,error_type", [(b"{", json.JSONDecodeError), (b"\xff", UnicodeDecodeError)])
+def test_declaration_decode(tmp_path, contents, error_type):
+    from ai4ts.data_protocols.temporal.sources import declaration
+
+    path = tmp_path / "declaration.json"
+    path.write_bytes(contents)
+    with pytest.raises(error_type) as caught:
+        declaration(path)
+    assert type(caught.value) is error_type
+    assert_produced(
+        from_error(caught.value, "ai4ts-cli"),
+        REGISTRY,
+        "DECLARATION_INVALID",
+        "recover",
+        details={"field": "file", "check": "decode", "path": path.name},
+    )

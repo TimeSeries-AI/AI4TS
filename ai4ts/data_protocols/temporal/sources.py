@@ -46,7 +46,15 @@ def declaration(value):
             "Use a smaller plan or remove unnecessary declaration fields",
             budget="declaration_bytes",
         )
-        value = json.loads(path.read_text(encoding="utf-8"))
+        try:
+            value = json.loads(path.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError) as error:
+            raise refusal(
+                error,
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "file", "check": "decode", "path": path.name},
+            )
     if not isinstance(value, dict):
         raise refusal(
             ValueError("A JSON object declaration is required"),

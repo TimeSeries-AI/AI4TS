@@ -332,7 +332,8 @@
     ["reconstruct_semantic_csv", "ValueError", "DECLARATION_INVALID", 5]
   ],
   "data_protocols/preparation/registry.py": [
-    ["WindowRegistry.from_dict", "ValueError", "DECLARATION_INVALID", 4],
+    ["WindowRegistry.from_dict", "ValueError", "DECLARATION_INVALID", 5],
+    ["WindowRegistry.from_json", "<value error>", "DECLARATION_INVALID", 1],
     ["WindowRegistry.validate_binding", "ValueError", "DECLARATION_INVALID", 6],
     ["WindowRegistry.validate_semantics", "ValueError", "DECLARATION_INVALID", 1],
     ["WindowRegistry.validate_task_binding", "ValueError", "DECLARATION_INVALID", 10],
@@ -577,6 +578,7 @@
     ["_timestamps", "Clarification", "TIMEZONE_UNDECLARED", 1],
     ["_timestamps", "ValueError", "LOCAL_TIME_INVALID", 2],
     ["_timestamps", "ValueError", "TIMESTAMP_UNREADABLE", 3],
+    ["declaration", "<value error>", "DECLARATION_INVALID", 1],
     ["declaration", "ValueError", "DECLARATION_INVALID", 2]
   ],
   "data_protocols/temporal/time_basis.py": [

@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import asdict, dataclass, field
+from dataclasses import MISSING, asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
@@ -186,6 +186,25 @@ class WindowRegistry:
     @classmethod
     def from_dict(cls, d: dict) -> WindowRegistry:
         """Reconstruct from a plain dict."""
+        entry_fields = {item.name for item in fields(WindowEntry)}
+        required = {
+            item.name for item in fields(WindowEntry) if item.default is MISSING and item.default_factory is MISSING
+        }
+        if (
+            not isinstance(d, dict)
+            or not {"window_size", "n_features"} <= d.keys()
+            or not isinstance(d.get("entries", []), list)
+            or any(
+                not isinstance(entry, dict) or not required <= entry.keys() <= entry_fields
+                for entry in d.get("entries", [])
+            )
+        ):
+            raise refusal(
+                ValueError("Invalid registry structure"),
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "registry", "check": "structure"},
+            )
         reg = cls(
             window_size=d["window_size"],
             n_features=d["n_features"],
@@ -256,8 +275,13 @@ class WindowRegistry:
     def from_json(cls, path: str | Path) -> WindowRegistry:
         """Load registry from a JSON file."""
         path = Path(path)
-        with open(path, "r") as f:
-            d = json.load(f)
+        try:
+            with open(path, "r") as f:
+                d = json.load(f)
+        except (json.JSONDecodeError, UnicodeDecodeError) as error:
+            raise refusal(
+                error, "DECLARATION_INVALID", variant="recover", details={"field": "registry", "check": "decode"}
+            )
         return cls.from_dict(d)
 
     def fingerprint(self) -> str:
