@@ -617,13 +617,14 @@ def result_reader(command, source, tmp_path):
 
 
 @pytest.mark.parametrize("given", ["--input", "--result"])
-@pytest.mark.parametrize("fault", ["outside link", "over the bound"])
+@pytest.mark.parametrize("fault", ["outside link", "over the bound", "composition over its bound"])
 def test_the_digest_check_reads_only_a_safe_bounded_artifact(results, tmp_path, monkeypatch, fault, given):
+    from ai4ts.data_protocols.contracts import limits
     from ai4ts.data_protocols.preparation import registry
     from ai4ts.data_protocols.temporal import artifact_files
 
     root = tmp_path / "copy"
-    shutil.copytree(results / "reshape", root)
+    shutil.copytree(results / ("compose" if fault.startswith("composition") else "reshape"), root)
     data = root / "data.csv"
     if fault == "outside link":
         data.unlink()
@@ -631,7 +632,8 @@ def test_the_digest_check_reads_only_a_safe_bounded_artifact(results, tmp_path, 
         reason, variant = "ANALYSIS_FILE_UNSAFE", "restore"
     else:
         # A smaller bound than the real file stands in for a file over the real bound.
-        monkeypatch.setattr(artifact_files, "MAX_ARTIFACT_BYTES", data.stat().st_size - 1)
+        bound = (limits, "MAX_CSV_BYTES") if fault.startswith("composition") else (artifact_files, "MAX_ARTIFACT_BYTES")
+        monkeypatch.setattr(*bound, data.stat().st_size - 1)
         reason, variant = "RESOURCE_LIMIT_EXCEEDED", "artifact_limit"
     hashed = []
     original = registry.file_sha256
