@@ -124,6 +124,9 @@ def test_named_result_manifest_refusal(tmp_path, monkeypatch, consumer, fault):
             assert result.exit_code == 1, (result.output, result.exception)
             assert len(reads) == (0 if fault == "absent" else 1)
             assert "has no result.json" not in result.output
+            if fault in ("denied", "late_eio", "late_enoent"):
+                assert "cannot be read" in result.output and "Usage:" not in result.output
+                assert "is not a result this command reads" not in result.output
             if machine:
                 reply = json.loads(result.stdout)
                 if fault in ("denied", "late_eio", "late_enoent"):

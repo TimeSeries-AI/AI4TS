@@ -17,8 +17,11 @@ def _read_readings(path, pairs=()):
 
     value = {}
     if path is not None:
-        with open(path, encoding="utf-8") as stream:
-            value = json.load(stream)
+        try:
+            with open(path, encoding="utf-8") as stream:
+                value = json.load(stream)
+        except ValueError as error:  # also UnicodeDecodeError
+            raise refusal(error, "VALUE_READING_INVALID", variant="recover", details={"field": "readings"})
         if not isinstance(value, dict):
             raise refusal(
                 TypeError("--readings must be a JSON object mapping each column to its reading"),

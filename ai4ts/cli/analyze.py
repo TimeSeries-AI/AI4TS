@@ -11,6 +11,18 @@ from .json_output import JsonCommandGroup, emit_json_result, json_option, record
 from .source_account import describe_csv
 
 
+def _units_file(path):
+    """Read --units; content that does not decode is a unit declaration to correct."""
+    from ai4ts.analysis.artifacts import read_json
+
+    try:
+        return read_json(path)
+    except ValueError as error:
+        if getattr(error, "fix", None) or getattr(error, "reason", None):
+            raise  # the reader's own refusals: a missing, linked or oversized file
+        raise refusal(error, "UNIT_DECLARATION_INVALID", variant="recover", details={"field": "feature_units"})
+
+
 @click.group(cls=JsonCommandGroup, help="Source-bound diagnostics, fixed-origin baselines, and saved evidence views")
 def analyze():
     """Analyze time series without changing the existing model workflows."""
@@ -103,7 +115,7 @@ def plan(**args):
                 raise click.UsageError(
                     "Use --period-range LOWER,UPPER with two confirmed physical durations."
                 ) from error
-        units = read_json(args["units"]) if args["units"] else previous.get("feature_units")
+        units = _units_file(args["units"]) if args["units"] else previous.get("feature_units")
         if units is None and prior and prior.get("feature_semantics"):
             state = prior["feature_semantics"]
             units = {"units": state["units"], "origin": "user-confirmed", "source_sha256": state["source_sha256"]}

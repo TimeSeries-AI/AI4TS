@@ -39,8 +39,10 @@ def explicit_result_kind(root, problem, *, accepted=RESULTS):
             details={"field": "result_kind", "path": "result.json"},
         ) from error
     except OSError as error:
+        # An unreadable receipt is an access problem, not a wrong option: no usage banner, its own message.
+        unreadable = click.ClickException(f"result.json in {root} cannot be read: {error.strerror or error}.")
         raise refusal(
-            problem, "FILE_INACCESSIBLE", variant="restore_access", details={"path": "result.json"}
+            unreadable, "FILE_INACCESSIBLE", variant="restore_access", details={"path": "result.json"}
         ) from error
     return kind
 
