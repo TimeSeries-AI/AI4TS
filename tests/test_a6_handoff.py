@@ -590,3 +590,81 @@ def test_a_recorded_original_source_and_a_link_stay_raw_data(results, tmp_path):
             reply = run(*args)
             assert "Resolved --result" not in json.dumps(reply) and not reply["diagnostics"], (path, args)
     run("data", "convert", root / "source.csv", "--output", tmp_path / "source.npy")
+
+
+def result_reader(command, source, tmp_path):
+    roles = ("--sample-id", "id", "--timestamp", "time", "--features", "x,y")
+    if command == "data inspect" and source[0] == "--input":
+        source = source[1:]
+    return {
+        "data plan": ("data", "plan", *source, "--task", "imputation", "--output", tmp_path / "p"),
+        "data time-basis": ("data", "time-basis", *source, *roles),
+        "analyze plan": ("analyze", "plan", *source, "--output", tmp_path / "a"),
+        "data temporal plan": (
+            "data",
+            "temporal",
+            "plan",
+            *source,
+            "--mode",
+            "normalize",
+            *roles,
+            "--output",
+            tmp_path / "t",
+        ),
+        "data profile": ("data", "profile", *source),
+        "data inspect": ("data", "inspect", *source),
+    }[command]
+
+
+@pytest.mark.parametrize("given", ["--input", "--result"])
+@pytest.mark.parametrize("fault", ["outside link", "over the bound"])
+def test_the_digest_check_reads_only_a_safe_bounded_artifact(results, tmp_path, monkeypatch, fault, given):
+    from ai4ts.data_protocols.preparation import registry
+    from ai4ts.data_protocols.temporal import artifact_files
+
+    root = tmp_path / "copy"
+    shutil.copytree(results / "reshape", root)
+    data = root / "data.csv"
+    if fault == "outside link":
+        data.unlink()
+        data.symlink_to(results / "other.csv")
+        reason, variant = "ANALYSIS_FILE_UNSAFE", "restore"
+    else:
+        # A smaller bound than the real file stands in for a file over the real bound.
+        monkeypatch.setattr(artifact_files, "MAX_ARTIFACT_BYTES", data.stat().st_size - 1)
+        reason, variant = "RESOURCE_LIMIT_EXCEEDED", "artifact_limit"
+    hashed = []
+    original = registry.file_sha256
+
+    def recorded(path, *args, **kwargs):
+        hashed.append(Path(path).name)
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(registry, "file_sha256", recorded)
+    source = ("--input", data) if given == "--input" else ("--result", root)
+    for command in ("data plan", "data profile", "data inspect"):
+        reply = run(*result_reader(command, source, tmp_path / command.replace(" ", "-")), code=1)
+        assert_produced(reply, REGISTRY, reason, variant)
+    assert "data.csv" not in hashed  # refused before the derived CSV is read
+
+
+@pytest.mark.parametrize("command", CHANGED)
+def test_an_unreadable_result_csv_is_an_access_refusal(results, tmp_path, command):
+    # Through --input, Click's own path check refuses an unreadable file first, as for any input.
+    import os
+
+    root = tmp_path / "copy"
+    shutil.copytree(results / "reshape", root)
+    data = root / "data.csv"
+    data.chmod(0)
+    if os.access(data, os.R_OK):
+        pytest.skip("this user can read any file")
+    try:
+        source = ("--result", root)
+        args = [*map(str, result_reader(command, source, tmp_path))]
+        human = CliRunner().invoke(cli, args)
+        assert human.exit_code == 1 and isinstance(human.exception, SystemExit), human.output
+        reply = run(*result_reader(command, source, tmp_path / "json"), code=1)
+        assert_produced(reply, REGISTRY, "FILE_INACCESSIBLE", "restore_access", details={"path": "data.csv"})
+    finally:
+        data.chmod(0o644)

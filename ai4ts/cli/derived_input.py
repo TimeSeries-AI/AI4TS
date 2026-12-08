@@ -3,6 +3,7 @@
 # Created by Wenjie Du <wdu@time-series.ai>
 # SPDX-License-Identifier: Apache-2.0
 
+import os
 from functools import wraps
 from pathlib import Path
 from shlex import quote
@@ -51,13 +52,34 @@ def explicit_result_kind(root, problem, *, accepted=RESULTS):
 
 
 def require_derived_bytes(root, saved):
-    """Refuse a saved result whose data.csv changed after it was written, before anything parses that file."""
-    data = Path(root) / "data.csv"
-    if not saved.get("derived_sha256") or not data.is_file():
-        return  # a missing derived CSV has its own refusal
-    from ..data_protocols.preparation.registry import file_sha256
+    """Refuse a saved result whose data.csv changed after it was written, before anything parses that file.
 
-    if file_sha256(data) != saved["derived_sha256"]:
+    data.csv is read under the verifier's own guards first: not a link, a regular file inside the result, within its
+    byte bound. A file that cannot be read is an access problem with its own refusal.
+    """
+    root = Path(root)
+    data = root / "data.csv"
+    if not saved.get("derived_sha256") or not os.path.lexists(data):
+        return  # a missing derived CSV has its own refusal
+    from ..data_protocols.contracts.limits import MAX_CSV_BYTES, REDUCE_SOURCE, enforce_limit
+    from ..data_protocols.preparation.composition import SCHEMA as COMPOSITION
+    from ..data_protocols.preparation.registry import file_sha256
+    from ..data_protocols.temporal.artifact_files import _read
+
+    try:
+        _read(root, "data.csv")
+        if saved.get("schema") == COMPOSITION:  # the bound a composition is verified against
+            size = data.stat().st_size
+            enforce_limit(size, MAX_CSV_BYTES, "Composed CSV", "bytes", REDUCE_SOURCE, budget="csv_bytes", bound=True)
+        digest = file_sha256(data)
+    except OSError as error:
+        unreadable = click.ClickException(f"data.csv in {root} cannot be read: {error.strerror or error}.")
+        raise refusal(
+            unreadable, "FILE_INACCESSIBLE", variant="restore_access", details={"path": "data.csv"}
+        ) from error
+    except ValueError as error:
+        raise as_click(error) from error
+    if digest != saved["derived_sha256"]:
         from .agent_contract import CommandError
 
         # A saved result changed after it was written: a state of the files, not a malformed invocation.

@@ -26,6 +26,13 @@
       1
     ],
     [
+      "require_derived_bytes",
+      "refusal",
+      "FILE_INACCESSIBLE",
+      "4fd303ae91317ac54bf0",
+      1
+    ],
+    [
       "resolve_handoff",
       "refusal",
       "RESULT_INPUT_UNSUPPORTED",
