@@ -293,6 +293,15 @@ def test_reader_type_category_boundaries(tmp_path):
     with pytest.raises(TypeError, match="must be a JSON object") as exc:
         _read_readings(readings)
     assert_produced(from_error(exc.value, "ai4ts-cli"), REGISTRY, "VALUE_READING_INVALID", "recover")
+    for content in (b"{", b"\xff"):
+        readings.write_bytes(content)
+        with pytest.raises(ValueError) as exc:
+            _read_readings(readings)
+        details = {"field": "readings"}
+        assert_produced(
+            from_error(exc.value, "ai4ts-cli"), REGISTRY, "VALUE_READING_INVALID", "recover", details=details
+        )
+    readings.write_text("[]")
     _cli(
         [
             "data",

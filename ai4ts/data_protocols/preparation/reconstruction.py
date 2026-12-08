@@ -59,11 +59,13 @@ def reconstruct_from_predictions(
             message="The reconstruction evidence differs from its bound prediction shape.",
             details={"field": "reconstruction", "check": "prediction_shape"},
         )
-    if any(not 0 < entry.actual_length <= registry.window_size for entry in registry.entries) or not _coverage(
-        registry
+    if (
+        not registry.entries
+        or any(not 0 < entry.actual_length <= registry.window_size for entry in registry.entries)
+        or not _coverage(registry)
     ):
         raise refusal(
-            ValueError("A registry window span does not fit its prediction window"),
+            ValueError("The registry has no window, or a window does not fit its prediction or cover its sample once"),
             "DECLARATION_INVALID",
             variant="recover",
             details={"field": "registry", "check": "window_coverage"},

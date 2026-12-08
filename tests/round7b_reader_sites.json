@@ -8,6 +8,15 @@
       1
     ]
   ],
+  "cli/analyze.py": [
+    [
+      "_units_file",
+      "refusal",
+      "UNIT_DECLARATION_INVALID",
+      "151ee95536eb631deafb",
+      1
+    ]
+  ],
   "cli/derived_input.py": [
     [
       "explicit_result_kind",
@@ -62,6 +71,13 @@
       "refusal",
       "VALUE_READING_INVALID",
       "a63b257584e908c69864",
+      1
+    ],
+    [
+      "_read_readings",
+      "refusal",
+      "VALUE_READING_INVALID",
+      "ba058afb1db8835a87c1",
       1
     ],
     [
@@ -921,7 +937,7 @@
       "reconstruct_from_predictions",
       "refusal",
       "DECLARATION_INVALID",
-      "b2b64215b689f82dd2e3",
+      "c3b700748a08c5753693",
       1
     ],
     [

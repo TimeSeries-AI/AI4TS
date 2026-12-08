@@ -20,8 +20,9 @@ options. So does a state or scaler that is not a JSON object or holds a number
 that is not finite or does not fit a float. A split shorter than the window
 plus horizon gives `SPLIT_SUPPORT_TOO_SHORT`, and a window size whose windows
 exceed both the cell budget and 100 times the data cells gives
-`RESOURCE_LIMIT_EXCEEDED` (both `INPUT`). A window or horizon too long for any
-array gives `CONTEXT_LENGTH_INVALID`. A task state recorded in a backtest run is read with
+`RESOURCE_LIMIT_EXCEEDED` (both `INPUT`). A window or horizon option too long for
+any array gives `CONTEXT_LENGTH_INVALID`; in a supplied task state it gives
+`DECLARATION_INVALID` (`check=window` or `horizon`). A task state recorded in a backtest run is read with
 `read_recorded_task_state`, which reports invalid content as
 `ANALYSIS_RECORD_INVALID` (`STATE`). Separate CSV
 splits may reuse the training state; for a shared source, supply `split_info`
