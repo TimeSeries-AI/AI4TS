@@ -16,7 +16,11 @@ Changing a state after binding fails export/replay validation. A supplied
 state that is malformed, or that disagrees with the requested preprocessing,
 scaler, units, roles, window, covariates, targets or training rows, gives
 `DECLARATION_INVALID` (`INPUT`, exit 1): pass the original state with matching
-options. A task state recorded in a backtest run is read with
+options. So does a state or scaler that is not a JSON object or holds a number
+that is not finite or does not fit a float. A split shorter than the window
+plus horizon gives `SPLIT_SUPPORT_TOO_SHORT`, and a window size whose windows
+exceed the cell budget while holding over 100 times more padding than data
+gives `RESOURCE_LIMIT_EXCEEDED` (both `INPUT`). A task state recorded in a backtest run is read with
 `read_recorded_task_state`, which reports invalid content as
 `ANALYSIS_RECORD_INVALID` (`STATE`). Separate CSV
 splits may reuse the training state; for a shared source, supply `split_info`
