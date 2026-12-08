@@ -109,7 +109,7 @@ def readings_of(source, column, rule, rows):
     if rule is None and (rules := value_readings.candidate_rules(raw)):
         text, item = value_readings.question(column, raw, rules, run="reshape plan")
         raise Clarification(text, questions=[item])
-    return {index: cell_value(source.at[index, column], rule, column) for index in rows}
+    return {index: cell_value(cell, rule, column) for index, cell in raw.items()}
 
 
 def cell_value(raw, rule, column):
