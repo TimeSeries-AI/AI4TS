@@ -83,8 +83,12 @@ such as repeated codes like `-999`, thousands separators, a decimal comma or
 yes/no labels, is asked about by name. It is read only by a declared
 `--reading COLUMN RULE` or `--readings FILE` (`readings={column: rule}` in
 Python), in the form described in the [CLI guide](cli-guide.md#read-values-by-a-declared-rule).
-Other nonempty invalid or infinite readings are rejected. The plan records the
-declared readings, and `run` and `inspect` apply them again.
+Other nonempty invalid or infinite readings are rejected, including spellings
+only Python's own number grammar reads, such as `1_000` or `NAN`. The plan records
+the declared readings, and `run` and `inspect` apply them again; given
+`--confirmed-plan`, it keeps them unless declared again. A cell or timestamp that
+does not fit its declared reading is refused naming its column, with the
+`data reshape plan` option that declares it.
 
 Variable names become headers without renaming, trimming or numeric encoding.
 Header/role collisions block. Labels and metadata may be copied only when selected

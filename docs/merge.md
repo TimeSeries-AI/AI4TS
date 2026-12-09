@@ -91,9 +91,15 @@ as repeated codes like `-999`, thousands separators, a decimal comma or yes/no l
 
 Without these declarations, `merge plan` asks instead of guessing. The question names the
 column and the source, its target is `--sources`, and each choice is the JSON to add to that
-source's entry. The plan keeps the declarations, and `run` and `inspect` apply them again. A
-malformed clock reading is `DECLARATION_INVALID`; a malformed value reading, or one for a
-column that is not a feature of its source, is `VALUE_READING_INVALID`.
+source's entry. A naive clock asks for that source's `timezone` the same way. The plan keeps
+the declarations, and `run` and `inspect` apply them again. A malformed clock reading is
+`DECLARATION_INVALID`; a malformed value reading, or one for a column that is not a feature of
+its source, is `VALUE_READING_INVALID`. These refusals, and a cell or timestamp that does not
+fit its declared reading, name the source, and their fix is an edit of its entry.
+
+A source that is a verified result keeps the readings its result recorded. Declaring
+`timestamp_format`, `epoch_unit` or `readings` for it is refused as `DECLARATION_INVALID`;
+to read it otherwise, prepare a new result from its original source.
 
 ## Inputs and limits
 

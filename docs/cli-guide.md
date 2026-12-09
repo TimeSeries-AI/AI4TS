@@ -241,8 +241,19 @@ same `--reading` and `--readings` options. A merge source declares `readings` in
 [exact-time merge](merge.md). Each field of a reading is checked:
 - `missing` is a list of codes; an empty list, `{"missing": []}`, declares that the column
   has no codes, so its `-999` cells are real values;
-- `thousands` and `decimal` are single separator characters;
+- `thousands` and `decimal` are single separator characters. A thousands separator may be a
+  space or a non-breaking space, as in `1 234`; a decimal separator may not;
 - `boolean` maps `true` and `false` to distinct lists of labels.
+
+Without a reading, a cell is a plain number or one of the standard missing spellings (empty,
+`NA`, `NaN`, `NULL` and the others pandas reads as missing). Other spellings, such as `NAN` or
+`1_000`, are asked about or refused, never read by a library's wider grammar.
+
+A verified result (`--result`) was read once, when it was made: its measurement cells are
+plain numbers or empty. Commands that read it do not ask again how to read a column its
+producer read; a composition hands on the readings it recorded. A plan made by an earlier
+version that never asked about a column its reader now asks about is refused as
+`PLAN_CHANGED` with `check: reading`, naming the column: plan again and answer the question.
 Each column in the account also states the `origin` of its role: `declared`,
 `structural` (from evidence such as consecutive row numbers or a 0/1 flag) or
 `default` (from the dtype alone). A default is a candidate, not a decision.
