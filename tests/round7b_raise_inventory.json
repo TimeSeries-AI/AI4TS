@@ -182,7 +182,9 @@
     ["csv_records", "ValueError", "CSV_UNREADABLE", 2]
   ],
   "data_protocols/contracts/entries.py": [
-    ["Clarification.__init__", "TypeError", "none", 1]
+    ["Clarification.__init__", "TypeError", "none", 1],
+    ["refuse_replay", "ValueError", "<dynamic>", 1],
+    ["refuse_replay", "ValueError", "PLAN_CHANGED", 1]
   ],
   "data_protocols/contracts/enums.py": [],
   "data_protocols/contracts/fingerprints.py": [],
@@ -432,13 +434,14 @@
     ["validate_analysis_plan", "ValueError", "PLAN_KIND_MISMATCH", 1]
   ],
   "data_protocols/profiling/analysis_source.py": [
+    ["read_analysis_source", "<bare>", "none", 1],
     ["read_analysis_source", "Clarification", "none", 1],
     ["read_analysis_source", "ValueError", "ARRAY_VALUES_INVALID", 1],
     ["read_analysis_source", "ValueError", "COLUMN_ROLES_INVALID", 2],
     ["read_analysis_source", "ValueError", "ENTITY_VALUE_MISSING", 1],
     ["read_analysis_source", "ValueError", "MEASUREMENT_UNREADABLE", 1],
     ["read_analysis_source", "ValueError", "SOURCE_CHANGED", 1],
-    ["read_analysis_source", "ValueError", "VALUE_READING_INVALID", 1],
+    ["read_analysis_source", "ValueError", "VALUE_READING_INVALID", 2],
     ["require_readable_clock", "Clarification", "none", 1],
     ["time_profile", "ValueError", "FREQUENCY_INVALID", 1]
   ],
@@ -483,7 +486,7 @@
   "data_protocols/tabular/merge_sources.py": [
     ["_inputs", "Clarification", "ROLES_UNDECLARED", 1],
     ["_inputs", "TypeError", "VALUE_READING_INVALID", 1],
-    ["_inputs", "ValueError", "DECLARATION_INVALID", 1],
+    ["_inputs", "ValueError", "DECLARATION_INVALID", 2],
     ["_inputs", "ValueError", "SOURCE_TIMESTAMP_MISMATCH", 1],
     ["_inputs", "ValueError", "none", 2],
     ["_parents", "ValueError", "none", 7],
@@ -530,7 +533,7 @@
     ["_read_long", "ValueError", "VARIABLE_NAME_MISSING", 1],
     ["_units", "Clarification", "UNIT_AMBIGUOUS", 1],
     ["_units", "ValueError", "UNIT_MISMATCH", 2],
-    ["cell_value", "ValueError", "MEASUREMENT_UNREADABLE", 2],
+    ["cell_value", "ValueError", "MEASUREMENT_UNREADABLE", 1],
     ["readings_of", "Clarification", "none", 1]
   ],
   "data_protocols/tabular/tensor_samples.py": [
@@ -557,7 +560,6 @@
     ["supervise", "ValueError", "none", 2]
   ],
   "data_protocols/temporal/formats.py": [
-    ["iso_clock", "<bare>", "none", 1],
     ["iso_clock", "Clarification", "none", 1],
     ["iso_clock", "ValueError", "TIMESTAMP_UNREADABLE", 1],
     ["parse", "ValueError", "TIMESTAMP_UNREADABLE", 2],
@@ -610,7 +612,7 @@
     ["_partition", "ValueError", "SPLIT_COVERAGE_INVALID", 2],
     ["_source", "Clarification", "TIMESTAMP_UNDECLARED", 1],
     ["_source", "ValueError", "SOURCE_PATH_UNSAFE", 1],
-    ["_timestamps", "Clarification", "TIMEZONE_UNDECLARED", 1],
+    ["_timestamps", "Clarification", "TIMEZONE_UNDECLARED", 2],
     ["_timestamps", "ValueError", "LOCAL_TIME_INVALID", 2],
     ["_timestamps", "ValueError", "TIMESTAMP_UNREADABLE", 3],
     ["declaration", "<value error>", "DECLARATION_INVALID", 1],

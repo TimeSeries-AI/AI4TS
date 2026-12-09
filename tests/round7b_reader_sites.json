@@ -612,13 +612,6 @@
       "composition_clock",
       "composition_problem",
       "COMPOSITION_DECLARATION_INVALID",
-      "543920cd0f6fa53c70e3",
-      1
-    ],
-    [
-      "composition_clock",
-      "composition_problem",
-      "COMPOSITION_DECLARATION_INVALID",
       "54ec8ec87196fc09f4d2",
       1
     ],
@@ -634,6 +627,13 @@
       "composition_problem",
       "COMPOSITION_DECLARATION_INVALID",
       "a41596c3b2fcfbc3af23",
+      1
+    ],
+    [
+      "composition_clock",
+      "composition_problem",
+      "COMPOSITION_DECLARATION_INVALID",
+      "aa5174590d6f2af8350f",
       1
     ],
     [
@@ -1706,6 +1706,13 @@
       "read_analysis_source",
       "refusal",
       "VALUE_READING_INVALID",
+      "151ee95536eb631deafb",
+      1
+    ],
+    [
+      "read_analysis_source",
+      "refusal",
+      "VALUE_READING_INVALID",
       "6e46fcacb9d82a91befe",
       1
     ],
@@ -1768,7 +1775,14 @@
       "_inputs",
       "refusal",
       "DECLARATION_INVALID",
-      "60ca7dfd5f9967d2ca5c",
+      "058577eddd5f38e2415a",
+      1
+    ],
+    [
+      "_inputs",
+      "refusal",
+      "DECLARATION_INVALID",
+      "638efbfd6240eb697c8f",
       1
     ],
     [
@@ -1798,7 +1812,7 @@
       "_check_readings",
       "refusal",
       "DECLARATION_INVALID",
-      "e85e61d53ad50516e6eb",
+      "aa3940df2a1b5b8c8442",
       1
     ],
     [
@@ -1922,7 +1936,7 @@
       "refusal",
       "MEASUREMENT_UNREADABLE",
       "151ee95536eb631deafb",
-      2
+      1
     ]
   ],
   "data_protocols/temporal/artifact_files.py": [

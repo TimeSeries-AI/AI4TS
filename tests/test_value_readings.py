@@ -11,6 +11,7 @@ from click.testing import CliRunner
 
 from ai4ts.cli import cli
 from ai4ts.data_protocols.preparation import values
+from ai4ts.refusals import refusal
 
 
 @pytest.mark.parametrize(
@@ -120,6 +121,7 @@ def test_duplicate_reading_file_content_vs_inline(tmp_path):
         ({"missing": [-999]}, "missing"),
         ({"thousands": ",,"}, "thousands"),
         ({"decimal": "a"}, "decimal"),
+        ({"decimal": " "}, "decimal"),
         ({"thousands": ".", "decimal": "."}, "thousands"),
         ({"thousands": "."}, "thousands"),  # the default decimal point
         ({"boolean": {"true": "yes", "false": ["no"]}}, "boolean"),
@@ -141,10 +143,49 @@ def test_a_malformed_reading_field_is_refused_by_name(rule, field):
         {"decimal": ","},
         {"thousands": ".", "decimal": ","},
         {"thousands": ","},
+        {"thousands": " "},  # space grouping, as in 1 234
+        {"thousands": "\u00a0", "decimal": ","},
     ],
 )
 def test_well_formed_readings_are_accepted(rule):
     assert values.validate(rule) == rule
+
+
+def test_a_space_grouped_column_composes_by_its_declared_reading(tmp_path):
+    source = tmp_path / "source.csv"
+    source.write_text(
+        "time,v\n" + "".join(f"2024-01-01T{h:02d}:00:00Z,{'1 234' if h % 2 else '2 345'}\n" for h in range(12))
+    )
+    composed = _run(
+        "data",
+        "compose",
+        "--input",
+        source,
+        "--timestamp-column",
+        "time",
+        "--single-series",
+        "--reading",
+        "v",
+        '{"thousands": " "}',
+        "--output",
+        tmp_path / "out",
+    )
+    assert composed["status"] == "ok", composed
+    rows = (tmp_path / "out" / "data.csv").read_text().splitlines()
+    assert [row.split(",")[-1] for row in rows[1:3]] == ["2345", "1234"]
+    assert _run("data", "inspect", "--result", tmp_path / "out")["status"] == "ok"
+
+
+@pytest.mark.parametrize("cell", ["NAN", "nAn"])
+def test_a_nonstandard_nan_spelling_is_a_token_to_ask_about(cell):
+    """Only pandas' standard spellings are missing by convention; other nan spellings are asked about, not read."""
+    cells = pd.Series([str(i) for i in range(10)] + [cell])
+    assert values.candidate_rules(cells) == [{"missing": [cell]}]
+
+
+def test_repeated_infinity_is_not_a_sentinel_candidate():
+    cells = pd.Series([str(i % 7) for i in range(30)] + ["inf"] * 4)
+    assert values.candidate_rules(cells) == []
 
 
 def test_a_column_outside_the_declared_features_is_not_asked_how_to_read(tmp_path):
@@ -179,4 +220,26 @@ def test_a_saved_composition_with_a_reading_now_malformed_is_a_receipt_refusal(t
     assert reply.exit_code == 1, reply.output
     assert_produced(
         json.loads(reply.stdout), REGISTRY, "COMPOSITION_RECEIPT_INVALID", "restore", details={"check": "reading"}
+    )
+
+
+def test_a_replay_blocked_by_its_parents_state_keeps_that_cause():
+    """A temporal or merge result made from a composition whose receipt is now refused reports that receipt.
+
+    Such results come only from earlier versions; this suite cannot make one, so the replay refusal is checked here
+    and the real artifacts are checked outside it.
+    """
+    from ai4ts.data_protocols.contracts.entries import blocked, refuse_replay
+
+    cause = refusal(
+        ValueError("receipt"), "COMPOSITION_RECEIPT_INVALID", variant="restore", details={"check": "reading"}
+    )
+    rebuilt = {"status": "needs_clarification"}
+    blocked(rebuilt, cause)
+    with pytest.raises(ValueError) as caught:
+        refuse_replay(rebuilt, "temporal")
+    assert (caught.value.reason, caught.value.category, caught.value.details) == (
+        "COMPOSITION_RECEIPT_INVALID",
+        "STATE",
+        {"check": "reading"},
     )

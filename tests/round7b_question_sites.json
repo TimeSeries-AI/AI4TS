@@ -352,6 +352,13 @@
       "TIMEZONE_UNDECLARED",
       "3ec5d15e1a8132e7c11c",
       1
+    ],
+    [
+      "_timestamps",
+      "Clarification",
+      "TIMEZONE_UNDECLARED",
+      "47e12e5c50f69b4fe2f8",
+      1
     ]
   ],
   "data_protocols/temporal/time_basis.py": [

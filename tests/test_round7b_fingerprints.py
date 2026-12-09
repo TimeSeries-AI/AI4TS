@@ -352,6 +352,26 @@ def test_fingerprint_binding_producers(tmp_path, monkeypatch):
     saved.mkdir()
     (saved / "result.json").write_text("{")
     pairs.add(_library(lambda: result_receipt(saved), "RESULT_RECEIPT_INVALID", "restore", {"path": "result.json"}))
+    from ai4ts.data_protocols import create_reshape_plan, validate_reshape_plan
+    from ai4ts.data_protocols.preparation import values
+
+    long = tmp_path / "long.csv"
+    long.write_text(
+        "time,metric,value\n" + "".join(f"2024-01-01T{h:02d}:00:00Z,x,{-999 if h % 4 == 0 else h}\n" for h in range(12))
+    )
+    reshape_roles = {"sample_id_col": None, "timestamp_col": "time", "variable_col": "metric", "value_col": "value"}
+    with monkeypatch.context() as patch:  # the reader of an earlier version, which read -999 without asking
+        patch.setattr(values, "candidate_rules", lambda raw: [])
+        legacy = create_reshape_plan(long, roles=reshape_roles, variables=["x"])
+    assert legacy["status"] == "ready", legacy
+    pairs.add(
+        _library(
+            lambda: validate_reshape_plan(legacy, long),
+            "PLAN_CHANGED",
+            "reading_open",
+            {"plan_kind": "reshape", "path": "plan.json", "check": "reading", "column": "value"},
+        )
+    )
     assert_producing_coverage(REGISTRY, pairs, ["fingerprints_bindings"])
 
 

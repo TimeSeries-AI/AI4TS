@@ -22,7 +22,8 @@ from ..contracts.limits import (
     enforce_limit,
 )
 from ..metadata.feature_semantics import prepare_feature_semantics
-from ..temporal.formats import EPOCH_UNITS
+from ..preparation.values import result_readings
+from ..temporal import formats
 from ..temporal.sources import Clarification, _source
 
 LIMITS = {
@@ -149,43 +150,48 @@ def _inputs(sources, snapshots=None):
                 target="--sources",
                 details={"source": source_id},
             )
-        timestamp_format, epoch_unit = item.get("timestamp_format"), item.get("epoch_unit")
-        if (
-            (timestamp_format is not None and epoch_unit is not None)
-            or (timestamp_format is not None and not (isinstance(timestamp_format, str) and timestamp_format.strip()))
-            or (epoch_unit is not None and epoch_unit not in EPOCH_UNITS)
-        ):
+        rule = {
+            key: item[field]
+            for field, key in (("timestamp_format", "format"), ("epoch_unit", "epoch_unit"))
+            if item.get(field) is not None
+        } or None
+        if rule is not None and not formats.valid_rule(rule):
             raise refusal(
                 ValueError(
                     f"Source {source_id} declares its clock reading by one timestamp_format (a strftime format) or "
                     "one epoch_unit (s, ms, us or ns) in --sources"
                 ),
                 "DECLARATION_INVALID",
-                variant="recover",
-                details={"field": "timestamp_reading", "check": "one_rule"},
+                variant="source_entry",
+                details={"source": source_id, "field": "timestamp_reading", "check": "one_rule"},
                 message="The clock reading must be one strftime format or one epoch unit.",
+            )
+        if derived and (rule is not None or item.get("readings") is not None):
+            # Reading a verified parent's cells again would change its evidence without a new result.
+            raise refusal(
+                ValueError(
+                    f"Source {source_id} is a verified result, read by the readings it records; remove "
+                    "timestamp_format, epoch_unit and readings from its --sources entry"
+                ),
+                "DECLARATION_INVALID",
+                variant="parent_reading",
+                details={"source": source_id, "field": "timestamp_reading" if rule is not None else "readings"},
+                message="A verified parent's cells cannot be read again by a new declaration.",
             )
         if item.get("readings") is not None and not isinstance(item["readings"], dict):
             raise refusal(
                 TypeError(f"readings of source {source_id} must map feature columns to readings"),
                 "VALUE_READING_INVALID",
-                variant="recover",
-                details={"field": "readings"},
+                variant="source_entry",
+                details={"source": source_id, "field": "readings"},
                 message="The supplied readings declaration is not a JSON object.",
             )
-        rule = (
-            {"format": item["timestamp_format"]}
-            if item.get("timestamp_format") is not None
-            else {"epoch_unit": item["epoch_unit"]}
-            if item.get("epoch_unit") is not None
-            else None
-        )
         frame, roles, facts, times = _source(
             path,
             roles,
             item.get("timezone"),
             timestamp_rule=rule,
-            readings=item.get("readings"),
+            readings=result_readings(roles["feature_cols"]) if derived else item.get("readings"),
             run="merge plan",
             source=source_id,
         )

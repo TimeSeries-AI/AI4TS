@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 
 from ...refusals import refusal, stated
-from ..contracts.entries import PlanNotReady, asked, blocked, entry
+from ..contracts.entries import PlanNotReady, asked, blocked, entry, refuse_replay
 from ..contracts.fingerprints import content_sha256
 from ..contracts.limits import (
     MAX_CONTRIBUTION_REFERENCES,
@@ -67,12 +67,7 @@ LIMITS = {
 
 def _check_readings(timestamp_rule, readings, roles):
     """A clock reading is one format or one epoch unit; value readings apply to the value column only."""
-    if timestamp_rule is not None and (
-        not isinstance(timestamp_rule, dict)
-        or len(timestamp_rule) != 1
-        or timestamp_rule.get("epoch_unit", "s") not in formats.EPOCH_UNITS
-        or not str(timestamp_rule.get("format", "x")).strip()
-    ):
+    if timestamp_rule is not None and not formats.valid_rule(timestamp_rule):
         raise refusal(
             ValueError("Declare one of --timestamp-format FORMAT or --epoch-unit (s, ms, us, ns)"),
             "DECLARATION_INVALID",
@@ -500,7 +495,9 @@ def validate_reshape_plan(plan, csv_path, *, verify=False):
         raise PlanNotReady(plan, "reshape")
     remedy = "Run ai4ts-cli data reshape plan with the current source and confirmed settings."
     identity = preparation_plan_identity(plan, RESHAPE_SEMANTICS, RESHAPE_RESULT_VERSIONS, remedy, verify)
-    if create_reshape_plan(csv_path, **plan["request"], _identity=identity) != plan:
+    rebuilt = create_reshape_plan(csv_path, **plan["request"], _identity=identity)
+    if rebuilt != plan:
+        refuse_replay(rebuilt, "reshape")
         raise refusal(
             ValueError(f"Reshape plan/source/implementation changed. {remedy}"),
             "PLAN_CHANGED",

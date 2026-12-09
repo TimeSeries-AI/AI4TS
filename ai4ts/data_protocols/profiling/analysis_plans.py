@@ -11,10 +11,11 @@ import numpy as np
 
 from ...refusals import refusal, stated
 from ..contracts import entries
-from ..contracts.entries import Clarification, PlanNotReady, blocked, require
+from ..contracts.entries import Clarification, PlanNotReady, blocked, refuse_replay, require
 from ..contracts.fingerprints import content_sha256
 from ..contracts.limits import MAX_ANALYSIS_CSV_BYTES
 from ..metadata.feature_semantics import prepare_feature_semantics
+from ..preparation import values as value_readings
 from ..preparation.ingestion_plans import inspect_csv, validate_ingestion_plan
 from ..preparation.registry import file_sha256
 from ..preparation.source_splits import split_source_rows
@@ -201,7 +202,9 @@ def create_analysis_plan(
                 answer={"supply": "features", "value_type": "string"},
             )
             return _seal(plan)
-        source, roles, facts = read_analysis_source(csv_path, roles)
+        features = roles.get("feature_cols")
+        readings = value_readings.result_readings(features, derived.get("composition")) if derived else None
+        source, roles, facts = read_analysis_source(csv_path, roles, readings=readings)
         require_readable_clock(source, roles)
         plan["roles"] = roles
         if not roles["timestamp_col"] and time_basis != "observation_index":
@@ -566,6 +569,7 @@ def validate_analysis_plan(plan, csv_path):
         raise PlanNotReady(plan, "analysis")
     rebuilt = create_analysis_plan(csv_path, **plan["request"])
     if rebuilt != plan:
+        refuse_replay(rebuilt, "analysis")
         raise refusal(
             ValueError("Analysis source, roles, scope, parameters or identity changed; generate a new plan"),
             "PLAN_CHANGED",

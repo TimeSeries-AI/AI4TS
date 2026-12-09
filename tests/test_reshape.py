@@ -131,10 +131,17 @@ def test_invalid_roles_names_and_projection_block(tmp_path, change):
     assert plan(path, **change)["status"] == "blocked"
 
 
-@pytest.mark.parametrize("reading", ["no-value", "inf", "-inf"])
+@pytest.mark.parametrize("reading", ["no-value", "inf", "-inf", "1_000", "NAN"])
 def test_nonempty_invalid_measurements_are_not_silently_missing(tmp_path, reading):
+    """Python's float() grammar (underscores, any-case nan) is not the value reader's: such cells are refused."""
     path = source(tmp_path, f"001,2024-01-01T00:00:00Z,a,{reading},k\n")
     assert plan(path, variables=["a"])["status"] == "blocked"
+
+
+def test_repeated_infinity_is_refused_as_non_finite(tmp_path):
+    rows = "".join(f"001,2024-01-01T{hour:02d}:00:00Z,a,{'inf' if hour % 5 == 0 else hour},k\n" for hour in range(20))
+    value = plan(source(tmp_path, rows), variables=["a"])
+    assert value["status"] == "blocked" and value["diagnostics"][0]["reason"] == "ARRAY_VALUES_INVALID", value
 
 
 def test_standard_missing_spellings_are_recorded_missing(tmp_path):
@@ -373,7 +380,18 @@ def test_a_clock_reading_is_asked_then_recorded_and_replayed(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "rule", [{"format": " "}, {"epoch_unit": "minutes"}, {"format": "%Y", "epoch_unit": "s"}, ["%Y"]]
+    "rule",
+    [
+        {"format": " "},
+        {"format": ""},
+        {"format": None},
+        {"format": 123},
+        {"epoch_unit": "minutes"},
+        {"epoch_unit": []},
+        {"junk": 1},
+        {"format": "%Y", "epoch_unit": "s"},
+        ["%Y"],
+    ],
 )
 def test_a_malformed_clock_reading_is_refused(tmp_path, rule):
     path = source(tmp_path, "001,2024/01/02 00:00:00,a,1,k\n")
@@ -382,3 +400,14 @@ def test_a_malformed_clock_reading_is_refused(tmp_path, rule):
     assert [(d["reason"], d["details"]["field"]) for d in value["diagnostics"]] == [
         ("DECLARATION_INVALID", "timestamp_reading")
     ]
+
+
+def test_an_unreadable_declared_clock_names_its_column_and_the_reshape_fix(tmp_path):
+    from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
+
+    rows = "".join(f"001,{1704153600 + hour * 3600}.5,a,{hour},k\n" for hour in range(4))
+    value = plan(source(tmp_path, rows), variables=["a"], drop_columns=["note"], timestamp_rule={"epoch_unit": "s"})
+    assert value["status"] == "blocked", value
+    assert_produced(
+        value, REGISTRY, "TIMESTAMP_UNREADABLE", "reshape_plan", details={"check": "epoch", "column": "time"}
+    )

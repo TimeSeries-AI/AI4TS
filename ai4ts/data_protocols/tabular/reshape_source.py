@@ -91,7 +91,8 @@ def _read_long(path, roles, timezone, timestamp_rule=None):
             details={"column": roles["variable_col"]},
             message="A measurement variable name is empty.",
         )
-    times = _timestamps(formats.iso_clock(source[roles["timestamp_col"]], timestamp_rule, run="reshape plan"), timezone)
+    clock = formats.iso_clock(source[roles["timestamp_col"]], timestamp_rule, run="reshape plan")
+    times = _timestamps(clock, timezone, run="reshape plan")
     if file_sha256(path) != facts["sha256"]:
         raise refusal(
             ValueError("Source changed while reading"),
@@ -113,31 +114,20 @@ def readings_of(source, column, rule, rows):
 
 
 def cell_value(raw, rule, column):
-    """One measurement as a float (NaN when missing), read by RULE or as a plain number."""
+    """One measurement as a float (NaN when missing), read by RULE or, without one, as a plain number."""
     try:
-        text = (
-            value_readings.apply(raw, rule) if rule else ("" if raw.strip() in value_readings.STANDARD_MISSING else raw)
-        )
+        text = value_readings.apply(raw, rule or {})
     except ValueError as error:
         raise refusal(
             ValueError(f"{error} in {column!r}"),
             "MEASUREMENT_UNREADABLE",
             variant="recover",
             details={"column": str(column), "reading": (getattr(error, "details", None) or {}).get("reading", "")},
-            message="A cell does not match its column's declared reading.",
+            message="A cell does not match its column's declared reading."
+            if rule
+            else "A measurement column holds values that no reading fits.",
         ) from error
-    if text == "":
-        return math.nan
-    try:
-        return float(text)
-    except ValueError as error:
-        raise refusal(
-            ValueError(f"Values in {column!r} are neither numbers nor in a reading that fits the column: {raw!r}"),
-            "MEASUREMENT_UNREADABLE",
-            variant="recover",
-            details={"column": str(column)},
-            message="A measurement column holds values that no reading fits.",
-        ) from error
+    return math.nan if text == "" else float(text)
 
 
 def _units(source, roles, rows, variables, supplied, source_sha):

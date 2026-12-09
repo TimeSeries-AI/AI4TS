@@ -160,12 +160,7 @@ def composition_clock(
     columns = []
     if (date_parts is None) == (timestamp_column is None):
         raise composition_problem(ValueError("Provide exactly one of --date-parts and --timestamp-column"), "clock")
-    if timestamp_rule is not None and (
-        timestamp_column is None
-        or len(timestamp_rule) != 1
-        or timestamp_rule.get("epoch_unit", "s") not in formats.EPOCH_UNITS
-        or not str(timestamp_rule.get("format", "x")).strip()
-    ):
+    if timestamp_rule is not None and (timestamp_column is None or not formats.valid_rule(timestamp_rule)):
         raise composition_problem(
             ValueError("Declare one of --timestamp-format or --epoch-unit (s, ms, us, ns) with --timestamp-column"),
             "reading",

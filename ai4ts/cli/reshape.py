@@ -81,13 +81,14 @@ def plan(**args):
             if args[flag] is not None:
                 roles[key] = args[flag]
         refuse_saved_result(args["input_path"], "original_source")
-        if args["timestamp_format"] and args["epoch_unit"]:
+        if args["timestamp_format"] is not None and args["epoch_unit"] is not None:
             raise click.UsageError("Declare one of --timestamp-format and --epoch-unit, not both.")
+        # An empty format is a declaration too, refused by the planner rather than read as absent.
         timestamp_rule = (
             {"format": args["timestamp_format"]}
-            if args["timestamp_format"]
+            if args["timestamp_format"] is not None
             else {"epoch_unit": args["epoch_unit"]}
-            if args["epoch_unit"]
+            if args["epoch_unit"] is not None
             else None
         )
         prior = declaration(args["confirmed_plan"]) if args["confirmed_plan"] else None
@@ -119,12 +120,14 @@ def plan(**args):
             "producer": value["producer"],
         }
         if "source" in value:
+            request = value.get("request") or {}  # a plan blocked at its size bound keeps no request
             return describe_csv(
                 summary,
                 args["input_path"],
-                dict(value.get("roles") or roles or {}, drop_columns=value["request"].get("drop_columns")),
+                dict(value.get("roles") or roles or {}, drop_columns=request.get("drop_columns")),
                 run="reshape plan",
-                readings={"timestamp_rule": timestamp_rule, "value_rules": value["request"].get("readings")},
+                # The effective declarations, inherited from a confirmed plan when not given again.
+                readings={"timestamp_rule": request.get("timestamp_rule"), "value_rules": request.get("readings")},
             )
         return summary
 

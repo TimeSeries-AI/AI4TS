@@ -200,6 +200,9 @@ def inspect(analysis, view, feature, entity, method, output):
 
         value = inspect_analysis(analysis, view, feature, entity, method, output)
         root = Path(value["analysis"])
-        return describe_csv(value, root / "source.csv", read_json(root / "plan.json")["roles"])
+        from ai4ts.data_protocols.profiling.analysis_source import plan_readings
+
+        plan = read_json(root / "plan.json")
+        return describe_csv(value, root / "source.csv", plan["roles"], readings={"value_rules": plan_readings(plan)})
 
     emit_json_result(action)

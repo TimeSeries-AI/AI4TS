@@ -181,7 +181,10 @@ def preview_time_basis(
                 target="--timestamp",
                 answer={"supply": "timestamp", "value_type": "string"},
             )
-        source, roles, observed, times = _source(csv_path, roles, timezone)
+        from ..preparation.values import result_readings
+
+        readings = result_readings(roles.get("feature_cols"), derived.get("composition")) if derived else None
+        source, roles, observed, times = _source(csv_path, roles, timezone, readings=readings)
         if facts["sha256"] != observed["sha256"]:
             raise ValueError("Source changed while previewing time")
         value["roles"] = roles

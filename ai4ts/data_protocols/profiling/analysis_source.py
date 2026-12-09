@@ -19,6 +19,20 @@ from ..preparation.ingestion_plans import inspect_csv
 from ..preparation.registry import file_sha256
 from ..temporal import formats
 
+RESULT_KEYS = ("temporal_result", "reshape_result", "merge_result")
+
+
+def plan_readings(plan):
+    """How a plan made from a verified result reads its copied source again: as when it was planned, asking nothing.
+
+    A ready plan was planned without an open reading, so every feature then read as plain numbers or empty.
+    """
+    return (
+        value_readings.result_readings(plan["roles"]["feature_cols"])
+        if any(plan.get(key) for key in RESULT_KEYS)
+        else None
+    )
+
 
 def read_analysis_source(
     csv_path, roles, *, max_bytes=MAX_ANALYSIS_CSV_BYTES, readings=None, run="compose", source=None
@@ -71,15 +85,27 @@ def read_analysis_source(
             details={"check": "features_special_roles"},
             message="Feature and special roles are not unique available columns.",
         )
-    readings = {name: value_readings.validate(rule) for name, rule in (readings or {}).items()}
-    if unknown := sorted(set(readings) - set(features)):
+    try:
+        readings = {name: value_readings.validate(rule) for name, rule in (readings or {}).items()}
+        if unknown := sorted(set(readings) - set(features)):
+            raise refusal(
+                ValueError(f"Value readings apply to declared features only; got {unknown}"),
+                "VALUE_READING_INVALID",
+                variant="recover",
+                details={"field": "role"},
+                message="A measurement reading refers to a column that is not a declared feature.",
+            )
+    except ValueError as error:
+        if source is None:
+            raise
+        # A merge source's readings are corrected in its own --sources entry.
         raise refusal(
-            ValueError(f"Value readings apply to declared features only; got {unknown}"),
+            ValueError(f"Source {source!r}: {error}"),
             "VALUE_READING_INVALID",
-            variant="recover",
-            details={"field": "role"},
-            message="A measurement reading refers to a column that is not a declared feature.",
-        )
+            variant="source_entry",
+            details={**(getattr(error, "details", None) or {}), "source": source},
+            message="The measurement reading declaration is invalid.",
+        ) from error
     frame = pd.read_csv(csv_path, dtype=str, keep_default_na=False, encoding="utf-8-sig")
     # A feature whose cells need a reading (codes, separators, booleans) is asked about, never read by default.
     asked = [
@@ -90,21 +116,28 @@ def read_analysis_source(
     if asked:
         raise Clarification(" ".join(text for text, _ in asked), questions=[item for _, item in asked])
     for column in features:
-        if column in readings:
-            cells = frame[column].map(lambda cell, rule=readings[column]: value_readings.apply(cell, rule))
-            frame[column] = pd.to_numeric(cells.replace("", np.nan), errors="raise").astype(float)
-            continue
-        values = frame[column].str.strip()
-        values = values.mask(values.isin(value_readings.STANDARD_MISSING))
         try:
+            if column in readings:
+                cells = frame[column].map(lambda cell, rule=readings[column]: value_readings.apply(cell, rule))
+                frame[column] = pd.to_numeric(cells.replace("", np.nan), errors="raise").astype(float)
+                continue
+            values = frame[column].str.strip()
+            values = values.mask(values.isin(value_readings.STANDARD_MISSING))
             frame[column] = pd.to_numeric(values, errors="raise").astype(float)
         except ValueError as error:
+            reading = (getattr(error, "details", None) or {}).get("reading")
+            of = f"{column!r}" + (f" of source {source!r}" if source else "")
             raise refusal(
-                ValueError(f"Values in {column!r} are neither numbers nor in a reading that fits the column: {error}"),
+                ValueError(f"Values in {of} are neither numbers nor in the reading of the column: {error}"),
                 "MEASUREMENT_UNREADABLE",
-                variant="recover",
-                details={"column": column},
-                message="A measurement column holds values that no reading fits.",
+                # A merge source's reading is amended in its own --sources entry.
+                variant="source_entry" if source else "recover",
+                details={
+                    "column": column,
+                    **({"source": source} if source else {}),
+                    **({"reading": reading} if reading else {}),
+                },
+                message="A measurement column holds values that its reading does not fit.",
             ) from error
     if np.isinf(frame[features].to_numpy()).any():
         raise refusal(

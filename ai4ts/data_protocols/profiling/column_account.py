@@ -114,6 +114,24 @@ def _long_layouts(raw, clock, numeric, distinct):
     ]
 
 
+def _result_rules(csv_path, roles, composition):
+    """Readings a verified result already applied to its data.csv: its account asks nothing about them again."""
+    from ...derived_sources import input_result
+    from ..preparation.composition import SCHEMA
+
+    try:
+        found = input_result(csv_path)
+    except (OSError, ValueError):
+        return {}  # its readers refuse a receipt that cannot be read
+    if found is None:
+        return {}
+    saved = found[1]
+    if saved.get("schema") == SCHEMA:
+        return value_readings.result_readings(roles.get("feature_cols"), composition or saved)
+    features = roles.get("feature_cols") or (saved.get("roles") or {}).get("feature_cols")
+    return value_readings.result_readings(features)
+
+
 def account_columns(
     csv_path, frame=None, *, roles=None, composition=None, task=None, row_order=False, run="compose", readings=None
 ):
@@ -124,10 +142,12 @@ def account_columns(
     a reading already declared is not asked again.
     """
     readings = readings or {}
+    roles = roles if isinstance(roles, dict) else {}
+    if read := _result_rules(csv_path, roles, composition):
+        readings = dict(readings, value_rules={**read, **(readings.get("value_rules") or {})})
     raw = pd.read_csv(csv_path, dtype=str, keep_default_na=False, encoding="utf-8-sig")
     if frame is None:
         frame = pd.read_csv(csv_path, encoding="utf-8-sig")
-    roles = roles if isinstance(roles, dict) else {}
     composition = composition or {}
     sources = composition.get("sources", [])
     header = raw.columns.tolist()

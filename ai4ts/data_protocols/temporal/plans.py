@@ -11,7 +11,7 @@ import pandas as pd
 
 from ...refusals import refusal, stated
 from ..contracts import entries
-from ..contracts.entries import PlanNotReady, blocked
+from ..contracts.entries import PlanNotReady, blocked, refuse_replay
 from ..contracts.fingerprints import content_sha256
 from ..contracts.limits import (
     MAX_CONTRIBUTION_REFERENCES,
@@ -213,7 +213,10 @@ def create_temporal_plan(
                 "Use --duplicate-policy error, keep-first or keep-last according to the confirmed duplicate policy.",
                 requires_approval=False,
             )
-        source, roles, observed, times = _source(csv_path, roles, timezone)
+        from ..preparation.values import result_readings
+
+        readings = result_readings(roles["feature_cols"], derived.get("composition")) if derived else None
+        source, roles, observed, times = _source(csv_path, roles, timezone, readings=readings)
         if observed["sha256"] != facts["sha256"]:
             raise ValueError("Source changed while planning")
         plan["roles"] = roles
@@ -504,7 +507,9 @@ def validate_temporal_plan(plan, csv_path, *, verify=False):
         raise PlanNotReady(plan, "temporal")
     remedy = "Run ai4ts-cli data temporal plan with the current source and confirmed settings."
     identity = preparation_plan_identity(plan, TEMPORAL_SEMANTICS, TEMPORAL_RESULT_VERSIONS, remedy, verify)
-    if create_temporal_plan(csv_path, **plan["request"], _identity=identity) != plan:
+    rebuilt = create_temporal_plan(csv_path, **plan["request"], _identity=identity)
+    if rebuilt != plan:
+        refuse_replay(rebuilt, "temporal")
         raise refusal(
             ValueError(f"Temporal plan/source/implementation changed. {remedy}"),
             "PLAN_CHANGED",

@@ -13,8 +13,11 @@ from ...refusals import refusal
 BOOLEAN_PAIRS = (("yes", "no"), ("true", "false"), ("y", "n"), ("t", "f"), ("on", "off"))
 # Simplest first: a reading that converts every cell like an earlier one adds no choice and is dropped.
 SEPARATED = ({"thousands": ",", "decimal": "."}, {"decimal": ","}, {"thousands": ".", "decimal": ","})
-# Plain numbers include the non-finite spellings pandas reads as floats; they are values, not missing codes.
-_PLAIN = re.compile(r"^[+-]?((\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?|inf|infinity|nan)$", re.IGNORECASE)
+# Plain numbers are the spellings pandas reads as floats, infinities included (refused later as non-finite). Its
+# nan spellings are STANDARD_MISSING; any other spelling of nan is a token to ask about.
+_PLAIN = re.compile(r"^[+-]?((\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?|inf|infinity)$", re.IGNORECASE)
+# A thousands separator may be a grouping space (1 234); a decimal separator may not.
+GROUPING_SPACES = (" ", "\u00a0", "\u2009", "\u202f")
 RULE_KEYS = {"missing", "thousands", "decimal", "boolean"}
 # pandas reads these as missing by default, and so does every AI4TS reader; they need no declaration.
 STANDARD_MISSING = {
@@ -54,9 +57,10 @@ def _number(text, thousands=None, decimal="."):
 def _sentinels(present):
     """Repeated values far outside the bulk that look like codes (all nines, or -999 and below)."""
     numbers = present.astype(float)
-    median = numbers.median()
-    spread = (numbers - median).abs().median() or numbers.std() or 1.0
-    counts = numbers.value_counts()
+    finite = numbers[numbers.abs() != float("inf")]  # infinities are refused as non-finite, never codes
+    median = finite.median()
+    spread = (finite - median).abs().median() or finite.std() or 1.0
+    counts = finite.value_counts()
     coded = [
         value
         for value, count in counts.items()
@@ -126,8 +130,13 @@ def validate(rule):
             and all(isinstance(item, str) and item.strip() for item in value)
         )
 
-    def separator(value):
-        return isinstance(value, str) and len(value) == 1 and not value.isalnum() and not value.isspace()
+    def separator(value, spaces=()):
+        return (
+            isinstance(value, str)
+            and len(value) == 1
+            and not value.isalnum()
+            and (not value.isspace() or value in spaces)
+        )
 
     boolean = rule.get("boolean", {"true": ["1"], "false": ["0"]})
     wrong = [
@@ -135,7 +144,7 @@ def validate(rule):
         for field, fits in (
             # An empty list declares that the column has no codes: its -999 cells are real values.
             ("missing", "missing" not in rule or strings(rule["missing"], empty=True)),
-            ("thousands", "thousands" not in rule or separator(rule["thousands"])),
+            ("thousands", "thousands" not in rule or separator(rule["thousands"], GROUPING_SPACES)),
             ("decimal", "decimal" not in rule or separator(rule["decimal"])),
             (
                 "boolean",
@@ -209,6 +218,16 @@ def apply(cell, rule):
             message="The cell does not match the declared number or missing-value reading.",
         )
     return text
+
+
+def result_readings(features, composition=None):
+    """Readings of a verified result's measurement cells: read once upstream, they are plain numbers or empty.
+
+    A composition read only the columns it records readings for; every other result read all of its FEATURES.
+    With FEATURES None (an account without declared features), every column a composition read is kept.
+    """
+    read = (composition.get("value_readings") or {}) if composition else (features or ())
+    return {name: {"missing": []} for name in read if features is None or name in features}
 
 
 def describe(rule):

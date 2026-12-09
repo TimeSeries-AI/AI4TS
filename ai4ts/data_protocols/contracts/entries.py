@@ -95,6 +95,37 @@ def blocked(value, error):
     value.update(status="blocked", errors=[str(error)], **entry(error))
 
 
+READING_QUESTIONS = ("VALUE_READING_UNDECLARED", "TIMESTAMP_FORMAT_UNDECLARED", "TIMESTAMP_FORMAT_AMBIGUOUS")
+
+
+def refuse_replay(rebuilt, kind):
+    """Refuse a ready plan whose replay REBUILT differs, by the cause the replay itself states, when it states one.
+
+    A replay blocked by a bound input's own state (a parent receipt now invalid) keeps that cause and its recovery.
+    A replay that now asks how to read a column means the plan was made before its reader asked: its bound files
+    are already the originals, so the recovery is to plan again and answer, not to restore them.
+    """
+    cause = next(iter(rebuilt.get("diagnostics") or ()), None)
+    if rebuilt.get("status") == "blocked" and cause and cause.get("category") == "STATE":
+        raise forward_failure(ValueError("; ".join(rebuilt.get("errors") or ()) or cause["message"]), rebuilt)
+    open_readings = [item for item in rebuilt.get("questions") or () if item.get("reason") in READING_QUESTIONS]
+    if rebuilt.get("status") != "needs_clarification" or not open_readings:
+        return
+    named = {
+        key: value for key, value in (open_readings[0].get("details") or {}).items() if key in ("column", "source")
+    }
+    raise refusal(
+        ValueError(
+            f"This {kind} plan was made before its reader asked how to read {named.get('column', 'a column')!r}; "
+            f"plan again with the {kind} command and answer that question."
+        ),
+        "PLAN_CHANGED",
+        variant="reading_open",
+        message=f"The {kind} plan predates a reading question its replay now asks.",
+        details={"plan_kind": kind, "path": "plan.json", "check": "reading", **named},
+    )
+
+
 class PlanNotReady(ValueError):
     """A saved plan that is not ready was given to a command that consumes plans (PLAN_NOT_READY, STATE)."""
 

@@ -57,6 +57,15 @@ def candidate_rules(raw):
     return [{"format": fmt} for fmt in FORMATS if _fits(values, fmt)]
 
 
+def valid_rule(rule):
+    """A clock reading is exactly one nonempty strftime format or one epoch unit."""
+    if not isinstance(rule, dict) or len(rule) != 1:
+        return False
+    if "format" in rule:
+        return isinstance(rule["format"], str) and bool(rule["format"].strip())
+    return isinstance(rule.get("epoch_unit"), str) and rule["epoch_unit"] in EPOCH_UNITS
+
+
 def describe(rule):
     return f"--epoch-unit {rule['epoch_unit']}" if "epoch_unit" in rule else f"--timestamp-format '{rule['format']}'"
 
@@ -85,6 +94,20 @@ def parse(raw, rule):
             message="The source timestamps do not match ISO 8601.",
         )
     return pd.to_datetime(values, format=fmt, errors="raise")
+
+
+# The fix of a clock refusal names the command whose declarations read the clock: compose, reshape plan, or a
+# merge source's entry in --sources.
+CLOCK_REPAIR = {"compose": "repair_clock", "reshape plan": "reshape_plan", "merge plan": "source_entry"}
+
+
+def declaring_hint(raw, column, run="compose", source=None):
+    """Name where the reading of a non-ISO clock COLUMN is declared for the command RUN."""
+    if run == "merge plan":
+        return f"Declare its reading with timestamp_format or epoch_unit in the --sources entry of source {source!r}."
+    if run == "reshape plan":
+        return "Declare its reading with --timestamp-format or --epoch-unit on ai4ts-cli data reshape plan."
+    return normalising_hint(raw, column)
 
 
 def normalising_hint(raw, column):
@@ -207,13 +230,13 @@ def iso_clock(raw, rule, *, run="compose", source=None):
     try:
         stamps = parse(raw, rule)
     except ValueError as error:
-        if getattr(error, "reason", None):
-            raise
+        check = (getattr(error, "details", None) or {}).get("check", "format")
+        of = f"{raw.name!r}" + (f" of source {source!r}" if source else "")
         raise refusal(
-            ValueError(f"Timestamps in {raw.name!r} do not fit the declared reading {describe(rule)}: {error}"),
+            ValueError(f"Timestamps in {of} do not fit the declared reading {describe(rule)}: {error}"),
             "TIMESTAMP_UNREADABLE",
-            variant="repair_clock",
-            details={"check": "format", "column": str(raw.name)},
+            variant=CLOCK_REPAIR.get(run, "repair_clock"),
+            details={"check": check, "column": str(raw.name), **({"source": source} if source else {})},
             message="The source timestamps do not match the declared reading.",
         ) from error
     return pd.Series([stamp.isoformat() for stamp in stamps], index=raw.index, name=raw.name)
