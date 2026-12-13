@@ -56,6 +56,15 @@
       1
     ]
   ],
+  "data_protocols/contracts/entries.py": [
+    [
+      "refuse_replay",
+      "refusal",
+      "PLAN_CHANGED",
+      "4f53cda18c2baa0c0354",
+      1
+    ]
+  ],
   "data_protocols/metadata/feature_semantics.py": [
     [
       "_hash",
@@ -176,6 +185,13 @@
     [
       "_compose",
       "refusal",
+      "COMPOSITION_RECEIPT_INVALID",
+      "151ee95536eb631deafb",
+      1
+    ],
+    [
+      "_compose",
+      "refusal",
       "SOURCE_CHANGED",
       "0e0230da6538f5852732",
       1
@@ -205,13 +221,6 @@
       "composition_clock",
       "composition_problem",
       "composition_problem",
-      "543920cd0f6fa53c70e3",
-      1
-    ],
-    [
-      "composition_clock",
-      "composition_problem",
-      "composition_problem",
       "54ec8ec87196fc09f4d2",
       1
     ],
@@ -227,6 +236,13 @@
       "composition_problem",
       "composition_problem",
       "a41596c3b2fcfbc3af23",
+      1
+    ],
+    [
+      "composition_clock",
+      "composition_problem",
+      "composition_problem",
+      "aa5174590d6f2af8350f",
       1
     ],
     [
@@ -507,7 +523,7 @@
       "validate_merge_plan",
       "refusal",
       "PLAN_CHANGED",
-      "a3c3ae1403182483e215",
+      "e2706522475d20ec8151",
       1
     ],
     [
@@ -553,7 +569,7 @@
       "validate_reshape_plan",
       "refusal",
       "PLAN_CHANGED",
-      "7b716688dee801dbc5f8",
+      "e2706522475d20ec8151",
       1
     ]
   ],
@@ -624,7 +640,7 @@
       "validate_temporal_plan",
       "refusal",
       "PLAN_CHANGED",
-      "1d7597f0d7eeeb07ce48",
+      "e2706522475d20ec8151",
       1
     ]
   ],

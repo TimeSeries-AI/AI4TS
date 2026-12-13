@@ -3,7 +3,6 @@
 # Created by Wenjie Du <wdu@time-series.ai>
 # SPDX-License-Identifier: Apache-2.0
 
-import json
 import re
 from itertools import combinations, pairwise
 from pathlib import Path
@@ -115,12 +114,51 @@ def _long_layouts(raw, clock, numeric, distinct):
     ]
 
 
-def account_columns(csv_path, frame=None, *, roles=None, composition=None, task=None, row_order=False):
-    """Describe literal CSV evidence, optional confirmed roles and verified composition row ranges."""
+def _result_rules(csv_path, roles, composition):
+    """Readings the result at CSV_PATH already applied to its data, once a caller has verified that result."""
+    from ...derived_sources import input_result
+    from ..preparation.composition import SCHEMA
+
+    try:
+        found = input_result(csv_path)
+    except (OSError, ValueError):
+        return {}  # its readers refuse a receipt that cannot be read
+    if found is None:
+        return {}
+    saved = found[1]
+    if saved.get("schema") == SCHEMA:
+        return value_readings.result_readings(roles.get("feature_cols"), composition or saved)
+    features = roles.get("feature_cols") or (saved.get("roles") or {}).get("feature_cols")
+    return value_readings.result_readings(features)
+
+
+def account_columns(
+    csv_path,
+    frame=None,
+    *,
+    roles=None,
+    composition=None,
+    task=None,
+    row_order=False,
+    run="compose",
+    readings=None,
+    result=False,
+):
+    """Describe literal CSV evidence, optional confirmed roles and verified composition row ranges.
+
+    RUN is the command whose declarations answer a reading question: compose, or reshape plan for a long table.
+    READINGS are the ones that command already declares, ``{"timestamp_rule": rule, "value_rules": {column: rule}}``;
+    a reading already declared is not asked again.
+    RESULT is True only when the caller verified the result whose data CSV_PATH holds: the cells it read once are
+    not asked about again. A receipt beside a CSV is not verification.
+    """
+    readings = readings or {}
+    roles = roles if isinstance(roles, dict) else {}
+    if result and (read := _result_rules(csv_path, roles, composition)):
+        readings = dict(readings, value_rules={**read, **(readings.get("value_rules") or {})})
     raw = pd.read_csv(csv_path, dtype=str, keep_default_na=False, encoding="utf-8-sig")
     if frame is None:
         frame = pd.read_csv(csv_path, encoding="utf-8-sig")
-    roles = roles if isinstance(roles, dict) else {}
     composition = composition or {}
     sources = composition.get("sources", [])
     header = raw.columns.tolist()
@@ -151,7 +189,8 @@ def account_columns(csv_path, frame=None, *, roles=None, composition=None, task=
         )
     numeric = [name for name in header if pd.api.types.is_numeric_dtype(frame[name])]
     clocks = {name: value for name in header if (value := _clock(raw[name])) is not None}
-    if declared_time in raw and declared_time not in clocks:
+    if declared_time in raw and declared_time not in clocks and raw[declared_time].str.match(formats.ISO).all():
+        # pandas' ISO8601 parser also takes slashes; only ISO-shaped text is a clock without a recorded reading.
         parsed = pd.to_datetime(raw[declared_time], format="ISO8601", utc=True, errors="coerce")
         if parsed.notna().all():
             clocks[declared_time] = parsed
@@ -190,6 +229,7 @@ def account_columns(csv_path, frame=None, *, roles=None, composition=None, task=
         if name not in clocks
         and name not in date_parts
         and (name == declared_time or name not in declared_roles)
+        and not (name == declared_time and readings.get("timestamp_rule"))
         and (rules := formats.candidate_rules(raw[name]))
         and rules != [{"format": "ISO8601"}]
     }
@@ -200,7 +240,11 @@ def account_columns(csv_path, frame=None, *, roles=None, composition=None, task=
         if name not in clocks
         and name not in timestamp_rules
         and name not in date_parts
-        and (name not in declared_roles or declared_roles[name] == "feature_cols")
+        # Once features are declared, other columns are not measurements, so how to read them changes nothing.
+        and (
+            declared_roles.get(name) == "feature_cols" or (name not in declared_roles and not roles.get("feature_cols"))
+        )
+        and name not in (readings.get("value_rules") or {})
         and (rules := value_readings.candidate_rules(raw[name]))
     }
     consecutive = {name for name in header if name in numeric and _row_index(raw[name], sources)}
@@ -301,9 +345,6 @@ def account_columns(csv_path, frame=None, *, roles=None, composition=None, task=
         questions.append(text)
         decisions.append(entries.ask(reason, text, why, **fields))
 
-    def rule_args(rule):
-        return {"epoch_unit": rule["epoch_unit"]} if "epoch_unit" in rule else {"timestamp_format": rule["format"]}
-
     if not declared_time and len(clocks) > 1:
         ask(
             "CLOCK_AMBIGUOUS",
@@ -327,44 +368,9 @@ def account_columns(csv_path, frame=None, *, roles=None, composition=None, task=
                     "value_type": "timezone"},
         )  # fmt: skip
     for name, rules in timestamp_rules.items():
-        command = f"{COMPOSE_TIME_COMMAND} --timestamp-column {name}"
-        not_clock = entries.option("not_a_clock", label="It is not a clock: declare it as a measurement")
-        if len(rules) == 1 and "format" in rules[0]:
-            ask(
-                "TIMESTAMP_FORMAT_UNDECLARED",
-                f"Timestamps in {name!r} are not ISO 8601. Record their reading with `{command} "
-                f"{formats.describe(rules[0])}`, adding --timezone for local times.",
-                "Timestamps are never read by guess; the recorded reading decides every observation's time.",
-                target=name,
-                details={"column": name},
-                choices=[
-                    entries.option(
-                        rules[0], label=formats.describe(rules[0]), run="compose",
-                        set={"timestamp_column": name, **rule_args(rules[0])},
-                    ),
-                    not_clock,
-                ],
-            )  # fmt: skip
-        else:
-            readings, options = [], []
-            for rule in rules:
-                stamps = formats.parse(raw[name][raw[name].ne("")], rule)
-                readings.append(f"{formats.describe(rule)} ({stamps.min()} to {stamps.max()})")
-                options.append(
-                    entries.option(
-                        rule, label=formats.describe(rule), evidence=f"{stamps.min()} to {stamps.max()}",
-                        run="compose", set={"timestamp_column": name, **rule_args(rule)},
-                    )
-                )  # fmt: skip
-            ask(
-                "TIMESTAMP_FORMAT_AMBIGUOUS",
-                f"How should {name!r} be read as time? It fits {'; '.join(readings)}. "
-                f"Confirm one with `{command}`; if it is not a clock, declare it as a measurement.",
-                "Each reading gives different times, and the readings cannot be told apart from the values.",
-                target=name,
-                details={"column": name},
-                choices=[*options, not_clock],
-            )
+        text, decision = formats.question(name, raw[name], rules, run=run)
+        questions.append(text)
+        decisions.append(decision)
     unclocked = clock is None and not declared_time and not timestamp_rules and not date_parts
     if task in TEMPORAL_TASKS and unclocked and not row_order:
         maybe = [name for name, item in columns.items() if "may be a clock" in item["reason"]]
@@ -391,28 +397,9 @@ def account_columns(csv_path, frame=None, *, roles=None, composition=None, task=
             ],
         )  # fmt: skip
     for name, rules in value_rules.items():
-        readings = [f"{value_readings.describe(rule)} ({value_readings.evidence(raw[name], rule)})" for rule in rules]
-        lead = (
-            f"Values in {name!r} need a declared reading: "
-            if len(rules) == 1
-            else f"How should {name!r} be read? It fits "
-        )
-        ask(
-            "VALUE_READING_UNDECLARED",
-            lead
-            + "; or ".join(readings)
-            + ". Record it in a readings file (JSON: column to reading) for `ai4ts-cli data compose --readings FILE`.",
-            "Cells are read by one recorded rule; the rule decides which cells are numbers and which are missing.",
-            target=name,
-            details={"column": name},
-            choices=[
-                entries.option(
-                    rule, label=value_readings.describe(rule), evidence=value_readings.evidence(raw[name], rule),
-                    run="compose", set={"reading": [name, json.dumps(rule, sort_keys=True)]},
-                )
-                for rule in rules
-            ],
-        )  # fmt: skip
+        text, decision = value_readings.question(name, raw[name], rules, run=run)
+        questions.append(text)
+        decisions.append(decision)
     if task in LABEL_TASKS and not roles.get("label_col"):
         for name in sorted(flags):
             ask(

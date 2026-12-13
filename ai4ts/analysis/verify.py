@@ -468,7 +468,7 @@ def _ledger(ledger, records, plan):
 
 def verify_analysis(bundle):
     """Check saved evidence without invoking statistical/forecasting estimators."""
-    from ai4ts.data_protocols.profiling.analysis_source import read_analysis_source
+    from ai4ts.data_protocols.profiling.analysis_source import plan_readings, read_analysis_source
 
     root = Path(bundle).absolute()
     _require(
@@ -536,7 +536,7 @@ def verify_analysis(bundle):
         "Analysis binding differs",
         "identity",
     )
-    source, _, _ = read_analysis_source(root / "source.csv", plan["roles"])
+    source, _, _ = read_analysis_source(root / "source.csv", plan["roles"], readings=plan_readings(plan))
     arrays = _numeric_archive(_safe_file(root, "arrays.npz"))
     records = result["records"]
     if not isinstance(records, list):

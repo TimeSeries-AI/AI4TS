@@ -232,6 +232,9 @@
         "properties": {
           "column": {
             "type": "string"
+          },
+          "source": {
+            "type": "string"
           }
         }
       },
@@ -254,6 +257,9 @@
         "properties": {
           "column": {
             "type": "string"
+          },
+          "source": {
+            "type": "string"
           }
         }
       },
@@ -275,6 +281,9 @@
         "type": "object",
         "properties": {
           "column": {
+            "type": "string"
+          },
+          "source": {
             "type": "string"
           }
         }
@@ -652,7 +661,14 @@
       "definition": "Naive timestamps have no declared time zone.",
       "details": {
         "type": "object",
-        "properties": {}
+        "properties": {
+          "column": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        }
       },
       "since": "unreleased",
       "module": "ai4ts/data_protocols/temporal/sources.py",
@@ -1154,6 +1170,14 @@
           "check": {
             "type": "string",
             "maxLength": 128
+          },
+          "column": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 128
           }
         }
       },
@@ -1165,6 +1189,11 @@
           "when": "confirmed/evidence-bound or unknown phase",
           "fix": "restore original bound plan/inputs or obtain approval for an amendment.",
           "requires_approval": true
+        },
+        "reading_open": {
+          "when": "replay now asks how to read a column",
+          "requires_approval": true,
+          "fix": "Obtain approval to plan again from the original sources and answer how to read the named column. The plan predates that question; its bound files are the originals, so restoring them changes nothing."
         }
       },
       "protects": "The plan being executed is the exact plan that was produced and reviewed."
@@ -3831,6 +3860,10 @@
           "column": {
             "type": "string",
             "maxLength": 128
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 128
           }
         }
       },
@@ -3842,6 +3875,16 @@
           "when": "unreadable source clock",
           "requires_approval": true,
           "fix": "obtain approval to repair source timestamps/date parts or amend their reading. Normalize with data compose using --date-parts and --timezone, or --timestamp-column with confirmed --timestamp-format/--epoch-unit; never invent dates."
+        },
+        "source_entry": {
+          "when": "a merge source's clock cannot be read",
+          "requires_approval": true,
+          "fix": "Obtain approval to repair the source timestamps, or amend timestamp_format, epoch_unit or timezone in that source's --sources entry, then rerun data merge plan. Never invent dates."
+        },
+        "reshape_plan": {
+          "when": "a long table's clock cannot be read",
+          "requires_approval": true,
+          "fix": "Obtain approval to repair the source timestamps, or amend --timestamp-format, --epoch-unit or --timezone on data reshape plan. Never invent dates."
         }
       }
     },
@@ -3993,6 +4036,10 @@
               "maxLength": 128
             },
             "maxItems": 20
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 128
           }
         }
       },
@@ -4004,6 +4051,11 @@
           "when": "condition at this site",
           "requires_approval": true,
           "fix": "Obtain approval before changing the reading declaration file; pass the corrected --readings or --reading to the original command."
+        },
+        "source_entry": {
+          "when": "a merge source's readings are malformed",
+          "requires_approval": true,
+          "fix": "Obtain approval to correct the readings in that source's --sources entry, then rerun data merge plan."
         }
       }
     },
@@ -4102,6 +4154,10 @@
           "reading": {
             "type": "string",
             "maxLength": 128
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 128
           }
         }
       },
@@ -4113,6 +4169,11 @@
           "when": "condition at this site",
           "requires_approval": true,
           "fix": "Obtain approval to repair the source cell or amend its reading; record a confirmed --reading/--readings and rerun the reader. Do not invent missing values."
+        },
+        "source_entry": {
+          "when": "a merge source's cells do not fit their reading",
+          "requires_approval": true,
+          "fix": "Obtain approval to repair the source cell or amend the readings in that source's --sources entry, then rerun data merge plan. Do not invent missing values."
         }
       }
     },
@@ -4216,6 +4277,14 @@
           "expected_schema": {
             "type": "string",
             "maxLength": 128
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "column": {
+            "type": "string",
+            "maxLength": 128
           }
         }
       },
@@ -4227,6 +4296,16 @@
           "when": "condition at this site",
           "requires_approval": true,
           "fix": "Obtain approval to repair an unbound declaration or supply its original compatible copy and matching inputs. Never edit recorded evidence."
+        },
+        "parent_reading": {
+          "when": "readings declared for a verified merge parent",
+          "requires_approval": true,
+          "fix": "Remove timestamp_format, epoch_unit and readings from that parent's --sources entry: it keeps the readings its result recorded. To read it otherwise, prepare a new result from the original source."
+        },
+        "source_entry": {
+          "when": "a merge source's clock reading is malformed",
+          "requires_approval": true,
+          "fix": "Obtain approval to correct that source's --sources entry: one timestamp_format (a strftime format) or one epoch_unit (s, ms, us or ns). Then rerun data merge plan."
         }
       }
     },

@@ -337,3 +337,117 @@ def test_real_timeout_and_partial_write_failure_preserve_inputs(tmp_path, monkey
     result = artifacts._work({"operation": "run", "plan": selected, "output": str(partial)})
     assert result["status"] == "failed" and "Controlled write fault" in result["error"]
     assert (partial / "data.csv").is_file() and not (partial / "result.json").exists()
+
+
+def _declared_sources(tmp_path, **declared):
+    """Source a has a slash clock and -999 codes; each reading is declared in its --sources entry."""
+    a, b = tmp_path / "a.csv", tmp_path / "b.csv"
+    cells = ["1.5", "-999", "2.5", "1.0", "-999", "3.5", "2.0", "-999", "1.5", "2.5", "3.0", "1.0"]
+    a.write_text("time,x\n" + "".join(f"2024/01/02 {h:02d}:00:00,{c}\n" for h, c in enumerate(cells)))
+    b.write_text("time,y\n" + "".join(f"2024-01-02T{h:02d}:00:00Z,{h % 5}\n" for h in range(12)))
+    roles = {"sample_id_col": None, "timestamp_col": "time", "label_col": None}
+    keep = {"retain_columns": [], "drop_columns": []}
+    return [
+        {"source_id": "a", "path": str(a), "roles": {**roles, "feature_cols": ["x"]}, **keep, **declared},
+        {"source_id": "b", "path": str(b), "roles": {**roles, "feature_cols": ["y"]}, **keep},
+    ]
+
+
+def test_a_source_reading_is_asked_naming_the_source_then_recorded_and_verified(tmp_path):
+    def merged(**declared):
+        return api().create_merge_plan(_declared_sources(tmp_path, **declared), join="left", single_series=True)
+
+    asked = []
+    for declared in ({}, {"readings": {"x": {"missing": ["-999"]}}}):
+        (question,) = merged(**declared)["questions"]
+        asked.append((question["reason"], question["details"], question["target"]))
+        # The answer is an edit of --sources, so no choice runs a command.
+        assert all("run" not in choice and "argv" not in choice for choice in question["choices"]), question
+    assert asked == [
+        ("VALUE_READING_UNDECLARED", {"column": "x", "source": "a"}, "--sources"),
+        ("TIMESTAMP_FORMAT_UNDECLARED", {"column": "time", "source": "a"}, "--sources"),
+    ]
+    declared = {"readings": {"x": {"missing": ["-999"]}}, "timestamp_format": "%Y/%m/%d %H:%M:%S", "timezone": "UTC"}
+    value = merged(**declared)
+    assert value["status"] == "ready", value
+    assert {k: value["request"]["sources"][0][k] for k in declared} == declared
+    output = tmp_path / "merged"
+    assert api().run_merge(value, output)["status"] == "success"
+    data = pd.read_csv(output / "data.csv", dtype=str, keep_default_na=False)
+    assert list(data["time"][:2]) == ["2024-01-02T00:00:00Z", "2024-01-02T01:00:00Z"]
+    assert list(data["x"][:3]) == ["1.5", "", "2.5"]
+    for source in _declared_sources(tmp_path):
+        Path(source["path"]).unlink()
+    assert api().inspect_merge_result(output)["status"] == "success"
+
+
+CLOCK_RULE = {"field": "timestamp_reading", "check": "one_rule", "column": "time"}
+
+
+@pytest.mark.parametrize(
+    ("declared", "reason", "details"),
+    [
+        (
+            {"timestamp_format": "%Y/%m/%d %H:%M:%S", "epoch_unit": "s"},
+            "DECLARATION_INVALID",
+            {"field": "timestamp_reading", "check": "one_rule", "column": "time"},
+        ),
+        ({"epoch_unit": "minutes"}, "DECLARATION_INVALID", CLOCK_RULE),
+        ({"timestamp_format": " "}, "DECLARATION_INVALID", CLOCK_RULE),
+        ({"timestamp_format": 123}, "DECLARATION_INVALID", CLOCK_RULE),
+        # A whole map that is not one names no column.
+        ({"readings": [["x", {"missing": ["-999"]}]]}, "VALUE_READING_INVALID", {"field": "readings"}),
+        ({"readings": {"time": {"missing": ["-999"]}}}, "VALUE_READING_INVALID", {"field": "role", "column": "time"}),
+        ({"readings": {"x": {"missing": "-999"}}}, "VALUE_READING_INVALID", {"field": "missing", "column": "x"}),
+        ({"readings": {"x": {"decimal": ".."}}}, "VALUE_READING_INVALID", {"field": "decimal", "column": "x"}),
+    ],
+)
+def test_invalid_source_readings_are_refused(tmp_path, declared, reason, details):
+    """Each refusal names the source, and its fix is an edit of that source's --sources entry."""
+    from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
+
+    value = api().create_merge_plan(_declared_sources(tmp_path, **declared), join="left", single_series=True)
+    assert value["status"] == "blocked", value
+    assert_produced(value, REGISTRY, reason, "source_entry", details={**details, "source": "a"})
+
+
+@pytest.mark.parametrize(
+    ("declared", "cell", "reason", "details"),
+    [
+        (
+            {"readings": {"x": {"missing": []}}},
+            "oops",
+            "MEASUREMENT_UNREADABLE",
+            {"column": "x", "source": "a", "reading": "number_or_missing"},
+        ),
+        ({"epoch_unit": "s"}, None, "TIMESTAMP_UNREADABLE", {"check": "epoch", "column": "time", "source": "a"}),
+    ],
+)
+def test_a_source_cell_its_reading_does_not_fit_names_the_source(tmp_path, declared, cell, reason, details):
+    from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
+
+    sources = _declared_sources(tmp_path, timestamp_format="%Y/%m/%d %H:%M:%S", timezone="UTC", **declared)
+    path = Path(sources[0]["path"])
+    if cell is not None:
+        path.write_text(path.read_text().replace(",3.5\n", f",{cell}\n"))
+    else:  # fractional Unix seconds
+        sources[0].pop("timestamp_format")
+        path.write_text("time,x\n" + "".join(f"{1704153600 + h * 3600}.5,{h}\n" for h in range(12)))
+    value = api().create_merge_plan(sources, join="left", single_series=True)
+    assert value["status"] == "blocked", value
+    assert_produced(value, REGISTRY, reason, "source_entry", details=details)
+
+
+def test_a_naive_source_clock_asks_its_timezone_in_that_source_entry(tmp_path):
+    """merge plan has no --timezone: the question names the source and its clock, and targets --sources."""
+    sources = _declared_sources(tmp_path, readings={"x": {"missing": ["-999"]}}, timestamp_format="%Y/%m/%d %H:%M:%S")
+    value = api().create_merge_plan(sources, join="left", single_series=True)
+    (question,) = value["questions"]
+    assert (question["reason"], question["target"], question["details"]) == (
+        "TIMEZONE_UNDECLARED",
+        "--sources",
+        {"column": "time", "source": "a"},
+    ), question
+    assert '"timezone"' in " ".join(value["unresolved"]) and "argv" not in json.dumps(question)
+    sources[0]["timezone"] = "UTC"
+    assert api().create_merge_plan(sources, join="left", single_series=True)["status"] == "ready"

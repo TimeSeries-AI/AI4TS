@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import copy
+import math
 from pathlib import Path
 
 import pandas as pd
@@ -13,14 +14,16 @@ import pandas as pd
 from ai4ts.refusals import refusal
 
 from ..metadata.feature_semantics import prepare_feature_semantics
+from ..preparation import values as value_readings
 from ..preparation.ingestion_plans import inspect_csv
 from ..preparation.registry import file_sha256
+from ..temporal import formats
 from ..temporal.sources import Clarification, _timestamps
 
 ROLES = ("sample_id_col", "timestamp_col", "variable_col", "value_col", "unit_col", "label_col")
 
 
-def _read_long(path, roles, timezone):
+def _read_long(path, roles, timezone, timestamp_rule=None):
     path = Path(path)
     if path.is_symlink():
         raise refusal(
@@ -88,7 +91,8 @@ def _read_long(path, roles, timezone):
             details={"column": roles["variable_col"]},
             message="A measurement variable name is empty.",
         )
-    times = _timestamps(source[roles["timestamp_col"]], timezone)
+    clock = formats.iso_clock(source[roles["timestamp_col"]], timestamp_rule, run="reshape plan")
+    times = _timestamps(clock, timezone, run="reshape plan")
     if file_sha256(path) != facts["sha256"]:
         raise refusal(
             ValueError("Source changed while reading"),
@@ -98,6 +102,32 @@ def _read_long(path, roles, timezone):
             details={"check": "during_read", "stage": "reshape"},
         )
     return source, roles, facts, times
+
+
+def readings_of(source, column, rule, rows):
+    """The cells of COLUMN in ROWS as floats, read by the recorded RULE; without one, a reading is asked about."""
+    raw = source.loc[rows, column]
+    if rule is None and (rules := value_readings.candidate_rules(raw)):
+        text, item = value_readings.question(column, raw, rules, run="reshape plan")
+        raise Clarification(text, questions=[item])
+    return {index: cell_value(cell, rule, column) for index, cell in raw.items()}
+
+
+def cell_value(raw, rule, column):
+    """One measurement as a float (NaN when missing), read by RULE or, without one, as a plain number."""
+    try:
+        text = value_readings.apply(raw, rule or {})
+    except ValueError as error:
+        raise refusal(
+            ValueError(f"{error} in {column!r}"),
+            "MEASUREMENT_UNREADABLE",
+            variant="recover",
+            details={"column": str(column), "reading": (getattr(error, "details", None) or {}).get("reading", "")},
+            message="A cell does not match its column's declared reading."
+            if rule
+            else "A measurement column holds values that no reading fits.",
+        ) from error
+    return math.nan if text == "" else float(text)
 
 
 def _units(source, roles, rows, variables, supplied, source_sha):

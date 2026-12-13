@@ -127,7 +127,8 @@
     ["data_profile.action", "click.UsageError", "COMPOSITION_OPTIONS_INVALID", 1]
   ],
   "cli/reshape.py": [
-    ["ReshapeGroup.parse_args", "<bare>", "none", 1]
+    ["ReshapeGroup.parse_args", "<bare>", "none", 1],
+    ["plan.action", "click.UsageError", "none", 1]
   ],
   "cli/resource_options.py": [
     ["validate_worker_seconds", "click.UsageError", "RESOURCE_OPTIONS_INVALID", 1]
@@ -181,7 +182,9 @@
     ["csv_records", "ValueError", "CSV_UNREADABLE", 2]
   ],
   "data_protocols/contracts/entries.py": [
-    ["Clarification.__init__", "TypeError", "none", 1]
+    ["Clarification.__init__", "TypeError", "none", 1],
+    ["refuse_replay", "ValueError", "<dynamic>", 1],
+    ["refuse_replay", "ValueError", "PLAN_CHANGED", 1]
   ],
   "data_protocols/contracts/enums.py": [],
   "data_protocols/contracts/fingerprints.py": [],
@@ -247,11 +250,12 @@
   "data_protocols/pipeline.py": [],
   "data_protocols/preparation/__init__.py": [],
   "data_protocols/preparation/composition.py": [
-    ["_compose", "<bare>", "none", 2],
+    ["_compose", "<bare>", "none", 3],
     ["_compose", "<value contextual>", "<dynamic>", 2],
     ["_compose", "<value error>", "<dynamic>", 2],
     ["_compose", "ValueError", "COLUMN_ROLES_INVALID", 1],
     ["_compose", "ValueError", "COMPOSITION_HEADERS_MISMATCH", 1],
+    ["_compose", "ValueError", "COMPOSITION_RECEIPT_INVALID", 1],
     ["_compose", "ValueError", "CSV_ROWS_MISSING", 1],
     ["_compose", "ValueError", "ENTITY_VALUE_MISSING", 1],
     ["_compose", "ValueError", "OUTPUT_ROLE_OCCUPIED", 2],
@@ -411,7 +415,7 @@
   ],
   "data_protocols/preparation/values.py": [
     ["apply", "ValueError", "MEASUREMENT_UNREADABLE", 3],
-    ["validate", "ValueError", "VALUE_READING_INVALID", 2]
+    ["validate", "ValueError", "VALUE_READING_INVALID", 3]
   ],
   "data_protocols/preparation/window_preparation.py": [
     ["_determine_strategy", "ValueError", "CONTEXT_LENGTH_INVALID", 2]
@@ -430,10 +434,15 @@
     ["validate_analysis_plan", "ValueError", "PLAN_KIND_MISMATCH", 1]
   ],
   "data_protocols/profiling/analysis_source.py": [
+    ["read_analysis_source", "<bare>", "none", 1],
+    ["read_analysis_source", "Clarification", "none", 1],
     ["read_analysis_source", "ValueError", "ARRAY_VALUES_INVALID", 1],
     ["read_analysis_source", "ValueError", "COLUMN_ROLES_INVALID", 2],
     ["read_analysis_source", "ValueError", "ENTITY_VALUE_MISSING", 1],
+    ["read_analysis_source", "ValueError", "MEASUREMENT_UNREADABLE", 1],
     ["read_analysis_source", "ValueError", "SOURCE_CHANGED", 1],
+    ["read_analysis_source", "ValueError", "VALUE_READING_INVALID", 2],
+    ["require_readable_clock", "Clarification", "none", 1],
     ["time_profile", "ValueError", "FREQUENCY_INVALID", 1]
   ],
   "data_protocols/profiling/column_account.py": [
@@ -476,6 +485,8 @@
   ],
   "data_protocols/tabular/merge_sources.py": [
     ["_inputs", "Clarification", "ROLES_UNDECLARED", 1],
+    ["_inputs", "TypeError", "VALUE_READING_INVALID", 1],
+    ["_inputs", "ValueError", "DECLARATION_INVALID", 2],
     ["_inputs", "ValueError", "SOURCE_TIMESTAMP_MISMATCH", 1],
     ["_inputs", "ValueError", "none", 2],
     ["_parents", "ValueError", "none", 7],
@@ -485,6 +496,9 @@
     ["write_reshape_plan", "FileExistsError", "OUTPUT_OCCUPIED", 1]
   ],
   "data_protocols/tabular/reshape.py": [
+    ["_check_readings", "TypeError", "VALUE_READING_INVALID", 1],
+    ["_check_readings", "ValueError", "DECLARATION_INVALID", 1],
+    ["_check_readings", "ValueError", "VALUE_READING_INVALID", 1],
     ["create_reshape_plan", "Clarification", "VARIABLES_UNDECLARED", 1],
     ["create_reshape_plan", "ValueError", "ARRAY_VALUES_INVALID", 1],
     ["create_reshape_plan", "ValueError", "OUTPUT_ROLE_OCCUPIED", 1],
@@ -518,7 +532,9 @@
     ["_read_long", "ValueError", "SOURCE_PATH_UNSAFE", 1],
     ["_read_long", "ValueError", "VARIABLE_NAME_MISSING", 1],
     ["_units", "Clarification", "UNIT_AMBIGUOUS", 1],
-    ["_units", "ValueError", "UNIT_MISMATCH", 2]
+    ["_units", "ValueError", "UNIT_MISMATCH", 2],
+    ["cell_value", "ValueError", "MEASUREMENT_UNREADABLE", 1],
+    ["readings_of", "Clarification", "none", 1]
   ],
   "data_protocols/tabular/tensor_samples.py": [
     ["build_tensor_samples", "RuntimeError", "none", 1],
@@ -544,6 +560,8 @@
     ["supervise", "ValueError", "none", 2]
   ],
   "data_protocols/temporal/formats.py": [
+    ["iso_clock", "Clarification", "none", 1],
+    ["iso_clock", "ValueError", "TIMESTAMP_UNREADABLE", 1],
     ["parse", "ValueError", "TIMESTAMP_UNREADABLE", 2],
     ["strict", "ValueError", "TIMESTAMP_UNREADABLE", 1],
     ["strict", "ValueError", "none", 1]
@@ -594,7 +612,7 @@
     ["_partition", "ValueError", "SPLIT_COVERAGE_INVALID", 2],
     ["_source", "Clarification", "TIMESTAMP_UNDECLARED", 1],
     ["_source", "ValueError", "SOURCE_PATH_UNSAFE", 1],
-    ["_timestamps", "Clarification", "TIMEZONE_UNDECLARED", 1],
+    ["_timestamps", "Clarification", "TIMEZONE_UNDECLARED", 2],
     ["_timestamps", "ValueError", "LOCAL_TIME_INVALID", 2],
     ["_timestamps", "ValueError", "TIMESTAMP_UNREADABLE", 3],
     ["declaration", "<value error>", "DECLARATION_INVALID", 1],

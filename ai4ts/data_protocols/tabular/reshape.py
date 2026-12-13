@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 
 from ...refusals import refusal, stated
-from ..contracts.entries import PlanNotReady, asked, blocked, entry
+from ..contracts.entries import PlanNotReady, asked, blocked, entry, refuse_replay
 from ..contracts.fingerprints import content_sha256
 from ..contracts.limits import (
     MAX_CONTRIBUTION_REFERENCES,
@@ -26,8 +26,10 @@ from ..contracts.limits import (
 from ..contracts.limits import MAX_DECLARATION_BYTES as MAX_PLAN_BYTES
 from ..contracts.limits import MAX_DERIVED_CSV_BYTES as MAX_CSV_BYTES
 from ..metadata.semantic_identity import preparation_plan_identity, producer_provenance
+from ..preparation import values as value_readings
 from ..preparation.ingestion_plans import inspect_csv
 from ..preparation.registry import file_sha256
+from ..temporal import formats
 from ..temporal.sources import Clarification, declaration
 from .reshape_results import (
     inspect_reshape_result as inspect_reshape_result,
@@ -41,7 +43,7 @@ from .reshape_results import (
 from .reshape_source import (
     ROLES as ROLES,
 )
-from .reshape_source import _read_long, _units
+from .reshape_source import _read_long, _units, readings_of
 
 PLAN_SCHEMA = "timeseries-reshape-plan-v1"
 
@@ -63,6 +65,38 @@ LIMITS = {
 }
 
 
+def _check_readings(timestamp_rule, readings, roles):
+    """A clock reading is one format or one epoch unit; value readings apply to the value column only."""
+    if timestamp_rule is not None and not formats.valid_rule(timestamp_rule):
+        raise refusal(
+            ValueError("Declare one of --timestamp-format FORMAT or --epoch-unit (s, ms, us, ns)"),
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "timestamp_reading", "check": "one_rule"},
+            message="The clock reading must be one strftime format or one epoch unit.",
+        )
+    if readings is None:
+        return
+    if not isinstance(readings, dict):
+        raise refusal(
+            TypeError("Readings must map the value column to its reading"),
+            "VALUE_READING_INVALID",
+            variant="recover",
+            details={"field": "readings"},
+            message="The supplied readings declaration is not a JSON object.",
+        )
+    for rule in readings.values():
+        value_readings.validate(rule)
+    if isinstance(roles, dict) and set(readings) - {roles.get("value_col")}:
+        raise refusal(
+            ValueError(f"A long table reads only its value column {roles.get('value_col')!r} by a declared reading"),
+            "VALUE_READING_INVALID",
+            variant="recover",
+            details={"field": "role"},
+            message="A measurement reading refers to a column other than the value column.",
+        )
+
+
 def create_reshape_plan(
     csv_path,
     roles=None,
@@ -73,6 +107,8 @@ def create_reshape_plan(
     feature_units=None,
     confirmed_plan=None,
     execution_identity=None,
+    timestamp_rule=None,
+    readings=None,
     *,
     _identity=None,
 ):
@@ -98,6 +134,10 @@ def create_reshape_plan(
         Same-source previous reshape declaration to reuse.
     execution_identity : dict or None
         Optional caller identity in addition to the reshape semantic version.
+    timestamp_rule : dict or None
+        Recorded reading of a non-ISO clock: ``{"format": strftime}`` or ``{"epoch_unit": unit}``.
+    readings : dict or None
+        Recorded reading of the value column, ``{value_column: rule}`` (see ``preparation.values``).
 
     Returns
     -------
@@ -162,6 +202,8 @@ def create_reshape_plan(
             duplicate_policy = previous["duplicate_policy"] if duplicate_policy is None else duplicate_policy
             drop_columns = previous["drop_columns"] if drop_columns is None else drop_columns
             feature_units = previous["feature_units"] if feature_units is None else feature_units
+            timestamp_rule = previous.get("timestamp_rule") if timestamp_rule is None else timestamp_rule
+            readings = previous.get("readings") if readings is None else readings
         policy = duplicate_policy or "error"
         drops = [] if drop_columns is None else drop_columns
         plan["request"] = declaration(
@@ -174,6 +216,9 @@ def create_reshape_plan(
                 "feature_units": feature_units,
                 "confirmed_plan": prior,
                 "execution_identity": execution_identity,
+                # Recorded only when declared, so plans made before readings replay unchanged.
+                **({"timestamp_rule": timestamp_rule} if timestamp_rule is not None else {}),
+                **({"readings": readings} if readings is not None else {}),
             }
         )
         if policy not in ("error", "keep-first", "keep-last"):
@@ -182,7 +227,8 @@ def create_reshape_plan(
                 "Use --duplicate-policy error, keep-first or keep-last according to the confirmed duplicate policy.",
                 requires_approval=False,
             )
-        source, roles, facts, times = _read_long(csv_path, roles, timezone)
+        _check_readings(timestamp_rule, readings, roles)
+        source, roles, facts, times = _read_long(csv_path, roles, timezone, timestamp_rule)
         if initial != facts:
             raise refusal(
                 ValueError("Source changed while planning"),
@@ -249,11 +295,9 @@ def create_reshape_plan(
                 message="A variable name conflicts with an output role or metadata column.",
             )
         selected = source[roles["variable_col"]].isin(variables)
-        numeric = pd.to_numeric(source.loc[selected, roles["value_col"]].replace("", np.nan), errors="raise").astype(
-            float
-        )
-        raw = source.loc[selected, roles["value_col"]]
-        if np.isinf(numeric).any() or (numeric.isna() & raw.ne("")).any():
+        rule = (readings or {}).get(roles["value_col"])
+        numeric = pd.Series(readings_of(source, roles["value_col"], rule, source.index[selected]), dtype=float)
+        if np.isinf(numeric).any():
             raise refusal(
                 ValueError("Nonempty readings must be finite numbers"),
                 "ARRAY_VALUES_INVALID",
@@ -348,6 +392,8 @@ def create_reshape_plan(
             "feature_units": copy.deepcopy(feature_units),
             "confirmed_plan": prior,
             "execution_identity": copy.deepcopy(execution_identity),
+            **({"timestamp_rule": copy.deepcopy(timestamp_rule)} if timestamp_rule is not None else {}),
+            **({"readings": copy.deepcopy(readings)} if readings is not None else {}),
         }
         plan.update(
             status="ready",
@@ -449,7 +495,9 @@ def validate_reshape_plan(plan, csv_path, *, verify=False):
         raise PlanNotReady(plan, "reshape")
     remedy = "Run ai4ts-cli data reshape plan with the current source and confirmed settings."
     identity = preparation_plan_identity(plan, RESHAPE_SEMANTICS, RESHAPE_RESULT_VERSIONS, remedy, verify)
-    if create_reshape_plan(csv_path, **plan["request"], _identity=identity) != plan:
+    rebuilt = create_reshape_plan(csv_path, **plan["request"], _identity=identity)
+    if rebuilt != plan:
+        refuse_replay(rebuilt, "reshape", plan, [((plan.get("source") or {}).get("sha256"), csv_path)])
         raise refusal(
             ValueError(f"Reshape plan/source/implementation changed. {remedy}"),
             "PLAN_CHANGED",

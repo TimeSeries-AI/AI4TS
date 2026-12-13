@@ -384,7 +384,8 @@ def test_a_compose_answer_never_starts_from_a_reshaped_result(tmp_path, monkeypa
     ))  # fmt: skip
     _, planned = invoke(tmp_path, "data", "reshape", "plan", "--input", source, "--output", "reshape-plan",
                         "--sample-id", "id", "--timestamp", "time", "--variable", "metric", "--value", "value",
-                        "--feature", "x", "--feature", "y")  # fmt: skip
+                        "--feature", "x", "--feature", "y", "--reading", "value", '{"missing": []}')  # fmt: skip
+    # -999 is declared a real value here, so the result keeps it and its inspection asks about it.
     _, done = invoke(tmp_path, "data", "reshape", "run", "--input", source, "--plan", planned["data"]["plan"],
                      "--output", "wide")  # fmt: skip
     assert done["status"] == "ok", done
@@ -445,3 +446,45 @@ def test_an_inline_reading_is_replaced_whole():
             "B",
             "--json",
         ]
+
+
+def test_reshape_clock_options_given_empty_are_declarations_not_absent(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    source = tmp_path / "long.csv"
+    source.write_text("time,metric,value\n" + "".join(f"2024-02-01T{h:02}:00:00Z,x,{h}\n" for h in range(6)))
+    base = ["data", "reshape", "plan", "--input", source, "--timestamp", "time", "--variable", "metric",
+            "--value", "value", "--feature", "x"]  # fmt: skip
+    code, response = invoke(tmp_path, *base, "--output", "empty", "--timestamp-format", "")
+    assert code == 1 and [item["reason"] for item in response["diagnostics"]] == ["DECLARATION_INVALID"], response
+    result = CliRunner().invoke(cli, [*map(str, base), "--output", "both", "--timestamp-format", "", "--epoch-unit",
+                                      "s", "--json"])  # fmt: skip
+    assert result.exit_code == 2, result.stdout
+
+
+def test_a_confirmed_reshape_plan_does_not_ask_its_clock_again(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    source = tmp_path / "long.csv"
+    source.write_text("time,metric,value\n" + "".join(f"02/{d:02}/2024 00:00,x,{d}\n" for d in range(1, 13)))
+    base = ["data", "reshape", "plan", "--input", source, "--timestamp", "time", "--variable", "metric",
+            "--value", "value", "--feature", "x", "--timezone", "UTC"]  # fmt: skip
+    code, ready = invoke(tmp_path, *base, "--output", "first", "--timestamp-format", "%m/%d/%Y %H:%M")
+    assert code == 0 and ready["status"] == "ok" and ready["questions"] == [], ready
+    plan = tmp_path / "first" / "plan.json"
+    for extra in ([], ["--reading", "value", '{"missing": []}']):
+        code, again = invoke(tmp_path, "data", "reshape", "plan", "--input", source, "--confirmed-plan", plan,
+                             "--output", f"again{len(extra)}", *extra)  # fmt: skip
+        assert code == 0 and again["status"] == "ok" and again["questions"] == [], again
+
+
+def test_a_reshape_plan_blocked_at_its_size_bound_is_described_not_internal(tmp_path, monkeypatch):
+    from ai4ts.data_protocols import reshape
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(reshape, "MAX_PLAN_BYTES", 2000, raising=False)
+    source = tmp_path / "long.csv"
+    source.write_text("time,metric,value\n" + "".join(f"2024-02-01T{h:02}:00:00Z,x,{h}\n" for h in range(6)))
+    code, response = invoke(tmp_path, "data", "reshape", "plan", "--input", source, "--timestamp", "time",
+                            "--variable", "metric", "--value", "value", "--feature", "x", "--output", "big")  # fmt: skip
+    assert code == 1 and [item.get("reason") for item in response["diagnostics"]] == ["RESOURCE_LIMIT_EXCEEDED"], (
+        response
+    )

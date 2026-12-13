@@ -612,13 +612,6 @@
       "composition_clock",
       "composition_problem",
       "COMPOSITION_DECLARATION_INVALID",
-      "543920cd0f6fa53c70e3",
-      1
-    ],
-    [
-      "composition_clock",
-      "composition_problem",
-      "COMPOSITION_DECLARATION_INVALID",
       "54ec8ec87196fc09f4d2",
       1
     ],
@@ -634,6 +627,13 @@
       "composition_problem",
       "COMPOSITION_DECLARATION_INVALID",
       "a41596c3b2fcfbc3af23",
+      1
+    ],
+    [
+      "composition_clock",
+      "composition_problem",
+      "COMPOSITION_DECLARATION_INVALID",
+      "aa5174590d6f2af8350f",
       1
     ],
     [
@@ -1639,6 +1639,13 @@
       "validate",
       "refusal",
       "VALUE_READING_INVALID",
+      "b33a8e924fe10495ab62",
+      1
+    ],
+    [
+      "validate",
+      "refusal",
+      "VALUE_READING_INVALID",
       "e864bad6929ef383ca28",
       1
     ]
@@ -1664,7 +1671,7 @@
       "read_analysis_source",
       "refusal",
       "ARRAY_VALUES_INVALID",
-      "68183bf1d769f294cd92",
+      "11c3a74f147b360cb627",
       1
     ],
     [
@@ -1685,7 +1692,28 @@
       "read_analysis_source",
       "refusal",
       "ENTITY_VALUE_MISSING",
-      "d4ec41729e99b80e8241",
+      "6a66c0a2b683f5433862",
+      1
+    ],
+    [
+      "read_analysis_source",
+      "refusal",
+      "MEASUREMENT_UNREADABLE",
+      "151ee95536eb631deafb",
+      1
+    ],
+    [
+      "read_analysis_source",
+      "refusal",
+      "VALUE_READING_INVALID",
+      "151ee95536eb631deafb",
+      1
+    ],
+    [
+      "read_analysis_source",
+      "refusal",
+      "VALUE_READING_INVALID",
+      "6e46fcacb9d82a91befe",
       1
     ],
     [
@@ -1746,8 +1774,29 @@
     [
       "_inputs",
       "refusal",
+      "DECLARATION_INVALID",
+      "058577eddd5f38e2415a",
+      1
+    ],
+    [
+      "_inputs",
+      "refusal",
+      "DECLARATION_INVALID",
+      "638efbfd6240eb697c8f",
+      1
+    ],
+    [
+      "_inputs",
+      "refusal",
       "SOURCE_TIMESTAMP_MISMATCH",
       "b39d15392eb628ddf10b",
+      1
+    ],
+    [
+      "_inputs",
+      "refusal",
+      "VALUE_READING_INVALID",
+      "4703ee113f4a9353a3eb",
       1
     ],
     [
@@ -1760,10 +1809,31 @@
   ],
   "data_protocols/tabular/reshape.py": [
     [
+      "_check_readings",
+      "refusal",
+      "DECLARATION_INVALID",
+      "aa3940df2a1b5b8c8442",
+      1
+    ],
+    [
+      "_check_readings",
+      "refusal",
+      "VALUE_READING_INVALID",
+      "c9a152e0911cf9ef7746",
+      1
+    ],
+    [
+      "_check_readings",
+      "refusal",
+      "VALUE_READING_INVALID",
+      "ee8d24b52162924ff73b",
+      1
+    ],
+    [
       "create_reshape_plan",
       "refusal",
       "ARRAY_VALUES_INVALID",
-      "91830140c17e149f29c0",
+      "1e5df6aae01e7ff0f1f6",
       1
     ],
     [
@@ -1860,6 +1930,13 @@
       "UNIT_MISMATCH",
       "dbd0760ca6bc01083079",
       1
+    ],
+    [
+      "cell_value",
+      "refusal",
+      "MEASUREMENT_UNREADABLE",
+      "151ee95536eb631deafb",
+      1
     ]
   ],
   "data_protocols/temporal/artifact_files.py": [
@@ -1872,6 +1949,13 @@
     ]
   ],
   "data_protocols/temporal/formats.py": [
+    [
+      "iso_clock",
+      "refusal",
+      "TIMESTAMP_UNREADABLE",
+      "151ee95536eb631deafb",
+      1
+    ],
     [
       "parse",
       "refusal",

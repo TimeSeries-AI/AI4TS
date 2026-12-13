@@ -160,12 +160,7 @@ def composition_clock(
     columns = []
     if (date_parts is None) == (timestamp_column is None):
         raise composition_problem(ValueError("Provide exactly one of --date-parts and --timestamp-column"), "clock")
-    if timestamp_rule is not None and (
-        timestamp_column is None
-        or len(timestamp_rule) != 1
-        or timestamp_rule.get("epoch_unit", "s") not in formats.EPOCH_UNITS
-        or not str(timestamp_rule.get("format", "x")).strip()
-    ):
+    if timestamp_rule is not None and (timestamp_column is None or not formats.valid_rule(timestamp_rule)):
         raise composition_problem(
             ValueError("Declare one of --timestamp-format or --epoch-unit (s, ms, us, ns) with --timestamp-column"),
             "reading",
@@ -241,7 +236,19 @@ def _compose(
     value_readings_by_column=None,
     verifying=False,
 ):
-    readings = {name: value_readings.validate(rule) for name, rule in (value_readings_by_column or {}).items()}
+    try:
+        readings = {name: value_readings.validate(rule) for name, rule in (value_readings_by_column or {}).items()}
+    except ValueError as error:
+        if not verifying:
+            raise
+        # A reading an earlier version recorded can be malformed now; the result is evidence, so it is not edited.
+        raise refusal(
+            ValueError(f"The recorded value reading is malformed: {error}"),
+            "COMPOSITION_RECEIPT_INVALID",
+            variant="restore",
+            details={"check": "reading"},
+            message="The recorded value reading is malformed; compose again from the original sources.",
+        ) from error
     try:
         columns, zone = composition_clock(
             date_parts, zone_name, timestamp, timestamp_column, sample_id, source_entity, single_series, timestamp_rule

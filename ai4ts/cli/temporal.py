@@ -246,7 +246,11 @@ def plan(**args):
             **handoff,
         )
         if "source" in value:
-            return describe_csv(summary, input_path, value.get("roles") or roles)
+            from ai4ts.data_protocols.profiling.analysis_source import RESULT_KEYS
+
+            # A plan that records its parent verified it: that result's readings are not asked again.
+            verified = any(value.get(key) for key in RESULT_KEYS)
+            return describe_csv(summary, input_path, value.get("roles") or roles, result=verified)
         return summary
 
     emit_json_result(action)

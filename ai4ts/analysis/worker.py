@@ -12,14 +12,14 @@ def main():
     with contextlib.redirect_stdout(sys.stderr):
         import numpy as np
 
-        from ai4ts.data_protocols.profiling.analysis_source import read_analysis_source
+        from ai4ts.data_protocols.profiling.analysis_source import plan_readings, read_analysis_source
 
         from .artifacts import _plots, _report, _validate, read_json, write_json
 
         root = Path(sys.argv[1])
         plan = read_json(root / "plan.json")
         _validate(plan, root / "source.csv")
-        source, _, _ = read_analysis_source(root / "source.csv", plan["roles"])
+        source, _, _ = read_analysis_source(root / "source.csv", plan["roles"], readings=plan_readings(plan))
         if plan["request"]["kind"] == "diagnostics":
             from .diagnostics import compute_diagnostics
 

@@ -14,7 +14,7 @@ from ai4ts.refusals import refusal
 
 from ...refusals import stated
 from ..contracts import entries
-from ..contracts.entries import PlanNotReady, blocked, entry, forward_failure
+from ..contracts.entries import PlanNotReady, blocked, entry, forward_failure, refuse_replay
 from ..contracts.fingerprints import content_sha256
 from ..contracts.limits import (
     MAX_MERGE_SOURCES,
@@ -442,7 +442,16 @@ def validate_merge_plan(plan, *, snapshots=None, verify=False):
     if plan.get("status") != "ready":
         raise PlanNotReady(plan, "merge")
     identity = preparation_plan_identity(plan, MERGE_SEMANTICS, MERGE_RESULT_VERSIONS, remedy, verify)
-    if _create(**plan["request"], snapshots=snapshots, _identity=identity) != plan:
+    rebuilt = _create(**plan["request"], snapshots=snapshots, _identity=identity)
+    if rebuilt != plan:
+        files = [
+            (
+                (bound.get("source") or {}).get("sha256"),
+                item.get("path") if snapshots is None else snapshots.get(item.get("source_id")),
+            )
+            for item, bound in zip(plan["request"]["sources"], plan.get("sources") or ())
+        ]
+        refuse_replay(rebuilt, "merge", plan, files)
         raise refusal(
             ValueError(f"Merge plan/source/parent/implementation changed. {remedy}"),
             "PLAN_CHANGED",

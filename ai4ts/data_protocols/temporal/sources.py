@@ -152,26 +152,28 @@ def _duration(value):
     return nanos
 
 
-def _timestamps(values, timezone):
+def _timestamps(values, timezone, *, run="compose", source=None):
+    """Physical instants of the clock VALUES; RUN and a merge SOURCE decide where a reading or timezone is declared."""
+    column = str(values.name or "TIME")
+    named = {"column": column, **({"source": source} if source else {})}
+    variant = formats.CLOCK_REPAIR.get(run, "repair_clock")
     if pd.to_numeric(values.replace("", np.nan), errors="coerce").notna().any():
         raise refusal(
             ValueError(
                 "Numeric epoch timestamps are read only after normalization. "
-                + formats.normalising_hint(values, values.name or "TIME")
+                + formats.declaring_hint(values, column, run, source)
             ),
             "TIMESTAMP_UNREADABLE",
-            variant="repair_clock",
-            details={"check": "epoch", "column": str(values.name or "TIME")},
+            variant=variant,
+            details={"check": "epoch", **named},
             message="The source epoch timestamps have not been normalized.",
         )
     if not values.astype(str).str.strip().str.match(formats.ISO).all():
         raise refusal(
-            ValueError(
-                "Physical timestamps must be ISO 8601. " + formats.normalising_hint(values, values.name or "TIME")
-            ),
+            ValueError("Physical timestamps must be ISO 8601. " + formats.declaring_hint(values, column, run, source)),
             "TIMESTAMP_UNREADABLE",
-            variant="repair_clock",
-            details={"check": "format", "column": str(values.name or "TIME")},
+            variant=variant,
+            details={"check": "format", **named},
             message="The physical timestamps are not ISO 8601.",
         )
     stamps = [pd.Timestamp(value) for value in values]
@@ -179,8 +181,8 @@ def _timestamps(values, timezone):
         raise refusal(
             ValueError("Invalid or empty physical timestamp"),
             "TIMESTAMP_UNREADABLE",
-            variant="repair_clock",
-            details={"check": "missing", "column": str(values.name or "TIME")},
+            variant=variant,
+            details={"check": "missing", **named},
             message="A physical timestamp is invalid or empty.",
         )
     naive = [stamp.tzinfo is None for stamp in stamps]
@@ -193,6 +195,16 @@ def _timestamps(values, timezone):
             message="The source mixes offset-aware and naive timestamps.",
         )
     if all(naive):
+        if not timezone and source:
+            # A merge source declares its zone in its own --sources entry; merge plan has no --timezone.
+            raise Clarification(
+                f"Timestamps in {column!r} of source {source!r} are naive. Declare "
+                f'{{"timezone": "<IANA zone>"}} for source {source!r} in --sources.',
+                reason="TIMEZONE_UNDECLARED",
+                why="Naive timestamps become instants only in a declared time zone.",
+                target="--sources",
+                details=named,
+            )
         if not timezone:
             raise Clarification(
                 "Declare timezone for naive timestamps",
@@ -219,7 +231,12 @@ def iso(nanos):
     return pd.Timestamp(nanos, unit="ns", tz="UTC").isoformat().replace("+00:00", "Z")
 
 
-def _source(csv_path, roles, timezone):
+def _source(csv_path, roles, timezone, *, timestamp_rule=None, readings=None, run="compose", source=None):
+    """Read a source's measurements and physical clock.
+
+    A merge source states its own readings (TIMESTAMP_RULE, READINGS), and its questions name SOURCE; other callers
+    keep the strict ISO clock, refused with a normalising hint.
+    """
     from ..profiling.analysis_source import read_analysis_source
 
     path = Path(csv_path)
@@ -231,7 +248,7 @@ def _source(csv_path, roles, timezone):
             details={"path": path.name, "check": "symlink"},
             message="The selected source is a symbolic link.",
         )
-    source, roles, facts = read_analysis_source(path, roles, max_bytes=None)
+    frame, roles, facts = read_analysis_source(path, roles, max_bytes=None, readings=readings, run=run, source=source)
     if not roles["timestamp_col"]:
         raise Clarification(
             f"Confirm a physical timestamp column or use {COMPOSE_TIME_COMMAND} for date parts",
@@ -240,8 +257,11 @@ def _source(csv_path, roles, timezone):
             target="--timestamp",
             answer={"supply": "timestamp", "value_type": "string"},
         )
-    times = _timestamps(source[roles["timestamp_col"]], timezone)
-    return source, roles, facts, times
+    clock = frame[roles["timestamp_col"]]
+    if timestamp_rule is not None or run != "compose":
+        clock = formats.iso_clock(clock, timestamp_rule, run=run, source=source)
+    times = _timestamps(clock, timezone, run=run, source=source)
+    return frame, roles, facts, times
 
 
 def _partition(source, roles, times, split_plan, csv_path):

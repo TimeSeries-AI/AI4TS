@@ -80,6 +80,9 @@ def inspect_csv(
     _roles=None,
     _composition=None,
     _task=None,
+    _run="compose",
+    _readings=None,
+    _result=False,
 ):
     """Inspect a UTF-8 wide CSV and return bounded role evidence without confirming it.
 
@@ -106,6 +109,9 @@ def inspect_csv(
         roles=_roles,
         composition=_composition,
         task=_task,
+        run=_run,
+        readings=_readings,
+        result=_result,
     )
     return facts
 
@@ -120,6 +126,9 @@ def _inspect_csv(
     roles=None,
     composition=None,
     task=None,
+    run="compose",
+    readings=None,
+    result=False,
 ):
     path = Path(csv_path)
     size = path.stat().st_size
@@ -144,7 +153,9 @@ def _inspect_csv(
     if legacy:
         facts["candidates"] = _legacy_candidates(frame, columns, date_parts)
     else:
-        account = account_columns(path, frame, roles=roles, composition=composition, task=task)
+        account = account_columns(
+            path, frame, roles=roles, composition=composition, task=task, run=run, readings=readings, result=result
+        )
         facts["column_account"] = account
         facts["candidates"] = {
             name: {"role": item["role"], "reason": item["reason"]} for name, item in account["columns"].items()
@@ -355,6 +366,7 @@ def create_ingestion_plan(
                 task=task,
                 # An explicit split policy states how rows are ordered in time; only its absence is asked about.
                 row_order=split_policy is not None,
+                result=derived is not None,
             )
             _description["column_account"] = account
             pending(plan, account["questions"], account["decisions"])

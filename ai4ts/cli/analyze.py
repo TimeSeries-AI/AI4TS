@@ -159,7 +159,11 @@ def plan(**args):
             **handoff,
         )
         if "source" in result:
-            return describe_csv(summary, input_path, result.get("roles") or roles)
+            from ai4ts.data_protocols.profiling.analysis_source import RESULT_KEYS
+
+            # A plan that records its parent verified it: that result's readings are not asked again.
+            verified = any(result.get(key) for key in RESULT_KEYS)
+            return describe_csv(summary, input_path, result.get("roles") or roles, result=verified)
         return summary
 
     emit_json_result(action)
@@ -200,6 +204,9 @@ def inspect(analysis, view, feature, entity, method, output):
 
         value = inspect_analysis(analysis, view, feature, entity, method, output)
         root = Path(value["analysis"])
-        return describe_csv(value, root / "source.csv", read_json(root / "plan.json")["roles"])
+        from ai4ts.data_protocols.profiling.analysis_source import plan_readings
+
+        plan = read_json(root / "plan.json")
+        return describe_csv(value, root / "source.csv", plan["roles"], readings={"value_rules": plan_readings(plan)})
 
     emit_json_result(action)

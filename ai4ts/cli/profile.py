@@ -69,7 +69,11 @@ def data_profile(input_path, temporal_result, reshape_result, merge_result, task
             supplied = {**context.get("role_hints", {}), **supplied}
         bound = (context or {}).get("roles")
         facts = inspect_csv(
-            source, _roles=bound or supplied, _composition=(context or {}).get("composition"), _task=task
+            source,
+            _roles=bound or supplied,
+            _composition=(context or {}).get("composition"),
+            _task=task,
+            _result=context is not None,
         )
         account = facts["column_account"]
         value = describe({"schema": "ai4ts-data-profile-v1", "status": "success", **handoff}, account)

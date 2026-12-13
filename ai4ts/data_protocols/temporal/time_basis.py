@@ -153,11 +153,13 @@ def preview_time_basis(
                     roles = dict(roles, sample_id_col=entity)
             if derived and not _plan_snapshot:
                 facts = inspect_csv(
-                    csv_path, _roles=roles, _composition=derived.get("composition"), _cell_remedy=remedy
+                    csv_path, _roles=roles, _composition=derived.get("composition"), _cell_remedy=remedy, _result=True
                 )
                 value["source"] = facts
             account = (
-                account_columns(csv_path, frame, roles=roles, composition=(derived or {}).get("composition"))
+                account_columns(
+                    csv_path, frame, roles=roles, composition=(derived or {}).get("composition"), result=bool(derived)
+                )
                 if _plan_snapshot
                 else facts["column_account"]
             )
@@ -181,7 +183,10 @@ def preview_time_basis(
                 target="--timestamp",
                 answer={"supply": "timestamp", "value_type": "string"},
             )
-        source, roles, observed, times = _source(csv_path, roles, timezone)
+        from ..preparation.values import result_readings
+
+        readings = result_readings(roles.get("feature_cols"), derived.get("composition")) if derived else None
+        source, roles, observed, times = _source(csv_path, roles, timezone, readings=readings)
         if facts["sha256"] != observed["sha256"]:
             raise ValueError("Source changed while previewing time")
         value["roles"] = roles

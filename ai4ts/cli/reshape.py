@@ -8,6 +8,7 @@ import click
 from .agent_contract import machine_requested
 from .json_output import JsonCommandGroup, emit_json_result, json_option
 from .source_account import describe_csv
+from .temporal import _read_readings
 
 
 class ReshapeGroup(JsonCommandGroup):
@@ -46,6 +47,21 @@ def reshape():
 @click.option("--drop-column", "drops", multiple=True, help="Explicit non-role metadata projection")
 @click.option("--units", type=click.Path(exists=True, dir_okay=False))
 @click.option("--confirmed-plan", type=click.Path(exists=True, dir_okay=False))
+@click.option("--timestamp-format", help="strftime format of the --timestamp column, for non-ISO timestamps")
+@click.option("--epoch-unit", type=click.Choice(["s", "ms", "us", "ns"]), help="Unit of Unix timestamps")
+@click.option(
+    "--readings",
+    type=click.Path(exists=True, dir_okay=False),
+    help="JSON mapping of the --value column to its reading: missing, thousands, decimal or boolean",
+)
+@click.option(
+    "--reading",
+    "reading",
+    type=(str, str),
+    multiple=True,
+    metavar="COLUMN RULE",
+    help="Value reading of the --value COLUMN as a JSON rule with missing, thousands, decimal or boolean",
+)
 def plan(**args):
     def action():
         from ai4ts.data_protocols import create_reshape_plan
@@ -65,6 +81,16 @@ def plan(**args):
             if args[flag] is not None:
                 roles[key] = args[flag]
         refuse_saved_result(args["input_path"], "original_source")
+        if args["timestamp_format"] is not None and args["epoch_unit"] is not None:
+            raise click.UsageError("Declare one of --timestamp-format and --epoch-unit, not both.")
+        # An empty format is a declaration too, refused by the planner rather than read as absent.
+        timestamp_rule = (
+            {"format": args["timestamp_format"]}
+            if args["timestamp_format"] is not None
+            else {"epoch_unit": args["epoch_unit"]}
+            if args["epoch_unit"] is not None
+            else None
+        )
         prior = declaration(args["confirmed_plan"]) if args["confirmed_plan"] else None
         if prior and roles:
             roles = dict(prior["request"]["roles"], **roles)
@@ -77,6 +103,8 @@ def plan(**args):
             drop_columns=list(args["drops"]) or None,
             feature_units=declaration(args["units"]) if args["units"] else None,
             confirmed_plan=prior,
+            timestamp_rule=timestamp_rule,
+            readings=_read_readings(args["readings"], args["reading"]),
         )
         output = write_reshape_plan(value, args["output"])
         summary = {
@@ -92,10 +120,14 @@ def plan(**args):
             "producer": value["producer"],
         }
         if "source" in value:
+            request = value.get("request") or {}  # a plan blocked at its size bound keeps no request
             return describe_csv(
                 summary,
                 args["input_path"],
-                dict(value.get("roles") or roles or {}, drop_columns=value["request"].get("drop_columns")),
+                dict(value.get("roles") or roles or {}, drop_columns=request.get("drop_columns")),
+                run="reshape plan",
+                # The effective declarations, inherited from a confirmed plan when not given again.
+                readings={"timestamp_rule": request.get("timestamp_rule"), "value_rules": request.get("readings")},
             )
         return summary
 

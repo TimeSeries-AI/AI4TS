@@ -10,6 +10,7 @@ only when it is first created. Code never adds, removes or normalizes keys of a 
 from ... import tsa_cli_core as core
 from ...decisions import ORIGIN, ask, identity, merge, option  # noqa: F401 - the producers' entry point
 from ...refusals import refusal
+from .fingerprints import content_sha256
 
 
 class Clarification(ValueError):
@@ -93,6 +94,50 @@ def forward_failure(error, result):
 def blocked(value, error):
     """Mark a new plan or preview blocked by ``error``, with its text and its structured entry."""
     value.update(status="blocked", errors=[str(error)], **entry(error))
+
+
+READING_QUESTIONS = ("VALUE_READING_UNDECLARED", "TIMESTAMP_FORMAT_UNDECLARED", "TIMESTAMP_FORMAT_AMBIGUOUS")
+
+
+def _unchanged(recorded, path):
+    from ..preparation.registry import file_sha256
+
+    try:
+        return file_sha256(path) == recorded
+    except (OSError, TypeError):  # a missing or undeclared file is not the bound one
+        return False
+
+
+def refuse_replay(rebuilt, kind, plan, files):
+    """Refuse a ready PLAN whose replay REBUILT differs, by the cause the replay itself states, when it states one.
+
+    A replay blocked by a bound input's own state (a parent receipt now invalid) keeps that cause and its recovery.
+    A replay of the unchanged plan and FILES, ``(recorded sha256, path)`` pairs, that now asks how to read a column
+    means the plan was made before its reader asked: restoring them changes nothing, so the recovery is to plan
+    again and answer. A changed plan or file keeps the caller's own refusal, whose recovery is to restore them.
+    """
+    cause = next(iter(rebuilt.get("diagnostics") or ()), None)
+    if rebuilt.get("status") == "blocked" and cause and cause.get("category") == "STATE":
+        raise forward_failure(ValueError("; ".join(rebuilt.get("errors") or ()) or cause["message"]), rebuilt)
+    open_readings = [item for item in rebuilt.get("questions") or () if item.get("reason") in READING_QUESTIONS]
+    if rebuilt.get("status") != "needs_clarification" or not open_readings:
+        return
+    sealed = plan.get("sha256") == content_sha256({key: item for key, item in plan.items() if key != "sha256"})
+    if not sealed or not all(_unchanged(recorded, path) for recorded, path in files):
+        return
+    named = {
+        key: value for key, value in (open_readings[0].get("details") or {}).items() if key in ("column", "source")
+    }
+    raise refusal(
+        ValueError(
+            f"This {kind} plan was made before its reader asked how to read {named.get('column', 'a column')!r}; "
+            f"plan again with the {kind} command and answer that question."
+        ),
+        "PLAN_CHANGED",
+        variant="reading_open",
+        message=f"The {kind} plan predates a reading question its replay now asks.",
+        details={"plan_kind": kind, "path": "plan.json", "check": "reading", **named},
+    )
 
 
 class PlanNotReady(ValueError):

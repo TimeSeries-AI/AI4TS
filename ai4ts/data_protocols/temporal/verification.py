@@ -71,7 +71,11 @@ def _verify_data(root):
         "Composition parent reference differs",
         "composition_parent",
     )
-    source, roles, _, times = _source(root / "source.csv", plan["roles"], plan["request"]["timezone"])
+    from ..profiling.analysis_source import plan_readings
+
+    source, roles, _, times = _source(
+        root / "source.csv", plan["roles"], plan["request"]["timezone"], readings=plan_readings(plan)
+    )
     data = pd.read_csv(_read(root, "data.csv"), dtype=str, keep_default_na=False)
     require_binding(
         list(data.columns) == plan["columns"] and len(data) == plan["preview"]["output_rows"],

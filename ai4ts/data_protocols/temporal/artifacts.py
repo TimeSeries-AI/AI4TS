@@ -68,7 +68,11 @@ def _produce(source_path, plan, root):
     shutil.copyfile(source_path, root / "source.csv")
     validate_temporal_plan(plan, root / "source.csv")
     write_json(root / "plan.json", plan)
-    source, roles, _, _ = _source(root / "source.csv", plan["roles"], plan["request"]["timezone"])
+    from ..profiling.analysis_source import plan_readings
+
+    source, roles, _, _ = _source(
+        root / "source.csv", plan["roles"], plan["request"]["timezone"], readings=plan_readings(plan)
+    )
     features, mode = roles["feature_cols"], plan["request"]["mode"]
     summary = {
         "output_missing": 0,

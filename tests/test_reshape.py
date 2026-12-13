@@ -93,7 +93,7 @@ def test_plan_file_budget_rejects_unreadable_ready_declarations(tmp_path, monkey
         ("2024-01-01 00:00:00", "Asia/Singapore", "ready"),
         ("2024-11-03 01:30:00", "America/New_York", "blocked"),
         ("2024-03-10 02:30:00", "America/New_York", "blocked"),
-        ("1704067200", "UTC", "blocked"),
+        ("1704067200", "UTC", "needs_clarification"),  # asked: --epoch-unit, never guessed
         ("bad", "UTC", "blocked"),
     ],
 )
@@ -131,10 +131,24 @@ def test_invalid_roles_names_and_projection_block(tmp_path, change):
     assert plan(path, **change)["status"] == "blocked"
 
 
-@pytest.mark.parametrize("reading", ["no-value", "inf", "-inf", "NaN"])
+@pytest.mark.parametrize("reading", ["no-value", "inf", "-inf", "1_000", "NAN"])
 def test_nonempty_invalid_measurements_are_not_silently_missing(tmp_path, reading):
+    """Python's float() grammar (underscores, any-case nan) is not the value reader's: such cells are refused."""
     path = source(tmp_path, f"001,2024-01-01T00:00:00Z,a,{reading},k\n")
     assert plan(path, variables=["a"])["status"] == "blocked"
+
+
+def test_repeated_infinity_is_refused_as_non_finite(tmp_path):
+    rows = "".join(f"001,2024-01-01T{hour:02d}:00:00Z,a,{'inf' if hour % 5 == 0 else hour},k\n" for hour in range(20))
+    value = plan(source(tmp_path, rows), variables=["a"])
+    assert value["status"] == "blocked" and value["diagnostics"][0]["reason"] == "ARRAY_VALUES_INVALID", value
+
+
+def test_standard_missing_spellings_are_recorded_missing(tmp_path):
+    """NaN, NA, NULL and the other pandas spellings are missing for every reader (the value reader's convention)."""
+    path = source(tmp_path, "001,2024-01-01T00:00:00Z,a,NaN,k\n001,2024-01-01T01:00:00Z,a,NULL,k\n")
+    value = plan(path, variables=["a"])
+    assert value["status"] == "ready" and value["preview"]["recorded_missing"] == 2, value
 
 
 def test_metadata_needs_explicit_drop_and_labels_never_collapse(tmp_path):
@@ -325,3 +339,75 @@ def test_partial_write_failure_symlinks_and_timeout_leave_no_success(tmp_path, m
     (root / "lineage.jsonl").rename(root / "original.jsonl")
     (root / "lineage.jsonl").symlink_to(root / "original.jsonl")
     assert protocols.inspect_reshape_result(root)["status"] == "failed"
+
+
+@pytest.mark.parametrize(
+    "cells,declared,expected",
+    [
+        (
+            ["1.5", "-999", "2.5", "1.0", "-999", "3.5", "2.0", "-999", "1.5"],
+            {"missing": ["-999"]},
+            ["1.5", "", "2.5", "1", "", "3.5", "2", "", "1.5"],
+        ),
+        (["1,5", "2,25", "-"], {"decimal": ",", "missing": ["-"]}, ["1.5", "2.25", ""]),
+    ],
+)
+def test_a_value_reading_is_asked_then_recorded_and_replayed(tmp_path, cells, declared, expected):
+    rows = "".join(f'001,2024-01-01T{hour:02d}:00:00Z,a,"{cell}",k\n' for hour, cell in enumerate(cells))
+    path = source(tmp_path, rows)
+    asked = plan(path, variables=["a"], drop_columns=["note"])
+    assert asked["status"] == "needs_clarification", asked
+    (question,) = asked["questions"]
+    assert (question["reason"], question["details"]) == ("VALUE_READING_UNDECLARED", {"column": "value"})
+    _, root, records, _ = execute(tmp_path, path, variables=["a"], drop_columns=["note"], readings={"value": declared})
+    assert [record["a"] for record in records] == expected
+    assert json.loads((root / "plan.json").read_text())["request"]["readings"] == {"value": declared}
+    other = plan(path, variables=["a"], drop_columns=["note"], readings={"note": declared})
+    assert other["status"] == "blocked" and other["diagnostics"][0]["reason"] == "VALUE_READING_INVALID", other
+
+
+def test_a_clock_reading_is_asked_then_recorded_and_replayed(tmp_path):
+    rows = "".join(f"001,2024/01/02 {hour:02d}:00:00,a,{hour},k\n" for hour in range(4))
+    path = source(tmp_path, rows)
+    asked = plan(path, variables=["a"], drop_columns=["note"])
+    assert [item["reason"] for item in asked["questions"]] == ["TIMESTAMP_FORMAT_UNDECLARED"], asked
+    rule = {"format": "%Y/%m/%d %H:%M:%S"}
+    _, root, records, _ = execute(
+        tmp_path, path, variables=["a"], drop_columns=["note"], timezone="UTC", timestamp_rule=rule
+    )
+    assert [record["time"] for record in records][:2] == ["2024-01-02T00:00:00Z", "2024-01-02T01:00:00Z"]
+    assert json.loads((root / "plan.json").read_text())["request"]["timestamp_rule"] == rule
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        {"format": " "},
+        {"format": ""},
+        {"format": None},
+        {"format": 123},
+        {"epoch_unit": "minutes"},
+        {"epoch_unit": []},
+        {"junk": 1},
+        {"format": "%Y", "epoch_unit": "s"},
+        ["%Y"],
+    ],
+)
+def test_a_malformed_clock_reading_is_refused(tmp_path, rule):
+    path = source(tmp_path, "001,2024/01/02 00:00:00,a,1,k\n")
+    value = plan(path, variables=["a"], drop_columns=["note"], timezone="UTC", timestamp_rule=rule)
+    assert value["status"] == "blocked", value
+    assert [(d["reason"], d["details"]["field"]) for d in value["diagnostics"]] == [
+        ("DECLARATION_INVALID", "timestamp_reading")
+    ]
+
+
+def test_an_unreadable_declared_clock_names_its_column_and_the_reshape_fix(tmp_path):
+    from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
+
+    rows = "".join(f"001,{1704153600 + hour * 3600}.5,a,{hour},k\n" for hour in range(4))
+    value = plan(source(tmp_path, rows), variables=["a"], drop_columns=["note"], timestamp_rule={"epoch_unit": "s"})
+    assert value["status"] == "blocked", value
+    assert_produced(
+        value, REGISTRY, "TIMESTAMP_UNREADABLE", "reshape_plan", details={"check": "epoch", "column": "time"}
+    )

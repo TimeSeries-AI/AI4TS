@@ -57,6 +57,15 @@ def candidate_rules(raw):
     return [{"format": fmt} for fmt in FORMATS if _fits(values, fmt)]
 
 
+def valid_rule(rule):
+    """A clock reading is exactly one nonempty strftime format or one epoch unit."""
+    if not isinstance(rule, dict) or len(rule) != 1:
+        return False
+    if "format" in rule:
+        return isinstance(rule["format"], str) and bool(rule["format"].strip())
+    return isinstance(rule.get("epoch_unit"), str) and rule["epoch_unit"] in EPOCH_UNITS
+
+
 def describe(rule):
     return f"--epoch-unit {rule['epoch_unit']}" if "epoch_unit" in rule else f"--timestamp-format '{rule['format']}'"
 
@@ -85,6 +94,20 @@ def parse(raw, rule):
             message="The source timestamps do not match ISO 8601.",
         )
     return pd.to_datetime(values, format=fmt, errors="raise")
+
+
+# The fix of a clock refusal names the command whose declarations read the clock: compose, reshape plan, or a
+# merge source's entry in --sources.
+CLOCK_REPAIR = {"compose": "repair_clock", "reshape plan": "reshape_plan", "merge plan": "source_entry"}
+
+
+def declaring_hint(raw, column, run="compose", source=None):
+    """Name where the reading of a non-ISO clock COLUMN is declared for the command RUN."""
+    if run == "merge plan":
+        return f"Declare its reading with timestamp_format or epoch_unit in the --sources entry of source {source!r}."
+    if run == "reshape plan":
+        return "Declare its reading with --timestamp-format or --epoch-unit on ai4ts-cli data reshape plan."
+    return normalising_hint(raw, column)
 
 
 def normalising_hint(raw, column):
@@ -117,3 +140,103 @@ def strict(raw, column):
             details={"check": "format", "column": str(column)},
             message="The source timestamps cannot be read without an explicit representation.",
         ) from error
+
+
+def _rule_args(rule):
+    return {"epoch_unit": rule["epoch_unit"]} if "epoch_unit" in rule else {"timestamp_format": rule["format"]}
+
+
+def _declared(rule):
+    """A rule as the fields of a --sources entry."""
+    return {"epoch_unit": rule["epoch_unit"]} if "epoch_unit" in rule else {"timestamp_format": rule["format"]}
+
+
+def question(name, raw, rules, *, run="compose", source=None):
+    """The question that records how the non-ISO clock NAME is read, answered by the command RUN.
+
+    Returns the display text and the structured question. Every reader asks it in these words. compose reads any
+    column as the clock, so its answer names the column; reshape plan's clock is its --timestamp role; merge plan
+    reads it from SOURCE's entry in --sources, which the user edits, so its choices run nothing.
+    """
+    import json
+
+    from ..contracts import entries
+
+    compose, merge = run == "compose", run == "merge plan"
+    target = {"timestamp_column": name} if compose else {}
+    details = {"column": name, **({"source": source} if merge else {})}
+    if merge:
+        where = f"Declare {{}} for source {source!r} in --sources, with `timezone` for local times."
+        label = lambda rule: json.dumps(_declared(rule))  # noqa: E731 - the JSON a user writes into --sources
+        action = lambda rule: {}  # noqa: E731
+    else:
+        command = f"{COMPOSE} --timestamp-column {name}" if compose else f"ai4ts-cli data {run}"
+        where = f"Record their reading with `{command} {{}}`, adding --timezone for local times."
+        label = describe
+        action = lambda rule: {"run": run, "set": {**target, **_rule_args(rule)}}  # noqa: E731
+    not_clock = (
+        [entries.option("not_a_clock", label="It is not a clock: declare it as a measurement")] if compose else []
+    )
+    of = f"{name!r}" + (f" of source {source!r}" if merge else "")
+    if len(rules) == 1 and "format" in rules[0]:
+        text = f"Timestamps in {of} are not ISO 8601. " + where.format(label(rules[0]))
+        return text, entries.ask(
+            "TIMESTAMP_FORMAT_UNDECLARED",
+            text,
+            "Timestamps are never read by guess; the recorded reading decides every observation's time.",
+            target="--sources" if merge else name,
+            details=details,
+            choices=[entries.option(rules[0], label=label(rules[0]), **action(rules[0])), *not_clock],
+        )
+    present = raw[raw.ne("")]
+    readings, options = [], []
+    for rule in rules:
+        stamps = parse(present, rule)
+        readings.append(f"{label(rule)} ({stamps.min()} to {stamps.max()})")
+        options.append(
+            entries.option(rule, label=label(rule), evidence=f"{stamps.min()} to {stamps.max()}", **action(rule))
+        )
+    confirm = (
+        f"Declare one for source {source!r} in --sources."
+        if merge
+        else f"Confirm one with `{command}`"
+        + ("; if it is not a clock, declare it as a measurement." if compose else ".")
+    )
+    text = f"How should {of} be read as time? It fits {'; '.join(readings)}. " + confirm
+    return text, entries.ask(
+        "TIMESTAMP_FORMAT_AMBIGUOUS",
+        text,
+        "Each reading gives different times, and the readings cannot be told apart from the values.",
+        target="--sources" if merge else name,
+        details=details,
+        choices=[*options, *not_clock],
+    )
+
+
+def iso_clock(raw, rule, *, run="compose", source=None):
+    """ISO text of the clock RAW read by its recorded RULE.
+
+    Without a rule, a non-ISO clock with candidate readings is asked about (answered by RUN), never guessed; other
+    text is returned for the strict ISO reader to refuse with its normalising hint.
+    """
+    from ..contracts.entries import Clarification
+
+    if rule is None:
+        present = raw[raw.astype(str).str.strip().ne("")].astype(str)
+        if not present.str.strip().str.match(ISO).all() and (rules := candidate_rules(present)):
+            text, item = question(str(raw.name), present, rules, run=run, source=source)
+            raise Clarification(text, questions=[item])
+        return raw
+    try:
+        stamps = parse(raw, rule)
+    except ValueError as error:
+        check = (getattr(error, "details", None) or {}).get("check", "format")
+        of = f"{raw.name!r}" + (f" of source {source!r}" if source else "")
+        raise refusal(
+            ValueError(f"Timestamps in {of} do not fit the declared reading {describe(rule)}: {error}"),
+            "TIMESTAMP_UNREADABLE",
+            variant=CLOCK_REPAIR.get(run, "repair_clock"),
+            details={"check": check, "column": str(raw.name), **({"source": source} if source else {})},
+            message="The source timestamps do not match the declared reading.",
+        ) from error
+    return pd.Series([stamp.isoformat() for stamp in stamps], index=raw.index, name=raw.name)
