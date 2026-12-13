@@ -19,6 +19,7 @@ from ..preparation import values as value_readings
 from ..preparation.ingestion_plans import inspect_csv, validate_ingestion_plan
 from ..preparation.registry import file_sha256
 from ..preparation.source_splits import split_source_rows
+from ..temporal import formats
 from .analysis_source import (
     _applicability as _applicability,
 )
@@ -64,6 +65,7 @@ def create_analysis_plan(
     reshape_result=None,
     merge_result=None,
     diagnostic_compute_seconds=None,
+    timezone=None,
 ):
     """Create a source-bound analysis preview without fitting or backend calls.
 
@@ -115,6 +117,9 @@ def create_analysis_plan(
         Explicit diagnostic worker budget: 60 or 120 seconds. The default
         None retains the original 60-second plan and its source-bound hash.
         Forecast-baseline budgets are not overridable.
+    timezone : {"UTC"} or None
+        Declares a naive clock UTC, as the analysis reads it. A naive clock in another zone is composed in that zone
+        first.
 
     Returns
     -------
@@ -162,6 +167,8 @@ def create_analysis_plan(
                     details={"parameter": "diagnostic_compute_seconds", "check": "tier"},
                 )
             request["diagnostic_compute_seconds"] = diagnostic_compute_seconds
+        if timezone is not None:
+            request["timezone"] = timezone
         plan["source"] = inspect_csv(csv_path, max_bytes=MAX_ANALYSIS_CSV_BYTES, _legacy=True)
         derived = None
         if sum(ref is not None for ref in (temporal_result, reshape_result, merge_result)) > 1:
@@ -206,6 +213,10 @@ def create_analysis_plan(
         readings = value_readings.result_readings(features, derived.get("composition")) if derived else None
         source, roles, facts = read_analysis_source(csv_path, roles, readings=readings)
         require_readable_clock(source, roles)
+        if roles["timestamp_col"]:
+            # The analysis reads its clock as UTC: a naive clock must be declared so.
+            column = roles["timestamp_col"]
+            formats.utc_clock(source[column], column, timezone, command="analyze plan")
         plan["roles"] = roles
         if not roles["timestamp_col"] and time_basis != "observation_index":
             require(

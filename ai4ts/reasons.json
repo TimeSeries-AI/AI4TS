@@ -4397,6 +4397,11 @@
           "when": "condition at this site",
           "requires_approval": false,
           "fix": "Rerun ai4ts-cli data compose with the valid IANA --timezone for the source."
+        },
+        "compose_first": {
+          "when": "a command that reads a naive clock only as UTC was given another zone",
+          "requires_approval": false,
+          "fix": "Compose the source with ai4ts-cli data compose and its --timezone, then plan the composition with --result. This command reads a naive clock only as UTC."
         }
       }
     },

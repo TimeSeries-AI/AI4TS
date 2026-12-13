@@ -18,7 +18,11 @@ ROLES = {"sample_id_col": "id", "timestamp_col": "time", "feature_cols": ["x"], 
 def source(tmp_path):
     p = tmp_path / "source.csv"
     pd.DataFrame(
-        {"id": ["A"] * 48, "time": pd.date_range("2024-01-01", periods=48, freq="1h"), "x": np.linspace(1.0, 3.0, 48)}
+        {
+            "id": ["A"] * 48,
+            "time": pd.date_range("2024-01-01", periods=48, freq="1h", tz="UTC"),
+            "x": np.linspace(1.0, 3.0, 48),
+        }
     ).to_csv(p, index=False)
     return p
 

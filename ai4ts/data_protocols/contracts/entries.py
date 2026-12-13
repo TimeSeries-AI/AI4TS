@@ -96,7 +96,12 @@ def blocked(value, error):
     value.update(status="blocked", errors=[str(error)], **entry(error))
 
 
-READING_QUESTIONS = ("VALUE_READING_UNDECLARED", "TIMESTAMP_FORMAT_UNDECLARED", "TIMESTAMP_FORMAT_AMBIGUOUS")
+READING_QUESTIONS = (
+    "VALUE_READING_UNDECLARED",
+    "TIMESTAMP_FORMAT_UNDECLARED",
+    "TIMESTAMP_FORMAT_AMBIGUOUS",
+    "TIMEZONE_UNDECLARED",
+)
 
 
 def _unchanged(recorded, path):

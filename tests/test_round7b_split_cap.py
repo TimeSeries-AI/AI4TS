@@ -25,7 +25,9 @@ OLD_MESSAGE = "Nonempty splits and at most 128 post-training forecast steps requ
 
 def source_file(tmp_path, n):
     source = tmp_path / "series.csv"
-    pd.DataFrame({"clock": pd.date_range("2024-01-01", periods=n, freq="h"), "x": range(n)}).to_csv(source, index=False)
+    pd.DataFrame({"clock": pd.date_range("2024-01-01", periods=n, freq="h", tz="UTC"), "x": range(n)}).to_csv(
+        source, index=False
+    )
     return source
 
 

@@ -121,6 +121,80 @@ def normalising_hint(raw, column):
     return f"Normalize it with {command} --timestamp-format FORMAT`."
 
 
+# A clock time followed by an offset (Z, +08, +0800 or +08:00): such a timestamp names its own instant.
+_OFFSET = re.compile(r"\d:\d{2}(?::\d{2}(?:[.,]\d+)?)?\s*(?:Z|[+-]\d{2}(?::?\d{2})?)$", re.IGNORECASE)
+
+
+def aware(values):
+    """Whether each ISO timestamp in VALUES carries its offset."""
+    return pd.Series(values).astype(str).str.strip().str.contains(_OFFSET)
+
+
+def utc_clock(raw, column, timezone, *, command):
+    """Let COMMAND read the ISO clock RAW as UTC: a naive clock only once TIMEZONE declares it UTC.
+
+    Offsets decide the instants of an aware clock, whatever zone is declared. Time zones of naive clocks are read
+    by compose alone: a naive clock in another zone is composed in it first, and the composition is planned through
+    --result.
+    """
+    from zoneinfo import ZoneInfo
+
+    from ..contracts.entries import Clarification, option
+
+    if timezone is not None and timezone != "UTC":
+        try:
+            ZoneInfo(str(timezone))
+        except (ValueError, KeyError, OSError) as error:
+            raise refusal(
+                ValueError(f"--timezone {timezone!r} is not an IANA time zone."),
+                "TIMEZONE_INVALID",
+                variant="rerun",
+                details={"option": "--timezone", "timezone": str(timezone)},
+                message="The explicitly supplied timezone is unsupported.",
+            ) from error
+    values = pd.Series(raw).dropna().astype(str).str.strip()
+    values = values[values.str.match(ISO)]
+    offsets = aware(values)
+    if offsets.any() and not offsets.all():
+        raise refusal(
+            ValueError("Mixed timezone-aware and naive timestamps are unsupported"),
+            "LOCAL_TIME_INVALID",
+            variant="resolve_local_time",
+            details={"check": "mixed_awareness", "column": str(column)},
+            message="The source mixes offset-aware and naive timestamps.",
+        )
+    if timezone not in (None, "UTC") and len(values) and not offsets.any():
+        raise refusal(
+            ValueError(
+                f"{command} reads a naive clock only as UTC. Compose the source with --timezone {timezone}, then plan "
+                "the composition with --result."
+            ),
+            "TIMEZONE_INVALID",
+            variant="compose_first",
+            details={"option": "--timezone", "timezone": str(timezone)},
+            message="This command reads naive timestamps only as UTC.",
+        )
+    if timezone is None and len(values) and not offsets.any():
+        raise Clarification(
+            f"Timestamps in {column!r} are naive. Declare --timezone UTC if they are UTC; for another zone, compose "
+            "the source with that --timezone and plan the composition with --result.",
+            reason="TIMEZONE_UNDECLARED",
+            why="Naive timestamps become instants only in a declared time zone.",
+            target="--timezone",
+            details={"column": str(column)},
+            choices=[
+                option("utc", label="The timestamps are UTC", set={"timezone": "UTC"}),
+                option(
+                    "zone",
+                    label="They are local times in another zone: compose them in it, then plan the composition",
+                    run="compose",
+                    supply="timezone",
+                    value_type="timezone",
+                ),
+            ],
+        )
+
+
 def strict(raw, column):
     """Read a source timestamp column that must already be ISO 8601, as UTC; otherwise name the normalising command."""
     values = pd.Series(raw)
