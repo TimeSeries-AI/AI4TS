@@ -1,4 +1,4 @@
-"""Plans read a naive clock only as declared UTC; compose refuses infinite measurements, which accounts count."""
+"""Plans read a naive clock only as declared UTC and refuse an infinite feature; accounts count infinities."""
 
 # Created by Wenjie Du <wdu@time-series.ai>
 # SPDX-License-Identifier: Apache-2.0
@@ -66,12 +66,40 @@ def test_a_plan_reads_a_naive_clock_only_as_declared_utc(tmp_path, plan):
     assert plan(aware, tmp_path / "aware-zone", "--timezone", "Europe/Berlin")["status"] == "ok"
 
 
+COMPACT = {
+    "hour": [f"2024-02-{1 + h // 24:02}T{h % 24:02}Z" for h in range(96)],
+    "basic": [f"2024-02-{1 + h // 24:02}T{h % 24:02}0000Z" for h in range(96)],
+    "hour-offset": [f"2024-02-{1 + h // 24:02}T{h % 24:02}+08:00" for h in range(96)],
+    "basic-offset": [f"2024-02-{1 + h // 24:02}T{h % 24:02}0000+0800" for h in range(96)],
+}
+
+
+@pytest.mark.parametrize("plan", [data_plan, analyze_plan])
+@pytest.mark.parametrize("form", COMPACT)
+def test_an_aware_clock_in_any_iso_form_is_read_without_a_question(tmp_path, plan, form):
+    """Hour-only and basic ISO times carry their offsets too: no question, and the plan replays."""
+    from ai4ts.data_protocols.preparation.ingestion_plans import validate_ingestion_plan
+    from ai4ts.data_protocols.profiling.analysis_plans import validate_analysis_plan
+
+    path = wide(tmp_path, COMPACT[form])
+    planned = plan(path, tmp_path / "plan")
+    assert planned["status"] == "ok" and not planned["questions"], planned
+    saved = json.loads((tmp_path / "plan" / "plan.json").read_text())
+    assert saved["status"] == "ready" and "timezone" not in saved["request"]
+    (validate_ingestion_plan if plan is data_plan else validate_analysis_plan)(saved, path)
+
+
 @pytest.mark.parametrize("plan", [data_plan, analyze_plan])
 def test_a_clock_that_mixes_naive_and_aware_times_is_refused(tmp_path, plan):
-    path = wide(tmp_path, [f"{stamp}Z" if h % 2 else stamp for h, stamp in enumerate(NAIVE)])
-    refused = plan(path, tmp_path / "plan", "--timezone", "UTC", code=1)
-    details = {"check": "mixed_awareness", "column": "time"}
-    assert_produced(refused, REGISTRY, "LOCAL_TIME_INVALID", "resolve_local_time", details=details)
+    for name, clock in (
+        ("extended", [f"{stamp}Z" if h % 2 else stamp for h, stamp in enumerate(NAIVE)]),
+        ("basic", [COMPACT["basic"][h] if h % 2 else stamp for h, stamp in enumerate(NAIVE)]),
+    ):
+        (tmp_path / name).mkdir()
+        for declared in ((), ("--timezone", "UTC")):
+            refused = plan(wide(tmp_path / name, clock), tmp_path / name / f"plan{len(declared)}", *declared, code=1)
+            details = {"check": "mixed_awareness", "column": "time"}
+            assert_produced(refused, REGISTRY, "LOCAL_TIME_INVALID", "resolve_local_time", details=details)
 
 
 def test_an_earlier_plan_of_a_naive_clock_is_planned_again(tmp_path):
@@ -98,22 +126,69 @@ def test_an_earlier_plan_of_a_naive_clock_is_planned_again(tmp_path):
         )
 
 
-def test_compose_refuses_infinity_and_names_both_remedies(tmp_path):
-    """Infinity is read by convention and never asked about; a composed measurement holding it is refused."""
-    cells = ["inf" if h % 17 == 0 else "-Infinity" if h == 50 else str(h % 7) for h in range(96)]
-    path = wide(tmp_path, [f"{stamp}Z" for stamp in NAIVE], cells)
-    compose = ("data", "compose", "--input", path, "--timestamp-column", "time", "--single-series")
-    refused = run(*compose, "--output", tmp_path / "refused", code=1)
-    details = {"check": "finite", "column": "v", "count": 7}
-    assert_produced(refused, REGISTRY, "ARRAY_VALUES_INVALID", "non_finite", details=details)
-    assert not (tmp_path / "refused").exists()
+AWARE = [f"{stamp}Z" for stamp in NAIVE]
+
+
+def compose(path, folder, *readings, code=0):
+    return run("data", "compose", "--input", path, "--timestamp-column", "time", "--single-series", *readings,
+               "--output", folder, code=code)  # fmt: skip
+
+
+def test_a_plan_refuses_an_infinite_feature_and_its_fix_composes_it_again(tmp_path):
+    """compose knows no roles, so it publishes and counts; a plan refuses a feature it cannot read as finite."""
+    cells = [
+        "inf" if h % 17 == 0 else "-Infinity" if h == 50 else "1e309" if h == 60 else str(h % 7) for h in range(96)
+    ]
+    path = wide(tmp_path, AWARE, cells)
+    composed = compose(path, tmp_path / "composed")
+    assert composed["data"]["column_account"]["non_finite"] == {"v": 8}, composed
     for command in (("data", "inspect", path), ("data", "profile", "--input", path, "--task", "forecasting")):
-        described = run(*command)
-        assert described["data"]["column_account"]["non_finite"] == {"v": 7}, described
-    missing = '{"missing": ["inf", "-Infinity"]}'
-    composed = run(*compose, "--reading", "v", missing, "--output", tmp_path / "declared")
-    assert composed["status"] == "ok", composed
-    assert "inf" not in (tmp_path / "declared" / "data.csv").read_text().lower()
+        assert run(*command)["data"]["column_account"]["non_finite"] == {"v": 8}
+    spellings = ["-Infinity", "1e309", "inf"]
+    details = {"check": "finite", "column": "v", "count": 8, "spellings": spellings, "spellings_total": 3}
+    for plan in (data_plan, analyze_plan):
+        for source in (path, tmp_path / "composed" / "data.csv"):
+            refused = plan(source, tmp_path / f"{plan.__name__}-{source.parent.name}", code=1)
+            assert_produced(refused, REGISTRY, "ARRAY_VALUES_INVALID", "non_finite", details=details)
+    # The fix, followed: compose with the spellings declared missing, then plan the composition.
+    declared = compose(path, tmp_path / "declared", "--reading", "v", json.dumps({"missing": spellings}))
+    assert "non_finite" not in declared["data"]["column_account"]
+    for plan in (data_plan, analyze_plan):
+        assert plan(tmp_path / "declared" / "data.csv", tmp_path / f"{plan.__name__}-ready")["status"] == "ok"
+
+
+@pytest.mark.parametrize("header", ["sensor reading", "sensor's reading", "x" * 128])
+def test_the_infinity_fix_names_no_column_text(tmp_path, header):
+    """The fix points at details.column, so a header with spaces, quotes or 128 characters keeps a typed refusal."""
+    path = tmp_path / "wide.csv"
+    rows = [f"{stamp},{'inf' if h % 8 == 0 else h % 5}\n" for h, stamp in enumerate(AWARE)]
+    path.write_text(f'time,"{header}"\n' + "".join(rows))
+    refused = run("data", "plan", "--input", path, "--task", "imputation", "--timestamp", "time", "--features",
+                  header, "--split_policy", "chronological", "--window_size", "6", "--output", tmp_path / "p",
+                  code=1)  # fmt: skip
+    details = {"check": "finite", "column": header, "count": 12, "spellings": ["inf"], "spellings_total": 1}
+    assert_produced(refused, REGISTRY, "ARRAY_VALUES_INVALID", "non_finite", details=details)
+    assert header not in refused["diagnostics"][0]["fix"]
+    declared = compose(path, tmp_path / "declared", "--reading", header, '{"missing": ["inf"]}')
+    assert declared["status"] == "ok", declared
+
+
+def test_a_class_label_spelled_inf_is_not_a_measurement(tmp_path):
+    """compose cannot tell a label from a measurement; the plan, which knows the roles, reads the label as a class."""
+    path = tmp_path / "labels.csv"
+    rows = [
+        f"series-{entity:02},2024-02-01T{hour:02}:00:00Z,{(entity + hour) % 5},{'inf' if entity % 2 else '1'}\n"
+        for entity in range(20)
+        for hour in range(12)
+    ]
+    path.write_text("id,time,v,label\n" + "".join(rows))
+    composed = run("data", "compose", "--input", path, "--timestamp-column", "time", "--sample-id", "id", "--output",
+                   tmp_path / "composed")  # fmt: skip
+    assert composed["data"]["column_account"]["non_finite"] == {"label": 120}
+    planned = run("data", "plan", "--input", tmp_path / "composed" / "data.csv", "--task", "classification",
+                  "--sample_id", "id", "--timestamp", "time", "--features", "v", "--label", "label",
+                  "--split_policy", "entity", "--window_size", "12", "--output", tmp_path / "plan")  # fmt: skip
+    assert planned["status"] == "ok", planned
 
 
 def test_text_that_spells_infinity_is_not_a_measurement(tmp_path):

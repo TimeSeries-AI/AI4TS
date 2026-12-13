@@ -267,7 +267,6 @@
     ["_compose", "composition_problem", "<dynamic>", 1],
     ["_normalize_timestamp", "ValueError", "TIMESTAMP_UNREADABLE", 2],
     ["_normalize_timestamp", "ValueError", "none", 1],
-    ["_refuse_non_finite", "ValueError", "ARRAY_VALUES_INVALID", 1],
     ["_to_utc", "ValueError", "LOCAL_TIME_INVALID", 1],
     ["_to_utc", "_timezone_undeclared", "none", 1],
     ["_utc_timestamp", "ValueError", "LOCAL_TIME_INVALID", 2],
@@ -371,7 +370,6 @@
   ],
   "data_protocols/preparation/source_data.py": [
     ["__getattr__", "AttributeError", "none", 1],
-    ["read_source", "ValueError", "ARRAY_VALUES_INVALID", 1],
     ["read_source", "ValueError", "CLOCK_CADENCE_MISMATCH", 1],
     ["read_source", "ValueError", "ENTITY_VALUE_MISSING", 1],
     ["read_source", "ValueError", "SOURCE_COLUMNS_MISSING", 1],
@@ -416,6 +414,7 @@
   ],
   "data_protocols/preparation/values.py": [
     ["apply", "ValueError", "MEASUREMENT_UNREADABLE", 3],
+    ["refuse_non_finite", "ValueError", "ARRAY_VALUES_INVALID", 1],
     ["validate", "ValueError", "VALUE_READING_INVALID", 3]
   ],
   "data_protocols/preparation/window_preparation.py": [
@@ -437,7 +436,6 @@
   "data_protocols/profiling/analysis_source.py": [
     ["read_analysis_source", "<bare>", "none", 1],
     ["read_analysis_source", "Clarification", "none", 1],
-    ["read_analysis_source", "ValueError", "ARRAY_VALUES_INVALID", 1],
     ["read_analysis_source", "ValueError", "COLUMN_ROLES_INVALID", 2],
     ["read_analysis_source", "ValueError", "ENTITY_VALUE_MISSING", 1],
     ["read_analysis_source", "ValueError", "MEASUREMENT_UNREADABLE", 1],

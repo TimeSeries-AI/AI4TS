@@ -1,24 +1,27 @@
 """Property tests over the readers' input classes and the default bootstrap block.
 
-The CI profile is deterministic and keeps no example database, so every run checks the same examples. Set
-``AI4TS_HYPOTHESIS_PROFILE=explore`` to search more widely; each counterexample found becomes a named case here or in
-the reader conformance catalogue.
+Each property checks a reader against an independent oracle: pandas' own CSV and ISO 8601 readers, Python's float
+grammar, or the block rule computed afresh. The CI profile is deterministic and keeps no example database, so every
+run checks the same examples. Set ``AI4TS_HYPOTHESIS_PROFILE=explore`` to search more widely; each counterexample
+found becomes a named case here or in the reader conformance catalogue.
 """
 
 # Created by Wenjie Du <wdu@time-series.ai>
 # SPDX-License-Identifier: Apache-2.0
 
-import math
+import io
 import os
 from datetime import datetime
 
+import numpy as np
 import pandas as pd
-from hypothesis import example, given, settings
+import pytest
+from hypothesis import assume, example, given, settings
 from hypothesis import strategies as st
 
 from ai4ts.data_protocols.preparation import values
 from ai4ts.data_protocols.temporal import formats
-from ai4ts.evaluation.bootstrap import MIN_BLOCKS, _cube_root, default_block
+from ai4ts.evaluation.bootstrap import MIN_BLOCKS, bootstrap_settings, cube_root, default_block
 
 settings.register_profile("ci", derandomize=True, database=None, max_examples=200, deadline=None)
 settings.register_profile("explore", database=None, max_examples=5000, deadline=None)
@@ -29,7 +32,7 @@ JSON = st.recursive(
     lambda inner: st.lists(inner, max_size=3) | st.dictionaries(st.text(max_size=8), inner, max_size=3),
     max_leaves=8,
 )
-SEPARATORS = st.sampled_from([",", ".", "'", "_", "/", " ", "\u00a0", "\u202f", "\u2009", "-", "+"])
+SEPARATORS = st.sampled_from([",", ".", "'", "_", "/", " ", " ", " ", " ", "-", "+"])
 RULES = st.fixed_dictionaries(
     {},
     optional={
@@ -38,16 +41,25 @@ RULES = st.fixed_dictionaries(
         "decimal": SEPARATORS,
     },
 )
+NON_FINITE = ["inf", "-inf", "+inf", "Infinity", "-Infinity", "INF", "1e309", "-1e309", "2E400"]
 CELLS = st.one_of(
     st.text(max_size=12),
     st.floats(allow_nan=True, allow_infinity=True).map(repr),
     st.integers().map(str),
-    st.sampled_from(["inf", "-Infinity", "NAN", "nan", "1_000", "1 234", "1,234.5", "-999", "", "  "]),
+    st.sampled_from([*NON_FINITE, "NAN", "nan", "1_000", "1 234", "1,234.5", "-999", "1e308", "", "  "]),
 )
 
 
 def typed(error, reason):
     return isinstance(error, ValueError) and getattr(error, "reason", None) == reason
+
+
+def is_float(text):
+    try:
+        float(text)
+    except ValueError:
+        return False
+    return True
 
 
 @given(JSON)
@@ -61,7 +73,7 @@ def test_any_declared_reading_is_valid_or_a_typed_refusal(declared):
 
 
 @given(RULES, CELLS)
-def test_a_cell_reads_as_a_plain_number_missing_or_a_typed_refusal(rule, cell):
+def test_a_cell_reads_as_a_number_missing_or_a_typed_refusal(rule, cell):
     try:
         rule = values.validate(rule)
     except ValueError:
@@ -71,13 +83,13 @@ def test_a_cell_reads_as_a_plain_number_missing_or_a_typed_refusal(rule, cell):
     except ValueError as error:
         assert typed(error, "MEASUREMENT_UNREADABLE"), error
         return
-    assert read == "" or values._PLAIN.match(read), (cell, rule, read)
+    assert read == "" or is_float(read), (cell, rule, read)
 
 
 @given(
     st.integers(min_value=0, max_value=10**12),
     st.text(alphabet="0123456789", min_size=1, max_size=6),
-    st.sampled_from([(",", "."), (".", ","), (" ", ","), ("\u00a0", ","), ("'", "."), ("\u202f", ",")]),
+    st.sampled_from([(",", "."), (".", ","), (" ", ","), (" ", ","), ("'", "."), (" ", ",")]),
     st.booleans(),
 )
 def test_a_separated_number_reads_back_to_its_value(whole, fraction, separators, negative):
@@ -95,13 +107,15 @@ def test_candidate_readings_never_fail_on_a_column(cells):
     values.candidate_rules(pd.Series(cells, dtype=str))
 
 
-@given(st.lists(st.sampled_from(["1", "-2.5", "inf", "-inf", "Infinity", "NaN", "", "NA"]), min_size=1, max_size=30))
-def test_infinite_cells_are_counted_only_in_columns_read_as_numbers(cells):
+@given(st.lists(st.sampled_from([*NON_FINITE, "1", "-2.5", "1e308", "NaN", "", "NA"]), min_size=1, max_size=30))
+@example(["1e309", "1"])
+def test_non_finite_cells_are_those_pandas_reads_as_infinite(cells):
+    """The count a column account reports is what a plan's numeric reading of the same CSV finds infinite."""
+    read = pd.read_csv(io.StringIO("v\n" + "".join(f'"{cell}"\n' for cell in cells)), skip_blank_lines=False)["v"]
+    expected = int(np.isinf(pd.to_numeric(read, errors="coerce").to_numpy(dtype=float)).sum())
     frame = pd.DataFrame({"v": cells, "note": [*cells[:-1], "text"]})
-    counts = values.non_finite(frame)
-    infinite = sum(cell.lower().lstrip("+-") in ("inf", "infinity") for cell in cells)
-    assert counts.get("v", 0) == infinite
-    assert "note" not in counts
+    assert values.non_finite(frame).get("v", 0) == expected
+    assert "note" not in values.non_finite(frame)
 
 
 TIMES = st.datetimes(min_value=datetime(2000, 1, 1), max_value=datetime(2099, 12, 31))
@@ -124,33 +138,58 @@ def test_any_clock_rule_is_judged_without_failing(rule):
     assert formats.valid_rule(rule) in (True, False)
 
 
-OFFSETS = st.sampled_from(["", "Z", "z", "+00:00", "-05:30", "+0800", "+08", " +01:00"])
+ISO_TIMES = st.sampled_from(["", "T%H", "T%H%M", "T%H%M%S", "T%H:%M", " %H:%M", "T%H:%M:%S", "T%H:%M:%S.%f"])
+OFFSETS = st.sampled_from(["", "Z", "z", "+00:00", "-05:30", "+0800", "+08", " +01:00", "-0000"])
 
 
-@given(TIMES, st.sampled_from(["%Y-%m-%d", "%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M:%S.%f"]), OFFSETS)
-def test_a_timestamp_is_aware_exactly_when_pandas_reads_an_offset(moment, fmt, offset):
-    text = moment.strftime(fmt) + ("" if fmt == "%Y-%m-%d" else offset)
-    assert bool(formats.aware([text])[0]) == (pd.Timestamp(text).tzinfo is not None), text
+@given(TIMES, ISO_TIMES, OFFSETS)
+@example(datetime(2024, 1, 1, 1), "T%H", "Z")
+@example(datetime(2024, 1, 1, 1), "T%H%M%S", "+08:00")
+def test_a_timestamp_is_aware_exactly_when_the_iso_reader_reads_an_offset(moment, time, offset):
+    text = moment.strftime("%Y-%m-%d" + time) + (offset if time else "")
+    try:
+        read = pd.to_datetime(pd.Series([text]), format="ISO8601")
+    except ValueError:
+        assume(False)  # not a timestamp the plans read
+    assert bool(formats.aware([text])[0]) == (read.dt.tz is not None), text
 
 
 @given(st.integers(min_value=1, max_value=10**9))
 def test_the_cube_root_is_exact(n):
-    k = _cube_root(n)
+    k = cube_root(n)
     assert k**3 >= n and (k == 1 or (k - 1) ** 3 < n)
 
 
+def oracle_block(span, floor, season):
+    """The default block computed afresh: the larger of FLOOR and the least k with k**3 >= SPAN, in whole SEASONs
+    when 20 such blocks fit."""
+    k = 1
+    while k**3 < span:
+        k += 1
+    base = max(floor, k)
+    if season and season > 1:
+        rounded = -(-base // season) * season
+        if span // rounded >= MIN_BLOCKS:
+            return rounded
+    return base
+
+
 @given(
-    st.integers(min_value=1, max_value=10**7),
-    st.integers(min_value=1, max_value=10**4),
-    st.none() | st.integers(min_value=1, max_value=10**4),
+    st.integers(min_value=1, max_value=10**6),
+    st.integers(min_value=1, max_value=10**3),
+    st.none() | st.integers(min_value=1, max_value=10**3),
 )
 @example(27, 1, None)
 @example(1752, 24, 24)
-def test_the_default_block_keeps_the_dependence_and_whole_seasons(span, floor, season):
+@example(560, 4, 28)
+@example(559, 4, 28)
+def test_the_default_block_is_the_rule_and_refuses_below_20_blocks(span, floor, season):
     length, rule = default_block(span, floor, season)
-    assert length >= floor and length >= _cube_root(span)
+    assert length == oracle_block(span, floor, season)
     assert rule == {"origin": "default", "span": span, "floor": floor, "season": season}
-    base = max(floor, _cube_root(span))
-    if length != base:
-        assert season and length % season == 0 and length - base < season and span // length >= MIN_BLOCKS
-    assert math.ceil(span ** (1 / 3)) - 1 <= _cube_root(span) <= math.ceil(span ** (1 / 3)) + 1
+    if span // length >= MIN_BLOCKS:
+        assert bootstrap_settings(span, length, 10, 0, rule=rule)["block_count"] == span // length
+    else:
+        with pytest.raises(ValueError) as caught:
+            bootstrap_settings(span, length, 10, 0, rule=rule)
+        assert caught.value.reason == "BOOTSTRAP_SUPPORT_TOO_SHORT"

@@ -553,13 +553,6 @@
       1
     ],
     [
-      "_refuse_non_finite",
-      "refusal",
-      "ARRAY_VALUES_INVALID",
-      "38582414813070dc6e6e",
-      1
-    ],
-    [
       "_to_utc",
       "refusal",
       "LOCAL_TIME_INVALID",
@@ -1252,13 +1245,6 @@
     [
       "read_source",
       "refusal",
-      "ARRAY_VALUES_INVALID",
-      "75ebf3a1e662bd1a25f9",
-      1
-    ],
-    [
-      "read_source",
-      "refusal",
       "CLOCK_CADENCE_MISMATCH",
       "c384f418a32e3137a164",
       1
@@ -1636,6 +1622,13 @@
       1
     ],
     [
+      "refuse_non_finite",
+      "refusal",
+      "ARRAY_VALUES_INVALID",
+      "4f53cda18c2baa0c0354",
+      1
+    ],
+    [
       "validate",
       "refusal",
       "VALUE_READING_INVALID",
@@ -1674,13 +1667,6 @@
     ]
   ],
   "data_protocols/profiling/analysis_source.py": [
-    [
-      "read_analysis_source",
-      "refusal",
-      "ARRAY_VALUES_INVALID",
-      "11c3a74f147b360cb627",
-      1
-    ],
     [
       "read_analysis_source",
       "refusal",
