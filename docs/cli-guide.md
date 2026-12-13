@@ -15,7 +15,7 @@ To run the full test suite from the repository root, install the analysis extra
 for the statistical reference tests.
 
 ```sh
-python -m pip install '.[analysis]' pytest jsonschema
+python -m pip install '.[analysis]' pytest jsonschema hypothesis==6.173.2
 python -m pytest tests -q
 ```
 
@@ -249,6 +249,13 @@ Without a reading, a cell is a plain number or one of the standard missing spell
 `NA`, `NaN`, `NULL` and the others pandas reads as missing). Other spellings, such as `NAN` or
 `1_000`, are asked about or refused, never read by a library's wider grammar.
 
+`inf`, `-inf` and `Infinity` are numbers by convention and are never asked about. `data inspect`
+and `data profile` count them per column under `non_finite` in the column account. `data compose`
+refuses a measurement column holding any (`ARRAY_VALUES_INVALID`, `check: finite`, with the column
+and the count), because no model or metric reads them: declare their spellings missing when they
+mark missing observations, as in `--reading load '{"missing": ["inf", "-inf"]}'`, or correct the
+source with approval.
+
 A verified result (`--result`) was read once, when it was made: its measurement cells are
 plain numbers or empty. Commands that verify it do not ask again how to read a column its
 producer read; a composition hands on the readings it recorded. A receipt beside a CSV is
@@ -314,6 +321,16 @@ ai4ts-cli data plan --input source.csv --task imputation \
 ```
 
 Read `intake/preview.md` and use `intake/plan.json` once the plan is ready.
+
+Every later reader of a plan reads its clock as UTC. A timestamp without an
+offset is naive, so `data plan` and `analyze plan` ask about a naive clock
+(`TIMEZONE_UNDECLARED`) before planning it. Declare `--timezone UTC` when the
+timestamps are UTC. Local times in another zone are composed first, with
+`data compose --timezone ZONE`, and the composition is planned with `--result`;
+any other zone given here is `TIMEZONE_INVALID` (exit 2). A clock mixing naive
+and offset timestamps is refused as `LOCAL_TIME_INVALID`. A plan made by an
+earlier version of a naive clock is refused as `PLAN_CHANGED` with
+`check: reading`: plan again and answer the question.
 For multiple devices, declare `--sample_id` and choose a split that matches
 the evaluation goal. For transformed data, pass the result directory
 with `--result`; its kind is read from its `result.json`. When both `--result`
