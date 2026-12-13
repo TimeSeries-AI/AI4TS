@@ -2131,7 +2131,7 @@
         "window": {
           "when": "a split role holds fewer rows than one forecast window and its horizon",
           "requires_approval": true,
-          "fix": "A split role of details.entity holds fewer rows than one forecast window and its horizon (details.minimum). Supply more observations, or shorten the window or the horizon; ask before changing the study design."
+          "fix": "A split role (details.role) holds fewer rows than one forecast window and its horizon (details.minimum). Supply more observations, or shorten the window or the horizon; ask before changing the study design."
         },
         "choice": {
           "when": "condition at this site",
