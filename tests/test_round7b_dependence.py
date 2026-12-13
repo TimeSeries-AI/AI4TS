@@ -64,11 +64,14 @@ def test_dependence_producers(tmp_path):
     )
 
     source = source_file(tmp_path, 100)
+    # Without a clock and with rows never confirmed in time order, no default block exists.
     plan = {
-        "roles": ROLES,
-        "split": {"rows": {"test": list(range(80, 100))}},
-        "sampling": [{"regular_step_seconds": 1800}],
-        "time_basis": "regular_timestamp",
+        "roles": {**ROLES, "timestamp_col": None, "sample_id_col": None},
+        "source": {"rows": 100},
+        "split": {"policy": "random", "rows": {"test": list(range(80, 100))}},
+        "parameters": {"window_size": 2},
+        "sampling": [],
+        "time_basis": "observation_index",
     }
     witness(
         lambda: imputation_bootstrap.plan_bootstrap(source, plan, replicates=10, block=None, seed=1),

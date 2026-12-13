@@ -10,7 +10,15 @@ import pandas as pd
 from ai4ts.data_protocols.preparation.scaling import validate_scaler
 from ai4ts.refusals import refusal
 
-from .bootstrap import bootstrap_settings, percentile_interval, read_time_metadata, resampled_sums, time_grid
+from .bootstrap import (
+    bootstrap_settings,
+    default_block,
+    percentile_interval,
+    read_time_metadata,
+    resampled_sums,
+    rows_in_time_order,
+    time_grid,
+)
 from .verification import compare_values
 
 
@@ -21,36 +29,7 @@ def plan_bootstrap(source, plan, *, replicates, block, seed):
     frame = frame.loc[frame.index.isin(plan["split"]["rows"]["test"])]
     cadence = {item["regular_step_seconds"] for item in plan["sampling"]}
     step = cadence.pop() if plan["time_basis"] == "regular_timestamp" and len(cadence) == 1 else None
-    if block is None:
-        if step != 3600:
-            raise refusal(
-                ValueError("Set --block for imputation data without a regular hourly cadence."),
-                "BOOTSTRAP_BLOCK_REQUIRED",
-                variant="choice",
-                details={"method": "imputation_bootstrap"},
-            )
-        block = "7d"
-    block = str(block)
-    if block.isdecimal():
-        length = int(block)
-    elif step:
-        try:
-            length = math.ceil(pd.Timedelta(block).total_seconds() / step)
-        except (ValueError, OverflowError) as error:
-            raise refusal(
-                ValueError("Use --block with a duration such as 7d or a positive observation count."),
-                "BOOTSTRAP_BLOCK_INVALID",
-                variant="declare_block",
-                details={"check": "unit", "unit": "observations"},
-            ) from error
-    else:
-        raise refusal(
-            ValueError("Use --block with a positive number of observations for this imputation plan."),
-            "BOOTSTRAP_BLOCK_INVALID",
-            variant="declare_block",
-            details={"check": "unit", "unit": "observations"},
-        )
-
+    length = None if block is None else _declared_length(str(block), step)
     if time_column := roles["timestamp_col"]:
         positions, span = time_grid(frame[time_column], step)
     else:
@@ -61,10 +40,46 @@ def plan_bootstrap(source, plan, *, replicates, block, seed):
                 variant="choice",
                 details={"field": "timestamp"},
             )
+        if length is None and not rows_in_time_order(plan):
+            raise refusal(
+                ValueError(
+                    "Without a clock, a default block needs rows confirmed in time order by a chronological or "
+                    "row-order split. Declare --block in observations, or plan with such a split."
+                ),
+                "BOOTSTRAP_BLOCK_REQUIRED",
+                variant="choice",
+                details={"method": "imputation_bootstrap"},
+            )
         span = len(frame)
         positions = np.arange(span)
-    settings = bootstrap_settings(span, length, 1000 if replicates is None else replicates, seed)
-    return {**settings, "block": block}, (pd.Series(positions, index=frame.index), span)
+    rule = None
+    if length is None:
+        # The model reads whole windows, so errors within one window share its context.
+        length, rule = default_block(span, plan["parameters"]["window_size"])
+    settings = bootstrap_settings(span, length, 1000 if replicates is None else replicates, seed, rule=rule)
+    return {**settings, "block": None if block is None else str(block)}, (pd.Series(positions, index=frame.index), span)
+
+
+def _declared_length(block, step):
+    """A declared block in observations: a count, or a duration on a regular clock."""
+    if block.isdecimal():
+        return int(block)
+    if step:
+        try:
+            return math.ceil(pd.Timedelta(block).total_seconds() / step)
+        except (ValueError, OverflowError) as error:
+            raise refusal(
+                ValueError("Use --block with a duration such as 7d or a positive observation count."),
+                "BOOTSTRAP_BLOCK_INVALID",
+                variant="declare_block",
+                details={"check": "unit", "unit": "observations"},
+            ) from error
+    raise refusal(
+        ValueError("Use --block with a positive number of observations for this imputation plan."),
+        "BOOTSTRAP_BLOCK_INVALID",
+        variant="declare_block",
+        details={"check": "unit", "unit": "observations"},
+    )
 
 
 def paired_intervals(tables, selected, positions, scaler, settings, grid):

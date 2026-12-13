@@ -10,10 +10,41 @@ import pandas as pd
 from ai4ts.refusals import refusal
 
 SHARED_TIME_BLOCKS = "shared_time_blocks"
+MIN_BLOCKS = 20
+# Splits that keep each entity's rows in time order: without a clock, only these confirm that rows stand in for time.
+TIME_ORDERED_SPLITS = ("chronological", "row_order", "entity_chronological")
 
 
-def bootstrap_settings(span, block, replicates, seed, *, require_minimum=True):
-    """Validate a planned time span and describe its block resampling."""
+def _cube_root(n):
+    """The smallest k with k**3 >= n, computed exactly."""
+    k = max(1, round(n ** (1 / 3)))
+    while k**3 < n:
+        k += 1
+    while k > 1 and (k - 1) ** 3 >= n:
+        k -= 1
+    return k
+
+
+def default_block(span, floor, season=None):
+    """The block a plan uses when none is declared, and the inputs that decided it, recorded with it.
+
+    The larger of the dependence the evaluation itself creates (FLOOR) and the cube root of the test SPAN, rounded up
+    to whole SEASONs when 20 blocks still fit. All three are positions on the plan's own timeline.
+    """
+    length = max(int(floor), _cube_root(int(span)))
+    if season and season > 1 and span // (rounded := -(-length // season) * season) >= MIN_BLOCKS:
+        length = rounded
+    return length, {"origin": "default", "span": int(span), "floor": int(floor), "season": season}
+
+
+def rows_in_time_order(plan):
+    """Whether a plan without a clock confirmed that its rows stand in for time, by a time-ordered split."""
+    split = plan.get("split") or {}
+    return (split.get("policy") or (plan.get("request") or {}).get("split_policy")) in TIME_ORDERED_SPLITS
+
+
+def bootstrap_settings(span, block, replicates, seed, *, require_minimum=True, rule=None):
+    """Validate a planned time span and describe its block resampling; RULE records a default block's inputs."""
     for field, value in (("span", span), ("block", block), ("replicates", replicates)):
         if isinstance(value, bool) or not isinstance(value, Integral) or value < 1:
             error = ValueError("Use a positive evaluated span, --block length and --bootstrap replicate count.")
@@ -35,22 +66,29 @@ def bootstrap_settings(span, block, replicates, seed, *, require_minimum=True):
             details={"field": "seed", "task": "bootstrap"},
         )
     count = span // block
-    if require_minimum and count < 20:
+    if (require_minimum or rule is not None) and count < MIN_BLOCKS:
+        text = (
+            f"The default block of {block} positions, the larger of the evaluation's dependence ({rule['floor']}) and "
+            f"the cube root of the {span}-position test span, leaves {count} complete blocks; at least {MIN_BLOCKS} "
+            "are needed. Lengthen the test span, or declare --block with its dependence reasoning."
+            if rule is not None
+            else f"--block leaves {count} complete blocks in the evaluated span. Use a shorter block for at least 20 "
+            "blocks."
+        )
         raise refusal(
-            ValueError(
-                f"--block leaves {count} complete blocks in the evaluated span. Use a shorter block for at least 20 blocks."
-            ),
+            ValueError(text),
             "BOOTSTRAP_SUPPORT_TOO_SHORT",
             variant="choice",
             details={"complete_blocks": int(count), "minimum": 20, "block": int(block)},
         )
-    return {
+    settings = {
         "scheme": SHARED_TIME_BLOCKS,
         "block_length": int(block),
         "block_count": int(count),
         "replicates": int(replicates),
         "seed": int(seed),
     }
+    return settings if rule is None else {**settings, "block_rule": rule}
 
 
 def block_edges(span, settings, *, rng=None):
