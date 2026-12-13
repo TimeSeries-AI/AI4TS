@@ -146,10 +146,11 @@ def read_analysis_source(
                 },
                 message="A measurement column holds values that its reading does not fit.",
             ) from error
-    infinite = np.isinf(frame[features].to_numpy()).any(axis=0)
+    infinite = np.isinf(frame[features].to_numpy())
     if infinite.any():
-        column = features[int(np.flatnonzero(infinite)[0])]
-        value_readings.refuse_non_finite(column, raw[column], readings.get(column, {}).get("missing", ()))
+        index = int(np.flatnonzero(infinite.any(axis=0))[0])
+        # The refused cells are those whose read value is not finite, after the column's declared reading.
+        value_readings.refuse_non_finite(features[index], raw[features[index]][infinite[:, index]], source=source)
     if roles["sample_id_col"] and frame[roles["sample_id_col"]].str.strip().eq("").any():
         raise refusal(
             ValueError("Entity identifiers cannot be empty"),

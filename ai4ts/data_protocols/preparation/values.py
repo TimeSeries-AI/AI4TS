@@ -243,24 +243,31 @@ def non_finite(frame, exclude=()):
     return counts
 
 
-def refuse_non_finite(column, cells, missing=()):
-    """Refuse the measurement COLUMN, whose raw CELLS hold infinite or overflowing numbers, naming their spellings.
+def refuse_non_finite(column, cells, *, source=None):
+    """Refuse the measurement COLUMN whose CELLS, as written, read as infinite or overflowing numbers.
 
-    Cells declared MISSING are not values. Only a plan that knows COLUMN is a measurement refuses it.
+    The caller finds the cells by their read values, after any declared reading. Their distinct spellings are
+    listed while they fit the details. A merge SOURCE declares its readings in its own --sources entry.
     """
-    cells = pd.Series(cells).astype(str).str.strip()
-    plain = cells[cells.str.match(_PLAIN) & ~cells.isin(missing)]
-    found = plain[_infinite(plain)]
-    spellings = sorted(set(found))
+    cells = pd.Series(cells, dtype=object).astype(str).str.strip()
+    spellings = sorted(set(cells))
+    listed = [text for text in spellings if len(text) <= 64][:8]
+    variant = (
+        "non_finite_source" if source else "non_finite" if len(listed) == len(spellings) else "non_finite_unlisted"
+    )
     raise refusal(
-        ValueError(f"Measurement column {column!r} holds {len(found)} infinite or overflowing values."),
+        ValueError(
+            f"Measurement column {column!r}{f' of source {source!r}' if source else ''} holds {len(cells)} infinite "
+            "or overflowing values."
+        ),
         "ARRAY_VALUES_INVALID",
-        variant="non_finite",
+        variant=variant,
         details={
             "check": "finite",
             "column": str(column),
-            "count": len(found),
-            "spellings": [text for text in spellings if len(text) <= 32][:8],
+            **({"source": str(source)} if source else {}),
+            "count": len(cells),
+            "spellings": listed,
             "spellings_total": len(spellings),
         },
         message="A measurement column holds infinite or overflowing values.",

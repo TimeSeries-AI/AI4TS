@@ -3254,11 +3254,15 @@
             "maxItems": 8,
             "items": {
               "type": "string",
-              "maxLength": 32
+              "maxLength": 64
             }
           },
           "spellings_total": {
             "type": "integer"
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 256
           }
         }
       },
@@ -3270,6 +3274,16 @@
           "when": "condition at this site",
           "requires_approval": true,
           "fix": "Obtain approval before repairing numeric/missing source values or changing their reading; rerun with the corrected input."
+        },
+        "non_finite_unlisted": {
+          "when": "a plan found non-finite values whose spellings do not all fit the details",
+          "requires_approval": true,
+          "fix": "If they mark missing observations, find all spellings of the non-finite cells of details.column in the source (details.spellings shows some), compose with them declared missing and plan the composition. Else obtain approval to correct the source."
+        },
+        "non_finite_source": {
+          "when": "a merge source holds non-finite values in a measurement column",
+          "requires_approval": true,
+          "fix": "If they mark missing observations, add their spellings (details.spellings, complete unless spellings_total is larger) to the missing list of details.column in details.source readings in --sources; plan again. Else obtain approval to correct the source."
         },
         "non_finite": {
           "when": "a plan found infinite or overflowing values in a measurement column",

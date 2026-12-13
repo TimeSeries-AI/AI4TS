@@ -31,11 +31,12 @@ def read_source(csv_path, task, schema_mapping, allow_irregular, categorical_col
     roles = [c for c in (sample_id_col, schema.timestamp_col, label_col) if c]
     df = pd.read_csv(csv_path)
     numeric = _parse_feature_values(df, csv_path, roles, feature_cols, categorical_columns)
-    infinite = np.isinf(df[numeric].to_numpy(dtype=float)).any(axis=0)
+    infinite = np.isinf(df[numeric].to_numpy(dtype=float))
     if infinite.any():
-        column = list(numeric)[int(np.flatnonzero(infinite)[0])]
+        index = int(np.flatnonzero(infinite.any(axis=0))[0])
+        column = list(numeric)[index]
         raw = pd.read_csv(csv_path, dtype=str, keep_default_na=False, encoding="utf-8-sig", usecols=[column])
-        value_readings.refuse_non_finite(column, raw[column])
+        value_readings.refuse_non_finite(column, raw[column][infinite[:, index]])
     if sample_id_col and (df[sample_id_col].isna().any() or df[sample_id_col].eq("").any()):
         raise refusal(
             ValueError("Sample identifiers cannot be missing"),
