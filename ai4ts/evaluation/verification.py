@@ -308,6 +308,8 @@ def _verify_test(
     # A default block is recomputed from the same plan, span and seasonal period it was decided by.
     length, rule = forecast_block(plan, bootstrap["block"], grid[1] if grid else 0, period)
     compare_values(bootstrap["block_origins"], length, "test.bootstrap.block_origins")
+    # A default block records the rule that decided it, and a declared block records none.
+    compare_values(bootstrap.get("block_rule"), rule, "test.bootstrap.block_rule")
     compare_values(bootstrap["seed"], manifest["seed"], "test.bootstrap.seed")
     if grid is not None:
         expected = bootstrap_settings(

@@ -15,7 +15,7 @@ MIN_BLOCKS = 20
 TIME_ORDERED_SPLITS = ("chronological", "row_order", "entity_chronological")
 
 
-def _cube_root(n):
+def cube_root(n):
     """The smallest k with k**3 >= n, computed exactly."""
     k = max(1, round(n ** (1 / 3)))
     while k**3 < n:
@@ -31,7 +31,7 @@ def default_block(span, floor, season=None):
     The larger of the dependence the evaluation itself creates (FLOOR) and the cube root of the test SPAN, rounded up
     to whole SEASONs when 20 blocks still fit. All three are positions on the plan's own timeline.
     """
-    length = max(int(floor), _cube_root(int(span)))
+    length = max(int(floor), cube_root(int(span)))
     if season and season > 1 and span // (rounded := -(-length // season) * season) >= MIN_BLOCKS:
         length = rounded
     return length, {"origin": "default", "span": int(span), "floor": int(floor), "season": season}
