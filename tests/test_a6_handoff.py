@@ -2,6 +2,7 @@
 
 import errno
 import json
+import shlex
 import shutil
 from pathlib import Path
 
@@ -692,4 +693,4 @@ def test_human_profile_says_which_result_it_resolved(results):
     root = results / "reshape"
     human = CliRunner().invoke(cli, ["data", "profile", "--input", str(root / "data.csv")])
     assert human.exit_code == 0, human.output
-    assert f"Resolved --result {root} from --input." in human.output
+    assert f"Resolved --result {shlex.quote(str(root))} from --input." in human.output
