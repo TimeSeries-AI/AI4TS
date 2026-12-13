@@ -268,7 +268,9 @@ not verification: the Python `inspect_csv` of such a CSV still asks. An unchange
 by an earlier version that never asked about a column its reader now asks about is refused
 as `PLAN_CHANGED` with `check: reading`, naming the column: plan again and answer the
 question. When the plan or a file it binds changed instead, the refusal is `check: replay`:
-restore them.
+restore them. The Python `create_ingestion_plan` asks the same column questions as
+`data plan`, so a ready plan it made earlier while reading a code such as `-999` as a number
+is refused this way.
 Each column in the account also states the `origin` of its role: `declared`,
 `structural` (from evidence such as consecutive row numbers or a 0/1 flag) or
 `default` (from the dtype alone). A default is a candidate, not a decision.

@@ -364,19 +364,21 @@ def create_ingestion_plan(
                         details={"check": "split", "field": "split_policy"},
                     )
                 split_policy = derived["split"]["policy"]
+        # Every caller gets the column account's questions, and a replay asks them again: a plan never reads a
+        # column by a rule the CLI would have asked about.
+        account = account_columns(
+            csv_path,
+            frame,
+            roles=roles,
+            composition=(derived or {}).get("composition"),
+            task=task,
+            # An explicit split policy states how rows are ordered in time; only its absence is asked about.
+            row_order=split_policy is not None,
+            result=derived is not None,
+        )
         if _description is not None:
-            account = account_columns(
-                csv_path,
-                frame,
-                roles=roles,
-                composition=(derived or {}).get("composition"),
-                task=task,
-                # An explicit split policy states how rows are ordered in time; only its absence is asked about.
-                row_order=split_policy is not None,
-                result=derived is not None,
-            )
             _description["column_account"] = account
-            pending(plan, account["questions"], account["decisions"])
+        pending(plan, account["questions"], account["decisions"])
         if task not in TASKS:
             raise ValueError("Unsupported task")
         if covariates is not None and task != "forecasting":
