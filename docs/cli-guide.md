@@ -249,12 +249,14 @@ Without a reading, a cell is a plain number or one of the standard missing spell
 `NA`, `NaN`, `NULL` and the others pandas reads as missing). Other spellings, such as `NAN` or
 `1_000`, are asked about or refused, never read by a library's wider grammar.
 
-`inf`, `-inf` and `Infinity` are numbers by convention and are never asked about. `data inspect`
-and `data profile` count them per column under `non_finite` in the column account. `data compose`
-refuses a measurement column holding any (`ARRAY_VALUES_INVALID`, `check: finite`, with the column
-and the count), because no model or metric reads them: declare their spellings missing when they
-mark missing observations, as in `--reading load '{"missing": ["inf", "-inf"]}'`, or correct the
-source with approval.
+`inf`, `-inf`, `Infinity` and numbers too large for a float, such as `1e309`, are numbers by
+convention and are never asked about. `data inspect`, `data profile` and `data compose` count them
+per column under `non_finite` in the column account; compose knows no roles, so a class label spelled
+`inf` is kept. `data plan` and `analyze plan` refuse a feature that holds any
+(`ARRAY_VALUES_INVALID`, `check: finite`, with the column, the count and the spellings), because no
+model or metric reads them. When they mark missing observations, compose the source with those
+spellings declared missing, as in `--reading load '{"missing": ["inf", "-inf"]}'`, and plan the
+composition; otherwise correct the source with approval.
 
 A verified result (`--result`) was read once, when it was made: its measurement cells are
 plain numbers or empty. Commands that verify it do not ask again how to read a column its
