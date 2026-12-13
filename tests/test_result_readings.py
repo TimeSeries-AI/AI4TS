@@ -125,6 +125,19 @@ def test_a_data_plan_of_a_result_asks_only_what_its_result_did_not_read(made, tm
         assert planned["status"] == ("needs_input" if open_columns else "ok"), planned
 
 
+@pytest.mark.parametrize(("parent", "features"), [("rr", "x,y"), ("cc", "v")])
+def test_a_regular_grid_preview_of_a_result_reads_it_as_recorded(made, tmp_path, parent, features):
+    """The grid preview plans a temporal operation on the verified result: it asks nothing that result read."""
+    previewed = run("data", "time-basis", "--result", made / parent, "--timestamp", "time", "--features", features,
+                    "--frequency", "1h")  # fmt: skip
+    assert previewed["status"] == "ok" and asked(previewed) == [], previewed
+    planned = run("data", "plan", "--result", made / parent, "--task", "imputation", "--timestamp", "time",
+                  "--features", features, "--split_policy", "chronological", "--window_size", "4", "--time-basis",
+                  "regular_grid", "--frequency", "1h", "--time-confirmation", "Confirmed hourly grid", "--output",
+                  tmp_path / "p")  # fmt: skip
+    assert "VALUE_READING_UNDECLARED" not in asked(planned), planned
+
+
 def test_a_receipt_beside_a_csv_is_not_verification(made, tmp_path):
     """Only a reader that verified the result skips its questions: a stale or renamed copy must still be asked about."""
     import shutil
