@@ -273,6 +273,10 @@ def test_reader_producing_coverage():
         ("MEASUREMENT_UNREADABLE", "source_entry"),
         ("TIMESTAMP_UNREADABLE", "source_entry"),
         ("TIMESTAMP_UNREADABLE", "reshape_plan"),
+        # test_utc_clocks_and_infinity.py: test_a_plan_reads_a_naive_clock_only_as_declared_utc,
+        # test_compose_refuses_infinity_and_names_both_remedies
+        ("TIMEZONE_INVALID", "compose_first"),
+        ("ARRAY_VALUES_INVALID", "non_finite"),
     }
     assert_producing_coverage(REGISTRY, cases, ["reader_refusals"])
 

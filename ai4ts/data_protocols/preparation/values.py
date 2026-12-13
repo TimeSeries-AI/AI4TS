@@ -220,6 +220,26 @@ def apply(cell, rule):
     return text
 
 
+_NON_FINITE = re.compile(r"^[+-]?inf(inity)?$", re.IGNORECASE)
+
+
+def non_finite(frame, exclude=()):
+    """Infinite cells of each column of FRAME (raw text) that reads as numbers: every other cell a number or missing.
+
+    Infinity is read by convention and is never a question. A column that holds other text is not a measurement
+    read as numbers, so a token there is left to the reading questions.
+    """
+    counts = {}
+    for name in frame.columns:
+        if name in exclude:
+            continue
+        cells = frame[name].astype(str).str.strip()
+        present = cells[~cells.isin(STANDARD_MISSING)]
+        if len(present) and present.str.match(_PLAIN).all() and (count := int(present.str.match(_NON_FINITE).sum())):
+            counts[str(name)] = count
+    return counts
+
+
 def result_readings(features, composition=None):
     """Readings of a verified result's measurement cells: read once upstream, they are plain numbers or empty.
 

@@ -3245,6 +3245,9 @@
           "check": {
             "type": "string",
             "maxLength": 128
+          },
+          "count": {
+            "type": "integer"
           }
         }
       },
@@ -3256,6 +3259,11 @@
           "when": "condition at this site",
           "requires_approval": true,
           "fix": "Obtain approval before repairing numeric/missing source values or changing their reading; rerun with the corrected input."
+        },
+        "non_finite": {
+          "when": "compose found infinite measurements",
+          "requires_approval": true,
+          "fix": "If an infinity marks a missing observation, declare its spellings missing: --reading {column} '{{\"missing\": [\"inf\", \"-inf\"]}}'. If it is an error, obtain approval to correct the source. Then compose again."
         }
       }
     },
