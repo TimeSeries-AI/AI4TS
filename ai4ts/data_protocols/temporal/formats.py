@@ -121,10 +121,11 @@ def normalising_hint(raw, column):
     return f"Normalize it with {command} --timestamp-format FORMAT`."
 
 
-# An ISO date and time, extended or basic and down to the hour alone, followed by an offset (Z, +08, +0800 or
-# +08:00): such a timestamp names its own instant.
+# An ISO date and time, apart by T or spaces, extended or basic and down to the hour alone, followed by an offset
+# (Z, +08, +0800 or +08:00): such a timestamp names its own instant.
 _OFFSET = re.compile(
-    r"^\d{4}-\d{2}-\d{2}[T ]\d{2}(?::?\d{2}(?::?\d{2}(?:[.,]\d+)?)?)?\s*(?:Z|[+-]\d{2}(?::?\d{2})?)$", re.IGNORECASE
+    r"^\d{4}-\d{2}-\d{2}(?:T|\s+)\d{2}(?::?\d{2}(?::?\d{2}(?:[.,]\d+)?)?)?\s*(?:Z|[+-]\d{2}(?::?\d{2})?)$",
+    re.IGNORECASE,
 )
 
 
