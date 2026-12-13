@@ -276,6 +276,13 @@
       "TIMESTAMP_FORMAT_UNDECLARED",
       "b90fd87fcd6ec48ec6c6",
       1
+    ],
+    [
+      "utc_clock",
+      "Clarification",
+      "TIMEZONE_UNDECLARED",
+      "638cfcbe1b889b9d7c90",
+      1
     ]
   ],
   "data_protocols/temporal/plans.py": [

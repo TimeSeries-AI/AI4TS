@@ -267,6 +267,7 @@
     ["_compose", "composition_problem", "<dynamic>", 1],
     ["_normalize_timestamp", "ValueError", "TIMESTAMP_UNREADABLE", 2],
     ["_normalize_timestamp", "ValueError", "none", 1],
+    ["_refuse_non_finite", "ValueError", "ARRAY_VALUES_INVALID", 1],
     ["_to_utc", "ValueError", "LOCAL_TIME_INVALID", 1],
     ["_to_utc", "_timezone_undeclared", "none", 1],
     ["_utc_timestamp", "ValueError", "LOCAL_TIME_INVALID", 2],
@@ -564,7 +565,10 @@
     ["iso_clock", "ValueError", "TIMESTAMP_UNREADABLE", 1],
     ["parse", "ValueError", "TIMESTAMP_UNREADABLE", 2],
     ["strict", "ValueError", "TIMESTAMP_UNREADABLE", 1],
-    ["strict", "ValueError", "none", 1]
+    ["strict", "ValueError", "none", 1],
+    ["utc_clock", "Clarification", "TIMEZONE_UNDECLARED", 1],
+    ["utc_clock", "ValueError", "LOCAL_TIME_INVALID", 1],
+    ["utc_clock", "ValueError", "TIMEZONE_INVALID", 2]
   ],
   "data_protocols/temporal/plan_files.py": [
     ["write_temporal_plan", "FileExistsError", "OUTPUT_OCCUPIED", 1]
@@ -669,7 +673,6 @@
     ["declared_grid", "TypeError", "DEPENDENCE_GRID_INVALID", 1],
     ["declared_grid", "ValueError", "DEPENDENCE_GRID_INVALID", 3],
     ["plan_bootstrap", "ValueError", "BOOTSTRAP_BLOCK_INVALID", 1],
-    ["plan_bootstrap", "ValueError", "BOOTSTRAP_BLOCK_REQUIRED", 1],
     ["plan_bootstrap", "ValueError", "BOOTSTRAP_OPTIONS_INVALID", 1],
     ["plan_bootstrap", "ValueError", "DEPENDENCE_GRID_INVALID", 1]
   ],
@@ -701,7 +704,7 @@
     ["positions_from_mask", "ValueError", "none", 2]
   ],
   "evaluation/imputation_bootstrap.py": [
-    ["plan_bootstrap", "ValueError", "BOOTSTRAP_BLOCK_INVALID", 2],
+    ["_declared_length", "ValueError", "BOOTSTRAP_BLOCK_INVALID", 2],
     ["plan_bootstrap", "ValueError", "BOOTSTRAP_BLOCK_REQUIRED", 1],
     ["plan_bootstrap", "ValueError", "DEPENDENCE_GRID_INVALID", 1]
   ],
@@ -711,7 +714,7 @@
     ["build_positions", "ValueError", "none", 1],
     ["build_registry_positions", "ValueError", "EVALUATION_POSITIONS_MISMATCH", 1],
     ["build_registry_positions", "ValueError", "FORECAST_WINDOWS_MISSING", 2],
-    ["forecast_bootstrap_grid", "ValueError", "none", 1],
+    ["forecast_bootstrap_grid", "ValueError", "DEPENDENCE_GRID_INVALID", 1],
     ["positions_from_registry", "ValueError", "none", 1],
     ["seasonal_period", "ValueError", "none", 4]
   ],
@@ -787,6 +790,7 @@
   "evaluation/scoring.py": [
     ["_metrics", "ValueError", "none", 1],
     ["block_steps", "ValueError", "BOOTSTRAP_BLOCK_INVALID", 3],
+    ["forecast_block", "ValueError", "BOOTSTRAP_BLOCK_REQUIRED", 1],
     ["forecast_selection_winner", "ValueError", "none", 1]
   ],
   "evaluation/tables.py": [

@@ -48,7 +48,7 @@ jobs:
             - name: Install this checkout with the analysis extra and test dependencies
               run: |
                   python -m pip install --upgrade pip
-                  python -m pip install '.[analysis]' pytest jsonschema
+                  python -m pip install '.[analysis]' pytest jsonschema hypothesis==6.173.2
                   python -m pip list
 
             - name: Run the test suite
