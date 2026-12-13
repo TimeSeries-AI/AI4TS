@@ -364,19 +364,33 @@ def create_ingestion_plan(
                         details={"check": "split", "field": "split_policy"},
                     )
                 split_policy = derived["split"]["policy"]
+        # A plan never reads a column it uses by a rule nobody was asked about, whoever calls it and on replay.
+        account = account_columns(
+            csv_path,
+            frame,
+            roles=roles,
+            composition=(derived or {}).get("composition"),
+            task=task,
+            # An explicit split policy states how rows are ordered in time; only its absence is asked about.
+            row_order=split_policy is not None,
+            result=derived is not None,
+        )
         if _description is not None:
-            account = account_columns(
-                csv_path,
-                frame,
-                roles=roles,
-                composition=(derived or {}).get("composition"),
-                task=task,
-                # An explicit split policy states how rows are ordered in time; only its absence is asked about.
-                row_order=split_policy is not None,
-                result=derived is not None,
-            )
             _description["column_account"] = account
             pending(plan, account["questions"], account["decisions"])
+        else:
+            # A library caller declares its roles and order, so only how to read the columns it uses stays open.
+            # The account's other questions (clock, label, layout) serve the CLI, which can infer roles.
+            used = {
+                *((roles or {}).get("feature_cols") or ()),
+                *((roles or {}).get(key) for key in ("timestamp_col", "label_col", "sample_id_col")),
+            } - {None}
+            asked = [
+                (text, item)
+                for text, item in zip(account["questions"], account["decisions"])
+                if item["reason"] in entries.READING_QUESTIONS and (item.get("details") or {}).get("column") in used
+            ]
+            pending(plan, [text for text, _ in asked], [item for _, item in asked])
         if task not in TASKS:
             raise ValueError("Unsupported task")
         if covariates is not None and task != "forecasting":

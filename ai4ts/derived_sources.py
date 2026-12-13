@@ -68,6 +68,20 @@ def result_receipt(root):
     return saved if result_option(saved) else None
 
 
+def result_reference(input_path):
+    """The plan keyword that hands INPUT_PATH over as its saved result, ``{option: directory}``, or ``{}``.
+
+    For a library caller, as ``--input`` is handed over as ``--result`` in the CLI: a plan given the reference
+    verifies the result and keeps the readings it recorded. Only a result's own data.csv is one; a copy of its data
+    under another name, or a plain CSV, gives ``{}``. A receipt that cannot be read is refused.
+    """
+    found = input_result(input_path)
+    if found is None or Path(input_path).absolute() != found[0] / "data.csv":
+        return {}
+    option = result_option(found[1])
+    return {option: str(found[0])} if option else {}
+
+
 def input_result(input_path):
     """(root, receipt) when INPUT_PATH holds a saved result's data: its data.csv, or a copy of it beside its receipt.
 

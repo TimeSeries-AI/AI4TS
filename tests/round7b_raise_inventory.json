@@ -327,7 +327,7 @@
   "data_protocols/preparation/ingestion_preview.py": [
     ["_preview", "ValueError", "CONTEXT_LENGTH_INVALID", 1],
     ["_preview", "ValueError", "FORECAST_WINDOWS_MISSING", 1],
-    ["_preview", "ValueError", "none", 1],
+    ["_preview", "ValueError", "SPLIT_SUPPORT_TOO_SHORT", 1],
     ["verify_prepared_plan", "ValueError", "RESULT_BINDING_MISMATCH", 1]
   ],
   "data_protocols/preparation/pipeline.py": [
