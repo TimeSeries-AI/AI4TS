@@ -497,9 +497,12 @@ def account_columns(
                     ),
                 ],
             )  # fmt: skip
+    # Infinity is read by convention, never asked about; the account counts it, and producers refuse it.
+    infinite = value_readings.non_finite(raw)
     return {
         "header": header,
         "columns": columns,
+        **({"non_finite": infinite} if infinite else {}),
         "sample_rows": [
             [_sample_value(value) for value in row]
             for row in raw.head(MAX_SOURCE_SAMPLE_ROWS).itertuples(index=False, name=None)

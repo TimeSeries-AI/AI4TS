@@ -15,7 +15,7 @@ To run the full test suite from the repository root, install the analysis extra
 for the statistical reference tests.
 
 ```sh
-python -m pip install '.[analysis]' pytest jsonschema
+python -m pip install '.[analysis]' pytest jsonschema hypothesis==6.173.2
 python -m pytest tests -q
 ```
 
@@ -249,6 +249,18 @@ Without a reading, a cell is a plain number or one of the standard missing spell
 `NA`, `NaN`, `NULL` and the others pandas reads as missing). Other spellings, such as `NAN` or
 `1_000`, are asked about or refused, never read by a library's wider grammar.
 
+`inf`, `-inf`, `Infinity` and numbers too large for a float, such as `1e309`, are numbers by
+convention and are never asked about. `data inspect`, `data profile` and `data compose` count them
+per column under `non_finite` in the column account; compose knows no roles, so a class label spelled
+`inf` is kept. `data plan` and `analyze plan` refuse a feature that holds any
+(`ARRAY_VALUES_INVALID`, `check: finite`, with the column, the count and the spellings), because no
+model or metric reads them. Cells are found by their read value, after the column's declared reading.
+When they mark missing observations, compose the source with those spellings declared missing, as in
+`--reading load '{"missing": ["inf", "-inf"]}'`, and plan the composition; otherwise correct the
+source with approval. `details.spellings` lists at most eight spellings of up to 64 characters; when
+`spellings_total` is larger, find the rest in the source. A merge source declares them in the
+`readings` of its `--sources` entry.
+
 A verified result (`--result`) was read once, when it was made: its measurement cells are
 plain numbers or empty. Commands that verify it do not ask again how to read a column its
 producer read; a composition hands on the readings it recorded. A receipt beside a CSV is
@@ -314,6 +326,16 @@ ai4ts-cli data plan --input source.csv --task imputation \
 ```
 
 Read `intake/preview.md` and use `intake/plan.json` once the plan is ready.
+
+Every later reader of a plan reads its clock as UTC. A timestamp without an
+offset is naive, so `data plan` and `analyze plan` ask about a naive clock
+(`TIMEZONE_UNDECLARED`) before planning it. Declare `--timezone UTC` when the
+timestamps are UTC. Local times in another zone are composed first, with
+`data compose --timezone ZONE`, and the composition is planned with `--result`;
+any other zone given here is `TIMEZONE_INVALID` (exit 2). A clock mixing naive
+and offset timestamps is refused as `LOCAL_TIME_INVALID`. A plan made by an
+earlier version of a naive clock is refused as `PLAN_CHANGED` with
+`check: reading`: plan again and answer the question.
 For multiple devices, declare `--sample_id` and choose a split that matches
 the evaluation goal. For transformed data, pass the result directory
 with `--result`; its kind is read from its `result.json`. When both `--result`

@@ -11,7 +11,7 @@ from . import FORECAST_PROTOCOL_VERSION
 from .bootstrap import SHARED_TIME_BLOCKS, bootstrap_settings
 from .positions import forecast_bootstrap_grid, positions_from_registry, read_forecast_source
 from .receipts import NO_CONFIRMATORY, _read_record, check_artifacts, confirmatory_evidence, read_json, read_run
-from .scoring import block_steps, forecast_selection_winner, score, test_report
+from .scoring import forecast_block, forecast_selection_winner, score, test_report
 from .tables import check_table_receipt, read_tables
 
 
@@ -295,12 +295,6 @@ def _verify_test(
     methods = [row["method"] for row in rows if row["method"] not in failures]
     tables, positions = _forecasts(output, manifest, plan, "test", raw, period, methods, reference_tables)
     bootstrap = attempt["bootstrap"]
-    compare_values(
-        bootstrap["block_origins"],
-        block_steps(plan, bootstrap["block"]),
-        "test.bootstrap.block_origins",
-    )
-    compare_values(bootstrap["seed"], manifest["seed"], "test.bootstrap.seed")
     grid = None
     if "scheme" in bootstrap:
         if bootstrap["scheme"] != SHARED_TIME_BLOCKS:
@@ -311,8 +305,15 @@ def _verify_test(
                 details={"field": "bootstrap.scheme", "check": "unsupported"},
             )
         grid = forecast_bootstrap_grid(None, plan, raw=raw, registry=positions.registry)
+    # A default block is recomputed from the same plan, span and seasonal period it was decided by.
+    length, rule = forecast_block(plan, bootstrap["block"], grid[1] if grid else 0, period)
+    compare_values(bootstrap["block_origins"], length, "test.bootstrap.block_origins")
+    # A default block records the rule that decided it, and a declared block records none.
+    compare_values(bootstrap.get("block_rule"), rule, "test.bootstrap.block_rule")
+    compare_values(bootstrap["seed"], manifest["seed"], "test.bootstrap.seed")
+    if grid is not None:
         expected = bootstrap_settings(
-            grid[1], bootstrap["block_origins"], bootstrap["replicates"], manifest["seed"], require_minimum=False
+            grid[1], length, bootstrap["replicates"], manifest["seed"], require_minimum=False, rule=rule
         )
         compare_values({key: bootstrap.get(key) for key in expected}, expected, "test.bootstrap.settings")
     compare_values(

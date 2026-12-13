@@ -65,7 +65,7 @@ def csv(tmp_path):
     pd.DataFrame(
         {
             "id": "001",
-            "time": pd.date_range("2024-01-01", periods=240, freq="5min"),
+            "time": pd.date_range("2024-01-01", periods=240, freq="5min", tz="UTC"),
             "x": np.tile(np.arange(12, dtype=float), 20),
             "note": "unchanged",
         }
@@ -446,7 +446,7 @@ def test_bounds_require_explicit_reduction_and_never_clip(csv):
     plan = a.create_plan(csv, roles=ROLES)
     assert plan["status"] == "blocked" and "8 series" in plan["errors"][0]
     repeated = pd.concat([frame] * 18, ignore_index=True)
-    repeated["time"] = pd.date_range("2024-01-01", periods=len(repeated), freq="5min")
+    repeated["time"] = pd.date_range("2024-01-01", periods=len(repeated), freq="5min", tz="UTC")
     repeated.to_csv(csv, index=False)
     assert a.create_plan(csv, roles=ROLES)["status"] == "blocked"
     reduced = a.create_plan(csv, roles=ROLES, rows=list(range(24)))

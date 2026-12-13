@@ -70,6 +70,18 @@ additive statistics and for metrics recomputed from individual positions.
 `ai4ts.evaluation.positions.forecast_bootstrap_grid` resolves shared origin
 coordinates from the ingestion plan and source ordering columns.
 
+When no block is declared, `default_block(span, floor, season)` decides it
+before the test split is opened: the larger of `floor`, the dependence the
+evaluation itself creates, and the cube root of the test `span`, rounded up to
+whole `season`s when 20 blocks still fit. The floor is the forecast horizon in
+origins (`ai4ts.evaluation.scoring.forecast_block`), the imputation window, or
+the longest labelled anomaly event before test. `bootstrap_settings(...,
+rule=...)` records the rule's inputs as `block_rule` and refuses a default that
+leaves fewer than 20 blocks. Without timestamps, blocks count rows only when a
+time-ordered split confirmed the row order, and several entities are refused
+with `DEPENDENCE_GRID_INVALID`: row k of one entity is not the moment of row k
+of another.
+
 `ai4ts.evaluation.imputation_bootstrap.plan_bootstrap` checks the imputation
 test grid from ordering columns. `paired_intervals` compares normalized MAE
 per feature and across features using the training scale. `verify_intervals`

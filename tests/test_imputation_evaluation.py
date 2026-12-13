@@ -129,7 +129,7 @@ def test_causal_queries_mask_every_unavailable_cell(tmp_path, delay):
         frame = pd.DataFrame(
             {
                 "device": np.repeat(["A", "B"], 46),
-                "time": np.tile(pd.date_range("2025-01-01", periods=46, freq="h"), 2),
+                "time": np.tile(pd.date_range("2025-01-01", periods=46, freq="h", tz="UTC"), 2),
                 "load": rng.normal(size=92),
                 "voltage": rng.normal(size=92),
             }

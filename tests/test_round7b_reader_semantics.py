@@ -273,6 +273,14 @@ def test_reader_producing_coverage():
         ("MEASUREMENT_UNREADABLE", "source_entry"),
         ("TIMESTAMP_UNREADABLE", "source_entry"),
         ("TIMESTAMP_UNREADABLE", "reshape_plan"),
+        # test_utc_clocks_and_infinity.py: test_a_plan_reads_a_naive_clock_only_as_declared_utc,
+        # test_a_plan_refuses_an_infinite_feature_and_its_fix_composes_it_again,
+        # test_spellings_that_do_not_fit_the_details_are_found_in_the_source,
+        # test_a_merge_source_counts_cells_by_their_declared_reading
+        ("TIMEZONE_INVALID", "compose_first"),
+        ("ARRAY_VALUES_INVALID", "non_finite"),
+        ("ARRAY_VALUES_INVALID", "non_finite_unlisted"),
+        ("ARRAY_VALUES_INVALID", "non_finite_source"),
     }
     assert_producing_coverage(REGISTRY, cases, ["reader_refusals"])
 

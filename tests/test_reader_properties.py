@@ -1,0 +1,202 @@
+"""Property tests over the readers' input classes and the default bootstrap block.
+
+Each property checks a reader against an independent oracle: pandas' own CSV and ISO 8601 readers, Python's float
+grammar, or the block rule computed afresh. The CI profile is deterministic and keeps no example database, so every
+run checks the same examples. Set ``AI4TS_HYPOTHESIS_PROFILE=explore`` to search more widely; each counterexample
+found becomes a named case here or in the reader conformance catalogue.
+"""
+
+# Created by Wenjie Du <wdu@time-series.ai>
+# SPDX-License-Identifier: Apache-2.0
+
+import io
+import os
+from datetime import datetime
+
+import numpy as np
+import pandas as pd
+import pytest
+from hypothesis import assume, example, given, settings
+from hypothesis import strategies as st
+
+from ai4ts.data_protocols.preparation import values
+from ai4ts.data_protocols.temporal import formats
+from ai4ts.evaluation.bootstrap import MIN_BLOCKS, bootstrap_settings, cube_root, default_block
+
+settings.register_profile("ci", derandomize=True, database=None, max_examples=200, deadline=None)
+settings.register_profile("explore", database=None, max_examples=5000, deadline=None)
+settings.load_profile(os.environ.get("AI4TS_HYPOTHESIS_PROFILE", "ci"))
+
+JSON = st.recursive(
+    st.none() | st.booleans() | st.integers() | st.floats(allow_nan=False) | st.text(max_size=4),
+    lambda inner: st.lists(inner, max_size=3) | st.dictionaries(st.text(max_size=8), inner, max_size=3),
+    max_leaves=8,
+)
+SEPARATORS = st.sampled_from([",", ".", "'", "_", "/", " ", " ", " ", " ", "-", "+"])
+RULES = st.fixed_dictionaries(
+    {},
+    optional={
+        "missing": st.lists(st.text(min_size=1, max_size=5).filter(str.strip), max_size=3),
+        "thousands": SEPARATORS,
+        "decimal": SEPARATORS,
+    },
+)
+NON_FINITE = ["inf", "-inf", "+inf", "Infinity", "-Infinity", "INF", "1e309", "-1e309", "2E400"]
+CELLS = st.one_of(
+    st.text(max_size=12),
+    st.floats(allow_nan=True, allow_infinity=True).map(repr),
+    st.integers().map(str),
+    st.sampled_from([*NON_FINITE, "NAN", "nan", "1_000", "1 234", "1,234.5", "-999", "1e308", "", "  "]),
+)
+
+
+def typed(error, reason):
+    return isinstance(error, ValueError) and getattr(error, "reason", None) == reason
+
+
+def is_float(text):
+    try:
+        float(text)
+    except ValueError:
+        return False
+    return True
+
+
+@given(JSON)
+@example({"missing": "-999"})
+@example({"thousands": " ", "decimal": " "})
+def test_any_declared_reading_is_valid_or_a_typed_refusal(declared):
+    try:
+        values.validate(declared)
+    except ValueError as error:
+        assert typed(error, "VALUE_READING_INVALID"), error
+
+
+@given(RULES, CELLS)
+def test_a_cell_reads_as_a_number_missing_or_a_typed_refusal(rule, cell):
+    try:
+        rule = values.validate(rule)
+    except ValueError:
+        return  # declarations are covered above
+    try:
+        read = values.apply(cell, rule)
+    except ValueError as error:
+        assert typed(error, "MEASUREMENT_UNREADABLE"), error
+        return
+    assert read == "" or is_float(read), (cell, rule, read)
+
+
+@given(
+    st.integers(min_value=0, max_value=10**12),
+    st.text(alphabet="0123456789", min_size=1, max_size=6),
+    st.sampled_from([(",", "."), (".", ","), (" ", ","), (" ", ","), ("'", "."), (" ", ",")]),
+    st.booleans(),
+)
+def test_a_separated_number_reads_back_to_its_value(whole, fraction, separators, negative):
+    thousands, decimal = separators
+    grouped = f"{whole:,}".replace(",", thousands)
+    text = ("-" if negative else "") + grouped + decimal + fraction
+    read = values.apply(text, values.validate({"thousands": thousands, "decimal": decimal}))
+    assert float(read) == float(("-" if negative else "") + f"{whole}.{fraction}")
+
+
+@given(st.lists(CELLS, min_size=1, max_size=40))
+@example(["inf"] * 5 + ["1"])
+@example(["1e309"] * 3 + ["2"])
+def test_candidate_readings_never_fail_on_a_column(cells):
+    values.candidate_rules(pd.Series(cells, dtype=str))
+
+
+@given(st.lists(st.sampled_from([*NON_FINITE, "1", "-2.5", "1e308", "NaN", "", "NA"]), min_size=1, max_size=30))
+@example(["1e309", "1"])
+def test_non_finite_cells_are_those_pandas_reads_as_infinite(cells):
+    """The count a column account reports is what a plan's numeric reading of the same CSV finds infinite."""
+    read = pd.read_csv(io.StringIO("v\n" + "".join(f'"{cell}"\n' for cell in cells)), skip_blank_lines=False)["v"]
+    expected = int(np.isinf(pd.to_numeric(read, errors="coerce").to_numpy(dtype=float)).sum())
+    frame = pd.DataFrame({"v": cells, "note": [*cells[:-1], "text"]})
+    assert values.non_finite(frame).get("v", 0) == expected
+    assert "note" not in values.non_finite(frame)
+
+
+TIMES = st.datetimes(min_value=datetime(2000, 1, 1), max_value=datetime(2099, 12, 31))
+
+
+@given(TIMES, st.sampled_from(formats.FORMATS))
+def test_a_declared_clock_format_reads_its_own_output_back(moment, fmt):
+    moment = moment.replace(
+        microsecond=0,
+        second=moment.second if "%S" in fmt else 0,
+        minute=moment.minute if "%M" in fmt else 0,
+        hour=moment.hour if "%H" in fmt else 0,
+    )
+    (read,) = formats.parse([moment.strftime(fmt)], {"format": fmt})
+    assert read == pd.Timestamp(moment)
+
+
+@given(JSON)
+def test_any_clock_rule_is_judged_without_failing(rule):
+    assert formats.valid_rule(rule) in (True, False)
+
+
+ISO_TIMES = st.sampled_from(
+    ["", "T%H", "T%H%M", "T%H%M%S", "T%H:%M", " %H:%M", "  %H:%M:%S", "\t%H:%M", "T%H:%M:%S", "T%H:%M:%S.%f"]
+)
+OFFSETS = st.sampled_from(["", "Z", "z", "+00:00", "-05:30", "+0800", "+08", " +01:00", "-0000"])
+
+
+@given(TIMES, ISO_TIMES, OFFSETS)
+@example(datetime(2024, 1, 1, 1), "T%H", "Z")
+@example(datetime(2024, 1, 1, 1), "T%H%M%S", "+08:00")
+@example(datetime(2024, 1, 1, 1), "  %H:%M:%S", "Z")
+def test_a_timestamp_is_aware_exactly_when_a_reader_reads_an_offset(moment, time, offset):
+    """The strict ISO reader decides where it reads the text; the wider reader analyze plan replays with, elsewhere."""
+    text = moment.strftime("%Y-%m-%d" + time) + (offset if time else "")
+    try:
+        aware = pd.to_datetime(pd.Series([text]), format="ISO8601").dt.tz is not None
+    except ValueError:
+        try:
+            aware = pd.Timestamp(text).tzinfo is not None
+        except ValueError:
+            assume(False)  # not a timestamp the plans read
+    assert bool(formats.aware([text])[0]) == aware, text
+
+
+@given(st.integers(min_value=1, max_value=10**9))
+def test_the_cube_root_is_exact(n):
+    k = cube_root(n)
+    assert k**3 >= n and (k == 1 or (k - 1) ** 3 < n)
+
+
+def oracle_block(span, floor, season):
+    """The default block computed afresh: the larger of FLOOR and the least k with k**3 >= SPAN, in whole SEASONs
+    when 20 such blocks fit."""
+    k = 1
+    while k**3 < span:
+        k += 1
+    base = max(floor, k)
+    if season and season > 1:
+        rounded = -(-base // season) * season
+        if span // rounded >= MIN_BLOCKS:
+            return rounded
+    return base
+
+
+@given(
+    st.integers(min_value=1, max_value=10**6),
+    st.integers(min_value=1, max_value=10**3),
+    st.none() | st.integers(min_value=1, max_value=10**3),
+)
+@example(27, 1, None)
+@example(1752, 24, 24)
+@example(560, 4, 28)
+@example(559, 4, 28)
+def test_the_default_block_is_the_rule_and_refuses_below_20_blocks(span, floor, season):
+    length, rule = default_block(span, floor, season)
+    assert length == oracle_block(span, floor, season)
+    assert rule == {"origin": "default", "span": span, "floor": floor, "season": season}
+    if span // length >= MIN_BLOCKS:
+        assert bootstrap_settings(span, length, 10, 0, rule=rule)["block_count"] == span // length
+    else:
+        with pytest.raises(ValueError) as caught:
+            bootstrap_settings(span, length, 10, 0, rule=rule)
+        assert caught.value.reason == "BOOTSTRAP_SUPPORT_TOO_SHORT"

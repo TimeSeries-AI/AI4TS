@@ -19,7 +19,7 @@ def csv(tmp_path):
     pd.DataFrame(
         {
             "id": ["001"] * 240,
-            "time": pd.date_range("2024-01-01", periods=240, freq="5min"),
+            "time": pd.date_range("2024-01-01", periods=240, freq="5min", tz="UTC"),
             "x": np.sin(np.arange(240)),
             "note": ["keep"] * 240,
         }
@@ -92,7 +92,11 @@ def test_mixed_frequencies_ids_and_missing_values(tmp_path):
     path = tmp_path / "mixed.csv"
     frames = [
         pd.DataFrame(
-            {"id": sid, "time": pd.date_range("2024-01-01", periods=40, freq=freq), "x": np.arange(40, dtype=float)}
+            {
+                "id": sid,
+                "time": pd.date_range("2024-01-01", periods=40, freq=freq, tz="UTC"),
+                "x": np.arange(40, dtype=float),
+            }
         )
         for sid, freq in (("001", "5min"), ("NA", "10min"))
     ]

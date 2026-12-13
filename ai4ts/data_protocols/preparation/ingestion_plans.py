@@ -29,6 +29,7 @@ from ..contracts.limits import (
 )
 from ..profiling.column_account import COMPOSE_TIME_COMMAND as COMPOSE_TIME_COMMAND
 from ..profiling.column_account import account_columns
+from ..temporal import formats
 from .forecast_windows import (
     validate_window_phase,
     validate_window_stride,
@@ -214,6 +215,7 @@ def create_ingestion_plan(
     covariates=None,
     window_stride=None,
     window_phase=None,
+    timezone=None,
     *,
     _description=None,
 ):
@@ -263,6 +265,9 @@ def create_ingestion_plan(
     window_phase : {"split", "aligned"} or None
         Start each role at its first row ("split", the default), or align starts
         to the full entity's row positions ("aligned").
+    timezone : {"UTC"} or None
+        Declares a naive clock UTC, as every later reader of the plan reads it. A naive clock in another zone is
+        composed in that zone first.
 
     Returns
     -------
@@ -286,6 +291,8 @@ def create_ingestion_plan(
     }
     if covariates is not None:
         request["covariates"] = covariates
+    if timezone is not None:
+        request["timezone"] = timezone
     stride = 1 if window_stride is None else window_stride
     if window_stride is not None and (task != "forecasting" or type(stride) is not int or stride != 1):
         request["window_stride"] = window_stride
@@ -456,6 +463,9 @@ def create_ingestion_plan(
             from .forecast_inputs import categorical_columns
 
             categorical = categorical_columns(covariates)
+        if roles.get("timestamp_col") in frame:
+            # Every later reader of this plan's clock reads it as UTC: a naive clock must be declared so.
+            formats.utc_clock(frame[roles["timestamp_col"]], roles["timestamp_col"], timezone, command="data plan")
         source, profile = read_source(csv_path, task, roles, allow_irregular, categorical)
         roles = {
             k: getattr(profile.schema_mapping, k)
@@ -584,6 +594,8 @@ def create_ingestion_plan(
             preview=_preview(source, roles, task, parameters, split, plan.get("temporal_result")),
             status="ready",
         )
+    except entries.Clarification as error:
+        pending(plan, [str(error)], error.questions)
     except (ValueError, TypeError, KeyError, UnicodeError, pd.errors.ParserError) as error:
         blocked(plan, error)
     plan["sha256"] = content_sha256(plan)
@@ -613,6 +625,9 @@ def validate_ingestion_plan(plan, csv_path):
         )
     actual = create_ingestion_plan(csv_path, **plan["request"])
     if actual != {k: v for k, v in plan.items() if k != "execution_identity"}:
+        # The seal excludes execution_identity, which a confirmed run may add; it was checked above.
+        sealed = dict(data, sha256=plan["sha256"])
+        entries.refuse_replay(actual, "ingestion", sealed, [((plan.get("source") or {}).get("sha256"), csv_path)])
         raise refusal(
             ValueError("Plan/source/roles/split/window preview mismatch; generate a new plan"),
             "PLAN_CHANGED",

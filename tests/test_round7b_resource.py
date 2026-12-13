@@ -229,7 +229,7 @@ def _record_type_case(tmp_path, field):
     pd.DataFrame(
         {
             "id": "001",
-            "time": pd.date_range("2024-01-01", periods=240, freq="5min"),
+            "time": pd.date_range("2024-01-01", periods=240, freq="5min", tz="UTC"),
             "x": np.tile(np.arange(12, dtype=float), 20),
         }
     ).to_csv(source, index=False)

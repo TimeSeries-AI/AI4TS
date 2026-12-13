@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import json
+import math
 import re
 
 import pandas as pd
@@ -218,6 +219,59 @@ def apply(cell, rule):
             message="The cell does not match the declared number or missing-value reading.",
         )
     return text
+
+
+def _infinite(present):
+    """Which PRESENT plain-number cells are not finite: an infinity, or a magnitude beyond a float."""
+    return present.map(lambda text: math.isinf(float(text))).astype(bool)
+
+
+def non_finite(frame, exclude=()):
+    """Non-finite cells of each column of FRAME (raw text) that reads as numbers: every other cell a number or missing.
+
+    Infinity is read by convention and is never a question. A column that holds other text is not a measurement
+    read as numbers, so a token there is left to the reading questions.
+    """
+    counts = {}
+    for name in frame.columns:
+        if name in exclude:
+            continue
+        cells = frame[name].astype(str).str.strip()
+        present = cells[~cells.isin(STANDARD_MISSING)]
+        if len(present) and present.str.match(_PLAIN).all() and (count := int(_infinite(present).sum())):
+            counts[str(name)] = count
+    return counts
+
+
+def refuse_non_finite(column, cells, *, source=None):
+    """Refuse the measurement COLUMN whose CELLS, as written, read as infinite or overflowing numbers.
+
+    The caller finds the cells by their read values, after any declared reading. Their distinct spellings are
+    listed while they fit the details. A merge SOURCE declares its readings in its own --sources entry.
+    """
+    cells = pd.Series(cells, dtype=object).astype(str).str.strip()
+    spellings = sorted(set(cells))
+    listed = [text for text in spellings if len(text) <= 64][:8]
+    variant = (
+        "non_finite_source" if source else "non_finite" if len(listed) == len(spellings) else "non_finite_unlisted"
+    )
+    raise refusal(
+        ValueError(
+            f"Measurement column {column!r}{f' of source {source!r}' if source else ''} holds {len(cells)} infinite "
+            "or overflowing values."
+        ),
+        "ARRAY_VALUES_INVALID",
+        variant=variant,
+        details={
+            "check": "finite",
+            "column": str(column),
+            **({"source": str(source)} if source else {}),
+            "count": len(cells),
+            "spellings": listed,
+            "spellings_total": len(spellings),
+        },
+        message="A measurement column holds infinite or overflowing values.",
+    )
 
 
 def result_readings(features, composition=None):

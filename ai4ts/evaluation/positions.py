@@ -168,7 +168,13 @@ def forecast_bootstrap_grid(source, plan, *, raw=None, registry=None):
                 step = cadence.pop() * stride
         return time_grid(raw.loc[[entry.row_indices[-1] for entry in registry.entries], time_column], step)
     if len(registry.original_sample_ids) != 1:
-        raise ValueError("Shared forecast blocks require timestamps for multiple entities.")
+        # Without a clock, row k of one entity is not the same moment as row k of another.
+        raise refusal(
+            ValueError("Shared forecast blocks require timestamps for multiple entities."),
+            "DEPENDENCE_GRID_INVALID",
+            variant="choice",
+            details={"field": "timestamp"},
+        )
     indices = np.array([entry.forecast_origin for entry in registry.entries])
     indices = (indices - indices.min()) // stride
     return indices, int(indices.max()) + 1

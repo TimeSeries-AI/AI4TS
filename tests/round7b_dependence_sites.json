@@ -73,14 +73,7 @@
       "plan_bootstrap",
       "refusal",
       "BOOTSTRAP_BLOCK_INVALID",
-      "686fe9f9d5beebe9b3dc",
-      1
-    ],
-    [
-      "plan_bootstrap",
-      "refusal",
-      "BOOTSTRAP_BLOCK_REQUIRED",
-      "15c6e8fb07d6fb6e51cb",
+      "e7942326c1c03b67d7e7",
       1
     ],
     [
@@ -124,7 +117,7 @@
       "bootstrap_settings",
       "refusal",
       "BOOTSTRAP_SUPPORT_TOO_SHORT",
-      "82e4db695cdcc3f66c36",
+      "dd59125e0aeab6f7b868",
       1
     ],
     [
@@ -204,24 +197,24 @@
   ],
   "evaluation/imputation_bootstrap.py": [
     [
-      "plan_bootstrap",
+      "_declared_length",
       "refusal",
       "BOOTSTRAP_BLOCK_INVALID",
-      "a50616dbb1e63bfaad30",
+      "4f53cda18c2baa0c0354",
       1
     ],
     [
-      "plan_bootstrap",
+      "_declared_length",
       "refusal",
       "BOOTSTRAP_BLOCK_INVALID",
-      "d075c1b94f1bb1ad7435",
+      "63fd37f316bcb5e9d8ed",
       1
     ],
     [
       "plan_bootstrap",
       "refusal",
       "BOOTSTRAP_BLOCK_REQUIRED",
-      "15c6e8fb07d6fb6e51cb",
+      "9ef0ea53b4a3921438a2",
       1
     ],
     [
@@ -229,6 +222,15 @@
       "refusal",
       "DEPENDENCE_GRID_INVALID",
       "550837ecb1fc1517aa9b",
+      1
+    ]
+  ],
+  "evaluation/positions.py": [
+    [
+      "forecast_bootstrap_grid",
+      "refusal",
+      "DEPENDENCE_GRID_INVALID",
+      "6a3eb2ab0488f2d78d7e",
       1
     ]
   ],
@@ -268,6 +270,13 @@
       "refusal",
       "BOOTSTRAP_BLOCK_INVALID",
       "d44e71fe8c2232156e68",
+      1
+    ],
+    [
+      "forecast_block",
+      "refusal",
+      "BOOTSTRAP_BLOCK_REQUIRED",
+      "060e42b31f5e02020de1",
       1
     ]
   ]

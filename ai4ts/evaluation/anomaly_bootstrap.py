@@ -13,7 +13,7 @@ from ai4ts.refusals import refusal
 
 from ..data_protocols.temporal import formats
 from .anomaly import _event_bounds, _load, _point_metrics
-from .bootstrap import block_edges, bootstrap_settings, percentile_interval, resampled_groups, time_grid
+from .bootstrap import block_edges, bootstrap_settings, default_block, percentile_interval, resampled_groups, time_grid
 from .receipts import read_json
 from .verification import compare_values
 
@@ -163,35 +163,33 @@ def plan_bootstrap(source, plan, *, replicates=None, block=None, independent_ent
             name: np.arange(sum(refs[role]["rows"] for role in ("train", "val", "test")))
             for name, refs in entities.items()
         }
-    if block is None:
-        if step != 3600:
-            raise refusal(
-                ValueError("Set --block for point-labelled anomalies without a regular hourly clock."),
-                "BOOTSTRAP_BLOCK_REQUIRED",
-                variant="choice",
-                details={"method": "anomaly_bootstrap"},
-            )
-        block = "7d"
-    length = _block_length(block, step)
     longest = _pretest_length(source.parent, entities, coordinates)
-    if length < longest:
-        raise refusal(
-            ValueError(f"--block has {length} observations, below the longest labelled event ({longest}) before test."),
-            "BOOTSTRAP_BLOCK_INVALID",
-            variant="declare_block",
-            details={"check": "event_span", "unit": "observations", "measured": length, "minimum": longest},
-        )
     test = [coordinates[name][-refs["test"]["rows"] :] for name, refs in entities.items()]
     span = (
         min(map(len, test))
         if independent_entities
         else max(part[-1] for part in test) - min(part[0] for part in test) + 1
     )
-    result = bootstrap_settings(span, length, replicates, seed)
+    rule = None
+    if block is None:
+        # A block shorter than a labelled event would split the dependence the event itself carries.
+        length, rule = default_block(span, longest)
+    else:
+        length = _block_length(block, step)
+        if length < longest:
+            raise refusal(
+                ValueError(
+                    f"--block has {length} observations, below the longest labelled event ({longest}) before test."
+                ),
+                "BOOTSTRAP_BLOCK_INVALID",
+                variant="declare_block",
+                details={"check": "event_span", "unit": "observations", "measured": length, "minimum": longest},
+            )
+    result = bootstrap_settings(span, length, replicates, seed, rule=rule)
     return {
         **result,
         "scheme": INDEPENDENT_BLOCKS if independent_entities else result["scheme"],
-        "block": str(block),
+        "block": None if block is None else str(block),
         "longest_pretest_event": longest,
     }
 

@@ -83,6 +83,7 @@ def create_temporal_plan(
     temporal_result=None,
     *,
     _preview_temporal_result=None,
+    _preview_readings=None,
     _identity=None,
 ):
     """Plan explicit time operations without producing transformed numerical data.
@@ -215,7 +216,8 @@ def create_temporal_plan(
             )
         from ..preparation.values import result_readings
 
-        readings = result_readings(roles["feature_cols"], derived.get("composition")) if derived else None
+        # A grid preview of a verified result reads its cells as that result recorded; its caller verified it.
+        readings = result_readings(roles["feature_cols"], derived.get("composition")) if derived else _preview_readings
         source, roles, observed, times = _source(csv_path, roles, timezone, readings=readings)
         if observed["sha256"] != facts["sha256"]:
             raise ValueError("Source changed while planning")

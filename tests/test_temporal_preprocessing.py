@@ -363,7 +363,7 @@ def test_entity_isolation_and_confirmation_survive_physical_grid(tmp_path):
     prior = create_temporal_plan(path, mode="normalize", roles=ROLES, timezone="UTC")
     reused = create_temporal_plan(path, mode="regularize", frequency="5min", confirmed_plan=prior)
     assert reused["status"] == "ready" and reused["request"]["timezone"] == "UTC"
-    donor = create_ingestion_plan(path, "imputation", roles=ROLES, split_policy="entity", window_size=2)
+    donor = create_ingestion_plan(path, "imputation", roles=ROLES, split_policy="entity", window_size=2, timezone="UTC")
     assert donor["status"] == "ready", donor
     plan = create_temporal_plan(
         path, mode="regularize", frequency="5min", roles=ROLES, timezone="UTC", split_plan=donor

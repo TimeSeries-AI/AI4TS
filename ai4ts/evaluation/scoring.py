@@ -109,6 +109,32 @@ def block_steps(plan, value):
     return math.ceil(origins)
 
 
+def forecast_block(plan, block, span, season=None):
+    """The block in origins: a declared BLOCK converted, or the default rule's length and inputs when it is None.
+
+    SPAN is the test span in origins on the shared grid; SEASON the recorded seasonal period in observation steps.
+    """
+    from .bootstrap import default_block, rows_in_time_order
+
+    if block is not None:
+        return block_steps(plan, str(block)), None
+    if not plan["roles"].get("timestamp_col") and not rows_in_time_order(plan):
+        raise refusal(
+            ValueError(
+                "Without a clock, a default block needs rows confirmed in time order by a chronological split. "
+                "Declare --block in origins, or plan with such a split."
+            ),
+            "BOOTSTRAP_BLOCK_REQUIRED",
+            variant="choice",
+            details={"method": "forecast_bootstrap"},
+        )
+    parameters = plan["parameters"]
+    stride = parameters.get("window_stride", 1)
+    # Forecasts from origins less than a horizon apart share target positions, so their errors are dependent.
+    floor = math.ceil(parameters["horizon"] / stride)
+    return default_block(span, floor, season // stride if season and season % stride == 0 else None)
+
+
 def bootstrap_comparisons(predictions, selected, baselines, truth, mask, registry, count, block, seed, *, grid=None):
     """Pair forecasts on shared origin blocks, or reproduce a legacy entity-specific draw."""
     from .bootstrap import bootstrap_settings, paired_means

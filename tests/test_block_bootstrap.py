@@ -54,19 +54,25 @@ def test_block_validation_counts_complete_blocks_in_the_evaluated_span():
         bootstrap_settings(39, 2, 100, 2024)
 
 
-def test_imputation_hourly_default_and_training_scaled_feature_intervals(tmp_path):
+def test_imputation_default_block_rule_and_training_scaled_feature_intervals(tmp_path):
     source = tmp_path / "load.csv"
     span = 20 * 7 * 24
-    pd.DataFrame({"time": pd.date_range("2024-01-01", periods=span, freq="h")}).to_csv(source, index=False)
+    pd.DataFrame({"time": pd.date_range("2024-01-01", periods=span, freq="h", tz="UTC")}).to_csv(source, index=False)
     plan = {
         "roles": {"timestamp_col": "time", "sample_id_col": None},
         "split": {"rows": {"test": list(range(span))}},
+        "parameters": {"window_size": 24},
         "sampling": [{"regular_step_seconds": 3600}],
         "time_basis": "regular_timestamp",
     }
     settings, grid = plan_bootstrap(source, plan, replicates=10, block=None, seed=2024)
-    assert settings["block_length"] == 7 * 24
-    assert settings["block_count"] == 20
+    # The window (24) exceeds the cube root of the span (15), and the rule records what decided it.
+    assert (settings["block"], settings["block_length"], settings["block_count"]) == (None, 24, span // 24)
+    assert settings["block_rule"] == {"origin": "default", "span": span, "floor": 24, "season": None}
+    small = {**plan, "split": {"rows": {"test": list(range(24 * 19))}}}
+    with pytest.raises(ValueError, match="default block") as caught:
+        plan_bootstrap(source, small, replicates=10, block=None, seed=2024)
+    assert caught.value.reason == "BOOTSTRAP_SUPPORT_TOO_SHORT"
     features = ("x", "y")
     scaler = fit_scaler(np.array([[0, 0], [2, 4]], dtype=float), features)
     positions = SimpleNamespace(
@@ -82,3 +88,31 @@ def test_imputation_hourly_default_and_training_scaled_feature_intervals(tmp_pat
     assert intervals["per_feature"]["x"]["interval_95"] == [2, 2]
     assert intervals["per_feature"]["y"]["interval_95"] == [3, 3]
     assert intervals["macro"]["interval_95"] == [2.5, 2.5]
+
+
+def test_forecast_default_block_follows_the_horizon_span_and_season():
+    from ai4ts.evaluation.scoring import forecast_block
+
+    plan = {
+        "roles": {"timestamp_col": "time"},
+        "parameters": {"horizon": 24, "window_stride": 6},
+        "sampling": [{"regular_step_seconds": 3600}],
+        "time_basis": "regular_timestamp",
+    }
+    # A declared block wins and records no rule.
+    assert forecast_block(plan, "2d", 400) == (8, None)
+    # Origins 6 steps apart share targets within 4 origins; the cube root of 400 origins is 8.
+    assert forecast_block(plan, None, 400) == (8, {"origin": "default", "span": 400, "floor": 4, "season": None})
+    # A daily season is 4 origins at this stride: 8 is already whole seasons.
+    assert forecast_block(plan, None, 400, 24)[0] == 8
+    # A weekly season of 28 origins rounds up only while 20 blocks still fit.
+    assert forecast_block(plan, None, 20 * 28, 168)[0] == 28
+    assert forecast_block(plan, None, 20 * 28 - 1, 168)[0] == 9
+    # A season that is not a whole number of origins is not used.
+    assert forecast_block(plan, None, 400, 10)[1]["season"] is None
+    unordered = {**plan, "roles": {"timestamp_col": None}, "split": {"policy": "entity"}}
+    with pytest.raises(ValueError) as caught:
+        forecast_block(unordered, None, 400)
+    assert (caught.value.reason, caught.value.details) == ("BOOTSTRAP_BLOCK_REQUIRED", {"method": "forecast_bootstrap"})
+    ordered = {**unordered, "split": {"policy": "chronological"}}
+    assert forecast_block(ordered, None, 400)[0] == 8

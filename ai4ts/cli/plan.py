@@ -80,7 +80,10 @@ class TimePlanCommand(OptionalJsonCommand):
 @click.option("--time-basis", type=click.Choice(["observation_index", "regular_grid"]))
 @click.option("--time-selection", type=click.Path(exists=True, dir_okay=False))
 @click.option("--time-confirmation", help="Brief confirmed choice and understood consequences")
-@click.option("--timezone")
+@click.option(
+    "--timezone",
+    help="UTC, when the clock's naive timestamps are UTC; with a time-grid option, the zone of naive timestamps",
+)
 @click.option("--frequency")
 @click.option("--origin")
 @click.option("--grid-mode", type=click.Choice(["regularize", "aggregate"]))
@@ -155,6 +158,7 @@ def data_plan(
         if features is not None:
             roles["feature_cols"] = [c.strip() for c in features.split(",")]
         roles = roles or None
+    # --timezone alone declares how this plan reads a naive clock; with a time representation it is part of that.
     time_requested = (
         any(
             item is not None
@@ -162,7 +166,6 @@ def data_plan(
                 time_basis,
                 time_selection,
                 time_confirmation,
-                timezone,
                 frequency,
                 reducers,
                 drop_columns,
@@ -211,6 +214,7 @@ def data_plan(
             allow_irregular=allow_irregular,
             time_selection=selection,
             covariates=declaration(covariates) if covariates is not None else None,
+            timezone=None if time_requested else timezone,
             **results,
         )
         return plan, description, handoff

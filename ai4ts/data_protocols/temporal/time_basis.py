@@ -248,6 +248,7 @@ def preview_time_basis(
                 reducers=reducers,
                 drop_columns=drop_columns,
                 _preview_temporal_result=derived["reference"] if temporal_result is not None else None,
+                _preview_readings=readings,
             )
             if grid_plan["status"] == "needs_clarification":
                 raise Clarification("; ".join(grid_plan["unresolved"]), questions=grid_plan.get("questions", []))
