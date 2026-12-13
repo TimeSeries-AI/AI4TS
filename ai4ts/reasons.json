@@ -2114,6 +2114,10 @@
           "unit": {
             "type": "string",
             "maxLength": 256
+          },
+          "entity": {
+            "type": "string",
+            "maxLength": 256
           }
         },
         "required": [
@@ -2124,6 +2128,11 @@
       "retired": false,
       "module": "ai4ts/data_protocols/preparation/source_splits.py",
       "fix_variants": {
+        "window": {
+          "when": "a split role holds fewer rows than one forecast window and its horizon",
+          "requires_approval": true,
+          "fix": "A split role of details.entity holds fewer rows than one forecast window and its horizon (details.minimum). Supply more observations, or shorten the window or the horizon; ask before changing the study design."
+        },
         "choice": {
           "when": "condition at this site",
           "requires_approval": true,

@@ -155,6 +155,14 @@ def test_split_producing_coverage(tmp_path, monkeypatch):
     bound = copy.deepcopy(plan)
     bound["classes"] = []
     cases.append(_library(lambda: samples.build_positions(sample, bound, "val"), "TRAINING_CLASS_MISSING", "choice"))
+    short = tmp_path / "short.csv"
+    short.write_text("clock,x\n" + "".join(f"2024-01-01T{h:02}:00:00Z,{h % 7}\n" for h in range(20)))
+    blocked = create_ingestion_plan(
+        short, "forecasting", roles=ROLES, split_policy="chronological", window_size=4, horizon=2, targets=["x"]
+    )
+    details = {"role": "val", "entity": "0", "measured": 2, "minimum": 6, "unit": "rows"}
+    assert_produced(blocked, REGISTRY, "SPLIT_SUPPORT_TOO_SHORT", "window", details=details)
+    cases.append(("SPLIT_SUPPORT_TOO_SHORT", "window"))
     assert_producing_coverage(REGISTRY, cases, ["splits_leakage"])
 
 

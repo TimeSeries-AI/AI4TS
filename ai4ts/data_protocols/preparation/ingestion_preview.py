@@ -114,7 +114,22 @@ def _preview(source, roles, task, parameters, split, temporal_result=None):
                 continue
             minimum = length + (0 if role == "full" else horizon) if task == "forecasting" else 1
             if len(group) < minimum:
-                raise ValueError(f"Entity {sid!r} {role} too short: need at least {minimum} rows")
+                raise refusal(
+                    ValueError(
+                        f"Entity {sid!r} has {len(group)} {role} rows; one forecast window and its horizon need "
+                        f"{minimum}."
+                    ),
+                    "SPLIT_SUPPORT_TOO_SHORT",
+                    variant="window",
+                    details={
+                        "role": role,
+                        "entity": str(sid),
+                        "measured": len(group),
+                        "minimum": minimum,
+                        "unit": "rows",
+                    },
+                    message="A split role is shorter than one forecast window and its horizon.",
+                )
             if task in INDEPENDENT and len(group) > length:
                 raise refusal(
                     ValueError("Sample exceeds training window; truncation is forbidden"),
