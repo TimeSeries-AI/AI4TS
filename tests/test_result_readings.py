@@ -107,6 +107,22 @@ def test_a_composition_hands_its_recorded_reading_downstream(made, tmp_path):
     assert planned["status"] == "ok" and asked(planned) == [], planned
 
 
+def test_a_receipt_beside_a_csv_is_not_verification(made, tmp_path):
+    """Only a reader that verified the result skips its questions: a stale or renamed copy must still be asked about."""
+    import shutil
+
+    from ai4ts.data_protocols import inspect_csv
+
+    copy = tmp_path / "rr"
+    shutil.copytree(made / "rr", copy)
+    (copy / "renamed.csv").write_bytes((copy / "data.csv").read_bytes())
+    with (copy / "data.csv").open("a") as stream:
+        stream.write("a,2024-02-02T00:00:00Z,-999,-999\n")
+    for path in (copy / "data.csv", copy / "renamed.csv"):
+        decisions = inspect_csv(path)["column_account"]["decisions"]
+        assert "VALUE_READING_UNDECLARED" in [item["reason"] for item in decisions], path
+
+
 @pytest.mark.parametrize(
     "declared", [{"readings": {"x": {"missing": ["1"]}}}, {"timestamp_format": "%Y"}, {"epoch_unit": "s"}]
 )
@@ -155,3 +171,39 @@ def test_an_earlier_plan_that_never_asked_about_a_column_is_planned_again(legacy
     ):
         reply = run(*args, "--output", legacy / f"again-{details['plan_kind']}", code=1)
         assert_produced(reply, REGISTRY, "PLAN_CHANGED", "reading_open", details=details)
+
+
+def test_a_plan_whose_files_changed_since_it_was_made_is_restored_not_planned_again(tmp_path):
+    """New codes in a changed source, or a reading removed from a copied plan, open a question on replay.
+
+    The plan's bound files or its own content changed, so restoring them is the recovery, not planning again.
+    """
+    long = tmp_path / "long.csv"
+    wide = tmp_path / "wide.csv"
+    other = tmp_path / "other.csv"
+    other.write_text("id,time,z\n" + "".join(f"a,{HOURS[h]},{h}\n" for h in range(24)))
+
+    def write(cells):
+        long.write_text("id,time,metric,value\n" + "".join(f"a,{HOURS[h]},x,{cells[h]}\n" for h in range(24)))
+        wide.write_text("id,time,v\n" + "".join(f"a,{HOURS[h]},{cells[h]}\n" for h in range(24)))
+
+    roles = ("--sample-id", "id", "--timestamp", "time", "--variable", "metric", "--value", "value", "--feature", "x")
+    write({hour: str(hour) for hour in range(24)})
+    run("data", "reshape", "plan", "--input", long, "--output", tmp_path / "rp", *roles)
+    declared = sources(tmp_path, source("w", wide, ["v"]), source("o", other, ["z"]))
+    run("data", "merge", "plan", "--sources", declared, "--join", "left", "--entity-meaning", "Same ids",
+        "--output", tmp_path / "mp")  # fmt: skip
+    write(CELL)
+    run("data", "reshape", "plan", "--input", long, "--output", tmp_path / "declared", *roles, "--reading", "value",
+        NO_CODES)  # fmt: skip
+    edited = json.loads((tmp_path / "declared" / "plan.json").read_text())
+    del edited["request"]["readings"]
+    (tmp_path / "edited.json").write_text(json.dumps(edited))
+    for n, (kind, args) in enumerate((
+        ("reshape", ("data", "reshape", "run", "--input", long, "--plan", tmp_path / "rp" / "plan.json")),
+        ("merge", ("data", "merge", "run", "--plan", tmp_path / "mp" / "plan.json")),
+        ("reshape", ("data", "reshape", "run", "--input", long, "--plan", tmp_path / "edited.json")),
+    )):  # fmt: skip
+        reply = run(*args, "--output", tmp_path / f"again-{n}", code=1)
+        details = {"plan_kind": kind, "path": "plan.json", "check": "replay"}
+        assert_produced(reply, REGISTRY, "PLAN_CHANGED", "bound_or_unknown", details=details)

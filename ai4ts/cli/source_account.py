@@ -18,10 +18,10 @@ def describe(value, account):
     return value
 
 
-def describe_csv(value, path, roles=None, composition=None, run="compose", readings=None):
+def describe_csv(value, path, roles=None, composition=None, run="compose", readings=None, result=False):
     from ai4ts.data_protocols.preparation.ingestion_plans import inspect_csv
 
-    facts = inspect_csv(path, _roles=roles, _composition=composition, _run=run, _readings=readings)
+    facts = inspect_csv(path, _roles=roles, _composition=composition, _run=run, _readings=readings, _result=result)
     return describe(value, facts["column_account"])
 
 
@@ -35,4 +35,5 @@ def describe_result(value, roles=None):
         return value
     path = value.get("data") or Path(value["result"]) / "data.csv"
     composition = value if value.get("schema") == SCHEMA else None
-    return describe_csv(value, path, {**(value.get("roles") or {}), **(roles or {})} or None, composition)
+    roles = {**(value.get("roles") or {}), **(roles or {})} or None
+    return describe_csv(value, path, roles, composition, result=True)

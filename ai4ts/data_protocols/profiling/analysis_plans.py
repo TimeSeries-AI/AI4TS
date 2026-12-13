@@ -569,7 +569,7 @@ def validate_analysis_plan(plan, csv_path):
         raise PlanNotReady(plan, "analysis")
     rebuilt = create_analysis_plan(csv_path, **plan["request"])
     if rebuilt != plan:
-        refuse_replay(rebuilt, "analysis")
+        refuse_replay(rebuilt, "analysis", plan, [((plan.get("source") or {}).get("sha256"), csv_path)])
         raise refusal(
             ValueError("Analysis source, roles, scope, parameters or identity changed; generate a new plan"),
             "PLAN_CHANGED",

@@ -156,6 +156,7 @@ def _inputs(sources, snapshots=None):
             if item.get(field) is not None
         } or None
         if rule is not None and not formats.valid_rule(rule):
+            clock = roles.get("timestamp_col") if isinstance(roles, dict) else None
             raise refusal(
                 ValueError(
                     f"Source {source_id} declares its clock reading by one timestamp_format (a strftime format) or "
@@ -163,7 +164,12 @@ def _inputs(sources, snapshots=None):
                 ),
                 "DECLARATION_INVALID",
                 variant="source_entry",
-                details={"source": source_id, "field": "timestamp_reading", "check": "one_rule"},
+                details={
+                    "source": source_id,
+                    "field": "timestamp_reading",
+                    "check": "one_rule",
+                    **({"column": clock} if isinstance(clock, str) else {}),
+                },
                 message="The clock reading must be one strftime format or one epoch unit.",
             )
         if derived and (rule is not None or item.get("readings") is not None):

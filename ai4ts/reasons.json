@@ -4281,6 +4281,10 @@
           "source": {
             "type": "string",
             "maxLength": 128
+          },
+          "column": {
+            "type": "string",
+            "maxLength": 128
           }
         }
       },

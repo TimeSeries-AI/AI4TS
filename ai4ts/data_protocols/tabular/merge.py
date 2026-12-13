@@ -444,7 +444,14 @@ def validate_merge_plan(plan, *, snapshots=None, verify=False):
     identity = preparation_plan_identity(plan, MERGE_SEMANTICS, MERGE_RESULT_VERSIONS, remedy, verify)
     rebuilt = _create(**plan["request"], snapshots=snapshots, _identity=identity)
     if rebuilt != plan:
-        refuse_replay(rebuilt, "merge")
+        files = [
+            (
+                (bound.get("source") or {}).get("sha256"),
+                item.get("path") if snapshots is None else snapshots.get(item.get("source_id")),
+            )
+            for item, bound in zip(plan["request"]["sources"], plan.get("sources") or ())
+        ]
+        refuse_replay(rebuilt, "merge", plan, files)
         raise refusal(
             ValueError(f"Merge plan/source/parent/implementation changed. {remedy}"),
             "PLAN_CHANGED",

@@ -381,19 +381,25 @@ def test_a_source_reading_is_asked_naming_the_source_then_recorded_and_verified(
     assert api().inspect_merge_result(output)["status"] == "success"
 
 
+CLOCK_RULE = {"field": "timestamp_reading", "check": "one_rule", "column": "time"}
+
+
 @pytest.mark.parametrize(
     ("declared", "reason", "details"),
     [
         (
             {"timestamp_format": "%Y/%m/%d %H:%M:%S", "epoch_unit": "s"},
             "DECLARATION_INVALID",
-            {"field": "timestamp_reading", "check": "one_rule"},
+            {"field": "timestamp_reading", "check": "one_rule", "column": "time"},
         ),
-        ({"epoch_unit": "minutes"}, "DECLARATION_INVALID", {"field": "timestamp_reading", "check": "one_rule"}),
-        ({"timestamp_format": " "}, "DECLARATION_INVALID", {"field": "timestamp_reading", "check": "one_rule"}),
+        ({"epoch_unit": "minutes"}, "DECLARATION_INVALID", CLOCK_RULE),
+        ({"timestamp_format": " "}, "DECLARATION_INVALID", CLOCK_RULE),
+        ({"timestamp_format": 123}, "DECLARATION_INVALID", CLOCK_RULE),
+        # A whole map that is not one names no column.
         ({"readings": [["x", {"missing": ["-999"]}]]}, "VALUE_READING_INVALID", {"field": "readings"}),
-        ({"readings": {"time": {"missing": ["-999"]}}}, "VALUE_READING_INVALID", {"field": "role"}),
-        ({"readings": {"x": {"missing": "-999"}}}, "VALUE_READING_INVALID", {"field": "missing"}),
+        ({"readings": {"time": {"missing": ["-999"]}}}, "VALUE_READING_INVALID", {"field": "role", "column": "time"}),
+        ({"readings": {"x": {"missing": "-999"}}}, "VALUE_READING_INVALID", {"field": "missing", "column": "x"}),
+        ({"readings": {"x": {"decimal": ".."}}}, "VALUE_READING_INVALID", {"field": "decimal", "column": "x"}),
     ],
 )
 def test_invalid_source_readings_are_refused(tmp_path, declared, reason, details):

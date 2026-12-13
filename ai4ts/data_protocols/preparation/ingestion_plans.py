@@ -82,6 +82,7 @@ def inspect_csv(
     _task=None,
     _run="compose",
     _readings=None,
+    _result=False,
 ):
     """Inspect a UTF-8 wide CSV and return bounded role evidence without confirming it.
 
@@ -110,6 +111,7 @@ def inspect_csv(
         task=_task,
         run=_run,
         readings=_readings,
+        result=_result,
     )
     return facts
 
@@ -126,6 +128,7 @@ def _inspect_csv(
     task=None,
     run="compose",
     readings=None,
+    result=False,
 ):
     path = Path(csv_path)
     size = path.stat().st_size
@@ -151,7 +154,7 @@ def _inspect_csv(
         facts["candidates"] = _legacy_candidates(frame, columns, date_parts)
     else:
         account = account_columns(
-            path, frame, roles=roles, composition=composition, task=task, run=run, readings=readings
+            path, frame, roles=roles, composition=composition, task=task, run=run, readings=readings, result=result
         )
         facts["column_account"] = account
         facts["candidates"] = {

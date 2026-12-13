@@ -115,7 +115,7 @@ def _long_layouts(raw, clock, numeric, distinct):
 
 
 def _result_rules(csv_path, roles, composition):
-    """Readings a verified result already applied to its data.csv: its account asks nothing about them again."""
+    """Readings the result at CSV_PATH already applied to its data, once a caller has verified that result."""
     from ...derived_sources import input_result
     from ..preparation.composition import SCHEMA
 
@@ -133,17 +133,28 @@ def _result_rules(csv_path, roles, composition):
 
 
 def account_columns(
-    csv_path, frame=None, *, roles=None, composition=None, task=None, row_order=False, run="compose", readings=None
+    csv_path,
+    frame=None,
+    *,
+    roles=None,
+    composition=None,
+    task=None,
+    row_order=False,
+    run="compose",
+    readings=None,
+    result=False,
 ):
     """Describe literal CSV evidence, optional confirmed roles and verified composition row ranges.
 
     RUN is the command whose declarations answer a reading question: compose, or reshape plan for a long table.
     READINGS are the ones that command already declares, ``{"timestamp_rule": rule, "value_rules": {column: rule}}``;
     a reading already declared is not asked again.
+    RESULT is True only when the caller verified the result whose data CSV_PATH holds: the cells it read once are
+    not asked about again. A receipt beside a CSV is not verification.
     """
     readings = readings or {}
     roles = roles if isinstance(roles, dict) else {}
-    if read := _result_rules(csv_path, roles, composition):
+    if result and (read := _result_rules(csv_path, roles, composition)):
         readings = dict(readings, value_rules={**read, **(readings.get("value_rules") or {})})
     raw = pd.read_csv(csv_path, dtype=str, keep_default_na=False, encoding="utf-8-sig")
     if frame is None:

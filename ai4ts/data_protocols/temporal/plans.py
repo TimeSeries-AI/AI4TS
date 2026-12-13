@@ -509,7 +509,7 @@ def validate_temporal_plan(plan, csv_path, *, verify=False):
     identity = preparation_plan_identity(plan, TEMPORAL_SEMANTICS, TEMPORAL_RESULT_VERSIONS, remedy, verify)
     rebuilt = create_temporal_plan(csv_path, **plan["request"], _identity=identity)
     if rebuilt != plan:
-        refuse_replay(rebuilt, "temporal")
+        refuse_replay(rebuilt, "temporal", plan, [((plan.get("source") or {}).get("sha256"), csv_path)])
         raise refusal(
             ValueError(f"Temporal plan/source/implementation changed. {remedy}"),
             "PLAN_CHANGED",

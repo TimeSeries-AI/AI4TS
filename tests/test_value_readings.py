@@ -237,7 +237,7 @@ def test_a_replay_blocked_by_its_parents_state_keeps_that_cause():
     rebuilt = {"status": "needs_clarification"}
     blocked(rebuilt, cause)
     with pytest.raises(ValueError) as caught:
-        refuse_replay(rebuilt, "temporal")
+        refuse_replay(rebuilt, "temporal", {}, [])
     assert (caught.value.reason, caught.value.category, caught.value.details) == (
         "COMPOSITION_RECEIPT_INVALID",
         "STATE",

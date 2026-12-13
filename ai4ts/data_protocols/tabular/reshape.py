@@ -497,7 +497,7 @@ def validate_reshape_plan(plan, csv_path, *, verify=False):
     identity = preparation_plan_identity(plan, RESHAPE_SEMANTICS, RESHAPE_RESULT_VERSIONS, remedy, verify)
     rebuilt = create_reshape_plan(csv_path, **plan["request"], _identity=identity)
     if rebuilt != plan:
-        refuse_replay(rebuilt, "reshape")
+        refuse_replay(rebuilt, "reshape", plan, [((plan.get("source") or {}).get("sha256"), csv_path)])
         raise refusal(
             ValueError(f"Reshape plan/source/implementation changed. {remedy}"),
             "PLAN_CHANGED",

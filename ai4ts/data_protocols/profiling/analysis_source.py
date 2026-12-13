@@ -85,9 +85,14 @@ def read_analysis_source(
             details={"check": "features_special_roles"},
             message="Feature and special roles are not unique available columns.",
         )
+    column = None  # the declared column whose reading is refused
     try:
-        readings = {name: value_readings.validate(rule) for name, rule in (readings or {}).items()}
+        checked = {}
+        for column, rule in (readings or {}).items():
+            checked[column] = value_readings.validate(rule)
+        readings, column = checked, None
         if unknown := sorted(set(readings) - set(features)):
+            column = unknown[0]
             raise refusal(
                 ValueError(f"Value readings apply to declared features only; got {unknown}"),
                 "VALUE_READING_INVALID",
@@ -99,11 +104,12 @@ def read_analysis_source(
         if source is None:
             raise
         # A merge source's readings are corrected in its own --sources entry.
+        named = {} if column is None else {"column": str(column)}
         raise refusal(
-            ValueError(f"Source {source!r}: {error}"),
+            ValueError(f"Source {source!r}{'' if column is None else f', column {column!r}'}: {error}"),
             "VALUE_READING_INVALID",
             variant="source_entry",
-            details={**(getattr(error, "details", None) or {}), "source": source},
+            details={**(getattr(error, "details", None) or {}), "source": source, **named},
             message="The measurement reading declaration is invalid.",
         ) from error
     frame = pd.read_csv(csv_path, dtype=str, keep_default_na=False, encoding="utf-8-sig")

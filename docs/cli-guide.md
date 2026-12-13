@@ -250,10 +250,13 @@ Without a reading, a cell is a plain number or one of the standard missing spell
 `1_000`, are asked about or refused, never read by a library's wider grammar.
 
 A verified result (`--result`) was read once, when it was made: its measurement cells are
-plain numbers or empty. Commands that read it do not ask again how to read a column its
-producer read; a composition hands on the readings it recorded. A plan made by an earlier
-version that never asked about a column its reader now asks about is refused as
-`PLAN_CHANGED` with `check: reading`, naming the column: plan again and answer the question.
+plain numbers or empty. Commands that verify it do not ask again how to read a column its
+producer read; a composition hands on the readings it recorded. A receipt beside a CSV is
+not verification: the Python `inspect_csv` of such a CSV still asks. An unchanged plan made
+by an earlier version that never asked about a column its reader now asks about is refused
+as `PLAN_CHANGED` with `check: reading`, naming the column: plan again and answer the
+question. When the plan or a file it binds changed instead, the refusal is `check: replay`:
+restore them.
 Each column in the account also states the `origin` of its role: `declared`,
 `structural` (from evidence such as consecutive row numbers or a 0/1 flag) or
 `default` (from the dtype alone). A default is a candidate, not a decision.

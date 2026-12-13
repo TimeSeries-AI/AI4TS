@@ -153,11 +153,13 @@ def preview_time_basis(
                     roles = dict(roles, sample_id_col=entity)
             if derived and not _plan_snapshot:
                 facts = inspect_csv(
-                    csv_path, _roles=roles, _composition=derived.get("composition"), _cell_remedy=remedy
+                    csv_path, _roles=roles, _composition=derived.get("composition"), _cell_remedy=remedy, _result=True
                 )
                 value["source"] = facts
             account = (
-                account_columns(csv_path, frame, roles=roles, composition=(derived or {}).get("composition"))
+                account_columns(
+                    csv_path, frame, roles=roles, composition=(derived or {}).get("composition"), result=bool(derived)
+                )
                 if _plan_snapshot
                 else facts["column_account"]
             )
