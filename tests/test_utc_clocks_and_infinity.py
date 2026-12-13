@@ -71,6 +71,7 @@ COMPACT = {
     "basic": [f"2024-02-{1 + h // 24:02}T{h % 24:02}0000Z" for h in range(96)],
     "hour-offset": [f"2024-02-{1 + h // 24:02}T{h % 24:02}+08:00" for h in range(96)],
     "basic-offset": [f"2024-02-{1 + h // 24:02}T{h % 24:02}0000+0800" for h in range(96)],
+    "two-spaces": [f"2024-02-{1 + h // 24:02}  {h % 24:02}:00:00Z" for h in range(96)],
 }
 
 
@@ -82,6 +83,11 @@ def test_an_aware_clock_in_any_iso_form_is_read_without_a_question(tmp_path, pla
     from ai4ts.data_protocols.profiling.analysis_plans import validate_analysis_plan
 
     path = wide(tmp_path, COMPACT[form])
+    if form == "two-spaces" and plan is data_plan:
+        # data plan's strict ISO reader refuses this spacing, as at earlier versions, without a timezone question.
+        refused = plan(path, tmp_path / "plan", code=1)
+        assert refused["diagnostics"][0]["reason"] == "TIMESTAMP_UNREADABLE", refused
+        return
     planned = plan(path, tmp_path / "plan")
     assert planned["status"] == "ok" and not planned["questions"], planned
     saved = json.loads((tmp_path / "plan" / "plan.json").read_text())
@@ -200,3 +206,56 @@ def test_text_that_spells_infinity_is_not_a_measurement(tmp_path):
                    tmp_path / "out")  # fmt: skip
     assert composed["status"] == "ok", composed
     assert "non_finite" not in composed["data"]["column_account"]
+
+
+@pytest.mark.parametrize("plan", [data_plan, analyze_plan])
+def test_spellings_that_do_not_fit_the_details_are_found_in_the_source(tmp_path, plan):
+    """Too long or too many to list: the fix says to find them all, and declaring them all makes the plan ready."""
+    long = "1e" + "0" * 70 + "309"
+    many = [f"{digit}e{400 + digit}" for digit in range(1, 10)]
+    for name, spellings in (("long", [long]), ("many", many)):
+        cells = [spellings[h % len(spellings)] if h % 4 == 0 else str(h % 5) for h in range(96)]
+        (tmp_path / name).mkdir()
+        path = wide(tmp_path / name, AWARE, cells)
+        refused = plan(path, tmp_path / name / "plan", code=1)
+        listed = [text for text in sorted(spellings) if len(text) <= 64][:8]
+        details = {
+            "check": "finite",
+            "column": "v",
+            "count": 24,
+            "spellings": listed,
+            "spellings_total": len(spellings),
+        }
+        assert_produced(refused, REGISTRY, "ARRAY_VALUES_INVALID", "non_finite_unlisted", details=details)
+        compose(path, tmp_path / name / "declared", "--reading", "v", json.dumps({"missing": spellings}))
+        assert plan(tmp_path / name / "declared" / "data.csv", tmp_path / name / "ready")["status"] == "ok"
+
+
+def test_a_merge_source_counts_cells_by_their_declared_reading(tmp_path):
+    """A merge source's cells are counted after its decimal comma is read, and its fix edits its --sources entry."""
+    from ai4ts.data_protocols.merge import create_merge_plan
+
+    overflow = "9" * 310 + ",0"
+    a, b = tmp_path / "a.csv", tmp_path / "b.csv"
+    a.write_text(
+        "time,x\n" + "".join(f'{stamp},"{overflow if h % 8 == 0 else f"{h % 5},0"}"\n' for h, stamp in enumerate(AWARE))
+    )
+    b.write_text("time,y\n" + "".join(f"{stamp},{h % 5}\n" for h, stamp in enumerate(AWARE)))
+    roles = {"sample_id_col": None, "timestamp_col": "time", "label_col": None}
+    keep = {"retain_columns": [], "drop_columns": []}
+
+    def merged(rule):
+        return create_merge_plan(
+            [
+                {"source_id": "a", "path": str(a), "roles": {**roles, "feature_cols": ["x"]}, **keep,
+                 "readings": {"x": rule}},
+                {"source_id": "b", "path": str(b), "roles": {**roles, "feature_cols": ["y"]}, **keep},
+            ],
+            join="left",
+            single_series=True,
+        )  # fmt: skip
+
+    refused = merged({"decimal": ","})
+    details = {"check": "finite", "column": "x", "source": "a", "count": 12, "spellings": [], "spellings_total": 1}
+    assert_produced(refused, REGISTRY, "ARRAY_VALUES_INVALID", "non_finite_source", details=details)
+    assert merged({"decimal": ",", "missing": [overflow]})["status"] == "ready"

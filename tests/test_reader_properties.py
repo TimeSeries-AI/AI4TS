@@ -138,20 +138,27 @@ def test_any_clock_rule_is_judged_without_failing(rule):
     assert formats.valid_rule(rule) in (True, False)
 
 
-ISO_TIMES = st.sampled_from(["", "T%H", "T%H%M", "T%H%M%S", "T%H:%M", " %H:%M", "T%H:%M:%S", "T%H:%M:%S.%f"])
+ISO_TIMES = st.sampled_from(
+    ["", "T%H", "T%H%M", "T%H%M%S", "T%H:%M", " %H:%M", "  %H:%M:%S", "\t%H:%M", "T%H:%M:%S", "T%H:%M:%S.%f"]
+)
 OFFSETS = st.sampled_from(["", "Z", "z", "+00:00", "-05:30", "+0800", "+08", " +01:00", "-0000"])
 
 
 @given(TIMES, ISO_TIMES, OFFSETS)
 @example(datetime(2024, 1, 1, 1), "T%H", "Z")
 @example(datetime(2024, 1, 1, 1), "T%H%M%S", "+08:00")
-def test_a_timestamp_is_aware_exactly_when_the_iso_reader_reads_an_offset(moment, time, offset):
+@example(datetime(2024, 1, 1, 1), "  %H:%M:%S", "Z")
+def test_a_timestamp_is_aware_exactly_when_a_reader_reads_an_offset(moment, time, offset):
+    """The strict ISO reader decides where it reads the text; the wider reader analyze plan replays with, elsewhere."""
     text = moment.strftime("%Y-%m-%d" + time) + (offset if time else "")
     try:
-        read = pd.to_datetime(pd.Series([text]), format="ISO8601")
+        aware = pd.to_datetime(pd.Series([text]), format="ISO8601").dt.tz is not None
     except ValueError:
-        assume(False)  # not a timestamp the plans read
-    assert bool(formats.aware([text])[0]) == (read.dt.tz is not None), text
+        try:
+            aware = pd.Timestamp(text).tzinfo is not None
+        except ValueError:
+            assume(False)  # not a timestamp the plans read
+    assert bool(formats.aware([text])[0]) == aware, text
 
 
 @given(st.integers(min_value=1, max_value=10**9))
