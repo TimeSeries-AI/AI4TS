@@ -107,6 +107,24 @@ def test_a_composition_hands_its_recorded_reading_downstream(made, tmp_path):
     assert planned["status"] == "ok" and asked(planned) == [], planned
 
 
+def test_a_data_plan_of_a_result_asks_only_what_its_result_did_not_read(made, tmp_path):
+    """data plan verifies its parent: a recorded reading is not asked again, a column without one still is."""
+    wide = tmp_path / "wide.csv"
+    wide.write_text("time,v,w\n" + "".join(f"{HOURS[h]},{CELL[h]},{CELL[h]}\n" for h in range(24)))
+    run("data", "compose", "--input", wide, "--timestamp-column", "time", "--single-series", "--reading", "v",
+        NO_CODES, "--output", tmp_path / "partial")  # fmt: skip
+    task = ("--task", "imputation", "--timestamp", "time", "--split_policy", "chronological", "--window_size", "4")
+    for parent, features, open_columns in (
+        (made / "rr", "x,y", []),
+        (made / "cc", "v", []),
+        (tmp_path / "partial", "v,w", ["w"]),
+    ):
+        planned = run("data", "plan", "--result", parent, *task, "--features", features, "--output",
+                      tmp_path / f"plan-{parent.name}")  # fmt: skip
+        assert [item["details"]["column"] for item in planned["questions"]] == open_columns, planned
+        assert planned["status"] == ("needs_input" if open_columns else "ok"), planned
+
+
 def test_a_receipt_beside_a_csv_is_not_verification(made, tmp_path):
     """Only a reader that verified the result skips its questions: a stale or renamed copy must still be asked about."""
     import shutil

@@ -366,6 +366,7 @@ def create_ingestion_plan(
                 task=task,
                 # An explicit split policy states how rows are ordered in time; only its absence is asked about.
                 row_order=split_policy is not None,
+                result=derived is not None,
             )
             _description["column_account"] = account
             pending(plan, account["questions"], account["decisions"])
