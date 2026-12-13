@@ -13,6 +13,7 @@ from ai4ts._deprecations import warn_deprecated_import
 from ...refusals import refusal
 from ..profiling.dataset import analyze_dataset
 from ..temporal import formats
+from . import values as value_readings
 
 
 def read_source(csv_path, task, schema_mapping, allow_irregular, categorical_columns=()):
@@ -30,14 +31,11 @@ def read_source(csv_path, task, schema_mapping, allow_irregular, categorical_col
     roles = [c for c in (sample_id_col, schema.timestamp_col, label_col) if c]
     df = pd.read_csv(csv_path)
     numeric = _parse_feature_values(df, csv_path, roles, feature_cols, categorical_columns)
-    if np.isinf(df[numeric].to_numpy(dtype=float)).any():
-        raise refusal(
-            ValueError("Features contain infinite values"),
-            "ARRAY_VALUES_INVALID",
-            variant="recover",
-            details={"check": "finite"},
-            message="Source measurements contain infinity.",
-        )
+    infinite = np.isinf(df[numeric].to_numpy(dtype=float)).any(axis=0)
+    if infinite.any():
+        column = list(numeric)[int(np.flatnonzero(infinite)[0])]
+        raw = pd.read_csv(csv_path, dtype=str, keep_default_na=False, encoding="utf-8-sig", usecols=[column])
+        value_readings.refuse_non_finite(column, raw[column])
     if sample_id_col and (df[sample_id_col].isna().any() or df[sample_id_col].eq("").any()):
         raise refusal(
             ValueError("Sample identifiers cannot be missing"),

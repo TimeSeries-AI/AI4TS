@@ -541,7 +541,6 @@ def compose_sources(
                 value_readings_by_column=value_readings_by_column,
             )
         enforce_limit(data.stat().st_size, MAX_CSV_BYTES, "Composed CSV", "bytes", REDUCE_SOURCE, budget="csv_bytes")
-        _refuse_non_finite(data, {timestamp, timestamp_column, sample_id, source_entity, *(date_parts or ())})
         result["derived_sha256"] = file_sha256(data)
         write_json(manifest, result)
         enforce_limit(
@@ -556,24 +555,6 @@ def compose_sources(
         data.rename(root / data.name)
         manifest.rename(root / manifest.name)
     return _response(result, root)
-
-
-def _refuse_non_finite(data, reserved):
-    """Refuse a composed measurement column that holds infinity, as reshape and merge do, before it is published."""
-    frame = pd.read_csv(data, dtype=str, keep_default_na=False, encoding="utf-8")
-    if counts := value_readings.non_finite(frame, exclude=reserved - {None}):
-        column, count = next(iter(counts.items()))
-        raise refusal(
-            ValueError(
-                f"Column {column!r} holds {count} infinite measurement(s). If they mark missing observations, declare "
-                f'--reading {column} \'{{"missing": ["inf", "-inf"]}}\' with each spelling the source uses; if '
-                "they are errors, correct the source."
-            ),
-            "ARRAY_VALUES_INVALID",
-            variant="non_finite",
-            details={"check": "finite", "column": column, "count": count},
-            message="A composed measurement column holds infinite values.",
-        )
 
 
 def _response(result, root):

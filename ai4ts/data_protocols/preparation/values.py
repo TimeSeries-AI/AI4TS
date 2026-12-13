@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import json
+import math
 import re
 
 import pandas as pd
@@ -220,11 +221,13 @@ def apply(cell, rule):
     return text
 
 
-_NON_FINITE = re.compile(r"^[+-]?inf(inity)?$", re.IGNORECASE)
+def _infinite(present):
+    """Which PRESENT plain-number cells are not finite: an infinity, or a magnitude beyond a float."""
+    return present.map(lambda text: math.isinf(float(text))).astype(bool)
 
 
 def non_finite(frame, exclude=()):
-    """Infinite cells of each column of FRAME (raw text) that reads as numbers: every other cell a number or missing.
+    """Non-finite cells of each column of FRAME (raw text) that reads as numbers: every other cell a number or missing.
 
     Infinity is read by convention and is never a question. A column that holds other text is not a measurement
     read as numbers, so a token there is left to the reading questions.
@@ -235,9 +238,33 @@ def non_finite(frame, exclude=()):
             continue
         cells = frame[name].astype(str).str.strip()
         present = cells[~cells.isin(STANDARD_MISSING)]
-        if len(present) and present.str.match(_PLAIN).all() and (count := int(present.str.match(_NON_FINITE).sum())):
+        if len(present) and present.str.match(_PLAIN).all() and (count := int(_infinite(present).sum())):
             counts[str(name)] = count
     return counts
+
+
+def refuse_non_finite(column, cells, missing=()):
+    """Refuse the measurement COLUMN, whose raw CELLS hold infinite or overflowing numbers, naming their spellings.
+
+    Cells declared MISSING are not values. Only a plan that knows COLUMN is a measurement refuses it.
+    """
+    cells = pd.Series(cells).astype(str).str.strip()
+    plain = cells[cells.str.match(_PLAIN) & ~cells.isin(missing)]
+    found = plain[_infinite(plain)]
+    spellings = sorted(set(found))
+    raise refusal(
+        ValueError(f"Measurement column {column!r} holds {len(found)} infinite or overflowing values."),
+        "ARRAY_VALUES_INVALID",
+        variant="non_finite",
+        details={
+            "check": "finite",
+            "column": str(column),
+            "count": len(found),
+            "spellings": [text for text in spellings if len(text) <= 32][:8],
+            "spellings_total": len(spellings),
+        },
+        message="A measurement column holds infinite or overflowing values.",
+    )
 
 
 def result_readings(features, composition=None):

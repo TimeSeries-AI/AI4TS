@@ -121,6 +121,7 @@ def read_analysis_source(
     ]
     if asked:
         raise Clarification(" ".join(text for text, _ in asked), questions=[item for _, item in asked])
+    raw = frame[features].copy()
     for column in features:
         try:
             if column in readings:
@@ -145,14 +146,10 @@ def read_analysis_source(
                 },
                 message="A measurement column holds values that its reading does not fit.",
             ) from error
-    if np.isinf(frame[features].to_numpy()).any():
-        raise refusal(
-            ValueError("Features contain infinite values"),
-            "ARRAY_VALUES_INVALID",
-            variant="recover",
-            details={"check": "finite"},
-            message="Source measurements contain infinity.",
-        )
+    infinite = np.isinf(frame[features].to_numpy()).any(axis=0)
+    if infinite.any():
+        column = features[int(np.flatnonzero(infinite)[0])]
+        value_readings.refuse_non_finite(column, raw[column], readings.get(column, {}).get("missing", ()))
     if roles["sample_id_col"] and frame[roles["sample_id_col"]].str.strip().eq("").any():
         raise refusal(
             ValueError("Entity identifiers cannot be empty"),
