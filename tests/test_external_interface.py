@@ -67,6 +67,7 @@ EXTERNAL_IMPORTS = (
     ("ai4ts.data_protocols.profiling.dataset", "analyze_dataset"),
     ("ai4ts.data_protocols.preparation.composition", "compose_sources"),
     ("ai4ts.data_protocols.temporal.time_basis", "preview_time_basis"),
+    ("ai4ts.derived_sources", "result_reference"),
     ("ai4ts.evaluation", "ANOMALY_PROTOCOL_VERSION"),
     ("ai4ts.evaluation", "CLASSIFICATION_PROTOCOL_VERSION"),
     ("ai4ts.evaluation", "CLUSTERING_PROTOCOL_VERSION"),
