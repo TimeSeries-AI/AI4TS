@@ -254,9 +254,12 @@ convention and are never asked about. `data inspect`, `data profile` and `data c
 per column under `non_finite` in the column account; compose knows no roles, so a class label spelled
 `inf` is kept. `data plan` and `analyze plan` refuse a feature that holds any
 (`ARRAY_VALUES_INVALID`, `check: finite`, with the column, the count and the spellings), because no
-model or metric reads them. When they mark missing observations, compose the source with those
-spellings declared missing, as in `--reading load '{"missing": ["inf", "-inf"]}'`, and plan the
-composition; otherwise correct the source with approval.
+model or metric reads them. Cells are found by their read value, after the column's declared reading.
+When they mark missing observations, compose the source with those spellings declared missing, as in
+`--reading load '{"missing": ["inf", "-inf"]}'`, and plan the composition; otherwise correct the
+source with approval. `details.spellings` lists at most eight spellings of up to 64 characters; when
+`spellings_total` is larger, find the rest in the source. A merge source declares them in the
+`readings` of its `--sources` entry.
 
 A verified result (`--result`) was read once, when it was made: its measurement cells are
 plain numbers or empty. Commands that verify it do not ask again how to read a column its
