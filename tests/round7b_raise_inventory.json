@@ -461,7 +461,9 @@
   "data_protocols/semantics.py": [],
   "data_protocols/tabular/__init__.py": [],
   "data_protocols/tabular/array_operations.py": [],
-  "data_protocols/tabular/conversion.py": [],
+  "data_protocols/tabular/conversion.py": [
+    ["TimeSeriesConverter._prepare", "ValueError", "LOCAL_TIME_INVALID", 1]
+  ],
   "data_protocols/tabular/merge.py": [
     ["_create", "Clarification", "ENTITY_MEANING_UNDECLARED", 1],
     ["_create", "Clarification", "JOIN_UNDECLARED", 1],

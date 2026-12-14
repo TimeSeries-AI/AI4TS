@@ -27,10 +27,11 @@ import numpy as np
 import pandas as pd
 from sklearn.preprocessing import LabelEncoder, MinMaxScaler, StandardScaler
 
+from ...refusals import refusal
 from ..contracts.constants import COL_NAME_SAMPLE_ID, COL_NAME_TIMESTAMP
 from ..contracts.enums import ScalerType
 from ..contracts.schemas import ProcessingConfig, ScalerParams, TimeSeriesMetadata
-from ..contracts.validation import validate_csv_file, validate_dataframe, validate_numpy_array
+from ..contracts.validation import validate_dataframe, validate_numpy_array
 from ..temporal import formats
 from .array_operations import (
     ensure_sample_id,
@@ -66,7 +67,7 @@ class TimeSeriesConverter:
     Converts time series data between user-friendly formats and model-ready arrays.
 
     Handles the full lifecycle:
-    1. Input: CSV file, numpy array, or pandas DataFrame
+    1. Input: numpy array or pandas DataFrame (a CSV is planned with data plan instead)
     2. Validation and metadata extraction
     3. Transformation to model-ready format (windowed, scaled, masked, padded)
     4. Reconstruction from model output back to user-friendly format
@@ -89,11 +90,6 @@ class TimeSeriesConverter:
         self.scaler: StandardScaler | MinMaxScaler | None = None
         self.label_encoder: LabelEncoder | None = None
         self._df: pd.DataFrame | None = None
-
-    def from_csv(self, path: str | Path) -> tuple[pd.DataFrame, TimeSeriesMetadata]:
-        """Load, validate, and prepare a CSV file."""
-        df = validate_csv_file(path)
-        return self._prepare(df)
 
     def from_numpy(
         self,
@@ -119,12 +115,19 @@ class TimeSeriesConverter:
         df = ensure_sample_id(df)
         df = ensure_timestamp(df)
 
-        # Sort by SAMPLE_ID then TIMESTAMP
-        if COL_NAME_TIMESTAMP in df.columns:
+        # Sort by SAMPLE_ID then TIMESTAMP, as instants: a clock that is not ISO 8601 is refused, never sorted as text.
+        if COL_NAME_TIMESTAMP in df.columns and not pd.api.types.is_datetime64_any_dtype(df[COL_NAME_TIMESTAMP]):
+            formats.strict(df[COL_NAME_TIMESTAMP], COL_NAME_TIMESTAMP)
             try:
                 df[COL_NAME_TIMESTAMP] = formats.instants(df[COL_NAME_TIMESTAMP], utc=False)
-            except Exception:  # noqa: BLE001, S110 - keep timestamps as they are when they do not parse
-                pass  # keep as-is if not parseable
+            except ValueError as error:
+                raise refusal(
+                    ValueError("Mixed timezone-aware and naive timestamps are unsupported"),
+                    "LOCAL_TIME_INVALID",
+                    variant="resolve_local_time",
+                    details={"check": "mixed_awareness", "column": COL_NAME_TIMESTAMP},
+                    message="The source mixes offset-aware and naive timestamps.",
+                ) from error
         df = df.sort_values([COL_NAME_SAMPLE_ID, COL_NAME_TIMESTAMP]).reset_index(drop=True)
 
         # Validate

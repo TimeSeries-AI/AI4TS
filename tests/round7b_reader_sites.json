@@ -1726,6 +1726,15 @@
       1
     ]
   ],
+  "data_protocols/tabular/conversion.py": [
+    [
+      "_prepare",
+      "refusal",
+      "LOCAL_TIME_INVALID",
+      "0a8631e95d7b1663ce8c",
+      1
+    ]
+  ],
   "data_protocols/tabular/merge.py": [
     [
       "_create",
