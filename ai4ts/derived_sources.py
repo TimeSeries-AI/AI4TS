@@ -82,18 +82,53 @@ def result_reference(input_path):
     return {option: str(found[0])} if option else {}
 
 
-def recorded_timezone(input_path, timestamp_col):
+def _bound_receipt(input_path, binding):
+    """The receipt of the result a plan verified, BINDING (``{path, result_sha256, derived_sha256}``), of INPUT_PATH.
+
+    The receipt and INPUT_PATH must have the bytes the plan verified: otherwise the read is refused as a binding
+    mismatch before the receipt is parsed. Nothing is replayed, so a finished analysis does not need the result's
+    original sources.
+    """
+    from .data_protocols.preparation.registry import file_sha256
+    from .refusals import refusal
+
+    def digest(path):
+        return file_sha256(path) if path.is_file() and not path.is_symlink() else None
+
+    root = Path(binding["path"]).absolute()
+    receipt = root / "result.json"
+    found = digest(receipt)
+    saved = None
+    if found == binding["result_sha256"] and digest(Path(input_path)) == binding["derived_sha256"]:
+        saved = result_receipt(root)
+    if saved is None or digest(receipt) != found:
+        raise refusal(
+            ValueError(f"The result in {root} differs from the one its plan verified"),
+            "RESULT_BINDING_MISMATCH",
+            variant="bound",
+            details={"field": "temporal", "check": "reference"},
+            message="The temporal evidence differs from its bound reference.",
+        )
+    return saved
+
+
+def recorded_timezone(input_path, timestamp_col, *, plan=None):
     """The time zone a saved composition recorded for its clock TIMESTAMP_COL, or None.
 
     INPUT_PATH must be the composition's own data.csv, with the bytes it recorded; any other file, result or clock
-    gives None. A receipt that cannot be read is refused.
+    gives None. A receipt that cannot be read is refused. When PLAN verified that composition (``temporal_result``),
+    its receipt is read only with the bytes the plan verified.
     """
-    if not result_reference(input_path):  # only a result's own data.csv; a copy or a plain CSV records nothing
+    binding = (plan or {}).get("temporal_result")
+    if binding and Path(input_path).absolute() == Path(binding["path"]).absolute() / "data.csv":
+        saved = _bound_receipt(input_path, binding)
+    elif result_reference(input_path):  # only a result's own data.csv; a copy or a plain CSV records nothing
+        saved = input_result(input_path)[1]
+    else:
         return None
     from .data_protocols.preparation.composition import SCHEMA
     from .data_protocols.preparation.registry import file_sha256
 
-    saved = input_result(input_path)[1]
     if (
         saved.get("schema") != SCHEMA
         or saved.get("status") != "success"

@@ -26,7 +26,7 @@ and result contracts used by the corresponding CLI workflows.
 | `ai4ts.data_protocols.profiling.dataset` | `analyze_dataset` |
 | `ai4ts.data_protocols.preparation.composition` | `compose_sources` |
 | `ai4ts.data_protocols.temporal.time_basis` | `preview_time_basis` |
-| `ai4ts.derived_sources` | `result_reference`: the plan keyword for a saved result's `data.csv`, as the CLI hands `--input` over as `--result`; `recorded_timezone`: the time zone a composition recorded for its clock, for its own `data.csv` only |
+| `ai4ts.derived_sources` | `result_reference`: the plan keyword for a saved result's `data.csv`, as the CLI hands `--input` over as `--result`; `recorded_timezone`: the time zone a composition recorded for its clock, for its own `data.csv` only, and with `plan=` only with the bytes that plan verified |
 
 ## Evaluation and analysis
 

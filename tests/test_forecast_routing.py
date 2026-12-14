@@ -437,3 +437,31 @@ def test_a_finished_history_is_read_through_its_plan_without_its_original_source
     with pytest.raises(ValueError) as caught:
         live_future(composed, future, plan)
     assert from_error(caught.value, "ai4ts-cli")["reason"] == "RESULT_BINDING_MISMATCH"
+
+
+@pytest.mark.parametrize("receipt", ["changed", "malformed", "not-an-object"])
+@pytest.mark.parametrize("kind", ["original", "saved"])
+def test_a_history_receipt_its_plan_did_not_verify_is_refused_before_it_is_read(tmp_path, composed, kind, receipt):
+    """Whatever the future is, the history is read only as its plan verified it: a changed receipt is a STATE refusal."""
+    from ai4ts.tsa_cli_core import from_error
+
+    root = composed.parent
+    plan = {
+        "temporal_result": {
+            "path": str(root),
+            "result_sha256": file_sha256(root / "result.json"),
+            "derived_sha256": file_sha256(composed),
+        }
+    }
+    if kind == "saved":
+        future = compose(tmp_path, "future", "time,k", zip(LOCAL[30:], SEEN), "--reading", "k", '{"missing": ["-999"]}')
+    else:
+        future = write_future(tmp_path / "future.csv", LOCAL[30:], SEEN)
+    live_future(composed, future, plan)
+    text = (root / "result.json").read_text()
+    changed = {"changed": text.replace('"Asia/Shanghai"', '"UTC"'), "malformed": "{", "not-an-object": "[]"}[receipt]
+    (root / "result.json").write_text(changed)
+    with pytest.raises(ValueError) as caught:
+        live_future(composed, future, plan)
+    document = from_error(caught.value, "ai4ts-cli")
+    assert (document["reason"], document["category"]) == ("RESULT_BINDING_MISMATCH", "STATE")

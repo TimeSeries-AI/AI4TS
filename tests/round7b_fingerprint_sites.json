@@ -311,13 +311,6 @@
   ],
   "data_protocols/preparation/covariates.py": [
     [
-      "_planned_composition",
-      "refusal",
-      "RESULT_BINDING_MISMATCH",
-      "06e9e7d4a97461e05f07",
-      1
-    ],
-    [
       "_read_csv",
       "refusal",
       "SOURCE_CHANGED",
@@ -835,6 +828,13 @@
     ]
   ],
   "derived_sources.py": [
+    [
+      "_bound_receipt",
+      "refusal",
+      "RESULT_BINDING_MISMATCH",
+      "6385d80bf014dd62fdea",
+      1
+    ],
     [
       "result_receipt",
       "refusal",

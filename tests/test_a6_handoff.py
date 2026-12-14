@@ -809,3 +809,25 @@ def test_only_a_composition_records_its_clock_zone(results, tmp_path):
     for kind in ("temporal", "reshape", "merge"):
         assert recorded_timezone(results / kind / "data.csv", "time") is None
     assert recorded_timezone(results / "wide.csv", "time") is None
+
+
+def test_a_composition_zone_is_read_with_the_bytes_its_plan_verified(results, tmp_path):
+    import shutil
+
+    from ai4ts.data_protocols.registry import file_sha256
+    from ai4ts.derived_sources import recorded_timezone
+    from ai4ts.tsa_cli_core import from_error
+
+    root = shutil.copytree(results / "compose", tmp_path / "compose")
+    data = root / "data.csv"
+    binding = {
+        "path": str(root),
+        "result_sha256": file_sha256(root / "result.json"),
+        "derived_sha256": file_sha256(data),
+    }
+    assert recorded_timezone(data, "time", plan={"temporal_result": binding}) == "UTC"
+    (root / "result.json").write_text((root / "result.json").read_text() + "\n")
+    with pytest.raises(ValueError) as caught:
+        recorded_timezone(data, "time", plan={"temporal_result": binding})
+    assert from_error(caught.value, "ai4ts-cli")["reason"] == "RESULT_BINDING_MISMATCH"
+    assert recorded_timezone(data, "time") == "UTC"  # without a plan, the receipt beside its own data is read as before

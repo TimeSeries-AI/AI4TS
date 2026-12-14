@@ -636,12 +636,11 @@ def _read_by(cells, rule):
 def _planned_composition(history_csv, reference):
     """The receipt of the composition HISTORY_CSV is the data of, or None when it is no composition.
 
-    REFERENCE is the history plan's verified binding of that result (``temporal_result``): its receipt and data are
-    checked against the digests the plan verified, so a finished analysis does not replay the original sources. Without
+    REFERENCE is the history plan's verified binding of its result (``temporal_result``): the receipt and the data are
+    read only with the bytes the plan verified, so a finished analysis does not replay the original sources. Without
     one, a composition's own data.csv is verified by replay.
     """
-    from ...derived_sources import input_result
-    from ..temporal.sources import declaration
+    from ...derived_sources import _bound_receipt, input_result
     from .composition import SCHEMA
 
     if reference is None:
@@ -649,21 +648,7 @@ def _planned_composition(history_csv, reference):
         if found is None or found[1].get("schema") != SCHEMA:
             return None
         return _handed_over(history_csv, None)["composition"]
-    receipt = Path(reference["path"]) / "result.json"
-    digest = file_sha256(receipt) if receipt.is_file() and not receipt.is_symlink() else None
-    saved = declaration(receipt) if digest else None
-    if (
-        digest != reference["result_sha256"]
-        or file_sha256(receipt) != digest
-        or file_sha256(history_csv) != reference["derived_sha256"]
-    ):
-        raise refusal(
-            ValueError("The history's result differs from the one its plan verified"),
-            "RESULT_BINDING_MISMATCH",
-            variant="bound",
-            details={"field": "temporal", "check": "reference"},
-            message="The temporal evidence differs from its bound reference.",
-        )
+    saved = _bound_receipt(history_csv, reference)
     return saved if saved.get("schema") == SCHEMA else None
 
 
@@ -688,10 +673,12 @@ def read_live_future(history_csv, future_csv, *, columns, keys, targets, known, 
     sample_id_col, clock = keys
     roles = {"sample_id_col": sample_id_col, "timestamp_col": clock, "feature_cols": list(known)}
     context = _handed_over(future_csv, roles if known else None)
+    reference = (plan or {}).get("temporal_result")
+    # The history its plan verified is checked whatever the future is; its readings apply to an original future only.
+    composition = _planned_composition(history_csv, reference) if context is None or reference else None
     zone = rule = None
     rules = {}
     if context is None:
-        composition = _planned_composition(history_csv, (plan or {}).get("temporal_result"))
         if composition is not None:
             zone, rule = composition.get("timezone"), composition.get("timestamp_rule")
             rules = {name: item for name, item in (composition.get("value_readings") or {}).items() if name in known}

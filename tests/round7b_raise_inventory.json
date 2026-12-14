@@ -294,7 +294,6 @@
     ["_normalize", "ValueError", "SOURCE_TIMESTAMP_MISMATCH", 1],
     ["_normalize", "ValueError", "TIMESTAMP_UNREADABLE", 3],
     ["_parse_offset", "TypeError", "FREQUENCY_INVALID", 1],
-    ["_planned_composition", "ValueError", "RESULT_BINDING_MISMATCH", 1],
     ["_prepare_frames", "ValueError", "CLOCK_CADENCE_MISMATCH", 1],
     ["_prepare_frames", "ValueError", "COLUMN_ROLES_INVALID", 3],
     ["_prepare_frames", "ValueError", "CONTEXT_LENGTH_INVALID", 1],
@@ -652,6 +651,7 @@
   "data_protocols/validation.py": [],
   "decisions.py": [],
   "derived_sources.py": [
+    ["_bound_receipt", "ValueError", "RESULT_BINDING_MISMATCH", 1],
     ["read_result_manifest", "ValueError", "none", 1],
     ["refuse_saved_result", "ValueError", "RESULT_INPUT_UNSUPPORTED", 1],
     ["result_receipt", "OSError", "FILE_INACCESSIBLE", 1],
