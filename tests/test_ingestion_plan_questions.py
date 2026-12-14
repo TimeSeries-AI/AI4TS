@@ -252,3 +252,44 @@ def test_a_saved_result_handed_to_a_library_plan_keeps_its_readings(coded, tmp_p
     assert planned["status"] == "ready", planned.get("questions")
     arrays = prepare_for_pypots(composed / "data.csv", task="imputation", window_size=4, ingestion_plan=planned)
     assert float(np.nanmin(arrays["X"])) == -999.0  # holdout positions are NaN
+
+
+def test_a_declared_measurement_does_not_settle_which_series_each_source_is(tmp_path):
+    """A measurement constant in each composed source is not the entity, so the sources are still asked about."""
+    from ai4ts.data_protocols.preparation.composition import compose_sources
+
+    for index, level in enumerate((10, 20)):
+        rows = "".join(f"{HOURS[72 * index + h]},{level},{h % 7}\n" for h in range(72))
+        (tmp_path / f"part-{index}.csv").write_text("time,x,y\n" + rows)
+    composed = tmp_path / "composed"
+    compose_sources([tmp_path / "part-0.csv", tmp_path / "part-1.csv"], timestamp_column="time", output=composed)
+    roles = {**OPEN, "timestamp_col": "time", "feature_cols": ["x", "y"]}
+    options = {"split_policy": "chronological"}
+    planned = create_ingestion_plan(
+        composed / "data.csv", "imputation", roles=roles, window_size=6, temporal_result=composed, **options
+    )
+    assert [question["reason"] for question in planned["questions"]] == ["SOURCE_SEGMENTS_AMBIGUOUS"]
+    args = ["data", "plan", "--result", str(composed), "--task", "imputation", "--timestamp", "time", "--features",
+            "x,y", "--split_policy", "chronological", "--window_size", "6", "--output", str(tmp_path / "p"), "--json"]  # fmt: skip
+    reply = json.loads(CliRunner().invoke(cli, args).stdout)
+    assert [question["reason"] for question in reply["questions"]] == ["SOURCE_SEGMENTS_AMBIGUOUS"]
+
+
+def test_the_input_answer_keeps_a_flag_the_account_took_for_an_entity(tmp_path):
+    """With a declared entity, a flag constant within each series is still declared an input by that answer."""
+    path = tmp_path / "sites.csv"
+    path.write_text(
+        "time,site,x,flag\n" + "".join(f"{HOURS[h]},{s},{h % 7},{int(s == 'b')}\n" for h in range(144) for s in "ab")
+    )
+    reply = CliRunner().invoke(cli, [
+        "data", "plan", "--input", str(path), "--task", "anomaly_detection", "--timestamp", "time", "--sample_id",
+        "site", "--split_policy", "entity_chronological", "--window_size", "6", "--anomaly_rate", "0.1",
+        "--output", str(tmp_path / "p"), "--json",
+    ])  # fmt: skip
+    asked = {question["reason"]: question for question in json.loads(reply.stdout)["questions"]}
+    choice = {item["value"]: item for item in asked["LABEL_ROLE_AMBIGUOUS"]["choices"]}["input"]
+    assert choice["args"] == ["--features", "x,flag"]
+    roles = {"timestamp_col": "time", "sample_id_col": "site", "feature_cols": choice["args"][1].split(",")}
+    options = {"split_policy": "entity_chronological", "anomaly_rate": 0.1}
+    reply, saved = cli_plan(path, "anomaly_detection", roles, options, tmp_path / "q")
+    assert (reply["status"], saved["roles"]["feature_cols"]) == ("ok", ["x", "flag"])

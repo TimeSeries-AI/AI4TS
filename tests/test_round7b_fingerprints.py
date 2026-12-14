@@ -372,6 +372,36 @@ def test_fingerprint_binding_producers(tmp_path, monkeypatch):
             {"plan_kind": "reshape", "path": "plan.json", "check": "reading", "column": "value"},
         )
     )
+    # The plan of an earlier planner, which treated two composed sources as one series without asking.
+    from ai4ts.data_protocols.preparation import ingestion_plans
+
+    hours = pd.date_range("2024-01-01", periods=96, freq="h", tz="UTC").strftime("%Y-%m-%dT%H:%M:%SZ")
+    for index in (0, 1):
+        segment = pd.DataFrame({"time": hours[48 * index : 48 * (index + 1)], "x": np.arange(48) % 7})
+        segment.to_csv(tmp_path / f"segment-{index}.csv", index=False)
+    segments = tmp_path / "segments"
+    compose_sources([tmp_path / "segment-0.csv", tmp_path / "segment-1.csv"], timestamp_column="time", output=segments)
+    roles = {"timestamp_col": "time", "feature_cols": ["x"], "sample_id_col": None, "label_col": None}
+    with monkeypatch.context() as patch:
+        patch.setattr(ingestion_plans, "pending", lambda plan, texts, items: None)
+        earlier = create_ingestion_plan(
+            segments / "data.csv", "imputation", roles=roles, split_policy="chronological", window_size=6,
+            temporal_result=segments,
+        )  # fmt: skip
+    assert earlier["status"] == "ready", earlier
+    pairs.add(
+        _library(
+            lambda: validate_ingestion_plan(earlier, segments / "data.csv"),
+            "PLAN_CHANGED",
+            "question_open",
+            {
+                "plan_kind": "ingestion",
+                "path": "plan.json",
+                "check": "question",
+                "question": "SOURCE_SEGMENTS_AMBIGUOUS",
+            },
+        )
+    )
     assert_producing_coverage(REGISTRY, pairs, ["fingerprints_bindings"])
 
 
