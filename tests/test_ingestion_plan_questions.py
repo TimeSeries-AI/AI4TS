@@ -1,4 +1,7 @@
-"""The Python ingestion plan asks what ``ai4ts-cli data plan`` asks, and replays ask it again."""
+"""Every ingestion plan asks the same questions, from the CLI or the library, and replays ask them again.
+
+Declared roles and a declared order are never asked about.
+"""
 
 # Created by Wenjie Du <wdu@time-series.ai>
 # SPDX-License-Identifier: Apache-2.0
@@ -58,7 +61,7 @@ def test_a_python_plan_that_read_codes_as_numbers_is_planned_again(coded, monkey
 
 HOURS = [f"2024-02-{1 + h // 24:02}T{h % 24:02}:00:00Z" for h in range(144)]
 OPEN = {"sample_id_col": None, "timestamp_col": None, "label_col": None}
-# Sources whose roles and order the caller declared; the CLI, which may infer roles, asks more about each.
+# Sources whose roles and order the caller declared: nothing about them is asked.
 DECLARED = {
     "a 0/1 measurement in anomaly detection": (
         "time,x,flag",
@@ -88,18 +91,129 @@ DECLARED = {
         {"timestamp_col": "time", "feature_cols": ["x"]},
         {"split_policy": "chronological"},
     ),
+    "date parts under declared row order": (
+        "year,month,day,hour,x",
+        lambda h, t: f"2024,2,{1 + h // 24},{h % 24},{h % 7}",
+        "imputation",
+        {"feature_cols": ["x"]},
+        {"split_policy": "row_order"},
+    ),
+    "a repeating unused clock under declared row order": (
+        "time,key,x",
+        lambda h, t: f"{HOURS[h // 2]},{'ab'[h % 2]},{h % 7}",
+        "imputation",
+        {"feature_cols": ["x"]},
+        {"split_policy": "row_order"},
+    ),
 }
 
 
-@pytest.mark.parametrize("case", DECLARED)
-def test_a_library_plan_asks_only_how_to_read_the_columns_it_uses(tmp_path, case):
-    """Declared roles and order stay declared: a ready plan, as earlier versions made it, which replays."""
-    header, row, task, roles, options = DECLARED[case]
-    path = tmp_path / "source.csv"
+def write(path, header, row):
     path.write_text(header + "\n" + "".join(row(h, t) + "\n" for h, t in enumerate(HOURS)))
+    return path
+
+
+def cli_plan(path, task, roles, options, output):
+    """`ai4ts-cli data plan` with the same declarations as a library call."""
+    args = ["data", "plan", "--input", str(path), "--task", task, "--output", str(output), "--json"]
+    for option, value in (
+        ("--timestamp", roles.get("timestamp_col")),
+        ("--sample_id", roles.get("sample_id_col")),
+        ("--features", ",".join(roles.get("feature_cols") or ()) or None),
+        ("--split_policy", options.get("split_policy")),
+        ("--anomaly_rate", options.get("anomaly_rate")),
+        ("--window_size", 6),
+    ):
+        if value is not None:
+            args += [option, str(value)]
+    reply = CliRunner().invoke(cli, args)
+    assert reply.exit_code == 0, reply.output
+    return json.loads(reply.stdout), json.loads((output / "plan.json").read_text())
+
+
+@pytest.mark.parametrize("case", DECLARED)
+def test_declared_roles_and_order_are_not_asked_about(tmp_path, case):
+    """The CLI and the library make the same ready plan, as earlier library versions made it, and it replays."""
+    header, row, task, roles, options = DECLARED[case]
+    path = write(tmp_path / "source.csv", header, row)
     planned = create_ingestion_plan(path, task, roles={**OPEN, **roles}, window_size=6, **options)
     assert planned["status"] == "ready", planned.get("questions")
     assert validate_ingestion_plan(planned, path) is planned
+    reply, saved = cli_plan(path, task, roles, options, tmp_path / "p")
+    assert (reply["status"], reply["questions"], saved["status"]) == ("ok", [], "ready")
+
+
+# Sources with an open semantic the caller did not declare: every caller is asked the same.
+OPEN_CASES = {
+    "a missing-value code": (
+        "time,x",
+        lambda h, t: f"{t},{-999 if h % 6 == 0 else h % 7}",
+        {"timestamp_col": "time"},
+        {"split_policy": "chronological"},
+        ["VALUE_READING_UNDECLARED"],
+    ),
+    "two series on one clock": (
+        "time,site,x",
+        lambda h, t: f"{HOURS[h // 2]},{'ab'[h % 2]},{h % 7}",
+        {"timestamp_col": "time"},
+        {"split_policy": "chronological"},
+        ["ENTITY_AMBIGUOUS"],
+    ),
+    "a long layout": (
+        "time,key,var,x",
+        lambda h, t: f"{HOURS[h // 4]},{'pq'[h % 2]},{'uv'[h // 2 % 2]},{h % 7}",
+        {"timestamp_col": "time"},
+        {"split_policy": "chronological"},
+        ["LAYOUT_KEYS_AMBIGUOUS"],
+    ),
+    "no clock and no order": (
+        "x,y",
+        lambda h, t: f"{h % 7},{h % 5}",
+        {},
+        {},
+        ["CLOCK_UNDECLARED", "SPLIT_POLICY_UNDECLARED"],
+    ),
+}
+
+
+@pytest.mark.parametrize("case", OPEN_CASES)
+def test_the_cli_and_the_library_ask_the_same_questions(tmp_path, case):
+    """A library caller, such as an agent's prepare command, is never planned by a default the CLI would ask about."""
+    header, row, roles, options, reasons = OPEN_CASES[case]
+    path = write(tmp_path / "source.csv", header, row)
+    roles = {**OPEN, "feature_cols": ["x"], **roles}
+    planned = create_ingestion_plan(path, "imputation", roles=roles, window_size=6, **options)
+    reply, saved = cli_plan(path, "imputation", roles, options, tmp_path / "p")
+    assert [question["reason"] for question in planned["questions"]] == reasons
+    assert planned["questions"] == saved["questions"]
+    assert [question["reason"] for question in reply["questions"]] == reasons
+
+
+def test_a_declared_feature_is_not_offered_as_the_entity(tmp_path):
+    """Only undeclared columns are entity candidates; the declared measurement is not one."""
+    header, row, roles, options, _ = OPEN_CASES["two series on one clock"]
+    path = write(tmp_path / "source.csv", header, row)
+    planned = create_ingestion_plan(path, "imputation", roles={**OPEN, "feature_cols": ["x"], **roles}, **options)
+    (question,) = planned["questions"]
+    assert question["details"]["candidates"] == ["site"]
+
+
+def test_answering_that_a_flag_is_an_input_declares_the_features(tmp_path):
+    """Without declared features the label question's input answer sets them, so it is not asked again."""
+    path = write(tmp_path / "source.csv", "time,x,flag", lambda h, t: f"{t},{h % 7},{h % 2}")
+    options = {"split_policy": "chronological", "anomaly_rate": 0.1}
+    roles = {"timestamp_col": "time"}
+    reply = CliRunner().invoke(cli, [
+        "data", "plan", "--input", str(path), "--task", "anomaly_detection", "--timestamp", "time",
+        "--split_policy", "chronological", "--anomaly_rate", "0.1", "--window_size", "6",
+        "--output", str(tmp_path / "p"), "--json",
+    ])  # fmt: skip
+    asked = {question["reason"]: question for question in json.loads(reply.stdout)["questions"]}
+    choice = {item["value"]: item for item in asked["LABEL_ROLE_AMBIGUOUS"]["choices"]}["input"]
+    assert choice["args"] == ["--features", "x,flag"]
+    roles["feature_cols"] = choice["args"][1].split(",")
+    reply, saved = cli_plan(path, "anomaly_detection", roles, options, tmp_path / "q")
+    assert (reply["status"], saved["status"]) == ("ok", "ready")
 
 
 def test_a_split_role_shorter_than_one_forecast_window_names_the_role(tmp_path):
