@@ -124,7 +124,12 @@
         "scope_limit": {
           "when": "no such fit and source/compute scope exceeds its bound",
           "requires_approval": true,
-          "fix": "Ask approval to change scope or method within the stated bound. For post_training_forecast_steps, choose at most 128 post-training steps via ai4ts-cli data plan or another forecasting workflow without this cap."
+          "fix": "Ask approval to reduce the scope so details.measured fits details.maximum for details.limit: fewer features, entities or rows, a shorter time range, or another method within the bound."
+        },
+        "forecast_steps": {
+          "when": "a forecast comparison has more than 128 post-training steps",
+          "requires_approval": true,
+          "fix": "Ask approval to choose at most 128 post-training steps, or to plan the forecast with ai4ts-cli data plan or another forecasting workflow without this cap."
         },
         "artifact_limit": {
           "when": "bound artifact exceeds its limit",

@@ -497,7 +497,7 @@ def create_analysis_plan(
                         raise refusal(
                             ValueError("Nonempty splits and at most 128 post-training forecast steps required"),
                             "RESOURCE_LIMIT_EXCEEDED",
-                            variant="scope_limit",
+                            variant="forecast_steps",
                             message="The forecast comparison exceeds the 128-step post-training limit.",
                             details={
                                 "limit": "post_training_forecast_steps",
