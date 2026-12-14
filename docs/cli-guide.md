@@ -116,12 +116,15 @@ no finite observations, all six facts are `null` and `reason` is
 These facts describe the input as observed and can inform downstream prediction
 checks. Profiling leaves source values intact.
 
-For numeric format conversion, use `data convert measurements.csv --mode table
--o measurements.npy` to preserve 2D row and column order. CSV defaults to
-`samples` mode for 3D arrays. Missing values stay NaN unless a strategy such
-as `--missing-value-strategy forward_fill` is specified. NPY-to-CSV uses the
-stored dimensions by default. Extracting from NPZ requires an explicit
-`--key`.
+For numeric format conversion, use `data convert measurements.csv -o
+measurements.npy`. A CSV converts as a 2D float table in its row and column
+order, read like every other source: plain numbers, with the standard missing
+spellings as NaN. A column whose reading is open, such as a `-999` code, a
+thousands separator or yes/no text, is refused with the column named, and so
+is a role column such as a clock. Such a source is planned with `data plan`
+and prepared with `pypots-cli data prepare`, which also make 3D samples.
+NPY-to-CSV uses the stored dimensions by default, and `--mode` checks them.
+Extracting from NPZ requires an explicit `--key`.
 
 ## Transform data when needed
 

@@ -221,6 +221,19 @@ def apply(cell, rule):
     return text
 
 
+def plain_numbers(cells):
+    """CELLS, raw text, read by convention alone: floats, with the standard missing spellings as NaN.
+
+    Infinity is a number by convention. None when any other cell needs a declared reading, such as a separator,
+    a boolean word or a token.
+    """
+    text = pd.Series(cells, dtype=object).map(str).str.strip()  # a NaN, None or <NA> cell spells a standard missing
+    missing = text.isin(STANDARD_MISSING)
+    if not text[~missing].str.match(_PLAIN).all():
+        return None
+    return text.where(~missing, "nan").map(float).to_numpy(dtype=float)
+
+
 def _infinite(present):
     """Which PRESENT plain-number cells are not finite: an infinity, or a magnitude beyond a float."""
     return present.map(lambda text: math.isinf(float(text))).astype(bool)

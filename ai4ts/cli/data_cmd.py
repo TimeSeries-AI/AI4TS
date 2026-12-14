@@ -170,23 +170,11 @@ def inspect(file, result, seconds, all_columns, sample_id, timestamp):
 @click.option(
     "--mode",
     type=click.Choice(["table", "samples"]),
-    help="2D table or 3D samples. CSV defaults to samples. NPY uses its stored dimensions by default.",
+    help="Required dimensions of an NPY or NPZ array: 2D table or 3D samples. A CSV is always a 2D table.",
 )
 @click.option("--key", help="Array key to extract for NPZ input.")
-@click.option("--context-len", type=int, default=None, help="Context length for CSV in samples mode.")
-@click.option(
-    "--scaler",
-    type=click.Choice(["standard", "minmax", "none"], case_sensitive=False),
-    default="none",
-    help="Scaler for CSV in samples mode.",
-)
-@click.option(
-    "--missing-value-strategy",
-    type=click.Choice(["nan_keep", "forward_fill"]),
-    help="Missing-value handling for CSV in samples mode (default: nan_keep).",
-)
 @cli_diagnostics()
-def convert(file, output, fmt, mode, key, context_len, scaler, missing_value_strategy):
+def convert(file, output, fmt, mode, key):
     """Convert CSV and NPY data or extract a selected NPZ array to NPY."""
     source = Path(file)
     ext = source.suffix.lower()
@@ -199,18 +187,12 @@ def convert(file, output, fmt, mode, key, context_len, scaler, missing_value_str
         raise click.UsageError("NPZ extraction requires --key.")
     if ext != ".npz" and key is not None:
         raise click.BadParameter("Only supported for NPZ extraction. Remove --key for this file.", param_hint="--key")
-    sample_export = ext == ".csv" and mode != "table"
-    if not sample_export:
-        for option, supplied in (
-            ("--context-len", context_len is not None),
-            ("--scaler", scaler != "none"),
-            ("--missing-value-strategy", missing_value_strategy is not None),
-        ):
-            if supplied:
-                raise click.BadParameter(
-                    f"Only supported for CSV to NPY in samples mode. Omit {option} for this conversion.",
-                    param_hint=option,
-                )
+    if ext == ".csv" and mode == "samples":
+        raise click.BadParameter(
+            "A CSV converts as a 2D table. For 3D samples, plan the source with ai4ts-cli data plan and prepare it "
+            "with pypots-cli data prepare.",
+            param_hint="--mode",
+        )
 
     from ..derived_sources import refuse_saved_result
 
@@ -230,9 +212,6 @@ def convert(file, output, fmt, mode, key, context_len, scaler, missing_value_str
             fmt,
             mode=mode,
             key=key,
-            context_len=context_len,
-            scaler=scaler,
-            missing_value_strategy=missing_value_strategy,
         )
     except ImportError as error:
         raise classified(
