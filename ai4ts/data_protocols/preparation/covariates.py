@@ -319,6 +319,50 @@ def _ask_open_readings(accounts, timestamp_col, numeric):
         raise Clarification(" ".join([*(item["question"] for item in asked), routes]), questions=asked)
 
 
+def _check_future_columns(future, history_columns, target_features, future_columns):
+    """Refuse a future table that holds a target, a column absent from history, or columns other than FUTURE_COLUMNS."""
+    actual = _frame_columns(future, "Future")
+    if actual.intersection(target_features):
+        raise refusal(
+            ValueError("Future cannot contain target columns"),
+            "HELDOUT_READING_UNSAFE",
+            variant="draft",
+            details={},
+        )
+    if actual - history_columns:
+        raise refusal(
+            ValueError(f"Future contains columns absent from history: {sorted(actual - history_columns)}"),
+            "FUTURE_TABLE_MISMATCH",
+            variant="replace_table",
+            details={
+                "check": "columns",
+                "columns": [str(name) for name in sorted(actual - history_columns)[:5]],
+                "columns_total": len(actual - history_columns),
+            },
+            message="The future table contains undeclared columns.",
+        )
+    missing = [column for column in future_columns if column not in actual]
+    if missing:
+        raise refusal(
+            ValueError(f"Missing future columns: {missing}"),
+            "SOURCE_COLUMNS_MISSING",
+            variant="select_columns",
+            details={
+                "check": "column_absent",
+                "columns": [str(name) for name in missing[:5]],
+                "columns_total": len(missing),
+            },
+            message="Required future columns are absent.",
+        )
+    if actual.difference(future_columns):
+        raise refusal(
+            ValueError("Future may contain only the timestamp, any declared identifier and known covariates"),
+            "HELDOUT_READING_UNSAFE",
+            variant="draft",
+            details={},
+        )
+
+
 def _prepare_frames(
     history,
     future,
@@ -424,46 +468,7 @@ def _prepare_frames(
         )
     supplied_future = future is not None
     if supplied_future:
-        actual = _frame_columns(future, "Future")
-        if actual.intersection(target_features):
-            raise refusal(
-                ValueError("Future cannot contain target columns"),
-                "HELDOUT_READING_UNSAFE",
-                variant="draft",
-                details={},
-            )
-        if actual - history_columns:
-            raise refusal(
-                ValueError(f"Future contains columns absent from history: {sorted(actual - history_columns)}"),
-                "FUTURE_TABLE_MISMATCH",
-                variant="replace_table",
-                details={
-                    "check": "columns",
-                    "columns": [str(name) for name in sorted(actual - history_columns)[:5]],
-                    "columns_total": len(actual - history_columns),
-                },
-                message="The future table contains undeclared columns.",
-            )
-        missing = [column for column in future_columns if column not in actual]
-        if missing:
-            raise refusal(
-                ValueError(f"Missing future columns: {missing}"),
-                "SOURCE_COLUMNS_MISSING",
-                variant="select_columns",
-                details={
-                    "check": "column_absent",
-                    "columns": [str(name) for name in missing[:5]],
-                    "columns_total": len(missing),
-                },
-                message="Required future columns are absent.",
-            )
-        if actual.difference(future_columns):
-            raise refusal(
-                ValueError("Future may contain only the timestamp, any declared identifier and known covariates"),
-                "HELDOUT_READING_UNSAFE",
-                variant="draft",
-                details={},
-            )
+        _check_future_columns(future, history_columns, target_features, future_columns)
         future = _normalize(future[future_columns], keys, numeric, "Future", single_series)
         sizes = future.groupby(sample_id_col, sort=False).size()
         if set(sizes.index) != set(origins.index):
@@ -628,22 +633,57 @@ def _read_by(cells, rule):
         return None
 
 
-def read_live_future(history_csv, future_csv, keys, known, numeric):
+def _planned_composition(history_csv, reference):
+    """The receipt of the composition HISTORY_CSV is the data of, or None when it is no composition.
+
+    REFERENCE is the history plan's verified binding of that result (``temporal_result``): its receipt and data are
+    checked against the digests the plan verified, so a finished analysis does not replay the original sources. Without
+    one, a composition's own data.csv is verified by replay.
+    """
+    from ...derived_sources import input_result
+    from ..temporal.sources import declaration
+    from .composition import SCHEMA
+
+    if reference is None:
+        found = input_result(history_csv)
+        if found is None or found[1].get("schema") != SCHEMA:
+            return None
+        return _handed_over(history_csv, None)["composition"]
+    receipt = Path(reference["path"]) / "result.json"
+    digest = file_sha256(receipt) if receipt.is_file() and not receipt.is_symlink() else None
+    saved = declaration(receipt) if digest else None
+    if (
+        digest != reference["result_sha256"]
+        or file_sha256(receipt) != digest
+        or file_sha256(history_csv) != reference["derived_sha256"]
+    ):
+        raise refusal(
+            ValueError("The history's result differs from the one its plan verified"),
+            "RESULT_BINDING_MISMATCH",
+            variant="bound",
+            details={"field": "temporal", "check": "reference"},
+            message="The temporal evidence differs from its bound reference.",
+        )
+    return saved if saved.get("schema") == SCHEMA else None
+
+
+def read_live_future(history_csv, future_csv, *, columns, keys, targets, known, numeric, plan=None):
     """The live future table at FUTURE_CSV, as text, read with the readings the history at HISTORY_CSV recorded (A1).
 
-    KEYS are the entity column (or None) and the clock; KNOWN the known covariates, of which NUMERIC are read as
-    numbers. A saved result given as the future is verified and read as it recorded. An original future inherits a
-    composed history's clock reading, and reads naive times as the history read its own: in the composition's zone,
-    or as UTC when the history's clock is naive. A covariate's recorded reading answers the future's question about
-    that column only when it reads the future's cells as one of the question's candidate readings does, so a code the
-    history never saw stays open. An open reading is refused, never asked: the future is composed first and handed
-    over as its result. Returns the frame, with an original future's clock in UTC, and the future's digest.
+    COLUMNS are the history's columns; KEYS the entity column (or None) and the clock; KNOWN the known covariates, of
+    which NUMERIC are read as numbers. PLAN is the history's verified plan, whose result binding authenticates a
+    composed history's receipt. A saved result given as the future is verified and read as it recorded. An original
+    future inherits a composed history's clock reading, and reads naive times as the history read its own: in the
+    composition's zone, or as UTC when the history's clock is naive. A covariate's recorded reading answers the
+    future's question about that column only when it reads the future's cells as one of the question's candidate
+    readings does, so a code the history never saw stays open. A table whose columns are refused keeps that refusal;
+    otherwise an open reading is refused, never asked: the future is composed first and handed over as its result.
+    Returns the frame, with an original future's clock in UTC, and the future's digest.
     """
     from zoneinfo import ZoneInfo
 
-    from ...derived_sources import input_result
     from ..contracts.entries import READING_QUESTIONS
-    from .composition import SCHEMA, _normalize_timestamp
+    from .composition import _normalize_timestamp
 
     sample_id_col, clock = keys
     roles = {"sample_id_col": sample_id_col, "timestamp_col": clock, "feature_cols": list(known)}
@@ -651,9 +691,8 @@ def read_live_future(history_csv, future_csv, keys, known, numeric):
     zone = rule = None
     rules = {}
     if context is None:
-        found = input_result(history_csv)
-        if found is not None and found[1].get("schema") == SCHEMA:
-            composition = _handed_over(history_csv, None)["composition"]
+        composition = _planned_composition(history_csv, (plan or {}).get("temporal_result"))
+        if composition is not None:
             zone, rule = composition.get("timezone"), composition.get("timestamp_rule")
             rules = {name: item for name, item in (composition.get("value_readings") or {}).items() if name in known}
         else:
@@ -661,6 +700,7 @@ def read_live_future(history_csv, future_csv, keys, known, numeric):
             zone = None if formats.aware(text[clock]).any() else "UTC"
     with decisions.collecting():  # refused below, never asked: no caller of the live future answers a question
         frame, sha256, account = _read_csv(future_csv, roles, context, {"timestamp_rule": rule} if rule else None)
+    _check_future_columns(frame, columns, targets, [name for name in keys if name] + list(known))
     asked = {
         item.get("details", {}).get("column") for item in account["decisions"] if item["reason"] in READING_QUESTIONS
     }

@@ -314,6 +314,7 @@ def prepare_for_pypots(
             planned_input_width=planned_input_width,
             window_stride=1 if window_stride is None else window_stride,
             window_phase="split" if window_phase is None else window_phase,
+            ingestion_plan=ingestion_plan,
         )
         if ingestion_plan is not None:
             verify_prepared_plan(ingestion_plan, set_type, result)

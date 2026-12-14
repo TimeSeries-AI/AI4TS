@@ -95,8 +95,9 @@ def prepare_task(
     planned_input_width=None,
     window_stride=1,
     window_phase="split",
+    ingestion_plan=None,
 ):
-    """Prepare a confirmed task, fitting state exclusively for training."""
+    """Prepare a confirmed task, fitting state exclusively for training; INGESTION_PLAN is the verified plan, if any."""
     from .source_data import read_source
     from .window_preparation import _extract_samples, _inject_artificial_missing, _transform
 
@@ -255,7 +256,7 @@ def prepare_task(
             if future_csv is not None:
                 future_groups, future_binding = prepare_live_future(
                     df, roles, target_features, n_pred_steps, resolved_covariates, future_csv, frequency,
-                    history_csv=csv_path,
+                    history_csv=csv_path, plan=ingestion_plan,
                 )  # fmt: skip
         elif future_csv is not None:
             raise ValueError("Refit legacy forecasting state before supplying future covariates")

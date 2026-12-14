@@ -149,7 +149,10 @@ are read as UTC only if the history's timestamps are naive. Any other open
 reading, such as a code the history never saw or another timestamp format, is
 refused as `FUTURE_TABLE_MISMATCH` with `check: reading`. Compose the future
 table with `data compose` and pass that composition's `data.csv`, which is
-verified and read as it recorded.
+verified and read as it recorded. A future whose columns are refused keeps
+that refusal before any reading is checked. A composed history is read through
+the ingestion plan that verified it: its receipt and data are checked against
+the plan's digests, so the composition's original sources are not needed.
 
 ## History and future validation
 

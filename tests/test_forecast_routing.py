@@ -326,9 +326,9 @@ ROLES = {"sample_id_col": None, "timestamp_col": "time", "feature_cols": ["y", "
 KNOWN = {"k": declaration("known", "numeric")}
 
 
-def live_future(history_csv, future):
+def live_future(history_csv, future, plan=None):
     history = pd.read_csv(history_csv, dtype=str, keep_default_na=False)
-    return prepare_live_future(history, ROLES, ["y"], HORIZON, KNOWN, future, "h", history_csv=history_csv)
+    return prepare_live_future(history, ROLES, ["y"], HORIZON, KNOWN, future, "h", history_csv=history_csv, plan=plan)
 
 
 @pytest.fixture
@@ -399,3 +399,41 @@ def test_a_composed_live_future_is_handed_over_as_it_recorded(tmp_path, composed
     future = compose(tmp_path, "future", "time,k", rows, "--reading", "k", '{"missing": ["-9999"]}')
     (part,) = live_future(composed, future)[0].values()
     assert read_k(part) == pytest.approx([1030, np.nan, 1032, np.nan, 1034, np.nan, 1036, 1037], nan_ok=True)
+
+
+@pytest.mark.parametrize(
+    ("column", "reason"), [("z", "FUTURE_TABLE_MISMATCH"), ("y", "HELDOUT_READING_UNSAFE")], ids=["extra", "target"]
+)
+def test_a_future_whose_columns_are_refused_keeps_that_refusal_before_its_readings(tmp_path, composed, column, reason):
+    from ai4ts.tsa_cli_core import from_error
+
+    future = tmp_path / "future.csv"
+    future.write_text(f"time,k,{column}\n" + "".join(f"{time},{k},1\n" for time, k in zip(LOCAL[30:], UNSEEN)))
+    with pytest.raises(ValueError) as caught:
+        live_future(composed, future)
+    assert from_error(caught.value, "ai4ts-cli")["reason"] == reason
+
+
+def test_a_finished_history_is_read_through_its_plan_without_its_original_sources(tmp_path, composed):
+    """The plan verified the composition once; delivery checks its digests and never replays moved sources."""
+    from ai4ts.tsa_cli_core import from_error
+
+    root = composed.parent
+    plan = {
+        "temporal_result": {
+            "path": str(root),
+            "result_sha256": file_sha256(root / "result.json"),
+            "derived_sha256": file_sha256(composed),
+        }
+    }
+    (tmp_path / "history.csv").rename(tmp_path / "history-moved.csv")
+    future = write_future(tmp_path / "future.csv", LOCAL[30:], SEEN)
+    (part,) = live_future(composed, future, plan)[0].values()
+    assert read_k(part) == pytest.approx([1030, np.nan, 1032, np.nan, 1034, np.nan, 1036, 1037], nan_ok=True)
+    with pytest.raises(ValueError) as caught:  # without the plan, the composition is verified by replay
+        live_future(composed, future)
+    assert from_error(caught.value, "ai4ts-cli")["reason"] == "SOURCE_PATH_UNSAFE"
+    (root / "result.json").write_text((root / "result.json").read_text().replace('"-999"', '"-9999"'))
+    with pytest.raises(ValueError) as caught:
+        live_future(composed, future, plan)
+    assert from_error(caught.value, "ai4ts-cli")["reason"] == "RESULT_BINDING_MISMATCH"

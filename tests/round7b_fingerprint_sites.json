@@ -311,6 +311,13 @@
   ],
   "data_protocols/preparation/covariates.py": [
     [
+      "_planned_composition",
+      "refusal",
+      "RESULT_BINDING_MISMATCH",
+      "06e9e7d4a97461e05f07",
+      1
+    ],
+    [
       "_read_csv",
       "refusal",
       "SOURCE_CHANGED",
