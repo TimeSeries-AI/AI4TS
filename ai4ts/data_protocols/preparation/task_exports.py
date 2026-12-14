@@ -157,7 +157,7 @@ def export_forecasts(predictions, registry, source_csv, binding, task_state):
             if supplied_time:
                 future_time = live_times[str(e.original_sample_id)][h]
             elif row is None and frequency is not None:
-                future_time = (pd.Timestamp(origin_time) + (h + 1) * frequency).isoformat()
+                future_time = (formats.instant(origin_time) + (h + 1) * frequency).isoformat()
             for j, target in enumerate(registry.target_features):
                 truth = source.at[row, target] if row is not None else np.nan
                 records.append(

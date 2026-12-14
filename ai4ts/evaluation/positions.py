@@ -14,6 +14,7 @@ from ai4ts.data_protocols.preparation.ingestion_plans import validate_ingestion_
 from ai4ts.data_protocols.preparation.ingestion_preview import _descriptors, _groups, registry_mapping_sha256
 from ai4ts.data_protocols.preparation.registry import WindowEntry, WindowRegistry
 from ai4ts.data_protocols.preparation.source_data import read_source
+from ai4ts.data_protocols.temporal import formats
 from ai4ts.refusals import refusal
 
 POSITION_KEYS = ["entity", "origin_row", "horizon", "target"]
@@ -236,8 +237,8 @@ def build_registry_positions(raw, registry):
             details={"check": "duplicate_positions"},
         )
     if time_col:
-        origin = pd.to_datetime(frame["origin_time"], format="ISO8601", utc=True)
-        target = pd.to_datetime(frame["target_time"], format="ISO8601", utc=True)
+        origin = formats.instants(frame["origin_time"])
+        target = formats.instants(frame["target_time"])
         frame["horizon_seconds"] = (target - origin).dt.total_seconds()
     frame["truth"] = np.where(mask, truth, np.nan).ravel()
     digest = sha256(frame.to_csv(index=False).encode("utf-8")).hexdigest()

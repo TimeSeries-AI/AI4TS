@@ -9,7 +9,6 @@ import itertools
 from collections import Counter
 
 import numpy as np
-import pandas as pd
 
 from ...refusals import stated
 from ..contracts.entries import PlanBlocked, asked, blocked
@@ -18,6 +17,7 @@ from ..contracts.limits import REDUCE_TIME_INPUT, temporal_limit_remedy
 from ..preparation.ingestion_plans import COMPOSE_TIME_COMMAND, _inspect_csv, inspect_csv
 from ..preparation.registry import file_sha256
 from ..profiling.column_account import account_columns
+from . import formats
 from .plans import create_temporal_plan
 from .sources import Clarification, _source
 
@@ -191,7 +191,7 @@ def preview_time_basis(
             raise ValueError("Source changed while previewing time")
         value["roles"] = roles
         value["roles_sha256"] = content_sha256(roles)
-        naive = all(pd.Timestamp(item).tzinfo is None for item in source[roles["timestamp_col"]])
+        naive = all(formats.instant(item).tzinfo is None for item in source[roles["timestamp_col"]])
         value["requires_normalization"] = naive
         groups = source.groupby(roles["sample_id_col"], sort=False) if roles["sample_id_col"] else [("0", source)]
         for entity, frame in groups:

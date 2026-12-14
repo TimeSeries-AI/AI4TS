@@ -447,12 +447,43 @@ def test_temporal_task_without_a_clock_asks(tmp_path):
     assert response["status"] == "needs_input" and _named(response, "clock"), response
 
 
-def test_only_the_reader_modules_interpret_user_time():
+# Guessing readers are forbidden everywhere; every other parse of time text belongs to temporal/formats.py (A3).
+GUESSING = re.compile(r'format="mixed"|\bdateutil\b')
+DIRECT_TIME = re.compile(
+    r"\b(?:to_datetime|Timestamp|DatetimeIndex|datetime|datetime64|strptime|fromisoformat|fromtimestamp)\("
+    r"|\bparse_dates\b|[\"']datetime64"
+)
+
+
+def test_only_the_time_reader_parses_time():
     root = Path(__file__).resolve().parents[1] / "ai4ts"
+    reader = root / "data_protocols" / "temporal" / "formats.py"
     offenders = [
         f"{path.relative_to(root)}:{number}"
         for path in root.rglob("*.py")
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
-        if 'format="mixed"' in line or re.search(r"\bdateutil\b", line)
+        if GUESSING.search(line) or (path != reader and DIRECT_TIME.search(line))
     ]
-    assert offenders == [], "Read user time with ai4ts.data_protocols.temporal.formats, never by guess"
+    assert offenders == [], "Read time with ai4ts.data_protocols.temporal.formats, never directly or by guess"
+
+
+def test_the_time_guard_catches_direct_parsing():
+    for line in (
+        'pd.to_datetime(raw, format="ISO8601")',
+        "stamp = pd.Timestamp(value)",
+        "pd.DatetimeIndex(values)",
+        "datetime(**parts)",
+        "datetime.strptime(text, fmt)",
+        "datetime.fromisoformat(text)",
+        'pd.read_csv(path, parse_dates=["time"])',
+        'frame["time"].astype("datetime64[ns]")',
+        "np.datetime64(text)",
+    ):
+        assert DIRECT_TIME.search(line), line
+    for line in (
+        "pd.Timestamp.min.value",
+        "datetime.now(timezone.utc)",
+        "is_datetime64_any_dtype(raw)",
+        "pd.Timedelta(x)",
+    ):
+        assert not DIRECT_TIME.search(line), line

@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import re
+from datetime import datetime, timezone
 from itertools import product
 
 import pandas as pd
@@ -23,7 +24,47 @@ _DATES = [
 ]
 _TIMES = ("", " %H:%M", " %H:%M:%S", "T%H:%M:%S")
 FORMATS = [date + time for date, time in product(_DATES, _TIMES)]
+INTEGER = re.compile(r"[+-]?[0-9]+")
 COMPACT = {"%Y%m%d%H%M%S": 14, "%Y%m%d%H%M": 12, "%Y%m%d": 8}  # digits each compact format needs
+
+
+# Every parse of time text happens in this module, for user cells and for instants AI4TS itself wrote (A3). A guard
+# test forbids pandas and standard-library time parsing anywhere else in the package.
+EPOCH = pd.Timestamp("1970-01-01T00:00:00Z")
+
+
+def instants(values, *, utc=True, coerce=False):
+    """ISO 8601 VALUES as instants: a Series, or one Timestamp for a scalar; in UTC when UTC is set.
+
+    COERCE gives NaT for a value that does not parse, for diagnostics that report such rows; otherwise it raises.
+    """
+    return pd.to_datetime(values, format="ISO8601", utc=utc, errors="coerce" if coerce else "raise")
+
+
+def instant(value, *, utc=False):
+    """One timestamp, such as a declared origin, a recorded label or a cell already checked to be ISO-shaped.
+
+    It keeps its offset, or its naivety; with UTC set, a naive value is UTC and an aware one is converted.
+    """
+    stamp = pd.Timestamp(value)
+    if not utc or pd.isna(stamp):
+        return stamp
+    return stamp.tz_localize("UTC") if stamp.tzinfo is None else stamp.tz_convert("UTC")
+
+
+def nanos(values):
+    """ISO 8601 VALUES as UTC nanoseconds since the epoch; a missing value is NaT's integer."""
+    return pd.DatetimeIndex(instants(values)).as_unit("ns").asi8
+
+
+def from_nanos(value):
+    """The UTC instant VALUE nanoseconds after the epoch."""
+    return pd.Timestamp(value, unit="ns", tz="UTC")
+
+
+def time_index(values):
+    """Instants already read, such as a strict column, as a nanosecond index."""
+    return pd.DatetimeIndex(values).as_unit("ns")
 
 
 def _fits(values, fmt):
@@ -318,3 +359,52 @@ def iso_clock(raw, rule, *, run="compose", source=None):
             message="The source timestamps do not match the declared reading.",
         ) from error
     return pd.Series([stamp.isoformat() for stamp in stamps], index=raw.index, name=raw.name)
+
+
+def date_parts_instant(values, zone):
+    """One row's date parts, (part, text) pairs, read as a wall time in ZONE: its UTC instant, ISO with Z.
+
+    A part that is not an integer, an impossible date, and a wall time that falls in a fold or a gap are refused.
+    """
+    parts = {}
+    for part, value in values:
+        value = value.strip()
+        if not INTEGER.fullmatch(value):
+            raise refusal(
+                ValueError(f"Expected an integer {part} date part"),
+                "TIMESTAMP_UNREADABLE",
+                variant="repair_clock",
+                details={"check": "calendar_component", "part": part},
+                message="A calendar component is not an integer.",
+            )
+        parts[part] = int(value)
+    try:
+        wall_time = datetime(**parts)
+    except ValueError as error:
+        raise refusal(
+            ValueError(f"Invalid date parts: {error}"),
+            "TIMESTAMP_UNREADABLE",
+            variant="repair_clock",
+            details={"check": "calendar_component"},
+            message="The supplied calendar components do not form a valid date and time.",
+        ) from error
+    first, second = wall_time.replace(tzinfo=zone, fold=0), wall_time.replace(tzinfo=zone, fold=1)
+    instant = first.astimezone(timezone.utc)
+    if first.utcoffset() != second.utcoffset():
+        alternate = second.astimezone(timezone.utc)
+        if all(t.astimezone(zone).replace(tzinfo=None) == wall_time for t in (instant, alternate)):
+            raise refusal(
+                ValueError(f"Ambiguous local time {wall_time} in {zone.key}"),
+                "LOCAL_TIME_INVALID",
+                variant="resolve_local_time",
+                details={"check": "fold", "timezone": zone.key},
+                message="The local timestamp is ambiguous.",
+            )
+        raise refusal(
+            ValueError(f"Nonexistent local time {wall_time} in {zone.key}"),
+            "LOCAL_TIME_INVALID",
+            variant="resolve_local_time",
+            details={"check": "gap", "timezone": zone.key},
+            message="The local timestamp does not exist.",
+        )
+    return instant.isoformat(timespec="seconds").removesuffix("+00:00") + "Z"

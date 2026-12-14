@@ -31,6 +31,7 @@ from ..contracts.constants import COL_NAME_SAMPLE_ID, COL_NAME_TIMESTAMP
 from ..contracts.enums import ScalerType
 from ..contracts.schemas import ProcessingConfig, ScalerParams, TimeSeriesMetadata
 from ..contracts.validation import validate_csv_file, validate_dataframe, validate_numpy_array
+from ..temporal import formats
 from .array_operations import (
     ensure_sample_id,
     ensure_timestamp,
@@ -121,7 +122,7 @@ class TimeSeriesConverter:
         # Sort by SAMPLE_ID then TIMESTAMP
         if COL_NAME_TIMESTAMP in df.columns:
             try:
-                df[COL_NAME_TIMESTAMP] = pd.to_datetime(df[COL_NAME_TIMESTAMP], format="ISO8601")
+                df[COL_NAME_TIMESTAMP] = formats.instants(df[COL_NAME_TIMESTAMP], utc=False)
             except Exception:  # noqa: BLE001, S110 - keep timestamps as they are when they do not parse
                 pass  # keep as-is if not parseable
         df = df.sort_values([COL_NAME_SAMPLE_ID, COL_NAME_TIMESTAMP]).reset_index(drop=True)

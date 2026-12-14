@@ -7,6 +7,7 @@ from numbers import Integral
 import numpy as np
 import pandas as pd
 
+from ai4ts.data_protocols.temporal import formats
 from ai4ts.refusals import refusal
 
 SHARED_TIME_BLOCKS = "shared_time_blocks"
@@ -146,7 +147,7 @@ def paired_means(sums, counts, settings):
 
 def time_grid(timestamps, step_seconds=None):
     """Map timestamps to a single ordered grid, keeping gaps on a declared regular cadence."""
-    values = pd.DatetimeIndex(pd.to_datetime(timestamps, format="ISO8601", utc=True)).as_unit("ns").asi8
+    values = formats.nanos(timestamps)
     if not len(values) or (values == pd.NaT.value).any():
         raise refusal(
             ValueError("Block bootstrap requires a nonempty time grid without missing timestamps."),
@@ -176,6 +177,6 @@ def read_time_metadata(source, plan):
     columns = [column for column in (roles["sample_id_col"], time_column) if column]
     frame = pd.read_csv(source, usecols=columns) if columns else pd.DataFrame(index=range(plan["source"]["rows"]))
     if time_column:
-        order = pd.to_datetime(frame[time_column], format="ISO8601", utc=True).sort_values(kind="stable").index
+        order = formats.instants(frame[time_column]).sort_values(kind="stable").index
         frame = frame.loc[order]
     return frame

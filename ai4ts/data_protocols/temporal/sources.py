@@ -176,7 +176,7 @@ def _timestamps(values, timezone, *, run="compose", source=None):
             details={"check": "format", **named},
             message="The physical timestamps are not ISO 8601.",
         )
-    stamps = [pd.Timestamp(value) for value in values]
+    stamps = [formats.instant(value) for value in values]
     if any(pd.isna(stamp) for stamp in stamps):
         raise refusal(
             ValueError("Invalid or empty physical timestamp"),
@@ -228,7 +228,7 @@ def _timestamps(values, timezone, *, run="compose", source=None):
 
 def iso(nanos):
     """Render a physical instant without discarding subsecond precision."""
-    return pd.Timestamp(nanos, unit="ns", tz="UTC").isoformat().replace("+00:00", "Z")
+    return formats.from_nanos(nanos).isoformat().replace("+00:00", "Z")
 
 
 def _source(csv_path, roles, timezone, *, timestamp_rule=None, readings=None, run="compose", source=None):

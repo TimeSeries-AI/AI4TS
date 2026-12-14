@@ -211,7 +211,7 @@ def time_profile(group, roles, expected_frequency=None):
     present = raw[raw.str.strip().ne("")]
     if not present.str.strip().str.match(formats.ISO).all():
         formats.strict(present, column)  # never coerced; planning asked about the whole column first
-    times = pd.to_datetime(raw, format="ISO8601", errors="coerce", utc=True)
+    times = formats.instants(raw, coerce=True)
     result["unparseable_rows"] = group.index[times.isna()].tolist()
     result["duplicate_rows"] = group.index[times.duplicated(keep=False) & times.notna()].tolist()
     differences = times.diff().dt.total_seconds()
