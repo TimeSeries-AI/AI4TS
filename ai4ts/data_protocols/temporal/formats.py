@@ -62,9 +62,13 @@ def from_nanos(value):
     return pd.Timestamp(value, unit="ns", tz="UTC")
 
 
-def time_index(values):
-    """Instants already read, such as a strict column, as a nanosecond index."""
-    return pd.DatetimeIndex(values).as_unit("ns")
+def time_index(values, *, unit=None):
+    """Instants already read, such as a strict column, as an index; in UNIT, such as "ns", when the caller needs one.
+
+    The native resolution keeps dates outside the nanosecond range readable.
+    """
+    index = pd.DatetimeIndex(values)
+    return index.as_unit(unit) if unit else index
 
 
 def _fits(values, fmt):

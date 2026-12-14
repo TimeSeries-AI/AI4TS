@@ -38,7 +38,7 @@ def declared_grid(entities):
                 details={"field": "time_grid"},
             )
         if set(grid) == {"timestamps"} and isinstance(grid["timestamps"], list):
-            times = formats.time_index(formats.strict(pd.Series(grid["timestamps"]), "time_grid.timestamps"))
+            times = formats.time_index(formats.strict(pd.Series(grid["timestamps"]), "time_grid.timestamps"), unit="ns")
         elif set(grid) == {"cadence_seconds", "start"} and isinstance(grid["start"], str):
             cadence = grid["cadence_seconds"]
             if (
