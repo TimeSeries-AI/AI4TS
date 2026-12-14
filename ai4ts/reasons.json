@@ -124,7 +124,12 @@
         "scope_limit": {
           "when": "no such fit and source/compute scope exceeds its bound",
           "requires_approval": true,
-          "fix": "Ask approval to change scope or method within the stated bound. For post_training_forecast_steps, choose at most 128 post-training steps via ai4ts-cli data plan or another forecasting workflow without this cap."
+          "fix": "Ask approval to reduce the scope so details.measured fits details.maximum for details.limit: fewer features, entities or rows, a shorter time range, or another method within the bound."
+        },
+        "forecast_steps": {
+          "when": "a forecast comparison has more than 128 post-training steps",
+          "requires_approval": true,
+          "fix": "Ask approval to choose at most 128 post-training steps, or to plan the forecast with ai4ts-cli data plan or another forecasting workflow without this cap."
         },
         "artifact_limit": {
           "when": "bound artifact exceeds its limit",
@@ -4174,6 +4179,10 @@
           "timezone": {
             "type": "string",
             "maxLength": 128
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 128
           }
         }
       },
@@ -4185,6 +4194,11 @@
           "when": "source local-time interpretation invalid",
           "requires_approval": true,
           "fix": "obtain actual offset-aware instants or approval to correct the source clock, then normalize with data compose. Never silently choose a fold, shift a gap or mix interpretations."
+        },
+        "source_entry": {
+          "when": "a merge source's local times are invalid under its declared timezone",
+          "requires_approval": true,
+          "fix": "Obtain offset-aware instants, or approval to correct the clock or timezone of details.source in its --sources entry; rerun data merge plan. Never silently choose a fold, shift a gap or mix interpretations."
         }
       }
     },

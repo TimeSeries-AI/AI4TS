@@ -10,6 +10,7 @@ from shlex import join
 from tempfile import TemporaryDirectory
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from ...derived_sources import refuse_saved_result
 from ...refusals import classified, refusal, refusal_details
 from ...tsa_cli_core import from_error
 from ..contracts.csv_records import csv_header, csv_records
@@ -216,6 +217,8 @@ def _compose(
                 details={"path": path.name, "check": "file_kind"},
                 message="The selected source is missing or unsafe.",
             )
+        if not verifying:  # a new composition reads original sources; a recorded one is replayed as it was made
+            refuse_saved_result(path, "original_source")
         path = path.resolve()
         try:
             unique_source(path, seen)
@@ -451,7 +454,11 @@ def compose_sources(
     timestamp_rule=None,
     value_readings_by_column=None,
 ):
-    """Write a new composition result with a compact, lossless row map and its recorded readings."""
+    """Write a new composition result with a compact, lossless row map and its recorded readings.
+
+    SOURCES are original sources: a saved result's data.csv is refused, since composing it as raw data would lose the
+    lineage and readings it records.
+    """
     from ..temporal.artifacts import write_json
 
     if timestamp is None:

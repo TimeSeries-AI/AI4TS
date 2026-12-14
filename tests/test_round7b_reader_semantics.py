@@ -248,6 +248,8 @@ def test_reader_producing_coverage():
         ("SOURCE_PATH_UNSAFE", "rerun"),
         ("TIMESTAMP_UNREADABLE", "repair_clock"),
         ("LOCAL_TIME_INVALID", "resolve_local_time"),
+        # test_merge.py::test_a_merge_source_local_time_refusal_names_its_sources_entry
+        ("LOCAL_TIME_INVALID", "source_entry"),
         ("UNIT_MISMATCH", "choice"),
         ("VARIABLE_NAME_MISSING", "recover"),
         # test_round7b_fingerprints.py: test_composition_option_and_library_replay_boundary,

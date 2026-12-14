@@ -215,6 +215,14 @@ def test_resource_producers(tmp_path, monkeypatch):
     )
     cases.add(_record_type_case(tmp_path, "files"))
     cases.add(_record_type_case(tmp_path, "records"))
+    from tests.test_round7b_split_cap import OPTIONS as STEPS
+    from tests.test_round7b_split_cap import ROLES as CLOCK
+    from tests.test_round7b_split_cap import source_file
+
+    (tmp_path / "steps").mkdir()
+    plan = create_analysis_plan(source_file(tmp_path / "steps", 430), roles=CLOCK, **STEPS)
+    assert_produced(plan, REGISTRY, "RESOURCE_LIMIT_EXCEEDED", "forecast_steps")
+    cases.add(("RESOURCE_LIMIT_EXCEEDED", "forecast_steps"))
     assert_producing_coverage(REGISTRY, cases, ["resource_bounds"])
 
 

@@ -157,6 +157,7 @@ def _timestamps(values, timezone, *, run="compose", source=None):
     column = str(values.name or "TIME")
     named = {"column": column, **({"source": source} if source else {})}
     variant = formats.CLOCK_REPAIR.get(run, "repair_clock")
+    local = "source_entry" if source else "resolve_local_time"  # a merge source declares its zone in --sources
     if pd.to_numeric(values.replace("", np.nan), errors="coerce").notna().any():
         raise refusal(
             ValueError(
@@ -190,8 +191,8 @@ def _timestamps(values, timezone, *, run="compose", source=None):
         raise refusal(
             ValueError("Mixed timezone-aware and naive timestamps are unsupported"),
             "LOCAL_TIME_INVALID",
-            variant="resolve_local_time",
-            details={"check": "mixed_awareness", "column": str(values.name or "TIME")},
+            variant=local,
+            details={"check": "mixed_awareness", **named},
             message="The source mixes offset-aware and naive timestamps.",
         )
     if all(naive):
@@ -219,8 +220,8 @@ def _timestamps(values, timezone, *, run="compose", source=None):
             raise refusal(
                 ValueError(f"Invalid/ambiguous/nonexistent timezone interpretation: {error}"),
                 "LOCAL_TIME_INVALID",
-                variant="resolve_local_time",
-                details={"check": "interpretation", "timezone": str(timezone)},
+                variant=local,
+                details={"check": "interpretation", "timezone": str(timezone), **named},
                 message="The local timestamps cannot be resolved under the declared timezone.",
             ) from error
     return [int(stamp.tz_convert("UTC").as_unit("ns").value) for stamp in stamps]

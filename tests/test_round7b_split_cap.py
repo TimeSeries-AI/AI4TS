@@ -71,13 +71,13 @@ def test_post_training_step_cap(tmp_path, n, steps):
         if expected:
             assert saved["errors"] == [OLD_MESSAGE]
             details = {"limit": "post_training_forecast_steps", "measured": steps, "maximum": 128, "unit": "steps"}
-            actual = assert_produced(saved, REGISTRY, "RESOURCE_LIMIT_EXCEEDED", "scope_limit", details=details)
+            actual = assert_produced(saved, REGISTRY, "RESOURCE_LIMIT_EXCEEDED", "forecast_steps", details=details)
             assert actual["requires_approval"] is True
             assert "ai4ts-cli data plan" in actual["fix"] and "another forecasting workflow" in actual["fix"]
             assert "budget" not in actual["fix"] and "add" not in actual["fix"]
             if machine:
                 doc = json.loads(result.stdout)
-                assert_produced(doc, REGISTRY, "RESOURCE_LIMIT_EXCEEDED", "scope_limit", details=details)
+                assert_produced(doc, REGISTRY, "RESOURCE_LIMIT_EXCEEDED", "forecast_steps", details=details)
                 assert not fix_reference_problems(doc, {"ai4ts-cli": cli})
         else:
             assert saved["status"] == "ready"

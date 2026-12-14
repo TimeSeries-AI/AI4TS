@@ -488,3 +488,7 @@ def test_a_reshape_plan_blocked_at_its_size_bound_is_described_not_internal(tmp_
     assert code == 1 and [item.get("reason") for item in response["diagnostics"]] == ["RESOURCE_LIMIT_EXCEEDED"], (
         response
     )
+    saved = json.loads((tmp_path / "big" / "plan.json").read_text(encoding="utf-8"))
+    for entry in (response["diagnostics"][0], saved["diagnostics"][0]):  # the budget's own remedy, not forecasting's
+        assert entry["details"]["limit"] == "declaration_bytes" and "details.limit" in entry["fix"], entry
+        assert "post-training" not in entry["fix"], entry
