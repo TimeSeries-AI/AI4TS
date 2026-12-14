@@ -327,8 +327,11 @@ def account_columns(
             role = "excluded"
         origin = "declared" if name in declared_roles else "default" if reason in DEFAULT_REASONS else "structural"
         columns[name] = {"role": role, "reason": reason, "origin": origin, "evidence": evidence}
+    # A declared column never identifies the sources, so only undeclared ones can settle which series each is.
     source_entity = len(sources) > 1 and not any(
-        item["evidence"]["constant_and_distinct_by_source"] for item in columns.values()
+        item["evidence"]["constant_and_distinct_by_source"]
+        for name, item in columns.items()
+        if name not in declared_roles
     )
     layouts = (
         _long_layouts(raw, clock, numeric, distinct)
@@ -410,8 +413,10 @@ def account_columns(
         decisions.append(decision)
     # Declared features settle which columns are inputs; the account keeps each flag's hint.
     if task in LABEL_TASKS and not roles.get("label_col") and not roles.get("feature_cols"):
-        inputs = ",".join(name for name, item in columns.items() if item["role"] == "feature_cols")
+        inferred = {name for name, item in columns.items() if item["role"] == "feature_cols"}
         for name in sorted(flags):
+            # The answer keeps the asked column among the inputs, whatever role the account inferred for it.
+            inputs = ",".join(column for column in header if column in inferred or column == name)
             ask(
                 "LABEL_ROLE_AMBIGUOUS",
                 f"Is {name!r} the label or event flag, or an input? Using a label as an input leaks it into the "
