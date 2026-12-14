@@ -489,3 +489,34 @@ def test_source_change_and_partial_io_leave_evidence(csv, tmp_path, monkeypatch)
     result = a.diagnose(csv, plan, tmp_path / "io-failure")
     assert result["status"] == "failed" and "controlled write failure" in result["error"]
     assert csv.read_bytes() == before
+
+
+def test_a_plan_that_reads_rows_in_place_takes_the_general_bound(tmp_path, monkeypatch):
+    from ai4ts.data_protocols import analysis_rows
+    from ai4ts.data_protocols.profiling import analysis_plans
+    from ai4ts.tsa_cli_core import from_error
+    from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
+
+    source = tmp_path / "source.csv"
+    times = pd.date_range("2024-01-01", periods=48, freq="h")
+    source.write_text(
+        "time,x\n" + "".join(f"{t:%Y-%m-%dT%H:%M:%S},{'' if i % 9 == 0 else i}\n" for i, t in enumerate(times))
+    )
+    roles = {"timestamp_col": "time", "sample_id_col": None, "feature_cols": ["x"]}
+    monkeypatch.setattr(analysis_plans, "MAX_ANALYSIS_CSV_BYTES", 256)  # the source is larger
+    copied = a.create_plan(source, roles=roles, methods=[], timezone="UTC")
+    assert copied["status"] == "blocked" and "snapshot" not in copied["request"]
+    plan = a.create_plan(source, roles=roles, methods=[], timezone="UTC", snapshot=False)
+    assert plan["status"] == "ready" and plan["request"]["snapshot"] is False, plan
+    rows = analysis_rows(source, plan)
+    assert rows["time"].iloc[1].isoformat() == "2024-01-01T01:00:00+00:00"
+    assert rows["x"].isna().sum() == 6 and rows["x"].iloc[1] == 1.0
+    # diagnose copies the source into its evidence, so it refuses a plan made to read the rows in place.
+    with pytest.raises(ValueError) as caught:
+        a.diagnose(source, plan, tmp_path / "evidence")
+    assert_produced(from_error(caught.value, "ai4ts-cli"), REGISTRY, "PLAN_KIND_MISMATCH", "matching")
+    assert not (tmp_path / "evidence").exists()
+    # The rows are read only after the plan verifies by replay.
+    source.write_text(source.read_text().replace(",1\n", ",2\n", 1))
+    with pytest.raises(ValueError):
+        analysis_rows(source, plan)

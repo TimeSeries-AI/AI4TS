@@ -304,7 +304,8 @@ def _report(root, plan, result, meta):
 
 def _execute(csv_path, plan, output_dir, expected_kind):
     _validate(plan, csv_path)
-    if plan["request"]["kind"] != expected_kind:
+    # A plan made to read rows in place (snapshot False) was not bounded for the evidence copy made here.
+    if plan["request"]["kind"] != expected_kind or plan["request"].get("snapshot") is False:
         raise refusal(
             ValueError("Plan kind does not match the selected analysis operation"),
             "PLAN_KIND_MISMATCH",
