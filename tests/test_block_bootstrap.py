@@ -116,3 +116,23 @@ def test_forecast_default_block_follows_the_horizon_span_and_season():
     assert (caught.value.reason, caught.value.details) == ("BOOTSTRAP_BLOCK_REQUIRED", {"method": "forecast_bootstrap"})
     ordered = {**unordered, "split": {"policy": "chronological"}}
     assert forecast_block(ordered, None, 400)[0] == 8
+
+
+@pytest.mark.parametrize("ids", [("1", "2"), ("001", "002")])
+def test_the_forecast_grid_reads_numeric_looking_identifiers_as_their_text(tmp_path, ids):
+    """The ordering read keeps identifiers as the plan and its registry do, so the mapping digests agree."""
+    from ai4ts.data_protocols import create_ingestion_plan
+    from ai4ts.evaluation.bootstrap import read_time_metadata
+    from ai4ts.evaluation.positions import build_positions, forecast_bootstrap_grid
+
+    source = tmp_path / "sites.csv"
+    times = pd.date_range("2024-01-01", periods=600, freq="h", tz="UTC").strftime("%Y-%m-%dT%H:%M:%SZ")
+    source.write_text("time,site,x\n" + "".join(f"{t},{s},{i % 11}\n" for s in ids for i, t in enumerate(times)))
+    roles = {"sample_id_col": "site", "timestamp_col": "time", "feature_cols": ["x"], "label_col": None}
+    plan = create_ingestion_plan(source, task="forecasting", roles=roles, window_size=6, horizon=2, targets=["x"],
+                                 split_policy="entity_chronological")  # fmt: skip
+    assert plan["status"] == "ready", plan["errors"]
+    assert sorted(read_time_metadata(source, plan)["site"].unique()) == list(ids)
+    _, span = forecast_bootstrap_grid(source, plan)
+    assert span > 0
+    build_positions(source, plan, "test")
