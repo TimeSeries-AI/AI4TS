@@ -284,6 +284,9 @@
     ["_cadence", "ValueError", "CLOCK_CADENCE_MISMATCH", 3],
     ["_cadence", "ValueError", "FREQUENCY_INVALID", 2],
     ["_cadence", "ValueError", "FREQUENCY_REQUIRED", 1],
+    ["_check_future_columns", "ValueError", "FUTURE_TABLE_MISMATCH", 1],
+    ["_check_future_columns", "ValueError", "HELDOUT_READING_UNSAFE", 2],
+    ["_check_future_columns", "ValueError", "SOURCE_COLUMNS_MISSING", 1],
     ["_frame_columns", "ValueError", "CSV_UNREADABLE", 1],
     ["_handed_over", "ValueError", "RESULT_INPUT_UNSUPPORTED", 1],
     ["_normalize", "ValueError", "ARRAY_VALUES_INVALID", 2],
@@ -297,12 +300,12 @@
     ["_prepare_frames", "ValueError", "CSV_ROWS_MISSING", 1],
     ["_prepare_frames", "ValueError", "FREQUENCY_INVALID", 1],
     ["_prepare_frames", "ValueError", "FUTURE_COVARIATES_MISSING", 1],
-    ["_prepare_frames", "ValueError", "FUTURE_TABLE_MISMATCH", 3],
-    ["_prepare_frames", "ValueError", "HELDOUT_READING_UNSAFE", 2],
-    ["_prepare_frames", "ValueError", "SOURCE_COLUMNS_MISSING", 2],
+    ["_prepare_frames", "ValueError", "FUTURE_TABLE_MISMATCH", 2],
+    ["_prepare_frames", "ValueError", "SOURCE_COLUMNS_MISSING", 1],
     ["_read_csv", "ValueError", "SOURCE_CHANGED", 1],
     ["_validate_static", "ValueError", "STATIC_COVARIATE_CHANGED", 1],
-    ["export_tsfm_frames", "<bare>", "none", 1]
+    ["export_tsfm_frames", "<bare>", "none", 1],
+    ["read_live_future", "_reading_open", "none", 2]
   ],
   "data_protocols/preparation/forecast_inputs.py": [
     ["input_layout", "ValueError", "DECLARATION_INVALID", 1],
@@ -461,7 +464,9 @@
   "data_protocols/semantics.py": [],
   "data_protocols/tabular/__init__.py": [],
   "data_protocols/tabular/array_operations.py": [],
-  "data_protocols/tabular/conversion.py": [],
+  "data_protocols/tabular/conversion.py": [
+    ["TimeSeriesConverter._prepare", "ValueError", "LOCAL_TIME_INVALID", 1]
+  ],
   "data_protocols/tabular/merge.py": [
     ["_create", "Clarification", "ENTITY_MEANING_UNDECLARED", 1],
     ["_create", "Clarification", "JOIN_UNDECLARED", 1],
@@ -646,6 +651,7 @@
   "data_protocols/validation.py": [],
   "decisions.py": [],
   "derived_sources.py": [
+    ["_bound_receipt", "ValueError", "RESULT_BINDING_MISMATCH", 1],
     ["read_result_manifest", "ValueError", "none", 1],
     ["refuse_saved_result", "ValueError", "RESULT_INPUT_UNSUPPORTED", 1],
     ["result_receipt", "OSError", "FILE_INACCESSIBLE", 1],

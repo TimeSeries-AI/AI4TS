@@ -603,6 +603,27 @@ def create_ingestion_plan(
     return plan
 
 
+def plan_clock(csv_path, plan):
+    """Each source row's entity and clock under a ready PLAN, as every reader of the plan reads them.
+
+    Returns ``(frame, offsets)``: the frame holds the plan's entity column as text, never pandas' guess of a type,
+    and its clock column as UTC instants, in source order. A naive clock is read as UTC only as the plan declared
+    it. ``offsets`` is the UTC offset each timestamp was written with, for display, or None without a clock.
+    """
+    roles = plan["roles"]
+    entity, clock = roles.get("sample_id_col"), roles.get("timestamp_col")
+    columns = [column for column in (entity, clock) if column]
+    if not columns:
+        return pd.DataFrame(index=range(plan["source"]["rows"])), None
+    frame = pd.read_csv(csv_path, usecols=columns, dtype=str, keep_default_na=False, encoding="utf-8-sig")
+    if not clock:
+        return frame, None
+    text = frame[clock]
+    formats.utc_clock(text, clock, (plan.get("request") or {}).get("timezone"), command="data plan")
+    frame[clock] = formats.instants(text)
+    return frame, formats.written_offsets(text)
+
+
 def validate_ingestion_plan(plan, csv_path):
     """Recompute a ready plan from the actual source; a hash alone is insufficient."""
     if not isinstance(plan, dict) or type(plan.get("version")) is not int or plan["version"] not in (1, 2):

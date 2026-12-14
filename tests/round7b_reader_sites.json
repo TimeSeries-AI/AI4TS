@@ -681,6 +681,20 @@
       1
     ],
     [
+      "_check_future_columns",
+      "refusal",
+      "FUTURE_TABLE_MISMATCH",
+      "791968f7bdcf4c7d72db",
+      1
+    ],
+    [
+      "_check_future_columns",
+      "refusal",
+      "SOURCE_COLUMNS_MISSING",
+      "4212ac1411e2997f3e0e",
+      1
+    ],
+    [
       "_frame_columns",
       "refusal",
       "CSV_UNREADABLE",
@@ -817,13 +831,6 @@
       "_prepare_frames",
       "refusal",
       "FUTURE_TABLE_MISMATCH",
-      "11352cbfd5f86ae2539e",
-      1
-    ],
-    [
-      "_prepare_frames",
-      "refusal",
-      "FUTURE_TABLE_MISMATCH",
       "dd2cb7ea9b652b806b50",
       1
     ],
@@ -835,10 +842,10 @@
       1
     ],
     [
-      "_prepare_frames",
+      "_reading_open",
       "refusal",
-      "SOURCE_COLUMNS_MISSING",
-      "50303ebf21b8a3dfdbd7",
+      "FUTURE_TABLE_MISMATCH",
+      "4f53cda18c2baa0c0354",
       1
     ],
     [
@@ -1723,6 +1730,15 @@
       "refusal",
       "SOURCE_SELECTION_INVALID",
       "6c9bbdb260a47a5a179f",
+      1
+    ]
+  ],
+  "data_protocols/tabular/conversion.py": [
+    [
+      "_prepare",
+      "refusal",
+      "LOCAL_TIME_INVALID",
+      "6f509e0e502d1f11866c",
       1
     ]
   ],

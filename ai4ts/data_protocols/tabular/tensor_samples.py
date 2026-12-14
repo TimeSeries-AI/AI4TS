@@ -31,7 +31,7 @@ def build_tensor_samples(
     training_mode: bool = True,
 ) -> dict[str, Any]:
     if self._df is None or self.metadata is None:
-        raise RuntimeError("No data loaded. Call from_csv/from_numpy/from_dataframe first.")
+        raise RuntimeError("No data loaded. Call from_numpy or from_dataframe first.")
 
     df = self._df
     config = self.config

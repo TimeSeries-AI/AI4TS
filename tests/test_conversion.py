@@ -3,7 +3,7 @@ Tests for ai4ts.data_protocols.conversion module.
 
 Tests the full data conversion pipeline including:
 - FeatureSeparator
-- TimeSeriesConverter (from_csv, from_numpy, from_dataframe)
+- TimeSeriesConverter (from_numpy, from_dataframe)
 - to_tensor_samples
 - Reconstruction (tensor_to_dataframe, tensor_to_numpy, tensor_to_csv)
 - NaN preservation with NAN_KEEP strategy
@@ -92,20 +92,6 @@ def df_with_claf():
 
 
 @pytest.fixture
-def simple_csv(tmp_path):
-    """Create a simple CSV file."""
-    path = tmp_path / "data.csv"
-    df = pd.DataFrame(
-        {
-            "feat_0": np.random.randn(50),
-            "feat_1": np.random.randn(50),
-        }
-    )
-    df.to_csv(path, index=False)
-    return path
-
-
-@pytest.fixture
 def csv_with_nan(tmp_path):
     """Create a CSV file with NaN values."""
     path = tmp_path / "nan_data.csv"
@@ -165,12 +151,48 @@ class TestConverterInput:
         _df, meta = converter.from_dataframe(multi_sample_df)
         assert meta.n_samples == 3
 
-    def test_from_csv(self, simple_csv):
-        config = ProcessingConfig(ts_context_len=10, n_anchor_points=0)
-        converter = TimeSeriesConverter(config)
-        df, meta = converter.from_csv(simple_csv)
-        assert meta.n_features == 2
-        assert len(df) == 50
+    def test_a_csv_is_not_read_here(self):
+        """A CSV is planned with data plan, which reads it through the column account; there is no CSV loader."""
+        assert not hasattr(TimeSeriesConverter, "from_csv")
+
+    def test_a_text_clock_orders_by_instant(self):
+        times = [f"2024-01-01T{hour:02d}:00:00" for hour in reversed(range(12))]
+        df = pd.DataFrame({"TIMESTAMP": times, "feat_0": np.arange(12.0)})
+        prepared, _ = TimeSeriesConverter(ProcessingConfig(ts_context_len=10, n_anchor_points=0)).from_dataframe(df)
+        assert list(prepared["TIMESTAMP"]) == list(pd.date_range("2024-01-01", periods=12, freq="h"))
+
+    @pytest.mark.parametrize("objects", [False, True], ids=["iso-text", "aware-objects"])
+    def test_an_aware_clock_written_with_several_offsets_orders_by_instant(self, objects):
+        """Each value carries its offset, so the instants are known: they are read in UTC, never refused as mixed."""
+        utc = pd.date_range("2024-01-01", periods=12, freq="h", tz="UTC")
+        local = [time.tz_convert("Asia/Shanghai") if i % 2 else time for i, time in enumerate(utc)][::-1]
+        times = local if objects else [time.isoformat() for time in local]
+        df = pd.DataFrame({"TIMESTAMP": pd.Series(times, dtype=object), "feat_0": np.arange(12.0)[::-1]})
+        prepared, _ = TimeSeriesConverter(ProcessingConfig(ts_context_len=10, n_anchor_points=0)).from_dataframe(df)
+        assert list(prepared["TIMESTAMP"]) == list(utc)
+        assert prepared["feat_0"].is_monotonic_increasing  # the rows moved with their times; scaling keeps the order
+
+    @pytest.mark.parametrize(
+        ("times", "reason", "variant"),
+        [
+            ([f"01/{day:02d}/2024 00:00" for day in range(1, 13)], "TIMESTAMP_UNREADABLE", "repair_clock"),
+            (
+                [f"2024-01-01T{hour:02d}:00:00" + ("Z" if hour % 2 else "") for hour in range(12)],
+                "LOCAL_TIME_INVALID",
+                "resolve_local_time",
+            ),
+        ],
+    )
+    def test_a_clock_it_cannot_read_is_refused_not_sorted_as_text(self, times, reason, variant):
+        from ai4ts.tsa_cli_core import from_error
+        from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
+
+        df = pd.DataFrame({"TIMESTAMP": times, "feat_0": np.arange(12.0)})
+        with pytest.raises(ValueError) as caught:
+            TimeSeriesConverter(ProcessingConfig(ts_context_len=10, n_anchor_points=0)).from_dataframe(df)
+        document = from_error(caught.value, "ai4ts-cli")
+        assert_produced(document, REGISTRY, reason, variant)
+        assert document["details"]["column"] == "TIMESTAMP"
 
     def test_from_numpy_2d(self):
         arr = np.random.randn(30, 4)
@@ -608,7 +630,7 @@ class TestCsvNanEndToEnd:
             artificial_missing_rate=0.0,
         )
         converter = TimeSeriesConverter(config)
-        _df, meta = converter.from_csv(csv_with_nan)
+        _df, meta = converter.from_dataframe(pd.read_csv(csv_with_nan))
 
         assert meta.has_missing_values is True
 
@@ -631,7 +653,7 @@ class TestCsvNanEndToEnd:
             artificial_missing_rate=0.0,
         )
         converter = TimeSeriesConverter(config)
-        _df, _meta = converter.from_csv(csv_with_nan)
+        _df, _meta = converter.from_dataframe(pd.read_csv(csv_with_nan))
 
         result = converter.to_tensor_samples(training_mode=False)
         X = result["X"]

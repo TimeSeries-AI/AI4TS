@@ -829,6 +829,13 @@
   ],
   "derived_sources.py": [
     [
+      "_bound_receipt",
+      "refusal",
+      "RESULT_BINDING_MISMATCH",
+      "6385d80bf014dd62fdea",
+      1
+    ],
+    [
       "result_receipt",
       "refusal",
       "RESULT_RECEIPT_INVALID",

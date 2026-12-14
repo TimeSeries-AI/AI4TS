@@ -175,7 +175,12 @@ def read_time_metadata(source, plan):
     roles = plan["roles"]
     time_column = roles["timestamp_col"]
     columns = [column for column in (roles["sample_id_col"], time_column) if column]
-    frame = pd.read_csv(source, usecols=columns) if columns else pd.DataFrame(index=range(plan["source"]["rows"]))
+    # As the plan and the registry read them: identifiers are their text, never pandas' guess of a type.
+    frame = (
+        pd.read_csv(source, usecols=columns, dtype=str, keep_default_na=False)
+        if columns
+        else pd.DataFrame(index=range(plan["source"]["rows"]))
+    )
     if time_column:
         order = formats.instants(frame[time_column]).sort_values(kind="stable").index
         frame = frame.loc[order]

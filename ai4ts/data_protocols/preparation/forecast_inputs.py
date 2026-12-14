@@ -12,7 +12,7 @@ import pandas as pd
 
 from ai4ts.refusals import refusal
 
-from .covariates import _read_csv, validate_future_covariates
+from .covariates import _frame_columns, read_live_future, validate_future_covariates
 from .scaling import transform_targets
 
 
@@ -142,8 +142,12 @@ def _encode(values, target_state, sid, column):
     return labels.map(lookup["values"]).fillna(mean).mask(labels.isna(), missing).to_numpy(dtype=float)
 
 
-def prepare_live_future(history, roles, targets, horizon, covariates, future_csv, frequency):
-    """Validate the external horizon against the selected history before using any values."""
+def prepare_live_future(history, roles, targets, horizon, covariates, future_csv, frequency, *, history_csv, plan=None):
+    """Validate the external horizon against the selected history before using any values.
+
+    HISTORY_CSV is the table HISTORY was read from, and PLAN the verified plan it was prepared under: the future is
+    read with the readings the history recorded.
+    """
     timestamp = roles["timestamp_col"]
     if not timestamp:
         raise refusal(
@@ -152,7 +156,18 @@ def prepare_live_future(history, roles, targets, horizon, covariates, future_csv
             variant="rerun",
             details={"check": "future_timestamp", "role": "timestamp"},
         )
-    future, sha256, _ = _read_csv(future_csv)
+    known = [column for column, item in covariates.items() if item.get("role") == "known"]
+    numeric = [column for column in known if covariates[column].get("kind") == "numeric"]
+    future, sha256 = read_live_future(
+        history_csv,
+        future_csv,
+        columns=_frame_columns(history, "History"),
+        keys=(roles["sample_id_col"], timestamp),
+        targets=targets,
+        known=known,
+        numeric=numeric,
+        plan=plan,
+    )
     user_roles = {col: item for col, item in covariates.items() if item.get("evidence", {}).get("origin") != "default"}
     validated = validate_future_covariates(
         history,

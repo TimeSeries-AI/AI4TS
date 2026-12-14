@@ -1,17 +1,17 @@
 {
   "data_protocols/preparation/covariates.py": [
     [
-      "_prepare_frames",
+      "_check_future_columns",
       "refusal",
       "HELDOUT_READING_UNSAFE",
-      "73216eefc69fd2a188ce",
+      "12b2c7bc888c2cda5111",
       1
     ],
     [
-      "_prepare_frames",
+      "_check_future_columns",
       "refusal",
       "HELDOUT_READING_UNSAFE",
-      "e69737a150f12cda6778",
+      "c576351f113d4eb8076d",
       1
     ]
   ],

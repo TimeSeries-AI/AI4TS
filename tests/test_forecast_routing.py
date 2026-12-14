@@ -35,13 +35,14 @@ def test_live_future_groups_multiple_entities(tmp_path):
             "promo": [0, 0, 1, 1],
         }
     )
-    future = tmp_path / "future.csv"
+    future, source = tmp_path / "future.csv", tmp_path / "history.csv"
+    history.to_csv(source, index=False)
     pd.DataFrame({"id": ["b", "a", "a", "b"], "time": times[[3, 3, 2, 2]], "promo": [22, 12, 11, 21]}).to_csv(
         future, index=False
     )
     roles = {"sample_id_col": "id", "timestamp_col": "time", "feature_cols": ["y", "promo"]}
     groups, binding = prepare_live_future(
-        history, roles, ["y"], 2, {"promo": declaration("known", "numeric")}, future, "D"
+        history, roles, ["y"], 2, {"promo": declaration("known", "numeric")}, future, "D", history_csv=source
     )
     assert list(groups) == ["a", "b"]
     assert pd.to_numeric(groups["a"]["promo"]).tolist() == [11, 12]
@@ -302,3 +303,165 @@ def test_a_live_future_reads_the_standard_missing_spellings_as_missing(tmp_path,
         history, set_type="full", task_state=train["task_state"], future_csv=future, frequency="h", **options
     )
     np.testing.assert_array_equal(full["X"][-1][1:, 1], [np.nan, 102, 103])
+
+
+def compose(tmp_path, name, header, rows, *options):
+    """A composition of ROWS under HEADER, single series, in Asia/Shanghai: its data.csv."""
+    from click.testing import CliRunner
+
+    from ai4ts.cli import cli
+
+    source = tmp_path / f"{name}.csv"
+    source.write_text(header + "\n" + "".join(",".join(map(str, row)) + "\n" for row in rows))
+    argv = ["data", "compose", "--input", str(source), "--timestamp-column", "time", "--timezone", "Asia/Shanghai",
+            "--single-series", *options, "--output", str(tmp_path / name), "--json"]  # fmt: skip
+    reply = CliRunner().invoke(cli, argv)
+    assert reply.exit_code == 0, reply.output
+    return tmp_path / name / "data.csv"
+
+
+LOCAL = pd.date_range("2024-01-01", periods=38, freq="h").strftime("%Y-%m-%dT%H:%M:%S")
+HORIZON = 8  # long enough for a repeated code to stand out from the future's bulk
+ROLES = {"sample_id_col": None, "timestamp_col": "time", "feature_cols": ["y", "k"]}
+KNOWN = {"k": declaration("known", "numeric")}
+
+
+def live_future(history_csv, future, plan=None):
+    history = pd.read_csv(history_csv, dtype=str, keep_default_na=False)
+    return prepare_live_future(history, ROLES, ["y"], HORIZON, KNOWN, future, "h", history_csv=history_csv, plan=plan)
+
+
+@pytest.fixture
+def composed(tmp_path):
+    """A history whose clock was local time in Asia/Shanghai and whose k recorded -999 as missing."""
+    rows = [(time, i, -999 if i == 4 else 1000 + i) for i, time in enumerate(LOCAL[:30])]
+    return compose(tmp_path, "history", "time,y,k", rows, "--reading", "k", '{"missing": ["-999"]}')
+
+
+def write_future(path, times, codes):
+    path.write_text("time,k\n" + "".join(f"{time},{k}\n" for time, k in zip(times, codes, strict=True)))
+    return path
+
+
+def read_k(part):
+    return part["k"].replace("", np.nan).astype(float).tolist()
+
+
+SEEN = ["1030", "-999", "1032", "-999", "1034", "-999", "1036", "1037"]  # the code the history recorded, repeated
+UNSEEN = ["1030", "-9999", "1032", "-9999", "1034", "-9999", "1036", "1037"]
+
+
+def test_a_live_future_inherits_the_readings_the_history_recorded(tmp_path, composed):
+    """Recorded once, applied everywhere (A1): the history's zone reads naive times and its codes read as missing."""
+    groups, binding = live_future(composed, write_future(tmp_path / "future.csv", LOCAL[30:], SEEN))
+    (part,) = groups.values()
+    assert read_k(part) == pytest.approx([1030, np.nan, 1032, np.nan, 1034, np.nan, 1036, 1037], nan_ok=True)
+    utc = pd.date_range("2024-01-01T22:00", periods=HORIZON, freq="h", tz="UTC")
+    assert list(binding["timestamps"].values()) == [[time.isoformat() for time in utc]]
+    once = ["1030", "-999", *SEEN[2:]]  # too rare to be asked about, and still read by the recorded reading
+    (part,) = live_future(composed, write_future(tmp_path / "future.csv", LOCAL[30:], once))[0].values()
+    assert np.isnan(read_k(part)[1])
+
+
+@pytest.mark.parametrize(
+    ("times", "codes", "column"),
+    [
+        (LOCAL[30:], UNSEEN, "k"),  # a code the history never saw is not read by the history's reading
+        (pd.date_range("2024-01-02 06:00", periods=HORIZON, freq="h").strftime("%d/%m/%Y %H:%M"), SEEN, "time"),
+    ],
+    ids=["unseen-code", "another-clock-format"],
+)
+def test_a_live_future_reading_the_history_did_not_record_is_refused(tmp_path, composed, times, codes, column):
+    from ai4ts.tsa_cli_core import from_error
+    from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
+
+    future = write_future(tmp_path / "future.csv", times, codes)
+    with pytest.raises(ValueError) as caught:
+        live_future(composed, future)
+    document = from_error(caught.value, "ai4ts-cli")
+    assert_produced(document, REGISTRY, "FUTURE_TABLE_MISMATCH", "reading_open")
+    assert document["details"]["columns"] == [column] and str(future) in str(caught.value)
+
+
+def test_a_naive_live_future_is_refused_when_the_history_recorded_instants(tmp_path):
+    history = tmp_path / "history.csv"
+    utc = pd.date_range("2024-01-01", periods=38, freq="h", tz="UTC").strftime("%Y-%m-%dT%H:%M:%SZ")
+    history.write_text("time,y,k\n" + "".join(f"{time},{i},{i}\n" for i, time in enumerate(utc[:30])))
+    with pytest.raises(ValueError, match="needs a reading of 'time'"):
+        live_future(history, write_future(tmp_path / "future.csv", LOCAL[30:], ["1"] * HORIZON))
+    (part,) = live_future(history, write_future(tmp_path / "future.csv", utc[30:], ["1"] * HORIZON))[0].values()
+    assert part["k"].tolist() == ["1"] * HORIZON
+
+
+def test_a_composed_live_future_is_handed_over_as_it_recorded(tmp_path, composed):
+    """The fix the refusal names: the future composed with its own reading is verified and read as it recorded."""
+    rows = zip(LOCAL[30:], UNSEEN)
+    future = compose(tmp_path, "future", "time,k", rows, "--reading", "k", '{"missing": ["-9999"]}')
+    (part,) = live_future(composed, future)[0].values()
+    assert read_k(part) == pytest.approx([1030, np.nan, 1032, np.nan, 1034, np.nan, 1036, 1037], nan_ok=True)
+
+
+@pytest.mark.parametrize(
+    ("column", "reason"), [("z", "FUTURE_TABLE_MISMATCH"), ("y", "HELDOUT_READING_UNSAFE")], ids=["extra", "target"]
+)
+def test_a_future_whose_columns_are_refused_keeps_that_refusal_before_its_readings(tmp_path, composed, column, reason):
+    from ai4ts.tsa_cli_core import from_error
+
+    future = tmp_path / "future.csv"
+    future.write_text(f"time,k,{column}\n" + "".join(f"{time},{k},1\n" for time, k in zip(LOCAL[30:], UNSEEN)))
+    with pytest.raises(ValueError) as caught:
+        live_future(composed, future)
+    assert from_error(caught.value, "ai4ts-cli")["reason"] == reason
+
+
+def test_a_finished_history_is_read_through_its_plan_without_its_original_sources(tmp_path, composed):
+    """The plan verified the composition once; delivery checks its digests and never replays moved sources."""
+    from ai4ts.tsa_cli_core import from_error
+
+    root = composed.parent
+    plan = {
+        "temporal_result": {
+            "path": str(root),
+            "result_sha256": file_sha256(root / "result.json"),
+            "derived_sha256": file_sha256(composed),
+        }
+    }
+    (tmp_path / "history.csv").rename(tmp_path / "history-moved.csv")
+    future = write_future(tmp_path / "future.csv", LOCAL[30:], SEEN)
+    (part,) = live_future(composed, future, plan)[0].values()
+    assert read_k(part) == pytest.approx([1030, np.nan, 1032, np.nan, 1034, np.nan, 1036, 1037], nan_ok=True)
+    with pytest.raises(ValueError) as caught:  # without the plan, the composition is verified by replay
+        live_future(composed, future)
+    assert from_error(caught.value, "ai4ts-cli")["reason"] == "SOURCE_PATH_UNSAFE"
+    (root / "result.json").write_text((root / "result.json").read_text().replace('"-999"', '"-9999"'))
+    with pytest.raises(ValueError) as caught:
+        live_future(composed, future, plan)
+    assert from_error(caught.value, "ai4ts-cli")["reason"] == "RESULT_BINDING_MISMATCH"
+
+
+@pytest.mark.parametrize("receipt", ["changed", "malformed", "not-an-object"])
+@pytest.mark.parametrize("kind", ["original", "saved"])
+def test_a_history_receipt_its_plan_did_not_verify_is_refused_before_it_is_read(tmp_path, composed, kind, receipt):
+    """Whatever the future is, the history is read only as its plan verified it: a changed receipt is a STATE refusal."""
+    from ai4ts.tsa_cli_core import from_error
+
+    root = composed.parent
+    plan = {
+        "temporal_result": {
+            "path": str(root),
+            "result_sha256": file_sha256(root / "result.json"),
+            "derived_sha256": file_sha256(composed),
+        }
+    }
+    if kind == "saved":
+        future = compose(tmp_path, "future", "time,k", zip(LOCAL[30:], SEEN), "--reading", "k", '{"missing": ["-999"]}')
+    else:
+        future = write_future(tmp_path / "future.csv", LOCAL[30:], SEEN)
+    live_future(composed, future, plan)
+    text = (root / "result.json").read_text()
+    changed = {"changed": text.replace('"Asia/Shanghai"', '"UTC"'), "malformed": "{", "not-an-object": "[]"}[receipt]
+    (root / "result.json").write_text(changed)
+    with pytest.raises(ValueError) as caught:
+        live_future(composed, future, plan)
+    document = from_error(caught.value, "ai4ts-cli")
+    assert (document["reason"], document["category"]) == ("RESULT_BINDING_MISMATCH", "STATE")

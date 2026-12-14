@@ -3625,7 +3625,7 @@
       "origin": "ai4ts-cli",
       "form": "diagnostic",
       "category": "INPUT",
-      "definition": "The supplied future table does not match the declared known-covariate columns, entity set or horizon.",
+      "definition": "The supplied future table does not match the declared known-covariate columns, entity set or horizon, or needs a reading the history did not record.",
       "protects": "The future table supplies exactly the authorized features and forecast steps for the actual entities.",
       "groups": [
         "reader_refusals"
@@ -3691,6 +3691,11 @@
           "when": "invalid supplied future table",
           "requires_approval": true,
           "fix": "obtain approval to repair the future table or change the design; rerun data export-tsfm with the matching --future file. Do not invent future observations."
+        },
+        "reading_open": {
+          "when": "a live future column needs a reading the history did not record",
+          "requires_approval": true,
+          "fix": "Obtain approval for the reading of each column in details.columns; compose the future table with ai4ts-cli data compose declaring it, and pass the composition's data.csv as the future table. Do not invent future observations."
         }
       }
     },
