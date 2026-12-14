@@ -179,6 +179,12 @@ def aware(values):
     return pd.Series(values).astype(str).str.strip().str.contains(_OFFSET)
 
 
+def written_offsets(values):
+    """The UTC offset each ISO 8601 value in VALUES was written with; zero for a naive value, which is read as UTC."""
+    series = pd.Series(values).astype(str).str.strip()
+    return series.map(lambda value: pd.Timedelta(instant(value).utcoffset() or 0))
+
+
 def utc_clock(raw, column, timezone, *, command):
     """Let COMMAND read the ISO clock RAW as UTC: a naive clock only once TIMEZONE declares it UTC.
 

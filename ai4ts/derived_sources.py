@@ -82,6 +82,28 @@ def result_reference(input_path):
     return {option: str(found[0])} if option else {}
 
 
+def recorded_timezone(input_path, timestamp_col):
+    """The time zone a saved composition recorded for its clock TIMESTAMP_COL, or None.
+
+    INPUT_PATH must be the composition's own data.csv, with the bytes it recorded; any other file, result or clock
+    gives None. A receipt that cannot be read is refused.
+    """
+    if not result_reference(input_path):  # only a result's own data.csv; a copy or a plain CSV records nothing
+        return None
+    from .data_protocols.preparation.composition import SCHEMA
+    from .data_protocols.preparation.registry import file_sha256
+
+    saved = input_result(input_path)[1]
+    if (
+        saved.get("schema") != SCHEMA
+        or saved.get("status") != "success"
+        or saved.get("timestamp_col") != timestamp_col
+        or saved.get("derived_sha256") != file_sha256(input_path)
+    ):
+        return None
+    return saved.get("timezone")
+
+
 def input_result(input_path):
     """(root, receipt) when INPUT_PATH holds a saved result's data: its data.csv, or a copy of it beside its receipt.
 

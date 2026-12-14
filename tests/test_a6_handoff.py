@@ -798,3 +798,14 @@ def test_the_library_composition_reads_its_sources_once_and_keeps_earlier_refusa
             compose_sources(wrap(sources), output=output, **options)
         assert_produced(from_error(caught.value, "ai4ts-cli"), REGISTRY, reason, variant)
     assert not (tmp_path / "unused").exists()
+
+
+def test_only_a_composition_records_its_clock_zone(results, tmp_path):
+    """recorded_timezone reads the receipt as AI4TS does: a composition's own data.csv gives the zone it recorded."""
+    from ai4ts.derived_sources import recorded_timezone
+
+    assert recorded_timezone(results / "compose" / "data.csv", "time") == "UTC"
+    assert recorded_timezone(results / "compose" / "data.csv", "clock") is None
+    for kind in ("temporal", "reshape", "merge"):
+        assert recorded_timezone(results / kind / "data.csv", "time") is None
+    assert recorded_timezone(results / "wide.csv", "time") is None

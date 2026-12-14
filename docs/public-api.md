@@ -10,10 +10,10 @@ and result contracts used by the corresponding CLI workflows.
 | --- | --- |
 | `ai4ts`, `ai4ts.client` | Package metadata, the `evaluation` namespace, and `TimeSeriesAI` |
 | `ai4ts.cli`, `ai4ts.cli.data_cmd` | Click entry points `cli` and `data` |
-| `ai4ts.data_protocols` | `create_reshape_plan` and convenience exports for `analyze_dataset`, `create_ingestion_plan`, `validate_ingestion_plan`, `render_ingestion_preview`, `preview_time_basis`, `read_source`, `prepare_for_pypots`, `reconstruct_from_predictions`, `reconstruct_semantic_csv`, `WindowEntry`, `WindowRegistry` |
+| `ai4ts.data_protocols` | `create_reshape_plan` and convenience exports for `analyze_dataset`, `create_ingestion_plan`, `validate_ingestion_plan`, `plan_clock`, `render_ingestion_preview`, `preview_time_basis`, `read_source`, `prepare_for_pypots`, `reconstruct_from_predictions`, `reconstruct_semantic_csv`, `WindowEntry`, `WindowRegistry` |
 | `ai4ts.data_protocols.preparation.covariates` | `resolve_covariates` |
 | `ai4ts.data_protocols.preparation.forecast_inputs` | `categorical_columns`, `entity_groups`, `forecast_sample`, `input_layout`, `prepare_live_future` |
-| `ai4ts.data_protocols.preparation.ingestion_plans` | `create_ingestion_plan`, `validate_ingestion_plan` |
+| `ai4ts.data_protocols.preparation.ingestion_plans` | `create_ingestion_plan`, `validate_ingestion_plan`, `plan_clock`: each row's entity, as text, and clock, as UTC instants with the offsets written, as every reader of a ready plan reads them |
 | `ai4ts.data_protocols.preparation.ingestion_preview` | `render_ingestion_preview` |
 | `ai4ts.data_protocols.preparation.plan_files` | `write_ingestion_plan`, `read_ingestion_plan` |
 | `ai4ts.data_protocols.preparation.pipeline` | `prepare_for_pypots` |
@@ -26,7 +26,7 @@ and result contracts used by the corresponding CLI workflows.
 | `ai4ts.data_protocols.profiling.dataset` | `analyze_dataset` |
 | `ai4ts.data_protocols.preparation.composition` | `compose_sources` |
 | `ai4ts.data_protocols.temporal.time_basis` | `preview_time_basis` |
-| `ai4ts.derived_sources` | `result_reference`: the plan keyword for a saved result's `data.csv`, as the CLI hands `--input` over as `--result` |
+| `ai4ts.derived_sources` | `result_reference`: the plan keyword for a saved result's `data.csv`, as the CLI hands `--input` over as `--result`; `recorded_timezone`: the time zone a composition recorded for its clock, for its own `data.csv` only |
 
 ## Evaluation and analysis
 

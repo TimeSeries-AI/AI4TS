@@ -136,3 +136,21 @@ def test_the_forecast_grid_reads_numeric_looking_identifiers_as_their_text(tmp_p
     _, span = forecast_bootstrap_grid(source, plan)
     assert span > 0
     build_positions(source, plan, "test")
+
+
+def test_a_plan_clock_is_read_as_utc_instants_with_the_offsets_written(tmp_path):
+    from ai4ts.data_protocols import create_ingestion_plan, plan_clock
+
+    source = tmp_path / "sites.csv"
+    times = pd.date_range("2024-01-01", periods=600, freq="h", tz="Asia/Shanghai")
+    source.write_text(
+        "time,site,x\n"
+        + "".join(f"{t.isoformat()},{s},{i % 11}\n" for s in ("001", "002") for i, t in enumerate(times))
+    )
+    roles = {"sample_id_col": "site", "timestamp_col": "time", "feature_cols": ["x"], "label_col": None}
+    plan = create_ingestion_plan(source, task="forecasting", roles=roles, window_size=6, horizon=2, targets=["x"],
+                                 split_policy="entity_chronological")  # fmt: skip
+    frame, offsets = plan_clock(source, plan)
+    assert list(frame["site"].unique()) == ["001", "002"]
+    assert list(frame["time"][:600]) == list(times.tz_convert("UTC"))
+    assert set(offsets) == {pd.Timedelta(hours=8)}

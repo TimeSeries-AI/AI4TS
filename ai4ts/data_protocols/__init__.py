@@ -45,7 +45,7 @@ from .contracts.validation import (
 from .preparation.covariates import export_tsfm_frames, validate_future_covariates
 
 # Provider-free source-bound planning; preparation remains opt-in.
-from .preparation.ingestion_plans import create_ingestion_plan, inspect_csv, validate_ingestion_plan
+from .preparation.ingestion_plans import create_ingestion_plan, inspect_csv, plan_clock, validate_ingestion_plan
 from .preparation.ingestion_preview import render_ingestion_preview, verify_prepared_plan
 from .preparation.pipeline import prepare_for_pypots
 from .preparation.reconstruction import reconstruct_from_predictions, reconstruct_semantic_csv
@@ -146,6 +146,7 @@ __all__ = [
 __all__ += [
     "create_ingestion_plan",
     "inspect_csv",
+    "plan_clock",
     "render_ingestion_preview",
     "validate_ingestion_plan",
     "verify_prepared_plan",
