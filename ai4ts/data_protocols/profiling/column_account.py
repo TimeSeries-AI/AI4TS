@@ -411,10 +411,11 @@ def account_columns(
         text, decision = value_readings.question(name, raw[name], rules, run=run)
         questions.append(text)
         decisions.append(decision)
-    # Declared features settle which columns are inputs; the account keeps each flag's hint.
+    # Declared features settle which columns are inputs, and a declared column is never asked about as a label;
+    # the account keeps each flag's hint.
     if task in LABEL_TASKS and not roles.get("label_col") and not roles.get("feature_cols"):
         inferred = {name for name, item in columns.items() if item["role"] == "feature_cols"}
-        for name in sorted(flags):
+        for name in sorted(flags - set(declared_roles)):
             # The answer keeps the asked column among the inputs, whatever role the account inferred for it.
             inputs = ",".join(column for column in header if column in inferred or column == name)
             ask(

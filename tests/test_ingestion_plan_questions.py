@@ -293,3 +293,20 @@ def test_the_input_answer_keeps_a_flag_the_account_took_for_an_entity(tmp_path):
     options = {"split_policy": "entity_chronological", "anomaly_rate": 0.1}
     reply, saved = cli_plan(path, "anomaly_detection", roles, options, tmp_path / "q")
     assert (reply["status"], saved["roles"]["feature_cols"]) == ("ok", ["x", "flag"])
+
+
+def test_a_declared_binary_entity_is_not_asked_about_as_a_label(tmp_path):
+    """Entity ids 0 and 1 declared with --sample_id are not a flag; supplying the features makes the plan ready."""
+    path = tmp_path / "sites.csv"
+    path.write_text("time,site,x\n" + "".join(f"{HOURS[h]},{s},{h % 7}\n" for h in range(144) for s in (0, 1)))
+    reply = CliRunner().invoke(cli, [
+        "data", "plan", "--input", str(path), "--task", "anomaly_detection", "--timestamp", "time", "--sample_id",
+        "site", "--split_policy", "entity_chronological", "--window_size", "6", "--anomaly_rate", "0.1",
+        "--output", str(tmp_path / "p"), "--json",
+    ])  # fmt: skip
+    assert [question["reason"] for question in json.loads(reply.stdout)["questions"]] == ["ROLES_UNDECLARED"]
+    roles = {"timestamp_col": "time", "sample_id_col": "site", "feature_cols": ["x"]}
+    reply, saved = cli_plan(
+        path, "anomaly_detection", roles, {"split_policy": "entity_chronological", "anomaly_rate": 0.1}, tmp_path / "q"
+    )
+    assert (reply["status"], saved["roles"]["sample_id_col"], saved["roles"]["feature_cols"]) == ("ok", "site", ["x"])
