@@ -274,6 +274,12 @@ is refused this way.
 Each column in the account also states the `origin` of its role: `declared`,
 `structural` (from evidence such as consecutive row numbers or a 0/1 flag) or
 `default` (from the dtype alone). A default is a candidate, not a decision.
+What a plan declares is not asked about. Once `--features` is declared, a 0/1 column is not
+asked about as a possible label, whether it is a feature or left out, and a declared column is
+not an entity candidate. Once `--timestamp` or an explicit `--split_policy` is declared, no
+other column is asked about as the clock: not several clocks, date parts, the format of an
+unused clock column, or layouts and entities inferred from its repeated timestamps. The
+declared clock's own reading is still asked about.
 
 ### Read non-ISO timestamps by a declared rule
 
