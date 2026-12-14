@@ -17,12 +17,14 @@ def _feature_table(source):
 
     raw = pd.read_csv(source, dtype=str, keep_default_na=False, encoding="utf-8-sig")
     account = account_columns(source)
+    numbers = {name: values.plain_numbers(raw[name]) for name in raw.columns}
+    # A clock written as text is a role; integers in an epoch or date range are read as the numbers written.
     roles = [
         str(name)
         for name in raw.columns
         if name in RESERVED_COLUMNS
         or CLAF_TARGET_SYMBOL in name
-        or account["columns"].get(name, {}).get("role") == "timestamp_col"
+        or (account["columns"].get(name, {}).get("role") == "timestamp_col" and numbers[name] is None)
     ]
     if roles:
         raise refusal(
@@ -50,10 +52,8 @@ def _feature_table(source):
                 details={"check": "reading", "column": column},
                 message="A column's reading is open, and table mode cannot declare it.",
             )
-    columns = []
     for name in raw.columns:
-        numbers = values.plain_numbers(raw[name])
-        if numbers is None:
+        if numbers[name] is None:
             raise refusal(
                 ValueError(f"Table mode requires numeric CSV columns; column {name!r} holds other text."),
                 "ARRAY_VALUES_INVALID",
@@ -61,8 +61,7 @@ def _feature_table(source):
                 details={"check": "numeric", "column": str(name)},
                 message="Table mode requires numeric columns.",
             )
-        columns.append(numbers)
-    return np.column_stack(columns) if columns else np.empty((len(raw), 0))
+    return np.column_stack(list(numbers.values())) if numbers else np.empty((len(raw), 0))
 
 
 def convert_file(source, out_path, fmt, *, mode, key):

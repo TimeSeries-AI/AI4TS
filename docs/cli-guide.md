@@ -121,7 +121,8 @@ measurements.npy`. A CSV converts as a 2D float table in its row and column
 order, read like every other source: plain numbers, with the standard missing
 spellings as NaN. A column whose reading is open, such as a `-999` code, a
 thousands separator or yes/no text, is refused with the column named, and so
-is a role column such as a clock. Such a source is planned with `data plan`
+is a clock written as text. Integer columns convert as the numbers written,
+even in an epoch or date range. Such a source is planned with `data plan`
 and prepared with `pypots-cli data prepare`, which also make 3D samples.
 NPY-to-CSV uses the stored dimensions by default, and `--mode` checks them.
 Extracting from NPZ requires an explicit `--key`.
