@@ -778,3 +778,23 @@ def test_the_library_composition_refuses_a_saved_result(results, tmp_path, kind)
         from_error(caught.value, "ai4ts-cli"), REGISTRY, "RESULT_INPUT_UNSUPPORTED", "original_source", details=details
     )
     assert not (tmp_path / "composed").exists()
+
+
+@pytest.mark.parametrize("wrap", [list, iter, lambda paths: (path for path in paths)])
+def test_the_library_composition_reads_its_sources_once_and_keeps_earlier_refusals(results, tmp_path, wrap):
+    """Any iterable of sources composes; the saved-result check comes in source order, after the output's."""
+    from ai4ts.data_protocols.preparation.composition import compose_sources
+
+    saved, original = results / "compose" / "data.csv", results / "wide.csv"
+    options = {"timestamp_column": "time", "sample_id": "id"}
+    compose_sources(wrap([original]), output=tmp_path / "composed", **options)
+    assert (tmp_path / "composed" / "result.json").is_file()
+    for sources, output, reason, variant in (
+        ([tmp_path / "absent.csv", saved], tmp_path / "unused", "SOURCE_PATH_UNSAFE", "rerun"),
+        ([saved], tmp_path / "composed", "OUTPUT_OCCUPIED", "rerun"),
+        ([original, saved], tmp_path / "unused", "RESULT_INPUT_UNSUPPORTED", "original_source"),
+    ):
+        with pytest.raises((ValueError, FileExistsError)) as caught:  # an occupied output is a FileExistsError
+            compose_sources(wrap(sources), output=output, **options)
+        assert_produced(from_error(caught.value, "ai4ts-cli"), REGISTRY, reason, variant)
+    assert not (tmp_path / "unused").exists()
