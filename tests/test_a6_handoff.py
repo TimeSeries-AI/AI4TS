@@ -764,3 +764,17 @@ def test_every_saved_result_kind_supplies_the_future(results, tmp_path, kind):
         f"Read --future as the saved result in {root}, verified, with its recorded readings."
     ]
     assert len((tmp_path / "x" / "future.csv").read_text().splitlines()) == 49
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_the_library_composition_refuses_a_saved_result(results, tmp_path, kind):
+    from ai4ts.data_protocols.preparation.composition import compose_sources
+
+    root = results / kind
+    with pytest.raises(ValueError) as caught:
+        compose_sources([root / "data.csv"], timestamp_column="time", output=tmp_path / "composed")
+    details = {"path": str(root), "schema": schema(root)}
+    assert_produced(
+        from_error(caught.value, "ai4ts-cli"), REGISTRY, "RESULT_INPUT_UNSUPPORTED", "original_source", details=details
+    )
+    assert not (tmp_path / "composed").exists()

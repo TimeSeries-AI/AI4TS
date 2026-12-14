@@ -451,9 +451,16 @@ def compose_sources(
     timestamp_rule=None,
     value_readings_by_column=None,
 ):
-    """Write a new composition result with a compact, lossless row map and its recorded readings."""
+    """Write a new composition result with a compact, lossless row map and its recorded readings.
+
+    SOURCES are original sources: a saved result's data.csv is refused, since composing it as raw data would lose the
+    lineage and readings it records.
+    """
+    from ...derived_sources import refuse_saved_result
     from ..temporal.artifacts import write_json
 
+    for source in sources:
+        refuse_saved_result(source, "original_source")
     if timestamp is None:
         timestamp = "timestamp" if timestamp_column is None else timestamp_column
     if output is None:
