@@ -386,11 +386,11 @@ def test_convert_reads_integers_in_clock_ranges_as_the_numbers_written(tmp_path,
     np.testing.assert_array_equal(np.load(tmp_path / "table.npy")[:, 0], [float(cell) for cell in cells])
 
 
-def _future_case(tmp_path, cells):
-    """A plain history with a known covariate k, and a future whose time or k cells are CELLS."""
-    hours = [f"2024-01-01T{h:02d}:00:00Z" for h in range(24)]
+def _future_case(tmp_path, cells, history_cells=None):
+    """A history with a known covariate k, plain unless HISTORY_CELLS, and a future whose time and k cells are CELLS."""
+    history_cells = history_cells or [(f"2024-01-01T{h:02d}:00:00Z", h * 2) for h in range(24)]
     history = tmp_path / "history.csv"
-    history.write_text("time,y,k\n" + "".join(f"{h},{i},{i * 2}\n" for i, h in enumerate(hours)))
+    history.write_text("time,y,k\n" + "".join(f"{time},{i},{k}\n" for i, (time, k) in enumerate(history_cells)))
     covariates = tmp_path / "covariates.json"
     covariates.write_text(
         json.dumps(
@@ -418,8 +418,18 @@ def test_a_future_reading_is_asked_of_the_future_and_its_answer_composes_it(tmp_
     response = _run(*export, "--future", future, "--output", tmp_path / "frames")
     (question,) = response["questions"]
     assert question["details"] == {"column": column, "source": "--future"}, question
+    root = _follow(question, future)
+    exported = _run(*export, "--future", root / "data.csv", "--output", tmp_path / "frames")
+    assert exported["status"] == "ok", exported
+
+
+def _follow(question, source):
+    """Follow QUESTION's first choice exactly as emitted, answering a timezone question with UTC.
+
+    The choice must compose SOURCE; returns the composition's directory.
+    """
     argv = question["choices"][0]["argv"][1:-1]
-    assert argv[argv.index("--input") + 1] == str(future), argv  # it composes the future, not the history
+    assert argv[argv.index("--input") + 1] == str(source), argv
     for _ in range(3):
         composed = _run(*argv)
         if composed["status"] != "needs_input":
@@ -427,9 +437,46 @@ def test_a_future_reading_is_asked_of_the_future_and_its_answer_composes_it(tmp_
         (zone,) = composed["questions"]
         argv = [*zone["answer"]["argv"][1:-1], zone["answer"]["option"], "UTC"]
     assert composed["status"] == "ok", composed
-    root = Path(argv[argv.index("--output") + 1])
-    exported = _run(*export, "--future", root / "data.csv", "--output", tmp_path / "frames")
-    assert exported["status"] == "ok", exported
+    return Path(argv[argv.index("--output") + 1])
+
+
+@pytest.mark.parametrize(
+    ("column", "history_cells", "cells"),
+    [
+        (
+            "k",
+            [(f"2024-01-01T{h:02d}:00:00Z", -999 if h % 4 == 0 else 100 + h % 7) for h in range(24)],
+            [(f"2024-01-02T{h:02d}:00:00Z", -9999 if h % 4 == 0 else 100 + h % 7) for h in range(12)],
+        ),
+        (
+            "time",
+            [(f"2024/01/01 {h:02d}:00:00", 100 + h % 7) for h in range(24)],
+            [(f"02-Jan-2024 {h:02d}:00", 100 + h % 7) for h in range(12)],
+        ),
+    ],
+)
+def test_history_and_future_readings_of_one_column_stay_their_own(tmp_path, column, history_cells, cells):
+    """Each table's question offers its own reading; following the future's first, then the history's, exports both."""
+    tmp_path = tmp_path.resolve()
+    history, future, covariates = _future_case(tmp_path, cells, history_cells)
+    export = ["data", "export-tsfm", "--timestamp", "time", "--features", "y,k", "--targets", "y"]
+    export += ["--covariates", covariates, "--n-pred-steps", "12"]
+    response = _run(*export, "--input", history, "--future", future, "--output", tmp_path / "frames")
+    asked = {question["details"].get("source", "--input"): question for question in response["questions"]}
+    assert sorted(asked) == ["--future", "--input"], response["questions"]
+    assert {question["details"]["column"] for question in asked.values()} == {column}
+    future_root = _follow(asked["--future"], future)
+    response = _run(*export, "--input", history, "--future", future_root / "data.csv", "--output", tmp_path / "frames")
+    (question,) = response["questions"]
+    assert "source" not in question["details"], question
+    history_root = _follow(question, history)
+    inputs = ("--input", history_root / "data.csv", "--future", future_root / "data.csv")
+    assert _run(*export, *inputs, "--output", tmp_path / "frames")["status"] == "ok"
+    context, ahead = (pd.read_csv(tmp_path / "frames" / name, dtype=str) for name in ("context.csv", "future.csv"))
+    hours = pd.date_range("2024-01-01", periods=36, freq="h", tz="UTC")
+    assert list(pd.to_datetime(pd.concat([context["time"], ahead["time"]]))) == list(hours)
+    written = [str(k) if k > 0 else None for _, k in [*history_cells, *cells]]
+    assert [None if pd.isna(k) else k for k in pd.concat([context["k"], ahead["k"]])] == written
 
 
 def _expected(cells, rule):

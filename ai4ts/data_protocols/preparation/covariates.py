@@ -16,6 +16,7 @@ import pandas as pd
 from pandas.tseries.frequencies import to_offset
 from pandas.tseries.offsets import Tick
 
+from ai4ts import decisions
 from ai4ts.refusals import refusal
 
 from ..contracts.limits import MAX_SOURCE_CELLS, enforce_limit
@@ -265,14 +266,17 @@ def valid_horizon(value):
     return type(value) is int and value >= 1
 
 
-def _about_future(question):
-    """QUESTION as asked of the --future table: an identity of its own, and answers that compose that file."""
-    from ai4ts import decisions
+def _about_future(question, own):
+    """QUESTION as asked of the --future table: an identity of its own, and answers that compose that file.
+
+    OWN holds the full questions the future's account asked apart from the history's, which may ask the same column
+    with another reading.
+    """
 
     def routed(action):
         return {**action, "input": "future"} if action and "run" in action else action
 
-    whole = decisions.full(question) or question
+    whole = own.get(decisions.identity(question)) or question
     choices = [
         decisions.option(
             item["value"], label=item.get("label"), evidence=item.get("evidence"), **(routed(item.get("action")) or {})
@@ -293,17 +297,15 @@ def _about_future(question):
 def _ask_open_readings(accounts, timestamp_col, numeric):
     """Ask the open readings of the clock and the numeric columns of each table the export reads.
 
-    ACCOUNTS pairs each table's option with its column account. data compose records each reading, on the table the
-    question names.
+    ACCOUNTS holds each table's option, its column account and the full questions it asked. data compose records each
+    reading, on the table the question names.
     """
-    from ai4ts.decisions import merge
-
     from ..contracts.entries import READING_QUESTIONS, Clarification
 
-    asked = merge(
+    asked = decisions.merge(
         [
-            _about_future(decision) if option == "--future" else decision
-            for option, account in accounts
+            _about_future(decision, own) if option == "--future" else decision
+            for option, account, own in accounts
             for decision in account["decisions"]
             if decision["reason"] in READING_QUESTIONS
             and decision.get("details", {}).get("column") in {timestamp_col, *numeric}
@@ -618,7 +620,7 @@ def export_tsfm_frames(
     keys = {"sample_id_col": sample_id_col, "timestamp_col": timestamp_col}
     history_roles = {**keys, "feature_cols": feature_columns}
     history, source_sha, account = _read_csv(history_csv, history_roles, _handed_over(history_csv, history_roles))
-    accounts = [("--input", account)]
+    accounts = [("--input", account, None)]
     future = future_sha = None
     if future_csv is not None:
         # The future holds the known covariates only: its result is checked against them, never against the targets.
@@ -626,8 +628,9 @@ def export_tsfm_frames(
         known = [name for name, item in declared.items() if isinstance(item, dict) and item.get("role") == "known"]
         future_roles = {**keys, "feature_cols": known}
         context = _handed_over(future_csv, future_roles if known else None)
-        future, future_sha, account = _read_csv(future_csv, future_roles, context)
-        accounts.append(("--future", account))
+        with decisions.collecting() as own:  # apart from the history's questions about the same columns
+            future, future_sha, account = _read_csv(future_csv, future_roles, context)
+        accounts.append(("--future", account, own))
     context, future, roles, offset = _prepare_frames(
         history,
         future,
