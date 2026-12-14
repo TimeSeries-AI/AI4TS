@@ -311,6 +311,8 @@ BENIGN = {
 
 # Declared measurements: their cells are the numbers they read as.
 NUMBERS = ("label-flag", "row-index")
+# A feature table holds numbers: integers in an epoch or date range are the numbers written, as a clock or not.
+CONVERTED = (*NUMBERS, "epoch-clock")
 
 
 def _table(tmp_path, name):
@@ -348,7 +350,7 @@ def _export(tmp_path, path, column, out):
 def test_convert_reads_plain_numbers_or_refuses_the_column(tmp_path, name):
     path, column, values = _table(tmp_path, name)
     response = _run("data", "convert", path, "--output", tmp_path / "table.npy")
-    if name in NUMBERS:
+    if name in CONVERTED:
         assert response["status"] == "ok", response
         np.testing.assert_array_equal(np.load(tmp_path / "table.npy")[:, 1], [float(cell) for cell in values])
         return
@@ -367,6 +369,67 @@ def test_export_tsfm_asks_about_the_columns_it_reads(tmp_path, name):
         return
     _asks_or_refuses(response, column)
     assert not (tmp_path / "frames").exists()
+
+
+@pytest.mark.parametrize(
+    "cells",
+    [
+        [str(2_000_000_000 + (i * 17 % 37) * 100_000) for i in range(ROWS)],  # an amount in the epoch range
+        [str(1_704_067_200 + 3600 * i) for i in range(ROWS)],  # an increasing count in the epoch range
+        [str(20_240_101 + i % 28) for i in range(ROWS)],  # codes in the yyyymmdd range
+    ],
+)
+def test_convert_reads_integers_in_clock_ranges_as_the_numbers_written(tmp_path, cells):
+    path = tmp_path / "table.csv"
+    path.write_text("amount,y\n" + "".join(f"{cell},{i % 13}\n" for i, cell in enumerate(cells)))
+    assert _run("data", "convert", path, "--output", tmp_path / "table.npy")["status"] == "ok"
+    np.testing.assert_array_equal(np.load(tmp_path / "table.npy")[:, 0], [float(cell) for cell in cells])
+
+
+def _future_case(tmp_path, cells):
+    """A plain history with a known covariate k, and a future whose time or k cells are CELLS."""
+    hours = [f"2024-01-01T{h:02d}:00:00Z" for h in range(24)]
+    history = tmp_path / "history.csv"
+    history.write_text("time,y,k\n" + "".join(f"{h},{i},{i * 2}\n" for i, h in enumerate(hours)))
+    covariates = tmp_path / "covariates.json"
+    covariates.write_text(
+        json.dumps(
+            {"k": {"role": "known", "kind": "numeric", "evidence": {"origin": "source", "reference": "Schedule"}}}
+        )
+    )
+    future = tmp_path / "future.csv"
+    future.write_text("time,k\n" + "".join(f"{time},{k}\n" for time, k in cells))
+    return history, future, covariates
+
+
+@pytest.mark.parametrize(
+    ("cells", "column"),
+    [
+        ([(f"2024/01/02 {h:02d}:00:00", h) for h in range(12)], "time"),
+        ([(f"2024-01-02T{h:02d}:00:00Z", -999 if h % 4 == 0 else h) for h in range(12)], "k"),
+    ],
+)
+def test_a_future_reading_is_asked_of_the_future_and_its_answer_composes_it(tmp_path, cells, column):
+    """The question names the --future table, and its emitted answer, followed as given, leads to the export."""
+    tmp_path = tmp_path.resolve()
+    history, future, covariates = _future_case(tmp_path, cells)
+    export = ["data", "export-tsfm", "--input", history, "--timestamp", "time", "--features", "y,k", "--targets", "y"]
+    export += ["--covariates", covariates, "--n-pred-steps", "12"]
+    response = _run(*export, "--future", future, "--output", tmp_path / "frames")
+    (question,) = response["questions"]
+    assert question["details"] == {"column": column, "source": "--future"}, question
+    argv = question["choices"][0]["argv"][1:-1]
+    assert argv[argv.index("--input") + 1] == str(future), argv  # it composes the future, not the history
+    for _ in range(3):
+        composed = _run(*argv)
+        if composed["status"] != "needs_input":
+            break
+        (zone,) = composed["questions"]
+        argv = [*zone["answer"]["argv"][1:-1], zone["answer"]["option"], "UTC"]
+    assert composed["status"] == "ok", composed
+    root = Path(argv[argv.index("--output") + 1])
+    exported = _run(*export, "--future", root / "data.csv", "--output", tmp_path / "frames")
+    assert exported["status"] == "ok", exported
 
 
 def _expected(cells, rule):
