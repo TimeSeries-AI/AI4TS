@@ -117,19 +117,33 @@ def refuse_replay(rebuilt, kind, plan, files):
     """Refuse a ready PLAN whose replay REBUILT differs, by the cause the replay itself states, when it states one.
 
     A replay blocked by a bound input's own state (a parent receipt now invalid) keeps that cause and its recovery.
-    A replay of the unchanged plan and FILES, ``(recorded sha256, path)`` pairs, that now asks how to read a column
-    means the plan was made before its reader asked: restoring them changes nothing, so the recovery is to plan
-    again and answer. A changed plan or file keeps the caller's own refusal, whose recovery is to restore them.
+    A replay of the unchanged plan and FILES, ``(recorded sha256, path)`` pairs, that now asks a question, such as
+    how to read a column, means the plan was made before its planner asked: restoring them changes nothing, so the
+    recovery is to plan again and answer. A changed plan or file keeps the caller's own refusal, whose recovery is to
+    restore them.
     """
     cause = next(iter(rebuilt.get("diagnostics") or ()), None)
     if rebuilt.get("status") == "blocked" and cause and cause.get("category") == "STATE":
         raise forward_failure(ValueError("; ".join(rebuilt.get("errors") or ()) or cause["message"]), rebuilt)
-    open_readings = [item for item in rebuilt.get("questions") or () if item.get("reason") in READING_QUESTIONS]
-    if rebuilt.get("status") != "needs_clarification" or not open_readings:
+    questions = rebuilt.get("questions") or ()
+    if rebuilt.get("status") != "needs_clarification" or not questions:
         return
     sealed = plan.get("sha256") == content_sha256({key: item for key, item in plan.items() if key != "sha256"})
     if not sealed or not all(_unchanged(recorded, path) for recorded, path in files):
         return
+    open_readings = [item for item in questions if item.get("reason") in READING_QUESTIONS]
+    if not open_readings:
+        asked = questions[0].get("reason")
+        raise refusal(
+            ValueError(
+                f"This {kind} plan was made before its planner asked {asked}; "
+                f"plan again with the {kind} command and answer that question."
+            ),
+            "PLAN_CHANGED",
+            variant="question_open",
+            message=f"The {kind} plan predates a question its replay now asks.",
+            details={"plan_kind": kind, "path": "plan.json", "check": "question", "question": asked},
+        )
     named = {
         key: value for key, value in (open_readings[0].get("details") or {}).items() if key in ("column", "source")
     }

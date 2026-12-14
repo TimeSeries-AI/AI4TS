@@ -1178,6 +1178,10 @@
           "source": {
             "type": "string",
             "maxLength": 128
+          },
+          "question": {
+            "type": "string",
+            "maxLength": 128
           }
         }
       },
@@ -1194,6 +1198,11 @@
           "when": "replay now asks how to read a column",
           "requires_approval": true,
           "fix": "Obtain approval to plan again from the original sources and answer how to read the named column. The plan predates that question; its bound files are the originals, so restoring them changes nothing."
+        },
+        "question_open": {
+          "when": "replay now asks a question the plan never answered",
+          "requires_approval": true,
+          "fix": "Obtain approval to plan again from the original sources and answer the question in details.question. The plan predates that question; its bound files are the originals, so restoring them changes nothing."
         }
       },
       "protects": "The plan being executed is the exact plan that was produced and reviewed."

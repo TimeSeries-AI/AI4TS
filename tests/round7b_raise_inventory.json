@@ -184,7 +184,7 @@
   "data_protocols/contracts/entries.py": [
     ["Clarification.__init__", "TypeError", "none", 1],
     ["refuse_replay", "ValueError", "<dynamic>", 1],
-    ["refuse_replay", "ValueError", "PLAN_CHANGED", 1]
+    ["refuse_replay", "ValueError", "PLAN_CHANGED", 2]
   ],
   "data_protocols/contracts/enums.py": [],
   "data_protocols/contracts/fingerprints.py": [],
