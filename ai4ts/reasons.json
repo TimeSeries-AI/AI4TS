@@ -1570,7 +1570,7 @@
       "fix_variants": {
         "rerun": {
           "when": "condition at this site",
-          "fix": "Rerun the draft with a supported --context-len on data convert or --window_size/--n_pred_steps on data plan; do not amend a confirmed plan.",
+          "fix": "Rerun the draft with a supported ts_context_len, or --window_size/--n_pred_steps on data plan; do not amend a confirmed plan.",
           "requires_approval": false
         }
       },
@@ -3307,6 +3307,11 @@
           "when": "a plan found infinite or overflowing values in a measurement column",
           "requires_approval": true,
           "fix": "If they mark missing observations, compose the source with --reading, giving details.column as one argument and {{\"missing\": details.spellings}}, then plan the composition with --result. If they are errors, obtain approval to correct the source."
+        },
+        "reading_open": {
+          "when": "table conversion found a column whose value reading is open",
+          "requires_approval": true,
+          "fix": "Table mode reads plain numbers only. Plan the source with ai4ts-cli data plan, answer its reading question for details.column, and prepare it with pypots-cli data prepare; or obtain approval to correct the source."
         }
       }
     },
@@ -3418,7 +3423,7 @@
         "layout": {
           "when": "condition at this site",
           "requires_approval": false,
-          "fix": "use data convert --mode samples if the agreed layout includes those roles, or use --mode table with the intended feature-only CSV."
+          "fix": "Remove the role columns (details.columns) for a feature-only table, or plan the source with ai4ts-cli data plan and prepare it with pypots-cli data prepare to keep their roles."
         }
       }
     },
@@ -4837,7 +4842,7 @@
         "result_copy": {
           "when": "a renamed copy of a saved result's data beside its receipt",
           "requires_approval": true,
-          "fix": "Hand the saved result in details.path over with --result on that directory. To read the file as raw data instead, copy it to a directory without result.json."
+          "fix": "Give the saved result in details.path by its own data.csv, or by that directory with --result where the command has it. To read the file as raw data instead, copy it to a directory without result.json."
         }
       },
       "retired": false

@@ -219,6 +219,7 @@ def test_reader_producing_coverage():
         ("ARRAY_LABEL_COUNT_MISMATCH", "rerun"),
         ("ARRAY_SHAPE_INVALID", "rerun"),
         ("ARRAY_VALUES_INVALID", "recover"),
+        ("ARRAY_VALUES_INVALID", "reading_open"),
         ("ARRAY_KEY_MISSING", "rerun"),
         ("TABLE_ROLE_COLUMNS_UNSUPPORTED", "layout"),
         ("CONTEXT_LENGTH_INVALID", "rerun"),

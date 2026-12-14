@@ -70,7 +70,7 @@ def _time_like(values):
 def _clock(values):
     if not values.str.match(r"^\d{4}-\d{2}-\d{2}(?:[T ]|$)").all():
         return None
-    clock = pd.to_datetime(values, format="ISO8601", utc=True, errors="coerce")
+    clock = formats.instants(values, coerce=True)
     return clock if clock.notna().all() else None
 
 
@@ -193,7 +193,7 @@ def account_columns(
     clocks = {name: value for name in header if (value := _clock(raw[name])) is not None}
     if declared_time in raw and declared_time not in clocks and raw[declared_time].str.match(formats.ISO).all():
         # pandas' ISO8601 parser also takes slashes; only ISO-shaped text is a clock without a recorded reading.
-        parsed = pd.to_datetime(raw[declared_time], format="ISO8601", utc=True, errors="coerce")
+        parsed = formats.instants(raw[declared_time], coerce=True)
         if parsed.notna().all():
             clocks[declared_time] = parsed
     timestamp = declared_time or (next(iter(clocks)) if len(clocks) == 1 else None)

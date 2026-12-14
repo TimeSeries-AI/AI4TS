@@ -196,7 +196,7 @@ def test_diagnostics_deduplicate_warnings_on_stderr(capsys):
         (["data", "plan", "--task", "imputation", "--window-phase", "aligned"], "Remove --window-phase"),
         (["data", "convert", "source.csv", "--format", "csv"], "Use --format npy for CSV/NPZ"),
         (["data", "convert", "source.csv", "--key", "x"], "Remove --key"),
-        (["data", "convert", "source.csv", "--mode", "table", "--scaler", "standard"], "Omit --scaler"),
+        (["data", "convert", "source.csv", "--mode", "samples"], "plan the source with ai4ts-cli data plan"),
         (["data", "convert", "source.npz", "--key", "unknown"], "--key naming the actual array"),
         (["data", "convert", "source.npz", "--key", "x", "--mode", "samples"], "--mode table for 2D"),
         (

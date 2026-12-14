@@ -142,8 +142,11 @@ def _invocation(command, argv):
     return [*(token for token in kept if token != "--json"), "--json"]
 
 
-def _run(ctx, argv, name, settings):
-    """The base command of NAME for this invocation, without what SETTINGS (parameter to value) declare again."""
+def _run(ctx, argv, name, settings, source_param=None):
+    """The base command of NAME for this invocation, without what SETTINGS (parameter to value) declare again.
+
+    SOURCE_PARAM names the parameter whose file the answer reads, such as "future"; by default, the invocation's input.
+    """
     target = ctx.find_root().command
     for part in RUN[name]:
         if not isinstance(target, click.Group) or part not in target.commands:
@@ -151,7 +154,11 @@ def _run(ctx, argv, name, settings):
         target = target.commands[part]
     if ctx.command is target:
         return target, _without(_invocation(target, argv), target, settings)
-    source = next((ctx.params[key] for key in INPUTS if ctx.params.get(key)), None)
+    source = (
+        ctx.params.get(source_param)
+        if source_param
+        else next((ctx.params[key] for key in INPUTS if ctx.params.get(key)), None)
+    )
     if not source:
         raise Unresolved("source")
     option = _flag(_param(target, RUN_INPUT[name]))
@@ -218,7 +225,13 @@ def resolve(question, full, ctx, argv):
             supply = action.get("supply")
             if "run" in action:
                 try:
-                    target, base = _run(ctx, argv, action["run"], {**settings, **({supply: None} if supply else {})})
+                    target, base = _run(
+                        ctx,
+                        argv,
+                        action["run"],
+                        {**settings, **({supply: None} if supply else {})},
+                        action.get("input"),
+                    )
                 except Unresolved:
                     # No action: the user acts outside this invocation, for example from the original sources.
                     choices.append(core.choice(item["value"], **shown))
@@ -241,7 +254,9 @@ def resolve(question, full, ctx, argv):
         if choices:
             answer = core.answer("choose", _without(_invocation(command, argv), command, settled))
         elif "run" in spec:
-            target, base = _run(ctx, argv, spec["run"], {**spec.get("set", {}), spec["supply"]: None})
+            target, base = _run(
+                ctx, argv, spec["run"], {**spec.get("set", {}), spec["supply"]: None}, spec.get("input")
+            )
             answer = core.answer(
                 "supply",
                 _with(base, _args(target, spec.get("set", {}))),

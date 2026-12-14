@@ -175,6 +175,10 @@ unscored. `export_forecasts` emits the target names in `target_features` order.
    Different entities may have different values. Missing cells are preserved.
 
 An invalid declaration or table raises `ValueError` with the failed check.
+When the clock or a numeric column has an open reading, such as a `-999`
+code, `export_tsfm_frames` raises a `ValueError` whose `questions` attribute
+names the column; `data compose` records the reading. A saved result's
+`data.csv` is verified and read as the result recorded it.
 
 ## Export and manifest
 
@@ -209,6 +213,8 @@ ai4ts-cli data export-tsfm --input history.csv --future future.csv \
   --n-pred-steps 12 --frequency 1h --covariates covariates.json --output tsfm-input
 ```
 
+`--input` and `--future` take original sources or a saved result's
+`data.csv`. An open reading returns `needs_input` with the column named.
 `--sample-id` is optional for a single series without an entity column.
 `--covariates`, `--future`, and `--frequency` follow the declaration and
 cadence rules above. On success the command prints the manifest as JSON.

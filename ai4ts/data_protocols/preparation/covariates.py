@@ -16,11 +16,14 @@ import pandas as pd
 from pandas.tseries.frequencies import to_offset
 from pandas.tseries.offsets import Tick
 
+from ai4ts import decisions
 from ai4ts.refusals import refusal
 
 from ..contracts.limits import MAX_SOURCE_CELLS, enforce_limit
 from ..metadata.feature_semantics import resolve_covariates
+from ..temporal import formats
 from ..temporal.artifacts import write_json
+from . import values as value_readings
 from .ingestion_plans import inspect_csv
 from .registry import file_sha256
 from .scaling import state_sha256
@@ -84,7 +87,7 @@ def _normalize(frame, keys, numeric, name, single_series):
                 details={"check": "format", "column": time_col},
                 message="The source timestamp representation is invalid.",
             )
-    if pd.to_datetime(raw, format="ISO8601", errors="coerce", utc=True).isna().any():
+    if formats.instants(raw, coerce=True).isna().any():
         raise refusal(
             ValueError(invalid),
             "TIMESTAMP_UNREADABLE",
@@ -94,7 +97,7 @@ def _normalize(frame, keys, numeric, name, single_series):
         )
     # pandas < 3 reads offset-free values with the first value's UTC offset under format="ISO8601";
     # "mixed" parses each validated value on its own, so offset-free values are UTC in every pandas version.
-    times = pd.to_datetime(raw, format="ISO8601", utc=True)
+    times = formats.instants(raw)
     frame[id_col], frame[time_col] = ids.astype("string").array, times.array
     if frame.duplicated(keys).any():
         raise refusal(
@@ -107,18 +110,17 @@ def _normalize(frame, keys, numeric, name, single_series):
     for column in frame.columns.difference(keys):
         values = frame[column].replace("", np.nan)
         if column in numeric:
-            values = values.replace({"NaN": np.nan, "nan": np.nan})
-            try:
-                numbers = pd.to_numeric(values.astype("string"), errors="raise")
-            except (ValueError, TypeError) as error:
+            numbers = value_readings.plain_numbers(frame[column])
+            if numbers is None:
                 raise refusal(
                     ValueError(f"{name} column {column!r} must be real numeric or missing"),
                     "ARRAY_VALUES_INVALID",
                     variant="recover",
                     details={"check": "numeric", "column": column},
                     message="A measurement is neither real numeric nor missing.",
-                ) from error
-            if np.isinf(numbers.to_numpy(dtype=float, na_value=np.nan)).any():
+                )
+            values = frame[column].where(~np.isnan(numbers), np.nan)  # present cells keep their source text
+            if np.isinf(numbers).any():
                 raise refusal(
                     ValueError(f"{name} column {column!r} contains infinite values"),
                     "ARRAY_VALUES_INVALID",
@@ -190,7 +192,7 @@ def _cadence(context, id_col, time_col, frequency):
     else:
         with warnings.catch_warnings():
             warnings.filterwarnings("ignore", message="A future version of pandas will return a BaseOffset object")
-            inferred = {to_offset(pd.infer_freq(pd.DatetimeIndex(times))) for _, times in groups if len(times) >= 3}
+            inferred = {to_offset(pd.infer_freq(formats.time_index(times))) for _, times in groups if len(times) >= 3}
         if None in inferred or len(inferred) > 1:
             raise refusal(
                 ValueError(cadence_error),
@@ -264,8 +266,70 @@ def valid_horizon(value):
     return type(value) is int and value >= 1
 
 
+def _about_future(question, own):
+    """QUESTION as asked of the --future table: an identity of its own, and answers that compose that file.
+
+    OWN holds the full questions the future's account asked apart from the history's, which may ask the same column
+    with another reading.
+    """
+
+    def routed(action):
+        return {**action, "input": "future"} if action and "run" in action else action
+
+    whole = own.get(decisions.identity(question)) or question
+    choices = [
+        decisions.option(
+            item["value"], label=item.get("label"), evidence=item.get("evidence"), **(routed(item.get("action")) or {})
+        )
+        for item in whole.get("choices", ())
+    ]
+    return decisions.ask(
+        whole["reason"],
+        whole["question"],
+        whole["why"],
+        target=whole.get("target"),
+        details={**whole.get("details", {}), "source": "--future"},
+        choices=choices,
+        answer=routed(whole.get("answer")),
+    )
+
+
+def _ask_open_readings(accounts, timestamp_col, numeric):
+    """Ask the open readings of the clock and the numeric columns of each table the export reads.
+
+    ACCOUNTS holds each table's option, its column account and the full questions it asked. data compose records each
+    reading, on the table the question names.
+    """
+    from ..contracts.entries import READING_QUESTIONS, Clarification
+
+    asked = decisions.merge(
+        [
+            _about_future(decision, own) if option == "--future" else decision
+            for option, account, own in accounts
+            for decision in account["decisions"]
+            if decision["reason"] in READING_QUESTIONS
+            and decision.get("details", {}).get("column") in {timestamp_col, *numeric}
+        ]
+    )
+    if asked:
+        routes = (
+            "Record each reading with ai4ts-cli data compose on the table it names, and pass that composition's "
+            "data.csv in the table's place."
+        )
+        raise Clarification(" ".join([*(item["question"] for item in asked), routes]), questions=asked)
+
+
 def _prepare_frames(
-    history, future, sample_id_col, timestamp_col, feature_columns, target_features, n_pred_steps, covariates, frequency
+    history,
+    future,
+    sample_id_col,
+    timestamp_col,
+    feature_columns,
+    target_features,
+    n_pred_steps,
+    covariates,
+    frequency,
+    accounts=(),
 ):
     single_series = sample_id_col is None
     source_keys = [timestamp_col] if single_series else [sample_id_col, timestamp_col]
@@ -344,6 +408,7 @@ def _prepare_frames(
     roles = resolve_covariates(covariates, feature_columns, target_features)
     known = [column for column, item in roles.items() if item["role"] == "known"]
     numeric = set(target_features) | {column for column, item in roles.items() if item["kind"] == "numeric"}
+    _ask_open_readings(accounts, timestamp_col, numeric)
     context = _normalize(history[context_columns], keys, numeric, "History", single_series)
     _validate_static(context, sample_id_col, roles)
     offset = _cadence(context, sample_id_col, timestamp_col, frequency)
@@ -488,8 +553,42 @@ def validate_future_covariates(
     return future
 
 
-def _read_csv(path):
-    facts = inspect_csv(path)
+def _recorded_entity(path, sample_id_col):
+    """SAMPLE_ID_COL, or the entity the saved result at PATH records when the caller declares none."""
+    from ...derived_sources import input_result
+
+    if sample_id_col is not None or (found := input_result(path)) is None:
+        return sample_id_col
+    saved = found[1]
+    return (saved.get("roles") or {}).get("sample_id_col") or saved.get("sample_id_col")
+
+
+def _handed_over(path, roles):
+    """The verified context of the saved result whose data.csv PATH is, or None for an original source."""
+    from ...derived_sources import input_result, result_option
+    from ..temporal.time_basis import _derived
+
+    if (found := input_result(path)) is None:
+        return None
+    root, saved = found
+    if Path(path).absolute() != root / "data.csv":
+        raise refusal(
+            ValueError(f"{path} holds the data of the saved result in {root} under another name."),
+            "RESULT_INPUT_UNSUPPORTED",
+            variant="result_copy",
+            details={"path": str(root), "schema": saved["schema"]},
+        )
+    return _derived(path, roles, **{result_option(saved): str(root)})
+
+
+def _read_csv(path, roles=None, context=None):
+    """The table at PATH, its digest and its column account for ROLES.
+
+    CONTEXT is the verified result the table is the data of: the readings it recorded are not asked again.
+    """
+    facts = inspect_csv(
+        path, _roles=roles, _composition=(context or {}).get("composition"), _result=context is not None
+    )
     frame = pd.read_csv(path, dtype=str, keep_default_na=False, encoding="utf-8-sig", engine="python")
     if file_sha256(path) != facts["sha256"]:
         raise refusal(
@@ -499,7 +598,7 @@ def _read_csv(path):
             message="The source changed before the local read completed.",
             details={"check": "during_read", "stage": "forecast_frames"},
         )
-    return frame, facts["sha256"]
+    return frame, facts["sha256"], facts["column_account"]
 
 
 def export_tsfm_frames(
@@ -516,8 +615,22 @@ def export_tsfm_frames(
     frequency: str | None = None,
 ) -> dict:
     """Write validated raw-scale context and future tables with a source-bound manifest."""
-    history, source_sha = _read_csv(history_csv)
-    future, future_sha = _read_csv(future_csv) if future_csv is not None else (None, None)
+    # Saved results are handed over: verified, and read as they recorded their entity and values (A6).
+    sample_id_col = _recorded_entity(history_csv, sample_id_col)
+    keys = {"sample_id_col": sample_id_col, "timestamp_col": timestamp_col}
+    history_roles = {**keys, "feature_cols": feature_columns}
+    history, source_sha, account = _read_csv(history_csv, history_roles, _handed_over(history_csv, history_roles))
+    accounts = [("--input", account, None)]
+    future = future_sha = None
+    if future_csv is not None:
+        # The future holds the known covariates only: its result is checked against them, never against the targets.
+        declared = covariates if isinstance(covariates, dict) else {}
+        known = [name for name, item in declared.items() if isinstance(item, dict) and item.get("role") == "known"]
+        future_roles = {**keys, "feature_cols": known}
+        context = _handed_over(future_csv, future_roles if known else None)
+        with decisions.collecting() as own:  # apart from the history's questions about the same columns
+            future, future_sha, account = _read_csv(future_csv, future_roles, context)
+        accounts.append(("--future", account, own))
     context, future, roles, offset = _prepare_frames(
         history,
         future,
@@ -528,6 +641,7 @@ def export_tsfm_frames(
         n_pred_steps,
         covariates,
         frequency,
+        accounts,
     )
     consequences = [
         {"dropped_rows": 0},

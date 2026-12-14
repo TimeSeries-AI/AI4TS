@@ -265,29 +265,13 @@ def test_a_temporal_run_result_is_not_a_temporal_plan_parent(results, tmp_path):
 
 
 @pytest.mark.parametrize("kind", KINDS)
-@pytest.mark.parametrize("command", ["compose", "export-tsfm", "reshape plan", "convert"])
+@pytest.mark.parametrize("command", ["compose", "reshape plan", "convert"])
 def test_commands_that_read_original_sources_refuse_a_result(results, tmp_path, kind, command):
     root = results / kind
     data = root / "data.csv"
     out = tmp_path / "out"
     args = {
         "compose": ("data", "compose", "--input", data, "--timestamp-column", "time", "--output", out),
-        "export-tsfm": (
-            "data",
-            "export-tsfm",
-            "--input",
-            data,
-            "--timestamp",
-            "time",
-            "--features",
-            "x",
-            "--targets",
-            "x",
-            "--n-pred-steps",
-            "1",
-            "--output",
-            out,
-        ),
         "reshape plan": (
             "data",
             "reshape",
@@ -560,20 +544,26 @@ def test_inspecting_a_result_file_is_inspecting_the_result(results, kind):
         assert reply["diagnostics"][0]["reason"] == "RESOURCE_OPTIONS_INVALID"
 
 
-def test_a_result_as_future_covariates_is_refused(results, tmp_path):
+def test_a_saved_composition_supplies_the_future_covariates(results, tmp_path):
     history = tmp_path / "history.csv"
     history.write_text("id,time,x,y\n" + "".join(f"a,{h},{i},{i}\n" for i, h in enumerate(HOURS[:4])))
     future = tmp_path / "future.csv"
     future.write_text(f"id,time,y\na,{HOURS[4]},4\n")
     run("data", "compose", "--input", future, "--timestamp-column", "time", "--sample-id", "id", "--timezone", "UTC",
         "--output", tmp_path / "future-result")  # fmt: skip
-    out = tmp_path / "export"
+    covariates = tmp_path / "covariates.json"
+    covariates.write_text(
+        json.dumps(
+            {"y": {"role": "known", "kind": "numeric", "evidence": {"origin": "source", "reference": "Schedule"}}}
+        )
+    )
     reply = run("data", "export-tsfm", "--input", history, "--future", tmp_path / "future-result" / "data.csv",
                 "--sample-id", "id", "--timestamp", "time", "--features", "x,y", "--targets", "x",
-                "--n-pred-steps", "1", "--output", out, code=1)  # fmt: skip
-    details = {"path": str(tmp_path / "future-result"), "schema": schema(tmp_path / "future-result")}
-    assert_produced(reply, REGISTRY, "RESULT_INPUT_UNSUPPORTED", "original_source", details=details)
-    assert not out.exists()
+                "--covariates", covariates, "--n-pred-steps", "1", "--output", tmp_path / "export")  # fmt: skip
+    assert reply["data"]["notices"] == [
+        f"Read --future as the saved result in {tmp_path / 'future-result'}, verified, with its recorded readings."
+    ], reply
+    assert (tmp_path / "export" / "future.csv").read_text().splitlines()[1].endswith(",4")
 
 
 def test_a_recorded_original_source_and_a_link_stay_raw_data(results, tmp_path):
@@ -590,7 +580,56 @@ def test_a_recorded_original_source_and_a_link_stay_raw_data(results, tmp_path):
         for args in (("data", "profile", "--input", path), ("data", "inspect", path)):
             reply = run(*args)
             assert "Resolved --result" not in json.dumps(reply) and not reply["diagnostics"], (path, args)
-    run("data", "convert", root / "source.csv", "--output", tmp_path / "source.npy")
+    # Read as raw data: its clock is a role column a feature table cannot hold, not a saved result.
+    reply = run("data", "convert", root / "source.csv", "--output", tmp_path / "source.npy", code=1)
+    assert_produced(
+        reply, REGISTRY, "TABLE_ROLE_COLUMNS_UNSUPPORTED", "layout", details={"columns": ["time"], "columns_total": 1}
+    )
+
+
+def export(data, out, *, future=None, code=0):
+    options = ("--sample-id", "id", "--timestamp", "time", "--features", "x,y", "--targets", "x", "--n-pred-steps", "1")
+    return run(
+        "data",
+        "export-tsfm",
+        "--input",
+        data,
+        *options,
+        *(("--future", future) if future else ()),
+        "--output",
+        out,
+        code=code,
+    )
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_export_tsfm_reads_a_saved_result_as_it_recorded_its_values(results, tmp_path, kind):
+    root = results / kind
+    reply = export(root / "data.csv", tmp_path / "frames")
+    assert reply["status"] == "ok" and reply["data"]["notices"] == [
+        f"Read --input as the saved result in {root}, verified, with its recorded readings."
+    ], reply
+    assert (tmp_path / "frames" / "manifest.json").is_file()
+
+    copy = root / "copy.csv"
+    shutil.copyfile(root / "data.csv", copy)
+    try:
+        reply = export(copy, tmp_path / "copied", code=1)
+    finally:
+        copy.unlink()
+    details = {"path": str(root), "schema": schema(root)}
+    assert_produced(reply, REGISTRY, "RESULT_INPUT_UNSUPPORTED", "result_copy", details=details)
+    assert not (tmp_path / "copied").exists()
+
+
+def test_export_tsfm_refuses_a_changed_result_before_reading_it(results, tmp_path):
+    root = tmp_path / "changed"
+    shutil.copytree(results / "compose", root)
+    with (root / "data.csv").open("a", encoding="utf-8") as stream:
+        stream.write("\n")
+    reply = export(root / "data.csv", tmp_path / "frames", code=1)
+    assert reply["diagnostics"][0]["reason"] == "ARTIFACT_DIGEST_MISMATCH", reply
+    assert not (tmp_path / "frames").exists()
 
 
 def result_reader(command, source, tmp_path):
@@ -694,3 +733,34 @@ def test_human_profile_says_which_result_it_resolved(results):
     human = CliRunner().invoke(cli, ["data", "profile", "--input", str(root / "data.csv")])
     assert human.exit_code == 0, human.output
     assert f"Resolved --result {shlex.quote(str(root))} from --input." in human.output
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_export_tsfm_keeps_the_entity_a_saved_result_records(results, tmp_path, kind):
+    options = ("--timestamp", "time", "--features", "x,y", "--targets", "x", "--n-pred-steps", "2")
+    reply = run("data", "export-tsfm", "--input", results / kind / "data.csv", *options, "--output", tmp_path / "x")
+    assert reply["status"] == "ok", reply
+    manifest = json.loads((tmp_path / "x" / "manifest.json").read_text())
+    assert manifest["sample_id_col"] == "id"
+    assert not any("generated_entity_id" in item for item in manifest["consequences"])
+    future = (tmp_path / "x" / "future.csv").read_text().splitlines()
+    assert sorted({row.split(",")[0] for row in future[1:]}) == ["a", "b"] and len(future) == 5
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_every_saved_result_kind_supplies_the_future(results, tmp_path, kind):
+    """A saved future is checked against its known covariates, never against the targets it must not hold."""
+    days = [f"2024-01-31T{hour:02}:00:00Z" for hour in range(24)]
+    history = tmp_path / "history.csv"
+    history.write_text("id,time,t,x,y\n" + "".join(f"{s},{h},{i},{i},{i}\n" for s in "ab" for i, h in enumerate(days)))
+    evidence = {"origin": "source", "reference": "Schedule"}
+    covariates = tmp_path / "covariates.json"
+    covariates.write_text(json.dumps({c: {"role": "known", "kind": "numeric", "evidence": evidence} for c in "xy"}))
+    root = results / kind
+    reply = run("data", "export-tsfm", "--input", history, "--future", root / "data.csv", "--sample-id", "id",
+                "--timestamp", "time", "--features", "t,x,y", "--targets", "t", "--covariates", covariates,
+                "--n-pred-steps", "24", "--output", tmp_path / "x")  # fmt: skip
+    assert reply["data"]["notices"] == [
+        f"Read --future as the saved result in {root}, verified, with its recorded readings."
+    ]
+    assert len((tmp_path / "x" / "future.csv").read_text().splitlines()) == 49

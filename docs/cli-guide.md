@@ -116,12 +116,16 @@ no finite observations, all six facts are `null` and `reason` is
 These facts describe the input as observed and can inform downstream prediction
 checks. Profiling leaves source values intact.
 
-For numeric format conversion, use `data convert measurements.csv --mode table
--o measurements.npy` to preserve 2D row and column order. CSV defaults to
-`samples` mode for 3D arrays. Missing values stay NaN unless a strategy such
-as `--missing-value-strategy forward_fill` is specified. NPY-to-CSV uses the
-stored dimensions by default. Extracting from NPZ requires an explicit
-`--key`.
+For numeric format conversion, use `data convert measurements.csv -o
+measurements.npy`. A CSV converts as a 2D float table in its row and column
+order, read like every other source: plain numbers, with the standard missing
+spellings as NaN. A column whose reading is open, such as a `-999` code, a
+thousands separator or yes/no text, is refused with the column named, and so
+is a clock written as text. Integer columns convert as the numbers written,
+even in an epoch or date range. Such a source is planned with `data plan`
+and prepared with `pypots-cli data prepare`, which also make 3D samples.
+NPY-to-CSV uses the stored dimensions by default, and `--mode` checks them.
+Extracting from NPZ requires an explicit `--key`.
 
 ## Transform data when needed
 
@@ -366,10 +370,12 @@ A saved result's `data.csv` keeps its lineage and units wherever it is given:
 - `data merge plan` declares a reshape or temporal run result given by path in
   `--sources` as that source's parent, with a notice. A composition or a merge
   result cannot be a merge parent and is refused.
-- `data compose`, `data export-tsfm` (`--input` and `--future`), `data reshape
-  plan` and `data convert` read original sources only, and refuse a result's data with
-  `RESULT_INPUT_UNSUPPORTED` (`INPUT`, exit 1). So does array preparation without
-  an ingestion plan.
+- `data compose`, `data reshape plan` and `data convert` read original sources
+  only, and refuse a result's data with `RESULT_INPUT_UNSUPPORTED` (`INPUT`,
+  exit 1). So does array preparation without an ingestion plan.
+- `data export-tsfm` reads a saved result given as `--input` or `--future` by
+  its `data.csv`: it verifies the result and reads the values as the result
+  recorded them, with a notice.
 - A `result.json` beside `data.csv` that cannot be decoded is
   `RESULT_RECEIPT_INVALID` (`STATE`, exit 1): restore or regenerate the result.
 
@@ -429,7 +435,12 @@ Use `data export-tsfm` to write raw-scale context and future CSVs and a
 source-bound manifest. Declare known-future covariates with evidence and
 provide their values for exactly the forecast horizon. Numeric and categorical
 static covariates must be constant within each entity wherever observed.
-Use absolute ISO 8601 timestamps. The forecast grid accepts fixed and calendar
+Use absolute ISO 8601 timestamps. A clock or a numeric column whose reading
+is open, such as a `-999` code or day-first dates, is asked about with the
+column named, and with `--future` as its source when the future table holds
+it; record its reading with `data compose` on that table and export the
+composition's `data.csv` in its place. A saved result keeps the entity it
+recorded when `--sample-id` is omitted. The forecast grid accepts fixed and calendar
 offsets such as `1h`, `MS`, and `W-MON`. Omit `--sample-id` to generate
 an entity ID for a single series. Generated grids use the 10 million cell limit.
 See the declaration format, grid rules, and command example in [forecasting covariate roles](covariate-roles.md).

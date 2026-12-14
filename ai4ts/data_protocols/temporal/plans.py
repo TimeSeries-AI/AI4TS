@@ -27,6 +27,7 @@ from ..metadata.feature_semantics import prepare_feature_semantics
 from ..metadata.semantic_identity import preparation_plan_identity, producer_provenance
 from ..preparation.ingestion_plans import inspect_csv
 from ..preparation.registry import file_sha256
+from . import formats
 from .results import (
     inspect_temporal_result as inspect_temporal_result,
 )
@@ -238,7 +239,7 @@ def create_temporal_plan(
                 "Remove --frequency and --reducers for --mode normalize.",
                 requires_approval=False,
             )
-        anchor = pd.Timestamp("1970-01-01T00:00:00Z") if origin == "epoch" else pd.Timestamp(origin)
+        anchor = formats.EPOCH if origin == "epoch" else formats.instant(origin)
         if anchor.tzinfo is None or pd.isna(anchor):
             raise stated(
                 ValueError("origin must be epoch or an explicit timezone-aware instant"),

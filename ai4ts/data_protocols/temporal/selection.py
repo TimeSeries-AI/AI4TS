@@ -8,13 +8,12 @@ from __future__ import annotations
 import copy
 from pathlib import Path
 
-import pandas as pd
-
 from ai4ts.refusals import refusal
 
 from ..contracts.entries import asked, blocked
 from ..contracts.fingerprints import content_sha256
 from ..preparation.registry import file_sha256
+from . import formats
 from .sources import Clarification, _duration, declaration, recorded_declaration
 from .time_basis import preview_time_basis
 
@@ -158,9 +157,7 @@ def _selection(csv_path, supplied, preview, arguments):
                     details={"field": "grid"},
                 )
             expected_anchor = (
-                pd.Timestamp("1970-01-01T00:00:00Z")
-                if expected.get("origin", "epoch") == "epoch"
-                else pd.Timestamp(expected["origin"])
+                formats.EPOCH if expected.get("origin", "epoch") == "epoch" else formats.instant(expected["origin"])
             )
             if (
                 expected_anchor.tzinfo is None

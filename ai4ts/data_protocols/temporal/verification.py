@@ -14,6 +14,7 @@ from ...refusals import refusal, require_binding
 from ..metadata.feature_semantics import prepare_feature_semantics
 from ..metadata.semantic_identity import verified_result_identity
 from ..preparation.registry import file_sha256
+from . import formats
 from .artifact_files import LIMITATIONS, _json, _read, _require
 from .plans import RESULT_SCHEMA, TEMPORAL_RESULT_VERSIONS, validate_temporal_plan
 from .sources import _role, _source, iso
@@ -122,7 +123,7 @@ def _verify_data(root):
             entity = item["entity"]
             require_binding(entity in group_by_entity, "Unknown lineage entity", "lineage_entity")
             group = group_by_entity[entity]
-            label = pd.Timestamp(data.at[number, roles["timestamp_col"]])
+            label = formats.instant(data.at[number, roles["timestamp_col"]])
             require_binding(label.tzinfo is not None, "Derived timestamps need UTC", "timestamp_timezone")
             label = int(label.as_unit("ns").value)
             tick = label - step if mode == "aggregate" else label

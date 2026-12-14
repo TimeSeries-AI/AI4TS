@@ -140,6 +140,8 @@ def test_convert_reader_cli(tmp_path):
     )
     source.write_text("x\na\nb\n")
     _cli(["data", "convert", source, "--mode", "table"], "ARRAY_VALUES_INVALID", "recover", 1)
+    source.write_text("x\n" + "".join(f"{-999 if i % 4 == 0 else i / 2}\n" for i in range(24)))
+    _cli(["data", "convert", source], "ARRAY_VALUES_INVALID", "reading_open", 1, {"check": "reading", "column": "x"})
     assert not source.with_suffix(".npy").exists()
 
 

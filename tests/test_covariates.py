@@ -599,3 +599,15 @@ def test_cli_plan_covariates_match_api_and_validate_declaration(tmp_path, error)
     inspected = runner.invoke(cli, ["data", "plan-summary", "--plan", str(path)])
     assert inspected.exit_code == 0, inspected.output
     assert json.loads(inspected.stdout)["covariate_roles"] == {"promo": "known", "zone": "static"}
+
+
+@pytest.mark.parametrize("year", [1600, 2400])
+def test_cadence_is_inferred_for_dates_outside_the_nanosecond_range(tmp_path, year):
+    from ai4ts.data_protocols import export_tsfm_frames
+
+    source = tmp_path / "source.csv"
+    source.write_text("time,y\n" + "".join(f"{year}-01-{day:02}T00:00:00Z,{day}\n" for day in range(1, 7)))
+    manifest = export_tsfm_frames(
+        source, tmp_path / "x", timestamp_col="time", feature_columns=["y"], target_features=["y"], n_pred_steps=2
+    )
+    assert manifest["frequency"] == "D"

@@ -152,7 +152,7 @@ def prepare_live_future(history, roles, targets, horizon, covariates, future_csv
             variant="rerun",
             details={"check": "future_timestamp", "role": "timestamp"},
         )
-    future, sha256 = _read_csv(future_csv)
+    future, sha256, _ = _read_csv(future_csv)
     user_roles = {col: item for col, item in covariates.items() if item.get("evidence", {}).get("origin") != "default"}
     validated = validate_future_covariates(
         history,

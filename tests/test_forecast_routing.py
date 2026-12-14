@@ -277,3 +277,28 @@ def test_short_sample_is_rejected_before_compiling_leads(tmp_path, monkeypatch):
             target_features=["y"],
             covariates={"promo": declaration("known", "numeric")},
         )
+
+
+@pytest.mark.parametrize("spelling", ["", "NaN", "NA", "null", "None"])
+def test_a_live_future_reads_the_standard_missing_spellings_as_missing(tmp_path, spelling):
+    """One value reader (A5): a known covariate's live future reads every standard missing spelling as missing."""
+    times = pd.date_range("2024-01-01", periods=33, freq="h")
+    history, future = tmp_path / "history.csv", tmp_path / "future.csv"
+    pd.DataFrame({"time": times[:30], "y": np.arange(30) + 100, "k": np.arange(30) + 1000}).to_csv(history, index=False)
+    pd.DataFrame({"time": times[30:], "k": [spelling, "102", "103"]}).to_csv(future, index=False)
+    evidence = {"origin": "user-confirmed", "reference": "Schedule"}
+    options = {
+        "task": "forecasting",
+        "window_size": 4,
+        "n_pred_steps": 3,
+        "target_features": ["y"],
+        "schema_mapping": {"timestamp_col": "time", "feature_cols": ["y", "k"]},
+        "covariates": {"k": {"role": "known", "kind": "numeric", "evidence": evidence}},
+        "split_info": {"rows": {"train": list(range(10)), "val": list(range(10, 20)), "test": list(range(20, 30))}},
+        "missing_rate": 0,
+    }
+    train = prepare_for_pypots(history, row_indices=list(range(10)), **options)
+    full = prepare_for_pypots(
+        history, set_type="full", task_state=train["task_state"], future_csv=future, frequency="h", **options
+    )
+    np.testing.assert_array_equal(full["X"][-1][1:, 1], [np.nan, 102, 103])

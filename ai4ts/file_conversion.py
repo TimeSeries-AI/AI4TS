@@ -6,48 +6,70 @@ from .refusals import refusal
 # SPDX-License-Identifier: Apache-2.0
 
 
-def convert_file(source, out_path, fmt, *, mode, key, context_len, scaler, missing_value_strategy):
+def _feature_table(source):
+    """Read a feature-only CSV as numbers, by the shared column account and value reader; never by a default."""
+    import numpy as np
+    import pandas as pd
+
+    from ai4ts.data_protocols.contracts.constants import CLAF_TARGET_SYMBOL, RESERVED_COLUMNS
+    from ai4ts.data_protocols.preparation import values
+    from ai4ts.data_protocols.profiling.column_account import account_columns
+
+    raw = pd.read_csv(source, dtype=str, keep_default_na=False, encoding="utf-8-sig")
+    account = account_columns(source)
+    numbers = {name: values.plain_numbers(raw[name]) for name in raw.columns}
+    # A clock written as text is a role; integers in an epoch or date range are read as the numbers written.
+    roles = [
+        str(name)
+        for name in raw.columns
+        if name in RESERVED_COLUMNS
+        or CLAF_TARGET_SYMBOL in name
+        or (account["columns"].get(name, {}).get("role") == "timestamp_col" and numbers[name] is None)
+    ]
+    if roles:
+        raise refusal(
+            ValueError(
+                f"Table mode requires feature columns only; {', '.join(map(repr, roles[:5]))} "
+                f"{'is a role column' if len(roles) == 1 else 'are role columns'}. Remove role columns from the "
+                "table, or plan the source with ai4ts-cli data plan and prepare it with pypots-cli data prepare."
+            ),
+            "TABLE_ROLE_COLUMNS_UNSUPPORTED",
+            variant="layout",
+            details={"columns": roles[:5], "columns_total": len(roles)},
+            message="Table mode cannot preserve the source role columns.",
+        )
+    for decision in account["decisions"]:
+        if decision["reason"] == "VALUE_READING_UNDECLARED":
+            column = decision["details"]["column"]
+            raise refusal(
+                ValueError(
+                    f"Table mode reads plain numbers only, and column {column!r} needs a declared reading: "
+                    f"{', '.join(choice['label'] for choice in decision['choices'])}. Plan the source with "
+                    "ai4ts-cli data plan and prepare it with pypots-cli data prepare."
+                ),
+                "ARRAY_VALUES_INVALID",
+                variant="reading_open",
+                details={"check": "reading", "column": column},
+                message="A column's reading is open, and table mode cannot declare it.",
+            )
+    for name in raw.columns:
+        if numbers[name] is None:
+            raise refusal(
+                ValueError(f"Table mode requires numeric CSV columns; column {name!r} holds other text."),
+                "ARRAY_VALUES_INVALID",
+                variant="recover",
+                details={"check": "numeric", "column": str(name)},
+                message="Table mode requires numeric columns.",
+            )
+    return np.column_stack(list(numbers.values())) if numbers else np.empty((len(raw), 0))
+
+
+def convert_file(source, out_path, fmt, *, mode, key):
     import numpy as np
 
     ext = source.suffix.lower()
-    if ext == ".csv" and mode != "table":
-        from ai4ts.data_protocols.contracts.schemas import ProcessingConfig
-        from ai4ts.data_protocols.tabular.conversion import TimeSeriesConverter
-
-        options = {"scaler_type": scaler}
-        if context_len is not None:
-            options["ts_context_len"] = context_len
-        if missing_value_strategy is not None:
-            options["missing_value_strategy"] = missing_value_strategy
-        converter = TimeSeriesConverter(ProcessingConfig(**options))
-        converter.from_csv(source)
-        array = converter.to_tensor_samples(training_mode=False)["X"]
-    elif ext == ".csv":
-        import pandas as pd
-
-        from ai4ts.data_protocols.contracts.constants import CLAF_TARGET_SYMBOL, RESERVED_COLUMNS
-
-        table = pd.read_csv(source)
-        if any(name in RESERVED_COLUMNS or CLAF_TARGET_SYMBOL in name for name in table.columns):
-            raise refusal(
-                ValueError("Table mode requires feature columns only. Remove role columns or use samples mode."),
-                "TABLE_ROLE_COLUMNS_UNSUPPORTED",
-                variant="layout",
-                details={
-                    "columns": [str(n) for n in table.columns if n in RESERVED_COLUMNS or CLAF_TARGET_SYMBOL in n][:5],
-                    "columns_total": sum(n in RESERVED_COLUMNS or CLAF_TARGET_SYMBOL in n for n in table.columns),
-                },
-                message="Table mode cannot preserve the source role columns.",
-            )
-        array = table.to_numpy()
-        if array.dtype.kind not in "biuf":
-            raise refusal(
-                ValueError("Table mode requires numeric CSV columns."),
-                "ARRAY_VALUES_INVALID",
-                variant="recover",
-                details={"check": "dtype", "dtype": str(array.dtype)},
-                message="Table mode requires numeric columns.",
-            )
+    if ext == ".csv":
+        array = _feature_table(source)
     elif ext == ".npz":
         with np.load(source, allow_pickle=False) as archive:
             if key not in archive.files:

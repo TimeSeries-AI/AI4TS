@@ -38,9 +38,7 @@ def declared_grid(entities):
                 details={"field": "time_grid"},
             )
         if set(grid) == {"timestamps"} and isinstance(grid["timestamps"], list):
-            times = pd.DatetimeIndex(formats.strict(pd.Series(grid["timestamps"]), "time_grid.timestamps")).as_unit(
-                "ns"
-            )
+            times = formats.time_index(formats.strict(pd.Series(grid["timestamps"]), "time_grid.timestamps"), unit="ns")
         elif set(grid) == {"cadence_seconds", "start"} and isinstance(grid["start"], str):
             cadence = grid["cadence_seconds"]
             if (
@@ -56,7 +54,7 @@ def declared_grid(entities):
                     details={"field": "cadence_seconds"},
                 )
             times = pd.date_range(
-                pd.to_datetime(grid["start"], utc=True), periods=total, freq=pd.Timedelta(seconds=cadence)
+                formats.instant(grid["start"], utc=True), periods=total, freq=pd.Timedelta(seconds=cadence)
             ).as_unit("ns")
         else:
             raise refusal(

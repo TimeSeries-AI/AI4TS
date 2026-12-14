@@ -269,8 +269,6 @@
     ["_normalize_timestamp", "ValueError", "none", 1],
     ["_to_utc", "ValueError", "LOCAL_TIME_INVALID", 1],
     ["_to_utc", "_timezone_undeclared", "none", 1],
-    ["_utc_timestamp", "ValueError", "LOCAL_TIME_INVALID", 2],
-    ["_utc_timestamp", "ValueError", "TIMESTAMP_UNREADABLE", 2],
     ["compose_sources", "FileExistsError", "OUTPUT_OCCUPIED", 1],
     ["compose_sources", "composition_problem", "<dynamic>", 1],
     ["composition_clock", "<value error>", "<dynamic>", 1],
@@ -282,10 +280,12 @@
     ["verify_composition.require_row", "ValueError", "RESULT_BINDING_MISMATCH", 1]
   ],
   "data_protocols/preparation/covariates.py": [
+    ["_ask_open_readings", "Clarification", "none", 1],
     ["_cadence", "ValueError", "CLOCK_CADENCE_MISMATCH", 3],
     ["_cadence", "ValueError", "FREQUENCY_INVALID", 2],
     ["_cadence", "ValueError", "FREQUENCY_REQUIRED", 1],
     ["_frame_columns", "ValueError", "CSV_UNREADABLE", 1],
+    ["_handed_over", "ValueError", "RESULT_INPUT_UNSUPPORTED", 1],
     ["_normalize", "ValueError", "ARRAY_VALUES_INVALID", 2],
     ["_normalize", "ValueError", "ENTITY_VALUE_MISSING", 1],
     ["_normalize", "ValueError", "SOURCE_TIMESTAMP_MISMATCH", 1],
@@ -559,6 +559,8 @@
     ["supervise", "ValueError", "none", 2]
   ],
   "data_protocols/temporal/formats.py": [
+    ["date_parts_instant", "ValueError", "LOCAL_TIME_INVALID", 2],
+    ["date_parts_instant", "ValueError", "TIMESTAMP_UNREADABLE", 2],
     ["iso_clock", "Clarification", "none", 1],
     ["iso_clock", "ValueError", "TIMESTAMP_UNREADABLE", 1],
     ["parse", "ValueError", "TIMESTAMP_UNREADABLE", 2],
@@ -812,11 +814,11 @@
     ["verify_run", "ValueError", "SELECTION_CHANGED", 1]
   ],
   "file_conversion.py": [
+    ["_feature_table", "ValueError", "ARRAY_VALUES_INVALID", 2],
+    ["_feature_table", "ValueError", "TABLE_ROLE_COLUMNS_UNSUPPORTED", 1],
     ["convert_file", "ValueError", "ARRAY_KEY_MISSING", 1],
     ["convert_file", "ValueError", "ARRAY_SHAPE_INVALID", 1],
-    ["convert_file", "ValueError", "ARRAY_VALUES_INVALID", 1],
-    ["convert_file", "ValueError", "SOURCE_FORMAT_UNSUPPORTED", 1],
-    ["convert_file", "ValueError", "TABLE_ROLE_COLUMNS_UNSUPPORTED", 1]
+    ["convert_file", "ValueError", "SOURCE_FORMAT_UNSUPPORTED", 1]
   ],
   "home_config.py": [
     ["_normalize_account_base_url", "ValueError", "none", 2],

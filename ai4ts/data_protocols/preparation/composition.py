@@ -5,13 +5,10 @@
 
 import csv
 import re
-from datetime import datetime, timezone
 from pathlib import Path
 from shlex import join
 from tempfile import TemporaryDirectory
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
-
-import pandas as pd
 
 from ...refusals import classified, refusal, refusal_details
 from ...tsa_cli_core import from_error
@@ -24,57 +21,6 @@ from .ingestion_plans import DATE_PARTS
 from .registry import file_sha256
 
 SCHEMA = "timeseries-date-part-composition-v1"
-
-
-UTC = timezone.utc
-
-
-INTEGER = re.compile(r"[+-]?[0-9]+")
-
-
-def _utc_timestamp(values, zone):
-    parts = {}
-    for part, value in values:
-        value = value.strip()
-        if not INTEGER.fullmatch(value):
-            raise refusal(
-                ValueError(f"Expected an integer {part} date part"),
-                "TIMESTAMP_UNREADABLE",
-                variant="repair_clock",
-                details={"check": "calendar_component", "part": part},
-                message="A calendar component is not an integer.",
-            )
-        parts[part] = int(value)
-    try:
-        wall_time = datetime(**parts)
-    except ValueError as error:
-        raise refusal(
-            ValueError(f"Invalid date parts: {error}"),
-            "TIMESTAMP_UNREADABLE",
-            variant="repair_clock",
-            details={"check": "calendar_component"},
-            message="The supplied calendar components do not form a valid date and time.",
-        ) from error
-    first, second = wall_time.replace(tzinfo=zone, fold=0), wall_time.replace(tzinfo=zone, fold=1)
-    instant = first.astimezone(UTC)
-    if first.utcoffset() != second.utcoffset():
-        alternate = second.astimezone(UTC)
-        if all(t.astimezone(zone).replace(tzinfo=None) == wall_time for t in (instant, alternate)):
-            raise refusal(
-                ValueError(f"Ambiguous local time {wall_time} in {zone.key}"),
-                "LOCAL_TIME_INVALID",
-                variant="resolve_local_time",
-                details={"check": "fold", "timezone": zone.key},
-                message="The local timestamp is ambiguous.",
-            )
-        raise refusal(
-            ValueError(f"Nonexistent local time {wall_time} in {zone.key}"),
-            "LOCAL_TIME_INVALID",
-            variant="resolve_local_time",
-            details={"check": "gap", "timezone": zone.key},
-            message="The local timestamp does not exist.",
-        )
-    return instant.isoformat(timespec="seconds").removesuffix("+00:00") + "Z"
 
 
 def _normalize_timestamp(raw, zone, rule=None):
@@ -94,7 +40,7 @@ def _normalize_timestamp(raw, zone, rule=None):
         value = raw.strip()
         if not re.match(r"[0-9]{4}-[0-9]{2}-[0-9]{2}(?:[T ]|$)", value):
             raise ValueError
-        stamp = pd.to_datetime(value, format="ISO8601")
+        stamp = formats.instants(value, utc=False)
     except ValueError as error:
         raise refusal(
             ValueError(
@@ -395,7 +341,7 @@ def _compose(
                                 )
                             raise forward_failure(contextual, {"diagnostics": [detail]}) from error
                     if timestamp_column is None:
-                        value = _utc_timestamp(((part, row[i]) for part, i in indices), zone)
+                        value = formats.date_parts_instant(((part, row[i]) for part, i in indices), zone)
                         row.append(value)
                     else:
                         value = _normalize_timestamp(row[time_index], zone, timestamp_rule)
