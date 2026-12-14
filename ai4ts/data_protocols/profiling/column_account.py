@@ -212,6 +212,7 @@ def account_columns(
     declared_roles = {
         **{name: "feature_cols" for name in roles.get("feature_cols") or ()},
         **{name: "excluded" for name in roles.get("drop_columns") or ()},
+        **{name: "retained" for name in roles.get("retain_columns") or ()},  # metadata a merge keeps as written
         **{
             name: key
             for key, name in (

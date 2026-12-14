@@ -73,7 +73,11 @@ def plan(sources, join, primary, entity_meaning, single_series, preserve_split, 
         accounts = {}
         if value["status"] == "ready":
             for binding, source in zip(value["sources"], declared["sources"], strict=True):
-                roles = dict(binding["roles"], drop_columns=source.get("drop_columns"))
+                roles = dict(
+                    binding["roles"],
+                    drop_columns=source.get("drop_columns"),
+                    retain_columns=source.get("retain_columns"),
+                )
                 rule = {k: source[k] for k in ("timestamp_format", "epoch_unit") if source.get(k) is not None}
                 declared_readings = {"timestamp_rule": rule or None, "value_rules": source.get("readings")}
                 parent = any(binding.get(key) for key in ("temporal_result", "reshape_result"))

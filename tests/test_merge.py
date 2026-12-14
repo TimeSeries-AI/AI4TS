@@ -451,3 +451,40 @@ def test_a_naive_source_clock_asks_its_timezone_in_that_source_entry(tmp_path):
     assert '"timezone"' in " ".join(value["unresolved"]) and "argv" not in json.dumps(question)
     sources[0]["timezone"] = "UTC"
     assert api().create_merge_plan(sources, join="left", single_series=True)["status"] == "ready"
+
+
+def test_merge_accounts_show_retained_metadata_as_retained(tmp_path):
+    from click.testing import CliRunner
+
+    from ai4ts.cli import cli
+
+    declared = sources(tmp_path)
+    declared[0].update(retain_columns=["label", "note"], drop_columns=[])
+    path = tmp_path / "sources.json"
+    path.write_text(json.dumps({"sources": declared}))
+    args = ["data", "merge", "plan", "--sources", str(path), "--join", "left"]
+    args += ["--entity-meaning", "Same confirmed device identifiers", "--output", str(tmp_path / "plan"), "--json"]
+    reply = json.loads(CliRunner().invoke(cli, args).stdout)
+    columns = reply["data"]["column_accounts"]["a"]["columns"]
+    assert (columns["note"]["role"], columns["note"]["origin"]) == ("retained", "declared"), columns
+    assert columns["label"]["role"] == "label_col"  # a retained label keeps its own role
+
+
+@pytest.mark.parametrize(
+    ("cells", "timezone", "check"),
+    [
+        (["2024-01-02T00:00:00Z", "2024-01-02 01:00:00"], None, "mixed_awareness"),
+        (["2024-03-10T01:30:00", "2024-03-10T02:30:00"], "America/New_York", "interpretation"),
+    ],
+)
+def test_a_merge_source_local_time_refusal_names_its_sources_entry(tmp_path, cells, timezone, check):
+    from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
+
+    declared = _declared_sources(tmp_path)
+    Path(declared[0]["path"]).write_text("time,x\n" + "".join(f"{cell},{i}\n" for i, cell in enumerate(cells)))
+    if timezone:
+        declared[0]["timezone"] = timezone
+    value = api().create_merge_plan(declared, join="left", single_series=True)
+    details = {"check": check, "column": "time", "source": "a", **({"timezone": timezone} if timezone else {})}
+    entry = assert_produced(value, REGISTRY, "LOCAL_TIME_INVALID", "source_entry", details=details)
+    assert "--sources" in entry["fix"] and "data merge plan" in entry["fix"]

@@ -4174,6 +4174,10 @@
           "timezone": {
             "type": "string",
             "maxLength": 128
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 128
           }
         }
       },
@@ -4185,6 +4189,11 @@
           "when": "source local-time interpretation invalid",
           "requires_approval": true,
           "fix": "obtain actual offset-aware instants or approval to correct the source clock, then normalize with data compose. Never silently choose a fold, shift a gap or mix interpretations."
+        },
+        "source_entry": {
+          "when": "a merge source's local times are invalid under its declared timezone",
+          "requires_approval": true,
+          "fix": "Obtain offset-aware instants, or approval to correct the clock or timezone of details.source in its --sources entry; rerun data merge plan. Never silently choose a fold, shift a gap or mix interpretations."
         }
       }
     },

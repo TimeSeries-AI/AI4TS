@@ -97,7 +97,12 @@ the declarations, and `run` and `inspect` apply them again. A malformed clock re
 its source, is `VALUE_READING_INVALID`. These refusals, and a cell or timestamp that does not
 fit its declared reading, name the source and the column (its clock column for a clock
 reading; a `readings` value that is not an object names no column), and their fix is an edit
-of its entry.
+of its entry. So does `LOCAL_TIME_INVALID` (`source_entry`), for a source that mixes naive
+and offset-aware timestamps or whose local times do not exist, or repeat, in its declared
+`timezone`.
+
+The column account of each source, under `column_accounts` in the plan response, gives a
+column listed in `retain_columns` the role `retained`; a retained label keeps `label_col`.
 
 A source that is a verified result keeps the readings its result recorded. Declaring
 `timestamp_format`, `epoch_unit` or `readings` for it is refused as `DECLARATION_INVALID`;
