@@ -560,34 +560,6 @@
       1
     ],
     [
-      "_utc_timestamp",
-      "refusal",
-      "LOCAL_TIME_INVALID",
-      "73f4712d4a8bb21d954b",
-      1
-    ],
-    [
-      "_utc_timestamp",
-      "refusal",
-      "LOCAL_TIME_INVALID",
-      "8af51edef0c91d80eb1c",
-      1
-    ],
-    [
-      "_utc_timestamp",
-      "refusal",
-      "TIMESTAMP_UNREADABLE",
-      "151ee95536eb631deafb",
-      1
-    ],
-    [
-      "_utc_timestamp",
-      "refusal",
-      "TIMESTAMP_UNREADABLE",
-      "a93e3a5a49bc1efcd57a",
-      1
-    ],
-    [
       "compose_sources",
       "composition_problem",
       "COMPOSITION_DECLARATION_INVALID",
@@ -716,17 +688,24 @@
       1
     ],
     [
-      "_normalize",
+      "_handed_over",
       "refusal",
-      "ARRAY_VALUES_INVALID",
-      "2e9346db23291812d972",
+      "RESULT_INPUT_UNSUPPORTED",
+      "06749d33f480f875a00e",
       1
     ],
     [
       "_normalize",
       "refusal",
       "ARRAY_VALUES_INVALID",
-      "8b5ae163cbb5642b9990",
+      "68d568e5b7394a6ecd3a",
+      1
+    ],
+    [
+      "_normalize",
+      "refusal",
+      "ARRAY_VALUES_INVALID",
+      "9bcbfadfd048a8ef745f",
       1
     ],
     [
@@ -747,7 +726,7 @@
       "_normalize",
       "refusal",
       "TIMESTAMP_UNREADABLE",
-      "13e2ad4c5ed36e00041b",
+      "1afb9fc02475caeb6fae",
       1
     ],
     [
@@ -1943,6 +1922,34 @@
   ],
   "data_protocols/temporal/formats.py": [
     [
+      "date_parts_instant",
+      "refusal",
+      "LOCAL_TIME_INVALID",
+      "73f4712d4a8bb21d954b",
+      1
+    ],
+    [
+      "date_parts_instant",
+      "refusal",
+      "LOCAL_TIME_INVALID",
+      "8af51edef0c91d80eb1c",
+      1
+    ],
+    [
+      "date_parts_instant",
+      "refusal",
+      "TIMESTAMP_UNREADABLE",
+      "151ee95536eb631deafb",
+      1
+    ],
+    [
+      "date_parts_instant",
+      "refusal",
+      "TIMESTAMP_UNREADABLE",
+      "a93e3a5a49bc1efcd57a",
+      1
+    ],
+    [
       "iso_clock",
       "refusal",
       "TIMESTAMP_UNREADABLE",
@@ -2218,10 +2225,31 @@
   ],
   "file_conversion.py": [
     [
+      "_feature_table",
+      "refusal",
+      "ARRAY_VALUES_INVALID",
+      "ad214d0ee0841321399e",
+      1
+    ],
+    [
+      "_feature_table",
+      "refusal",
+      "ARRAY_VALUES_INVALID",
+      "ee1e94628be377ed75e3",
+      1
+    ],
+    [
+      "_feature_table",
+      "refusal",
+      "TABLE_ROLE_COLUMNS_UNSUPPORTED",
+      "be8d65dc65718109e07b",
+      1
+    ],
+    [
       "convert_file",
       "refusal",
       "ARRAY_KEY_MISSING",
-      "a2451caad44fcc4fa481",
+      "f2bffe0ed6830a762875",
       1
     ],
     [
@@ -2234,22 +2262,8 @@
     [
       "convert_file",
       "refusal",
-      "ARRAY_VALUES_INVALID",
-      "08987b18af6e265ffa59",
-      1
-    ],
-    [
-      "convert_file",
-      "refusal",
       "SOURCE_FORMAT_UNSUPPORTED",
       "c89e5ca684f8b03a7e95",
-      1
-    ],
-    [
-      "convert_file",
-      "refusal",
-      "TABLE_ROLE_COLUMNS_UNSUPPORTED",
-      "7baca9fd4a07bf8fb032",
       1
     ]
   ]

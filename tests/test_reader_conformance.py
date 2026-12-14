@@ -8,10 +8,15 @@ import json
 import re
 from pathlib import Path
 
+import numpy as np
+import pandas as pd
 import pytest
 from click.testing import CliRunner
 
 from ai4ts.cli import cli
+from ai4ts.data_protocols.preparation import values as value_readings
+from ai4ts.data_protocols.preparation.ingestion_plans import validate_ingestion_plan
+from ai4ts.data_protocols.temporal import formats
 
 ROWS = 48
 TIMES = [f"2024-01-{1 + hour // 24:02d}T{hour % 24:02d}:00:00Z" for hour in range(ROWS)]
@@ -65,11 +70,39 @@ def _source(tmp_path, name):
 
 
 def _run(*args):
+    """The command's response; its exit code is the one its status and categories give."""
     result = CliRunner().invoke(cli, [*map(str, args), "--json"])
     response = json.loads(result.stdout)
     if not response["complete"] and "detail" in response:  # a response over the stdout bound is in its detail file
         response = json.loads(Path(response["detail"]["path"]).read_text(encoding="utf-8"))
+    errors = [item for item in response.get("diagnostics", []) if item.get("severity") == "error"]
+    expected = (2 if any(item.get("category") == "USAGE" for item in errors) else 1) if errors else 0
+    assert result.exit_code == expected and (response["status"] == "error") == bool(errors), (args, response)
     return response
+
+
+def _asks_or_refuses(response, column, *, routed=True):
+    """An open reading is a question naming COLUMN that says how to answer, or an input refusal naming it with a fix.
+
+    ROUTED is False where the answer is an edit the user makes, such as a merge source's entry in --sources.
+    """
+    if response["status"] == "needs_input":
+        named = [
+            item
+            for item in response["questions"]
+            if column in (item.get("target"), item.get("details", {}).get("column"))
+        ]
+        assert named, response
+        if routed:
+            assert all(item.get("answer") or any("argv" in c for c in item.get("choices", ())) for item in named)
+        return
+    assert response["status"] == "error", response
+    refusals = [item for item in response["diagnostics"] if item.get("severity") == "error"]
+    assert all(item.get("reason") and item.get("fix") and item["category"] == "INPUT" for item in refusals), response
+    assert any(
+        column == item.get("details", {}).get("column") or column in item.get("details", {}).get("columns", ())
+        for item in refusals
+    ), response
 
 
 def _named(response, column):
@@ -229,10 +262,9 @@ def test_a_declared_column_is_read_by_its_recorded_reading(tmp_path, reader, nam
     """A role says what a column is, not how to read it: the reading is still asked or refused, never defaulted."""
     args, column = _declared(reader, tmp_path, name)
     response = _run(*args)
-    assert response["status"] in ("needs_input", "error") and _named(response, column), response
-    for item in response.get("diagnostics", []):
-        if item["severity"] == "error":
-            assert item.get("reason") or item.get("cause", {}).get("reason"), item  # a refusal states why
+    _asks_or_refuses(response, column, routed=reader != "merge plan")
+    for plan in (tmp_path / "out").rglob("plan.json"):  # the saved plan waits too, so no run reads a default
+        assert json.loads(plan.read_text(encoding="utf-8"))["status"] != "ready", plan
 
 
 INFERRED = {
@@ -275,6 +307,112 @@ BENIGN = {
     "binary-covariate": ("holiday", [str(int(i % 7 == 0)) for i in range(240)]),
     "small-counts": ("visits", [str((i * 5) % 13) for i in range(240)]),
 }
+
+
+# Declared measurements: their cells are the numbers they read as.
+NUMBERS = ("label-flag", "row-index")
+
+
+def _table(tmp_path, name):
+    """The class's column beside a plain measurement, with no clock: the feature table data convert reads."""
+    column, values, _ = _column(name)
+    path = tmp_path / f"table-{name}.csv"
+    with path.open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(["y", column])
+        writer.writerows(zip((str(i % 13) for i in range(ROWS)), values, strict=True))
+    return path, column, values
+
+
+def _export(tmp_path, path, column, out):
+    features = "y" if column == "time" else f"y,{column}"
+    return _run(
+        "data",
+        "export-tsfm",
+        "--input",
+        path,
+        "--timestamp",
+        "time",
+        "--features",
+        features,
+        "--targets",
+        "y",
+        "--n-pred-steps",
+        "2",
+        "--output",
+        out,
+    )
+
+
+@pytest.mark.parametrize("name", CLASSES)
+def test_convert_reads_plain_numbers_or_refuses_the_column(tmp_path, name):
+    path, column, values = _table(tmp_path, name)
+    response = _run("data", "convert", path, "--output", tmp_path / "table.npy")
+    if name in NUMBERS:
+        assert response["status"] == "ok", response
+        np.testing.assert_array_equal(np.load(tmp_path / "table.npy")[:, 1], [float(cell) for cell in values])
+        return
+    _asks_or_refuses(response, column)
+    assert not (tmp_path / "table.npy").exists()
+
+
+@pytest.mark.parametrize("name", CLASSES)
+def test_export_tsfm_asks_about_the_columns_it_reads(tmp_path, name):
+    path, column, _ = _source(tmp_path, name)
+    response = _export(tmp_path, path, column, tmp_path / "frames")
+    if name in NUMBERS:
+        assert response["status"] == "ok", response
+        context = pd.read_csv(tmp_path / "frames" / "context.csv", dtype=str, keep_default_na=False)
+        assert context[column].tolist() == _column(name)[1]
+        return
+    _asks_or_refuses(response, column)
+    assert not (tmp_path / "frames").exists()
+
+
+def _expected(cells, rule):
+    """CELLS as the composition records them under RULE: UTC instants for a clock, normalised text for values."""
+    if "format" in rule or "epoch_unit" in rule:
+        stamps = formats.parse(pd.Series(cells), rule)
+        stamps = stamps.dt.tz_localize("UTC") if stamps.dt.tz is None else stamps.dt.tz_convert("UTC")
+        return [stamp.isoformat().replace("+00:00", "Z") for stamp in stamps]
+    return [value_readings.apply(cell, rule) for cell in cells]
+
+
+@pytest.mark.parametrize("name", READINGS)
+def test_following_the_answer_reads_the_column_by_it_and_replays(tmp_path, name):
+    """The answer is a command, not advice: following it records the reading once, the plan is ready and replays,
+    and both the plan and the export read the column as recorded."""
+    tmp_path = tmp_path.resolve()
+    args, column = _declared("data plan", tmp_path, name)
+    (question,) = _run(*args)["questions"]
+    choice = question["choices"][0]
+    argv = choice["argv"][1:-1]  # compose, with the first candidate reading
+    for _ in range(3):
+        composed = _run(*argv)
+        if composed["status"] != "needs_input":
+            break
+        (zone,) = composed["questions"]  # a naive clock's zone
+        assert zone["reason"] == "TIMEZONE_UNDECLARED", zone
+        argv = [*zone["answer"]["argv"][1:-1], zone["answer"]["option"], "UTC"]
+    assert composed["status"] == "ok", composed
+    root = Path(argv[argv.index("--output") + 1])
+    data = pd.read_csv(root / "data.csv", dtype=str, keep_default_na=False)
+    assert data[column].tolist() == _expected(_column(name)[1], choice["value"])
+    if _column(name)[2] is None:
+        return  # an irregular clock: its study design, not its reading, decides the plan
+
+    args = list(args)
+    args[args.index("--input") : args.index("--input") + 2] = ["--result", root]
+    args[args.index("--output") + 1] = tmp_path / "plan"
+    args[args.index("--window_size") + 1], args[args.index("--n_pred_steps") + 1] = "2", "1"  # 48 rows split in time
+    planned = _run(*args)
+    assert planned["status"] == "ok", planned
+    plan = json.loads(Path(planned["data"]["artifacts"]["plan"]["path"]).read_text(encoding="utf-8"))
+    assert plan["status"] == "ready", plan
+    validate_ingestion_plan(plan, root / "data.csv")
+
+    exported = _export(tmp_path, root / "data.csv", column, tmp_path / "frames")
+    assert exported["status"] == "ok" and exported["data"]["notices"], exported
 
 
 def _benign(tmp_path, name):
@@ -374,6 +512,24 @@ def test_benign_look_alikes_are_read_without_questions(tmp_path, name):
         response = _run(*args)
         assert response["status"] in ("ok", "success", "ready"), (reader, response)
         assert not _named(response, column), (reader, response)
+
+    # The values read are the cells as written: an offset clock becomes its UTC instant, numbers stay numbers.
+    composed = pd.read_csv(out / "c" / "data.csv", dtype=str, keep_default_na=False)
+    expected = _expected(clocks, {"format": "ISO8601"}) if column == "time" else values_of(name)
+    assert composed[column].tolist() == expected
+    exported = _export(tmp_path, path, column, out / "x")
+    assert exported["status"] == "ok", exported
+    context = pd.read_csv(out / "x" / "context.csv", dtype=str, keep_default_na=False)
+    if column != "time":
+        assert context[column].tolist() == expected
+        table = tmp_path / "table.csv"
+        table.write_text(f"y,{column}\n" + "".join(f"{i % 13},{cell}\n" for i, cell in enumerate(expected)))
+        assert _run("data", "convert", table, "--output", out / "table.npy")["status"] == "ok"
+        np.testing.assert_array_equal(np.load(out / "table.npy")[:, 1], [float(cell) for cell in expected])
+
+
+def values_of(name):
+    return BENIGN[name][1]
 
 
 def test_a_saved_analysis_plan_keeps_an_open_reading(tmp_path):
