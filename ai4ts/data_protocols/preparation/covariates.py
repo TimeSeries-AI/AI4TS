@@ -581,13 +581,18 @@ def _handed_over(path, roles):
     return _derived(path, roles, **{result_option(saved): str(root)})
 
 
-def _read_csv(path, roles=None, context=None):
+def _read_csv(path, roles=None, context=None, readings=None):
     """The table at PATH, its digest and its column account for ROLES.
 
-    CONTEXT is the verified result the table is the data of: the readings it recorded are not asked again.
+    CONTEXT is the verified result the table is the data of: the readings it recorded are not asked again. READINGS
+    are readings already declared for the table, as ``inspect_csv`` takes them.
     """
     facts = inspect_csv(
-        path, _roles=roles, _composition=(context or {}).get("composition"), _result=context is not None
+        path,
+        _roles=roles,
+        _composition=(context or {}).get("composition"),
+        _result=context is not None,
+        _readings=readings,
     )
     frame = pd.read_csv(path, dtype=str, keep_default_na=False, encoding="utf-8-sig", engine="python")
     if file_sha256(path) != facts["sha256"]:
@@ -599,6 +604,87 @@ def _read_csv(path, roles=None, context=None):
             details={"check": "during_read", "stage": "forecast_frames"},
         )
     return frame, facts["sha256"], facts["column_account"]
+
+
+def _reading_open(path, columns):
+    return refusal(
+        ValueError(
+            f"The future table {path} needs a reading of {', '.join(map(repr, columns))} that the history did not "
+            "record. Compose it with ai4ts-cli data compose, declaring that reading, and pass the composition's "
+            "data.csv as the future table."
+        ),
+        "FUTURE_TABLE_MISMATCH",
+        variant="reading_open",
+        details={"check": "reading", "columns": [str(name) for name in columns[:5]], "columns_total": len(columns)},
+        message="The future table needs a reading the history did not record.",
+    )
+
+
+def _read_by(cells, rule):
+    """CELLS as RULE reads them, or None when a cell does not fit it."""
+    try:
+        return [value_readings.apply(cell, rule) for cell in cells]
+    except ValueError:
+        return None
+
+
+def read_live_future(history_csv, future_csv, keys, known, numeric):
+    """The live future table at FUTURE_CSV, as text, read with the readings the history at HISTORY_CSV recorded (A1).
+
+    KEYS are the entity column (or None) and the clock; KNOWN the known covariates, of which NUMERIC are read as
+    numbers. A saved result given as the future is verified and read as it recorded. An original future inherits a
+    composed history's clock reading, and reads naive times as the history read its own: in the composition's zone,
+    or as UTC when the history's clock is naive. A covariate's recorded reading answers the future's question about
+    that column only when it reads the future's cells as one of the question's candidate readings does, so a code the
+    history never saw stays open. An open reading is refused, never asked: the future is composed first and handed
+    over as its result. Returns the frame, with an original future's clock in UTC, and the future's digest.
+    """
+    from zoneinfo import ZoneInfo
+
+    from ...derived_sources import input_result
+    from ..contracts.entries import READING_QUESTIONS
+    from .composition import SCHEMA, _normalize_timestamp
+
+    sample_id_col, clock = keys
+    roles = {"sample_id_col": sample_id_col, "timestamp_col": clock, "feature_cols": list(known)}
+    context = _handed_over(future_csv, roles if known else None)
+    zone = rule = None
+    rules = {}
+    if context is None:
+        found = input_result(history_csv)
+        if found is not None and found[1].get("schema") == SCHEMA:
+            composition = _handed_over(history_csv, None)["composition"]
+            zone, rule = composition.get("timezone"), composition.get("timestamp_rule")
+            rules = {name: item for name, item in (composition.get("value_readings") or {}).items() if name in known}
+        else:
+            text = pd.read_csv(history_csv, usecols=[clock], dtype=str, keep_default_na=False, encoding="utf-8-sig")
+            zone = None if formats.aware(text[clock]).any() else "UTC"
+    with decisions.collecting():  # refused below, never asked: no caller of the live future answers a question
+        frame, sha256, account = _read_csv(future_csv, roles, context, {"timestamp_rule": rule} if rule else None)
+    asked = {
+        item.get("details", {}).get("column") for item in account["decisions"] if item["reason"] in READING_QUESTIONS
+    }
+    for name in set(numeric).intersection(asked, rules):
+        inherited = _read_by(frame[name], rules[name])
+        if inherited is not None and inherited in [
+            _read_by(frame[name], candidate) for candidate in value_readings.candidate_rules(frame[name])
+        ]:
+            asked.discard(name)
+    if open_columns := [name for name in (clock, *numeric) if name in asked]:
+        raise _reading_open(future_csv, open_columns)
+    if context is not None:
+        return frame, sha256
+    zone = ZoneInfo(zone) if zone else None
+    for name, how in [
+        (clock, lambda cell: _normalize_timestamp(cell, zone, rule) if cell.strip() else cell),  # empty: grid check
+        *((name, lambda cell, item=item: value_readings.apply(cell, item)) for name, item in rules.items()),
+    ]:
+        if name in frame:
+            try:
+                frame[name] = frame[name].map(how)
+            except ValueError as error:
+                raise _reading_open(future_csv, [name]) from error
+    return frame, sha256
 
 
 def export_tsfm_frames(

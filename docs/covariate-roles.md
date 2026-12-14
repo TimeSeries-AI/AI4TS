@@ -140,6 +140,17 @@ the known values in history. The external CSV fingerprint and horizon
 timestamps are bound into the registry. The final `X_pred` stays missing and
 unscored. `export_forecasts` emits the target names in `target_features` order.
 
+The future table is read with the readings recorded for the history. When the
+history is a composition's `data.csv`, the composition's timestamp reading and
+time zone read the future's timestamps. A known covariate's recorded reading
+reads its future cells when it reads them as one of their own candidate
+readings does. When the history is not a composition, naive future timestamps
+are read as UTC only if the history's timestamps are naive. Any other open
+reading, such as a code the history never saw or another timestamp format, is
+refused as `FUTURE_TABLE_MISMATCH` with `check: reading`. Compose the future
+table with `data compose` and pass that composition's `data.csv`, which is
+verified and read as it recorded.
+
 ## History and future validation
 
 1. Provide nonempty history with unique, nonempty column names and a

@@ -239,6 +239,8 @@ def test_reader_producing_coverage():
         ("CLOCK_CADENCE_MISMATCH", "choice"),
         ("FUTURE_COVARIATES_MISSING", "rerun"),
         ("FUTURE_TABLE_MISMATCH", "replace_table"),
+        # test_forecast_routing::test_a_live_future_reading_the_history_did_not_record_is_refused
+        ("FUTURE_TABLE_MISMATCH", "reading_open"),
         ("STATIC_COVARIATE_CHANGED", "choice"),
         ("SOURCE_TIMESTAMP_MISMATCH", "choice"),
         ("ENTITY_VALUE_MISSING", "recover"),

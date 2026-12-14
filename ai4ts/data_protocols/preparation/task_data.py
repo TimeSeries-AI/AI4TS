@@ -254,8 +254,9 @@ def prepare_task(
             _validate_static(source, id_col, resolved_covariates)
             if future_csv is not None:
                 future_groups, future_binding = prepare_live_future(
-                    df, roles, target_features, n_pred_steps, resolved_covariates, future_csv, frequency
-                )
+                    df, roles, target_features, n_pred_steps, resolved_covariates, future_csv, frequency,
+                    history_csv=csv_path,
+                )  # fmt: skip
         elif future_csv is not None:
             raise ValueError("Refit legacy forecasting state before supplying future covariates")
     training_rows = (split_info or {}).get("rows", {}).get("train")

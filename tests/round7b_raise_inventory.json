@@ -302,7 +302,8 @@
     ["_prepare_frames", "ValueError", "SOURCE_COLUMNS_MISSING", 2],
     ["_read_csv", "ValueError", "SOURCE_CHANGED", 1],
     ["_validate_static", "ValueError", "STATIC_COVARIATE_CHANGED", 1],
-    ["export_tsfm_frames", "<bare>", "none", 1]
+    ["export_tsfm_frames", "<bare>", "none", 1],
+    ["read_live_future", "_reading_open", "none", 2]
   ],
   "data_protocols/preparation/forecast_inputs.py": [
     ["input_layout", "ValueError", "DECLARATION_INVALID", 1],

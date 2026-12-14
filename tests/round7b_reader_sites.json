@@ -842,6 +842,13 @@
       1
     ],
     [
+      "_reading_open",
+      "refusal",
+      "FUTURE_TABLE_MISMATCH",
+      "4f53cda18c2baa0c0354",
+      1
+    ],
+    [
       "_validate_static",
       "refusal",
       "STATIC_COVARIATE_CHANGED",
