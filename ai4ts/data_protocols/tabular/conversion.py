@@ -116,18 +116,22 @@ class TimeSeriesConverter:
         df = ensure_timestamp(df)
 
         # Sort by SAMPLE_ID then TIMESTAMP, as instants: a clock that is not ISO 8601 is refused, never sorted as text.
-        if COL_NAME_TIMESTAMP in df.columns and not pd.api.types.is_datetime64_any_dtype(df[COL_NAME_TIMESTAMP]):
-            formats.strict(df[COL_NAME_TIMESTAMP], COL_NAME_TIMESTAMP)
-            try:
-                df[COL_NAME_TIMESTAMP] = formats.instants(df[COL_NAME_TIMESTAMP], utc=False)
-            except ValueError as error:
+        clock = df.get(COL_NAME_TIMESTAMP)
+        if clock is not None and not pd.api.types.is_datetime64_any_dtype(clock):
+            utc = formats.strict(clock, COL_NAME_TIMESTAMP)
+            offsets = formats.aware(clock)
+            if offsets.any() and not offsets.all():
                 raise refusal(
                     ValueError("Mixed timezone-aware and naive timestamps are unsupported"),
                     "LOCAL_TIME_INVALID",
                     variant="resolve_local_time",
                     details={"check": "mixed_awareness", "column": COL_NAME_TIMESTAMP},
                     message="The source mixes offset-aware and naive timestamps.",
-                ) from error
+                )
+            try:
+                df[COL_NAME_TIMESTAMP] = formats.instants(clock, utc=False)
+            except ValueError:  # an aware clock written with several offsets has one representation only in UTC
+                df[COL_NAME_TIMESTAMP] = utc
         df = df.sort_values([COL_NAME_SAMPLE_ID, COL_NAME_TIMESTAMP]).reset_index(drop=True)
 
         # Validate

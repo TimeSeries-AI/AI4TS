@@ -161,6 +161,17 @@ class TestConverterInput:
         prepared, _ = TimeSeriesConverter(ProcessingConfig(ts_context_len=10, n_anchor_points=0)).from_dataframe(df)
         assert list(prepared["TIMESTAMP"]) == list(pd.date_range("2024-01-01", periods=12, freq="h"))
 
+    @pytest.mark.parametrize("objects", [False, True], ids=["iso-text", "aware-objects"])
+    def test_an_aware_clock_written_with_several_offsets_orders_by_instant(self, objects):
+        """Each value carries its offset, so the instants are known: they are read in UTC, never refused as mixed."""
+        utc = pd.date_range("2024-01-01", periods=12, freq="h", tz="UTC")
+        local = [time.tz_convert("Asia/Shanghai") if i % 2 else time for i, time in enumerate(utc)][::-1]
+        times = local if objects else [time.isoformat() for time in local]
+        df = pd.DataFrame({"TIMESTAMP": pd.Series(times, dtype=object), "feat_0": np.arange(12.0)[::-1]})
+        prepared, _ = TimeSeriesConverter(ProcessingConfig(ts_context_len=10, n_anchor_points=0)).from_dataframe(df)
+        assert list(prepared["TIMESTAMP"]) == list(utc)
+        assert prepared["feat_0"].is_monotonic_increasing  # the rows moved with their times; scaling keeps the order
+
     @pytest.mark.parametrize(
         ("times", "reason", "variant"),
         [
