@@ -465,3 +465,44 @@ def test_a_history_receipt_its_plan_did_not_verify_is_refused_before_it_is_read(
         live_future(composed, future, plan)
     document = from_error(caught.value, "ai4ts-cli")
     assert (document["reason"], document["category"]) == ("RESULT_BINDING_MISMATCH", "STATE")
+
+
+def test_an_exported_future_inherits_the_history_readings_and_asks_what_stays_open(tmp_path, composed):
+    """data export-tsfm reads an original future as the live future does; only what stays open is asked."""
+    from ai4ts.data_protocols import export_tsfm_frames
+    from ai4ts.data_protocols.contracts.entries import Clarification
+    from ai4ts.tsa_cli_core import from_error
+    from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
+
+    def export(history, name, times, codes):
+        future = write_future(tmp_path / f"{name}.csv", times, codes)
+        options = {"timestamp_col": "time", "feature_columns": ["y", "k"], "target_features": ["y"]}
+        export_tsfm_frames(
+            history,
+            tmp_path / name,
+            **options,
+            n_pred_steps=HORIZON,
+            covariates=KNOWN,
+            future_csv=future,
+            frequency="h",
+        )
+        return pd.read_csv(tmp_path / name / "future.csv", keep_default_na=False)
+
+    # Naive local times are read in the composition's zone, and the code it recorded reads as missing.
+    exported = export(composed, "seen", LOCAL[30:], SEEN)
+    assert exported["time"].iloc[0] == "2024-01-01 22:00:00+00:00"
+    assert exported["k"].tolist() == ["1030", "", "1032", "", "1034", "", "1036", "1037"]
+    # A code the history never saw is asked about, with an answer that composes the future table.
+    with pytest.raises(Clarification) as asked:
+        export(composed, "unseen", LOCAL[30:], UNSEEN)
+    assert [(item["reason"], item["details"]["column"]) for item in asked.value.questions] == [
+        ("VALUE_READING_UNDECLARED", "k")
+    ]
+    # No question reads naive times against a history that recorded instants: they are refused, as for the live future.
+    history = tmp_path / "history.csv"
+    utc = pd.date_range("2024-01-01", periods=38, freq="h", tz="UTC").strftime("%Y-%m-%dT%H:%M:%SZ")
+    history.write_text("time,y,k\n" + "".join(f"{time},{i},{i}\n" for i, time in enumerate(utc[:30])))
+    with pytest.raises(ValueError) as caught:
+        export(history, "naive", LOCAL[30:], ["1"] * HORIZON)
+    assert_produced(from_error(caught.value, "ai4ts-cli"), REGISTRY, "FUTURE_TABLE_MISMATCH", "reading_open")
+    assert export(history, "aware", utc[30:], ["1"] * HORIZON)["time"].iloc[0] == "2024-01-02 06:00:00+00:00"

@@ -280,6 +280,7 @@
     ["verify_composition.require_row", "ValueError", "RESULT_BINDING_MISMATCH", 1]
   ],
   "data_protocols/preparation/covariates.py": [
+    ["_apply_inherited", "_reading_open", "none", 1],
     ["_ask_open_readings", "Clarification", "none", 1],
     ["_cadence", "ValueError", "CLOCK_CADENCE_MISMATCH", 3],
     ["_cadence", "ValueError", "FREQUENCY_INVALID", 2],
@@ -305,7 +306,7 @@
     ["_read_csv", "ValueError", "SOURCE_CHANGED", 1],
     ["_validate_static", "ValueError", "STATIC_COVARIATE_CHANGED", 1],
     ["export_tsfm_frames", "<bare>", "none", 1],
-    ["read_live_future", "_reading_open", "none", 2]
+    ["read_live_future", "_reading_open", "none", 1]
   ],
   "data_protocols/preparation/forecast_inputs.py": [
     ["input_layout", "ValueError", "DECLARATION_INVALID", 1],

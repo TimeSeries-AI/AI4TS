@@ -439,7 +439,9 @@ Use absolute ISO 8601 timestamps. A clock or a numeric column whose reading
 is open, such as a `-999` code or day-first dates, is asked about with the
 column named, and with `--future` as its source when the future table holds
 it; record its reading with `data compose` on that table and export the
-composition's `data.csv` in its place. A saved result keeps the entity it
+composition's `data.csv` in its place. An original future table first inherits
+the readings the history recorded, as the live forecast future does, so only
+what stays open is asked. A saved result keeps the entity it
 recorded when `--sample-id` is omitted. The forecast grid accepts fixed and calendar
 offsets such as `1h`, `MS`, and `W-MON`. Omit `--sample-id` to generate
 an entity ID for a single series. Generated grids use the 10 million cell limit.
