@@ -20,7 +20,9 @@ from ai4ts.refusals import refusal
 
 from ..contracts.limits import MAX_SOURCE_CELLS, enforce_limit
 from ..metadata.feature_semantics import resolve_covariates
+from ..temporal import formats
 from ..temporal.artifacts import write_json
+from . import values as value_readings
 from .ingestion_plans import inspect_csv
 from .registry import file_sha256
 from .scaling import state_sha256
@@ -84,7 +86,7 @@ def _normalize(frame, keys, numeric, name, single_series):
                 details={"check": "format", "column": time_col},
                 message="The source timestamp representation is invalid.",
             )
-    if pd.to_datetime(raw, format="ISO8601", errors="coerce", utc=True).isna().any():
+    if formats.instants(raw, coerce=True).isna().any():
         raise refusal(
             ValueError(invalid),
             "TIMESTAMP_UNREADABLE",
@@ -94,7 +96,7 @@ def _normalize(frame, keys, numeric, name, single_series):
         )
     # pandas < 3 reads offset-free values with the first value's UTC offset under format="ISO8601";
     # "mixed" parses each validated value on its own, so offset-free values are UTC in every pandas version.
-    times = pd.to_datetime(raw, format="ISO8601", utc=True)
+    times = formats.instants(raw)
     frame[id_col], frame[time_col] = ids.astype("string").array, times.array
     if frame.duplicated(keys).any():
         raise refusal(
@@ -107,18 +109,17 @@ def _normalize(frame, keys, numeric, name, single_series):
     for column in frame.columns.difference(keys):
         values = frame[column].replace("", np.nan)
         if column in numeric:
-            values = values.replace({"NaN": np.nan, "nan": np.nan})
-            try:
-                numbers = pd.to_numeric(values.astype("string"), errors="raise")
-            except (ValueError, TypeError) as error:
+            numbers = value_readings.plain_numbers(frame[column])
+            if numbers is None:
                 raise refusal(
                     ValueError(f"{name} column {column!r} must be real numeric or missing"),
                     "ARRAY_VALUES_INVALID",
                     variant="recover",
                     details={"check": "numeric", "column": column},
                     message="A measurement is neither real numeric nor missing.",
-                ) from error
-            if np.isinf(numbers.to_numpy(dtype=float, na_value=np.nan)).any():
+                )
+            values = frame[column].where(~np.isnan(numbers), np.nan)  # present cells keep their source text
+            if np.isinf(numbers).any():
                 raise refusal(
                     ValueError(f"{name} column {column!r} contains infinite values"),
                     "ARRAY_VALUES_INVALID",
@@ -190,7 +191,7 @@ def _cadence(context, id_col, time_col, frequency):
     else:
         with warnings.catch_warnings():
             warnings.filterwarnings("ignore", message="A future version of pandas will return a BaseOffset object")
-            inferred = {to_offset(pd.infer_freq(pd.DatetimeIndex(times))) for _, times in groups if len(times) >= 3}
+            inferred = {to_offset(pd.infer_freq(formats.time_index(times))) for _, times in groups if len(times) >= 3}
         if None in inferred or len(inferred) > 1:
             raise refusal(
                 ValueError(cadence_error),
@@ -264,8 +265,37 @@ def valid_horizon(value):
     return type(value) is int and value >= 1
 
 
+def _ask_open_readings(accounts, timestamp_col, numeric):
+    """Ask the open readings of the clock and the numeric columns the export reads; data compose records them."""
+    from ai4ts.decisions import merge
+
+    from ..contracts.entries import READING_QUESTIONS, Clarification
+
+    asked = merge(
+        [
+            decision
+            for account in accounts
+            for decision in account["decisions"]
+            if decision["reason"] in READING_QUESTIONS
+            and decision.get("details", {}).get("column") in {timestamp_col, *numeric}
+        ]
+    )
+    if asked:
+        routes = "Record it with ai4ts-cli data compose and pass the composition's data.csv as --input or --future."
+        raise Clarification(" ".join([*(item["question"] for item in asked), routes]), questions=asked)
+
+
 def _prepare_frames(
-    history, future, sample_id_col, timestamp_col, feature_columns, target_features, n_pred_steps, covariates, frequency
+    history,
+    future,
+    sample_id_col,
+    timestamp_col,
+    feature_columns,
+    target_features,
+    n_pred_steps,
+    covariates,
+    frequency,
+    accounts=(),
 ):
     single_series = sample_id_col is None
     source_keys = [timestamp_col] if single_series else [sample_id_col, timestamp_col]
@@ -344,6 +374,7 @@ def _prepare_frames(
     roles = resolve_covariates(covariates, feature_columns, target_features)
     known = [column for column, item in roles.items() if item["role"] == "known"]
     numeric = set(target_features) | {column for column, item in roles.items() if item["kind"] == "numeric"}
+    _ask_open_readings(accounts, timestamp_col, numeric)
     context = _normalize(history[context_columns], keys, numeric, "History", single_series)
     _validate_static(context, sample_id_col, roles)
     offset = _cadence(context, sample_id_col, timestamp_col, frequency)
@@ -488,8 +519,32 @@ def validate_future_covariates(
     return future
 
 
-def _read_csv(path):
-    facts = inspect_csv(path)
+def _handed_over(path, roles):
+    """The verified context of the saved result whose data.csv PATH is, or None for an original source."""
+    from ...derived_sources import input_result, result_option
+    from ..temporal.time_basis import _derived
+
+    if (found := input_result(path)) is None:
+        return None
+    root, saved = found
+    if Path(path).absolute() != root / "data.csv":
+        raise refusal(
+            ValueError(f"{path} holds the data of the saved result in {root} under another name."),
+            "RESULT_INPUT_UNSUPPORTED",
+            variant="result_copy",
+            details={"path": str(root), "schema": saved["schema"]},
+        )
+    return _derived(path, roles, **{result_option(saved): str(root)})
+
+
+def _read_csv(path, roles=None, context=None):
+    """The table at PATH, its digest and its column account for ROLES.
+
+    CONTEXT is the verified result the table is the data of: the readings it recorded are not asked again.
+    """
+    facts = inspect_csv(
+        path, _roles=roles, _composition=(context or {}).get("composition"), _result=context is not None
+    )
     frame = pd.read_csv(path, dtype=str, keep_default_na=False, encoding="utf-8-sig", engine="python")
     if file_sha256(path) != facts["sha256"]:
         raise refusal(
@@ -499,7 +554,7 @@ def _read_csv(path):
             message="The source changed before the local read completed.",
             details={"check": "during_read", "stage": "forecast_frames"},
         )
-    return frame, facts["sha256"]
+    return frame, facts["sha256"], facts["column_account"]
 
 
 def export_tsfm_frames(
@@ -516,8 +571,15 @@ def export_tsfm_frames(
     frequency: str | None = None,
 ) -> dict:
     """Write validated raw-scale context and future tables with a source-bound manifest."""
-    history, source_sha = _read_csv(history_csv)
-    future, future_sha = _read_csv(future_csv) if future_csv is not None else (None, None)
+    source_roles = {"sample_id_col": sample_id_col, "timestamp_col": timestamp_col, "feature_cols": feature_columns}
+    # Saved results are handed over: verified, and read as they recorded their values (A6).
+    history, source_sha, history_account = _read_csv(history_csv, source_roles, _handed_over(history_csv, source_roles))
+    future, future_sha, future_account = (
+        _read_csv(future_csv, source_roles, _handed_over(future_csv, source_roles))
+        if future_csv is not None
+        else (None, None, None)
+    )
+    accounts = [account for account in (history_account, future_account) if account is not None]
     context, future, roles, offset = _prepare_frames(
         history,
         future,
@@ -528,6 +590,7 @@ def export_tsfm_frames(
         n_pred_steps,
         covariates,
         frequency,
+        accounts,
     )
     consequences = [
         {"dropped_rows": 0},

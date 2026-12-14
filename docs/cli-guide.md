@@ -369,10 +369,12 @@ A saved result's `data.csv` keeps its lineage and units wherever it is given:
 - `data merge plan` declares a reshape or temporal run result given by path in
   `--sources` as that source's parent, with a notice. A composition or a merge
   result cannot be a merge parent and is refused.
-- `data compose`, `data export-tsfm` (`--input` and `--future`), `data reshape
-  plan` and `data convert` read original sources only, and refuse a result's data with
-  `RESULT_INPUT_UNSUPPORTED` (`INPUT`, exit 1). So does array preparation without
-  an ingestion plan.
+- `data compose`, `data reshape plan` and `data convert` read original sources
+  only, and refuse a result's data with `RESULT_INPUT_UNSUPPORTED` (`INPUT`,
+  exit 1). So does array preparation without an ingestion plan.
+- `data export-tsfm` reads a saved result given as `--input` or `--future` by
+  its `data.csv`: it verifies the result and reads the values as the result
+  recorded them, with a notice.
 - A `result.json` beside `data.csv` that cannot be decoded is
   `RESULT_RECEIPT_INVALID` (`STATE`, exit 1): restore or regenerate the result.
 
@@ -432,7 +434,10 @@ Use `data export-tsfm` to write raw-scale context and future CSVs and a
 source-bound manifest. Declare known-future covariates with evidence and
 provide their values for exactly the forecast horizon. Numeric and categorical
 static covariates must be constant within each entity wherever observed.
-Use absolute ISO 8601 timestamps. The forecast grid accepts fixed and calendar
+Use absolute ISO 8601 timestamps. A clock or a numeric column whose reading
+is open, such as a `-999` code or day-first dates, is asked about with the
+column named; record its reading with `data compose` and export the
+composition's `data.csv`. The forecast grid accepts fixed and calendar
 offsets such as `1h`, `MS`, and `W-MON`. Omit `--sample-id` to generate
 an entity ID for a single series. Generated grids use the 10 million cell limit.
 See the declaration format, grid rules, and command example in [forecasting covariate roles](covariate-roles.md).

@@ -232,7 +232,7 @@ def convert(file, output, fmt, mode, key):
 
 @data.command("export-tsfm", cls=JsonCommand)
 @json_option
-@click.option("--input", "history", required=True, type=click.Path(exists=True, dir_okay=False))
+@click.option("--input", "input_path", required=True, type=click.Path(exists=True, dir_okay=False))
 @click.option("--future", type=click.Path(exists=True, dir_okay=False))
 @click.option("--sample-id", help="Entity column. Omit for a single series with no entity column.")
 @click.option("--timestamp", required=True)
@@ -242,19 +242,27 @@ def convert(file, output, fmt, mode, key):
 @click.option("--frequency", help="Pandas offset alias or fixed duration, inferred from history if omitted.")
 @click.option("--covariates", type=click.Path(exists=True, dir_okay=False))
 @click.option("--output", required=True, type=click.Path(file_okay=False))
-def export_tsfm(history, future, sample_id, timestamp, features, targets, n_pred_steps, frequency, covariates, output):
+def export_tsfm(
+    input_path, future, sample_id, timestamp, features, targets, n_pred_steps, frequency, covariates, output
+):
     """Export raw-scale forecast context, future inputs, and a manifest."""
 
     def action():
         from ai4ts.data_protocols.temporal.sources import declaration
 
         from ..data_protocols import export_tsfm_frames
+        from ..data_protocols.contracts.entries import Clarification, asked
         from ..data_protocols.preparation.covariates import valid_horizon
-        from ..derived_sources import refuse_saved_result
+        from ..derived_sources import input_result
+        from .derived_input import require_derived_bytes
 
-        for path in (history, future):
-            if path is not None:
-                refuse_saved_result(path, "original_source")
+        notices = []
+        for option, path in (("--input", input_path), ("--future", future)):
+            if path is not None and (found := input_result(path)) is not None:
+                require_derived_bytes(*found)  # a changed result is refused before it is parsed
+                notices.append(
+                    f"Read {option} as the saved result in {found[0]}, verified, with its recorded readings."
+                )
 
         if not valid_horizon(n_pred_steps):
             raise refusal(
@@ -263,18 +271,22 @@ def export_tsfm(history, future, sample_id, timestamp, features, targets, n_pred
                 variant="rerun",
                 details={"option": "--n-pred-steps", "actual": n_pred_steps, "minimum": 1},
             )
-        return export_tsfm_frames(
-            history,
-            output,
-            sample_id_col=sample_id,
-            timestamp_col=timestamp,
-            feature_columns=features.split(","),
-            target_features=targets.split(","),
-            n_pred_steps=n_pred_steps,
-            covariates=declaration(covariates) if covariates is not None else None,
-            future_csv=future,
-            frequency=frequency,
-        )
+        try:
+            manifest = export_tsfm_frames(
+                input_path,
+                output,
+                sample_id_col=sample_id,
+                timestamp_col=timestamp,
+                feature_columns=features.split(","),
+                target_features=targets.split(","),
+                n_pred_steps=n_pred_steps,
+                covariates=declaration(covariates) if covariates is not None else None,
+                future_csv=future,
+                frequency=frequency,
+            )
+        except Clarification as error:
+            return {"status": "needs_clarification", "unresolved": [str(error)], **asked(error), "notices": notices}
+        return {**manifest, "notices": notices} if notices else manifest
 
     root = Path(output)
     emit_json_result(

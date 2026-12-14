@@ -4842,7 +4842,7 @@
         "result_copy": {
           "when": "a renamed copy of a saved result's data beside its receipt",
           "requires_approval": true,
-          "fix": "Hand the saved result in details.path over with --result on that directory. To read the file as raw data instead, copy it to a directory without result.json."
+          "fix": "Give the saved result in details.path by its own data.csv, or by that directory with --result where the command has it. To read the file as raw data instead, copy it to a directory without result.json."
         }
       },
       "retired": false
