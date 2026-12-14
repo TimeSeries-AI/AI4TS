@@ -733,3 +733,34 @@ def test_human_profile_says_which_result_it_resolved(results):
     human = CliRunner().invoke(cli, ["data", "profile", "--input", str(root / "data.csv")])
     assert human.exit_code == 0, human.output
     assert f"Resolved --result {shlex.quote(str(root))} from --input." in human.output
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_export_tsfm_keeps_the_entity_a_saved_result_records(results, tmp_path, kind):
+    options = ("--timestamp", "time", "--features", "x,y", "--targets", "x", "--n-pred-steps", "2")
+    reply = run("data", "export-tsfm", "--input", results / kind / "data.csv", *options, "--output", tmp_path / "x")
+    assert reply["status"] == "ok", reply
+    manifest = json.loads((tmp_path / "x" / "manifest.json").read_text())
+    assert manifest["sample_id_col"] == "id"
+    assert not any("generated_entity_id" in item for item in manifest["consequences"])
+    future = (tmp_path / "x" / "future.csv").read_text().splitlines()
+    assert sorted({row.split(",")[0] for row in future[1:]}) == ["a", "b"] and len(future) == 5
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_every_saved_result_kind_supplies_the_future(results, tmp_path, kind):
+    """A saved future is checked against its known covariates, never against the targets it must not hold."""
+    days = [f"2024-01-31T{hour:02}:00:00Z" for hour in range(24)]
+    history = tmp_path / "history.csv"
+    history.write_text("id,time,t,x,y\n" + "".join(f"{s},{h},{i},{i},{i}\n" for s in "ab" for i, h in enumerate(days)))
+    evidence = {"origin": "source", "reference": "Schedule"}
+    covariates = tmp_path / "covariates.json"
+    covariates.write_text(json.dumps({c: {"role": "known", "kind": "numeric", "evidence": evidence} for c in "xy"}))
+    root = results / kind
+    reply = run("data", "export-tsfm", "--input", history, "--future", root / "data.csv", "--sample-id", "id",
+                "--timestamp", "time", "--features", "t,x,y", "--targets", "t", "--covariates", covariates,
+                "--n-pred-steps", "24", "--output", tmp_path / "x")  # fmt: skip
+    assert reply["data"]["notices"] == [
+        f"Read --future as the saved result in {root}, verified, with its recorded readings."
+    ]
+    assert len((tmp_path / "x" / "future.csv").read_text().splitlines()) == 49

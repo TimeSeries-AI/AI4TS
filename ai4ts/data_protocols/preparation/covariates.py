@@ -265,23 +265,55 @@ def valid_horizon(value):
     return type(value) is int and value >= 1
 
 
+def _about_future(question):
+    """QUESTION as asked of the --future table: an identity of its own, and answers that compose that file."""
+    from ai4ts import decisions
+
+    def routed(action):
+        return {**action, "input": "future"} if action and "run" in action else action
+
+    whole = decisions.full(question) or question
+    choices = [
+        decisions.option(
+            item["value"], label=item.get("label"), evidence=item.get("evidence"), **(routed(item.get("action")) or {})
+        )
+        for item in whole.get("choices", ())
+    ]
+    return decisions.ask(
+        whole["reason"],
+        whole["question"],
+        whole["why"],
+        target=whole.get("target"),
+        details={**whole.get("details", {}), "source": "--future"},
+        choices=choices,
+        answer=routed(whole.get("answer")),
+    )
+
+
 def _ask_open_readings(accounts, timestamp_col, numeric):
-    """Ask the open readings of the clock and the numeric columns the export reads; data compose records them."""
+    """Ask the open readings of the clock and the numeric columns of each table the export reads.
+
+    ACCOUNTS pairs each table's option with its column account. data compose records each reading, on the table the
+    question names.
+    """
     from ai4ts.decisions import merge
 
     from ..contracts.entries import READING_QUESTIONS, Clarification
 
     asked = merge(
         [
-            decision
-            for account in accounts
+            _about_future(decision) if option == "--future" else decision
+            for option, account in accounts
             for decision in account["decisions"]
             if decision["reason"] in READING_QUESTIONS
             and decision.get("details", {}).get("column") in {timestamp_col, *numeric}
         ]
     )
     if asked:
-        routes = "Record it with ai4ts-cli data compose and pass the composition's data.csv as --input or --future."
+        routes = (
+            "Record each reading with ai4ts-cli data compose on the table it names, and pass that composition's "
+            "data.csv in the table's place."
+        )
         raise Clarification(" ".join([*(item["question"] for item in asked), routes]), questions=asked)
 
 
@@ -519,6 +551,16 @@ def validate_future_covariates(
     return future
 
 
+def _recorded_entity(path, sample_id_col):
+    """SAMPLE_ID_COL, or the entity the saved result at PATH records when the caller declares none."""
+    from ...derived_sources import input_result
+
+    if sample_id_col is not None or (found := input_result(path)) is None:
+        return sample_id_col
+    saved = found[1]
+    return (saved.get("roles") or {}).get("sample_id_col") or saved.get("sample_id_col")
+
+
 def _handed_over(path, roles):
     """The verified context of the saved result whose data.csv PATH is, or None for an original source."""
     from ...derived_sources import input_result, result_option
@@ -571,15 +613,21 @@ def export_tsfm_frames(
     frequency: str | None = None,
 ) -> dict:
     """Write validated raw-scale context and future tables with a source-bound manifest."""
-    source_roles = {"sample_id_col": sample_id_col, "timestamp_col": timestamp_col, "feature_cols": feature_columns}
-    # Saved results are handed over: verified, and read as they recorded their values (A6).
-    history, source_sha, history_account = _read_csv(history_csv, source_roles, _handed_over(history_csv, source_roles))
-    future, future_sha, future_account = (
-        _read_csv(future_csv, source_roles, _handed_over(future_csv, source_roles))
-        if future_csv is not None
-        else (None, None, None)
-    )
-    accounts = [account for account in (history_account, future_account) if account is not None]
+    # Saved results are handed over: verified, and read as they recorded their entity and values (A6).
+    sample_id_col = _recorded_entity(history_csv, sample_id_col)
+    keys = {"sample_id_col": sample_id_col, "timestamp_col": timestamp_col}
+    history_roles = {**keys, "feature_cols": feature_columns}
+    history, source_sha, account = _read_csv(history_csv, history_roles, _handed_over(history_csv, history_roles))
+    accounts = [("--input", account)]
+    future = future_sha = None
+    if future_csv is not None:
+        # The future holds the known covariates only: its result is checked against them, never against the targets.
+        declared = covariates if isinstance(covariates, dict) else {}
+        known = [name for name, item in declared.items() if isinstance(item, dict) and item.get("role") == "known"]
+        future_roles = {**keys, "feature_cols": known}
+        context = _handed_over(future_csv, future_roles if known else None)
+        future, future_sha, account = _read_csv(future_csv, future_roles, context)
+        accounts.append(("--future", account))
     context, future, roles, offset = _prepare_frames(
         history,
         future,
