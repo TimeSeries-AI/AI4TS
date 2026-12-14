@@ -149,6 +149,8 @@ def account_columns(
     RUN is the command whose declarations answer a reading question: compose, or reshape plan for a long table.
     READINGS are the ones that command already declares, ``{"timestamp_rule": rule, "value_rules": {column: rule}}``;
     a reading already declared is not asked again.
+    ROW_ORDER is True when the caller declared how rows are ordered, by an explicit split policy: no undeclared column
+    is then asked about as the clock. Declared roles are not asked about either.
     RESULT is True only when the caller verified the result whose data CSV_PATH holds: the cells it read once are
     not asked about again. A receipt beside a CSV is not verification.
     """
@@ -199,7 +201,8 @@ def account_columns(
     keys = pd.DataFrame({"time": clock}) if clock is not None else None
     if keys is not None and roles.get("variable_col") in raw:
         keys["variable"] = raw[roles["variable_col"]]
-    repeated = keys is not None and keys.duplicated().any()
+    # Under an explicit order and no declared clock, positions are the time: an unused clock's repeats ask nothing.
+    repeated = keys is not None and not (row_order and not declared_time) and keys.duplicated().any()
     distinct = raw.nunique()
     date_parts = [
         name for name in header if name.casefold() in DATE_PARTS and _range(frame[name], *DATE_PARTS[name.casefold()])
@@ -223,12 +226,13 @@ def account_columns(
         },
     }
     # Non-ISO clocks are never read by guess: each gets its candidate readings and a question that records one.
+    # Once the clock or the order is declared, only the declared clock is read as one.
     timestamp_rules = {
         name: rules
         for name in header
         if name not in clocks
         and name not in date_parts
-        and (name == declared_time or name not in declared_roles)
+        and (name == declared_time or not (declared_time or row_order) and name not in declared_roles)
         and not (name == declared_time and readings.get("timestamp_rule"))
         and (rules := formats.candidate_rules(raw[name]))
         and rules != [{"format": "ISO8601"}]
@@ -276,7 +280,7 @@ def account_columns(
                         break
                     first.append(values.iloc[0])
                 separates = len(set(first)) == len(sources)
-        if pairs_unique or separates:
+        if (pairs_unique or separates) and name not in declared_roles:
             candidates.append(name)
         evidence = {
             "dtype": str(frame[name].dtype),
@@ -323,8 +327,11 @@ def account_columns(
             role = "excluded"
         origin = "declared" if name in declared_roles else "default" if reason in DEFAULT_REASONS else "structural"
         columns[name] = {"role": role, "reason": reason, "origin": origin, "evidence": evidence}
+    # A declared column never identifies the sources, so only undeclared ones can settle which series each is.
     source_entity = len(sources) > 1 and not any(
-        item["evidence"]["constant_and_distinct_by_source"] for item in columns.values()
+        item["evidence"]["constant_and_distinct_by_source"]
+        for name, item in columns.items()
+        if name not in declared_roles
     )
     layouts = (
         _long_layouts(raw, clock, numeric, distinct)
@@ -345,7 +352,7 @@ def account_columns(
         questions.append(text)
         decisions.append(entries.ask(reason, text, why, **fields))
 
-    if not declared_time and len(clocks) > 1:
+    if not declared_time and not row_order and len(clocks) > 1:
         ask(
             "CLOCK_AMBIGUOUS",
             f"Which timestamp defines the analysis clock among {', '.join(clocks)}? Set --timestamp.",
@@ -357,7 +364,11 @@ def account_columns(
                 for name, values in clocks.items()
             ],
         )
-    if not timestamp and len({name.casefold() for name in date_parts} & {"year", "month", "day", "hour"}) == 4:
+    if (
+        not timestamp
+        and not row_order
+        and len({name.casefold() for name in date_parts} & {"year", "month", "day", "hour"}) == 4
+    ):
         ask(
             "DATE_PARTS_UNDECLARED",
             f"Which clock do the date parts represent? Use {COMPOSE_TIME_COMMAND} with --date-parts and --timezone.",
@@ -400,8 +411,13 @@ def account_columns(
         text, decision = value_readings.question(name, raw[name], rules, run=run)
         questions.append(text)
         decisions.append(decision)
-    if task in LABEL_TASKS and not roles.get("label_col"):
-        for name in sorted(flags):
+    # Declared features settle which columns are inputs, and a declared column is never asked about as a label;
+    # the account keeps each flag's hint.
+    if task in LABEL_TASKS and not roles.get("label_col") and not roles.get("feature_cols"):
+        inferred = {name for name, item in columns.items() if item["role"] == "feature_cols"}
+        for name in sorted(flags - set(declared_roles)):
+            # The answer keeps the asked column among the inputs, whatever role the account inferred for it.
+            inputs = ",".join(column for column in header if column in inferred or column == name)
             ask(
                 "LABEL_ROLE_AMBIGUOUS",
                 f"Is {name!r} the label or event flag, or an input? Using a label as an input leaks it into the "
@@ -411,7 +427,7 @@ def account_columns(
                 details={"column": name},
                 choices=[
                     entries.option("label", label="The label or event flag", set={"label": name}),
-                    entries.option("input", label="An input feature"),
+                    entries.option("input", label="An input feature", set={"features": inputs}),
                 ],
             )
     if layouts:

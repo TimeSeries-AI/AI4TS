@@ -267,13 +267,23 @@ producer read; a composition hands on the readings it recorded. A receipt beside
 not verification: the Python `inspect_csv` of such a CSV still asks. An unchanged plan made
 by an earlier version that never asked about a column its reader now asks about is refused
 as `PLAN_CHANGED` with `check: reading`, naming the column: plan again and answer the
-question. When the plan or a file it binds changed instead, the refusal is `check: replay`:
-restore them. The Python `create_ingestion_plan` asks the same column questions as
-`data plan`, so a ready plan it made earlier while reading a code such as `-999` as a number
-is refused this way.
+question. An unchanged plan whose replay now asks another question, such as whether two
+composed sources are segments of one series, is refused with `check: question`, naming the
+question's reason: plan again and answer it. When the plan or a file it binds changed
+instead, the refusal is `check: replay`: restore them. The Python `create_ingestion_plan`
+asks the same questions as `data plan`, so a ready plan it made earlier while reading a code
+such as `-999` as a number, or while treating undeclared sources as one series, is refused
+this way.
 Each column in the account also states the `origin` of its role: `declared`,
 `structural` (from evidence such as consecutive row numbers or a 0/1 flag) or
 `default` (from the dtype alone). A default is a candidate, not a decision.
+What a plan declares is not asked about. Once `--features` is declared, a 0/1 column is not
+asked about as a possible label, whether it is a feature or left out. A declared column, such
+as an entity whose ids are 0 and 1, is never asked about as a label, nor offered as an entity
+candidate. Once `--timestamp` or an explicit `--split_policy` is declared, no
+other column is asked about as the clock: not several clocks, date parts, the format of an
+unused clock column, or layouts and entities inferred from its repeated timestamps. The
+declared clock's own reading is still asked about.
 
 ### Read non-ISO timestamps by a declared rule
 
