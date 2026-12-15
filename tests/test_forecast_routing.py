@@ -629,6 +629,25 @@ def test_a_recorded_epoch_unit_reads_only_futures_it_is_a_candidate_reading_of(t
         return pd.read_csv(tmp_path / name / "future.csv")["time"].tolist()
 
     assert export("seconds", seconds[30:]) == [str(time) for time in utc[30:]]
+    # Whole numbers no reading proposes keep the recorded unit.
+    assert export("decimal", [f"{s}.0" for s in seconds[30:]]) == [str(time) for time in utc[30:]]
+    assert export("signed", [f"+{s}" for s in seconds[30:]]) == [str(time) for time in utc[30:]]
     with pytest.raises(Clarification) as asked:
         export("milliseconds", [s * 1000 for s in seconds[30:]])  # read as seconds, these would be in year 55973
     assert {item["details"].get("source") for item in asked.value.questions} == {"--future"}
+
+
+def test_a_recorded_epoch_unit_reads_dates_outside_the_candidates_window(tmp_path):
+    from ai4ts.data_protocols import export_tsfm_frames
+
+    utc = pd.date_range("1995-01-01", periods=30 + HORIZON, freq="h", tz="UTC")
+    seconds = [int(time.timestamp()) for time in utc]
+    history = compose(
+        tmp_path, "history", "time,y,k", [(s, i, i) for i, s in enumerate(seconds[:30])], "--epoch-unit", "s"
+    )
+    future = write_future(tmp_path / "future.csv", seconds[30:], [str(1030 + i) for i in range(HORIZON)])
+    options = {"timestamp_col": "time", "feature_columns": ["y", "k"], "target_features": ["y"]}
+    export_tsfm_frames(history, tmp_path / "out", **options, n_pred_steps=HORIZON, covariates=KNOWN, future_csv=future)
+    assert pd.read_csv(tmp_path / "out" / "future.csv")["time"].tolist() == [str(time) for time in utc[30:]]
+    (part,) = live_future(history, future)[0].values()
+    assert read_k(part) == [float(1030 + i) for i in range(HORIZON)]
