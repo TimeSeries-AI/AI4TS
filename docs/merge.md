@@ -101,8 +101,9 @@ of its entry. So does `LOCAL_TIME_INVALID` (`source_entry`), for a source that m
 and offset-aware timestamps or whose local times do not exist, or repeat, in its declared
 `timezone`.
 
-The column account of each source, under `column_accounts` in the plan response, gives a
-column listed in `retain_columns` the role `retained`; a retained label keeps `label_col`.
+In the plan response, `data.columns` lists each source's columns with its `source`; a
+column listed in `retain_columns` has the role `retained`, and a retained label keeps
+`label_col`.
 
 A source that is a verified result keeps the readings its result recorded. Declaring
 `timestamp_format`, `epoch_unit` or `readings` for it is refused as `DECLARATION_INVALID`;
