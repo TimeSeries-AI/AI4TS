@@ -674,11 +674,15 @@ def _inherited_readings(history_clock, known, composition):
 def _reads_clock(cells, rule):
     """Whether RULE reads every written cell of CELLS, each on its own, as the inherited clock is applied.
 
-    The column is parsed at once first; cells written with different offsets parse only one by one.
+    An epoch unit reads them only when it is one of their candidate readings, so that numbers in another unit, which
+    any unit parses, stay open. A format parses the column at once first; cells written with different offsets parse
+    only one by one.
     """
     if cells is None:
         return False
     written = cells[cells.str.strip().ne("")]
+    if "epoch_unit" in rule:
+        return rule in formats.candidate_rules(written)
     try:
         formats.parse(written, rule)
         return True

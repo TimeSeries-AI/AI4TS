@@ -606,3 +606,29 @@ def test_a_future_over_the_source_bounds_is_refused_before_it_is_read(tmp_path, 
             call()
         assert caught.value.reason == "RESOURCE_LIMIT_EXCEEDED"
     assert str(future) not in reads
+
+
+def test_a_recorded_epoch_unit_reads_only_futures_it_is_a_candidate_reading_of(tmp_path):
+    """Any unit parses whole numbers, so an inherited unit fits only when it is a candidate reading of the future."""
+    from ai4ts.data_protocols import export_tsfm_frames
+    from ai4ts.data_protocols.contracts.entries import Clarification
+
+    utc = pd.date_range("2024-01-01", periods=30 + HORIZON, freq="h", tz="UTC")
+    seconds = [int(time.timestamp()) for time in utc]
+    history = compose(
+        tmp_path, "history", "time,y,k", [(s, i, i) for i, s in enumerate(seconds[:30])], "--epoch-unit", "s"
+    )
+    codes = [str(1030 + i) for i in range(HORIZON)]
+    options = {"timestamp_col": "time", "feature_columns": ["y", "k"], "target_features": ["y"]}
+
+    def export(name, times):
+        future = write_future(tmp_path / f"{name}.csv", times, codes)
+        export_tsfm_frames(
+            history, tmp_path / name, **options, n_pred_steps=HORIZON, covariates=KNOWN, future_csv=future
+        )
+        return pd.read_csv(tmp_path / name / "future.csv")["time"].tolist()
+
+    assert export("seconds", seconds[30:]) == [str(time) for time in utc[30:]]
+    with pytest.raises(Clarification) as asked:
+        export("milliseconds", [s * 1000 for s in seconds[30:]])  # read as seconds, these would be in year 55973
+    assert {item["details"].get("source") for item in asked.value.questions} == {"--future"}
