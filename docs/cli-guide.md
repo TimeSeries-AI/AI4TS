@@ -273,8 +273,10 @@ Without a reading, a cell is a plain number or one of the standard missing spell
 
 `inf`, `-inf`, `Infinity` and numbers too large for a float, such as `1e309`, are numbers by
 convention and are never asked about. In generation 1 `data profile` and `data time-basis`,
-read positive counts in `data.columns[].non_finite` by literal column name. The saved record
-keeps the `column_account.non_finite` map. For `data inspect` and `data compose`, read the map
+read positive counts in `data.columns[].non_finite` by literal column name when the response
+has `columns`. A blocked `data time-basis`, such as one refused for a non-finite feature, has no
+`columns`: read its diagnostic and the saved record. The saved record always keeps the
+`column_account.non_finite` map. For `data inspect` and `data compose`, read the map
 in the returned column account. Compose knows no roles, so a class label spelled
 `inf` is kept. `data plan` and `analyze plan` refuse a feature that holds any
 (`ARRAY_VALUES_INVALID`, `check: finite`, with the column, the count and the spellings), because no
