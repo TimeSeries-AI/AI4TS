@@ -19,12 +19,12 @@ def describe(value, account):
 
 
 def describe_csv(value, path, roles=None, composition=None, run="compose", readings=None, result=False, observed=None):
-    """OBSERVED, when given, receives the digest of PATH that the reader saw."""
+    """OBSERVED, when given, receives (PATH, digest) as the reader saw it."""
     from ai4ts.data_protocols.preparation.ingestion_plans import inspect_csv
 
     facts = inspect_csv(path, _roles=roles, _composition=composition, _run=run, _readings=readings, _result=result)
     if observed is not None:
-        observed[path] = facts["sha256"]
+        observed.append((path, facts["sha256"]))
     return describe(value, facts["column_account"])
 
 

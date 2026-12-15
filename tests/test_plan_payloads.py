@@ -378,3 +378,104 @@ def test_parent_segments(tmp_path, monkeypatch):
         name = Path(item["path"]["path"]).name
         assert item["path"] == {"base": "absolute", "path": os.path.abspath(f"link/out/{name}")}
         assert (target / "out" / name).is_file()
+
+
+BOTH = "id,time,x,y\n001,2024-01-01T00:00:00Z,0,1\n001,2024-01-01T01:00:00Z,1,2\nNA,2024-01-01T00:00:00Z,2,3\n"
+
+
+def _entry(source_id, path, feature, dropped):
+    roles = {"sample_id_col": "id", "timestamp_col": "time", "feature_cols": [feature], "label_col": None}
+    return {"source_id": source_id, "path": path, "roles": roles, "retain_columns": [], "drop_columns": [dropped]}
+
+
+def _reads(monkeypatch, plan):
+    """Patch the column reader: PLAN maps a read's number (from 1) to 'restored' or 'denied'."""
+    from ai4ts.data_protocols.preparation import ingestion_plans
+
+    original, count = ingestion_plans.inspect_csv, []
+
+    def read(path, *args, **kwargs):
+        if not Path("out/plan.json").is_file():
+            return original(path, *args, **kwargs)
+        count.append(path)
+        action, file = plan.get(len(count)), Path(path)
+        if action == "denied":
+            raise PermissionError(f"Cannot read {path}")
+        before = file.read_bytes()
+        if action == "restored":
+            file.write_bytes(before + before.splitlines(keepends=True)[-1])
+        try:
+            return original(path, *args, **kwargs)
+        finally:
+            file.write_bytes(before)
+
+    monkeypatch.setattr(ingestion_plans, "inspect_csv", read)
+
+
+def _merge(sources):
+    Path("sources.json").write_text(json.dumps({"sources": sources}))
+    return load_child(
+        CliRunner().invoke(cli, ["data", "merge", "plan", *MERGE.split(), "--output", "out", "--json"]).stdout
+    )
+
+
+@pytest.mark.parametrize("plan", [{}, {1: "restored"}])
+def test_two_entries_read_one_file(tmp_path, monkeypatch, plan):
+    """Each entry's read is bound to its own planned digest, even when both entries read the same file."""
+    monkeypatch.chdir(tmp_path)
+    Path("both.csv").write_text(BOTH)
+    _reads(monkeypatch, plan)
+    response = _merge([_entry("a", "both.csv", "x", "y"), _entry("b", "both.csv", "y", "x")])
+    if not plan:
+        assert response["status"] == "ok" and response["data"]["stage"] == "ready", response
+        assert [row["source"] for row in response["data"]["columns"]] == ["a"] * 4 + ["b"] * 4
+        return
+    # The first read saw other bytes; the second read of the restored file cannot redeem it.
+    assert response["status"] == "error" and response["diagnostics"][0]["reason"] == "SOURCE_CHANGED"
+    assert set(response["data"]) == {"stage", "artifacts"} and response["data"]["stage"] == "ready"
+
+
+@pytest.mark.parametrize("mismatch", [True, False])
+def test_a_failed_read_after_a_mismatch(tmp_path, monkeypatch, mismatch):
+    """A failing later read cannot hide an observed mismatch; without one, the failure is reported as before."""
+    monkeypatch.chdir(tmp_path)
+    Path("a.csv").write_text(A_CSV)
+    Path("b.csv").write_text(B_CSV)
+    _reads(monkeypatch, {1: "restored", 2: "denied"} if mismatch else {2: "denied"})
+    response = _merge(SOURCES["sources"])
+    assert response["status"] == "error" and response["data"]["stage"] == "ready"
+    reasons = [item.get("reason") for item in response["diagnostics"]]
+    if mismatch:
+        assert reasons == ["SOURCE_CHANGED"] and set(response["data"]) == {"stage", "artifacts"}
+        assert {item["role"] for item in response["data"]["artifacts"]} == {"plan", "preview"}
+    else:
+        assert "SOURCE_CHANGED" not in reasons
+
+
+ACCOUNT_DEFECTS = {
+    "empty-header": lambda a: a.update(header=[]),
+    "short-header": lambda a: a.update(header=a["header"][:-1]),
+    "header-object": lambda a: a.update(header={name: True for name in a["header"]}),
+    "reversed-header": lambda a: a.update(header=a["header"][::-1]),
+    "extra-column": lambda a: a["columns"].update(unknown=next(iter(a["columns"].values()))),
+    "no-evidence": lambda a: next(iter(a["columns"].values())).pop("evidence"),
+    "candidate-string": lambda a: a.update(timestamp_candidates="time"),
+    "no-value-rules": lambda a: a.pop("value_rules"),
+    "row-shape": lambda a: a.update(sample_rows=[{"bad": "shape"}]),
+}
+
+
+@pytest.mark.parametrize("defect", ACCOUNT_DEFECTS)
+def test_malformed_saved_account(tmp_path, monkeypatch, defect):
+    """A verified plan with a malformed column record is an error that keeps the plan's stage and shows no columns."""
+    monkeypatch.chdir(tmp_path)
+    Path("source.csv").write_text(SERIES)
+    assert CliRunner().invoke(cli, ["data", "plan", *READY.split(), "--output", "saved"]).exit_code == 0
+    record = json.loads(Path("saved/column-account.json").read_text())
+    ACCOUNT_DEFECTS[defect](record["column_account"])
+    Path("saved/column-account.json").write_text(json.dumps(record))
+    response = load_child(
+        CliRunner().invoke(cli, ["data", "plan-summary", "--plan", "saved/plan.json", "--json"]).stdout
+    )
+    assert response["status"] == "error" and response["diagnostics"][0]["reason"] == "ANALYSIS_RECORD_INVALID"
+    assert response["data"] == {"stage": "ready"}

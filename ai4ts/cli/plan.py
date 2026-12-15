@@ -361,7 +361,7 @@ def data_plan_summary(plan_path):
             from ai4ts.data_protocols.temporal.sources import recorded_declaration
 
             account = recorded_declaration(account_path, "column_account")
-            if not valid_account(account.get("column_account")):
+            if not valid_account(account.get("column_account"), plan):
                 raise refusal(
                     KeyError("column_account"),
                     "ANALYSIS_RECORD_INVALID",

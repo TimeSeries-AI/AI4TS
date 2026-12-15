@@ -125,7 +125,7 @@ def plan(**args):
 
             request = value.get("request") or {}  # a plan blocked at its size bound keeps no request
             described = bind_sources(
-                {args["input_path"]: value["source"]["sha256"]},
+                [(args["input_path"], value["source"]["sha256"])],
                 lambda observed: describe_csv(
                     summary,
                     args["input_path"],

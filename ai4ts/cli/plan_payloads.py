@@ -17,11 +17,49 @@ READY_FACTS = ("windows", "unknown_future_windows", "parameters")
 PLAN_STAGES = ("ready", "needs_clarification", "needs_preparation", "blocked")
 
 
-def valid_account(account):
-    """Whether a saved column account can be presented as the declared public columns (round 8 §6.7)."""
+def _strings(value):
+    return isinstance(value, list) and all(isinstance(item, str) for item in value)
+
+
+def _account_shape(account, plan):
+    """Whether a saved column account has the shape its producer writes, for the plan that verified."""
+    if not isinstance(account, dict):
+        return False
+    header, columns = account.get("header"), account.get("columns")
+    if not _strings(header) or not header or len(set(header)) != len(header):
+        return False
+    if (plan.get("source") or {}).get("columns") not in (None, header):
+        return False  # the account describes another header than the plan read
+    if not isinstance(columns, dict) or set(columns) != set(header):
+        return False
+    for entry in columns.values():
+        if not isinstance(entry, dict) or not isinstance(entry.get("evidence"), dict):
+            return False
+        if not all(isinstance(entry.get(key), str) for key in ("role", "origin", "reason")):
+            return False
+    for key in ("entity_candidates", "timestamp_candidates"):
+        if not _strings(account.get(key)) or not set(account[key]) <= set(header):
+            return False
+    # Every saved account carries both rule maps: they arrived within hours of the file, before any release.
+    if not all(isinstance(account.get(key), dict) for key in ("timestamp_rules", "value_rules")):
+        return False
+    if "non_finite" in account and not isinstance(account["non_finite"], dict):
+        return False
+    rows = account.get("sample_rows")
+    return isinstance(rows, list) and all(
+        isinstance(row, list) and len(row) == len(header) and all(cell is None or isinstance(cell, str) for cell in row)
+        for row in rows
+    )
+
+
+def valid_account(account, plan):
+    """Whether a saved column account can be presented as the declared public columns (round 8 §6.7).
+
+    The account's own shape is checked first; the projected columns are then checked against the registry.
+    """
     from .agent_contract import PAYLOADS
 
-    if not isinstance(account, dict) or not isinstance(account.get("sample_rows"), list):
+    if not _account_shape(account, plan):
         return False
     try:
         columns = list(_columns(account, {}))
@@ -31,14 +69,16 @@ def valid_account(account):
     return not core.payload_value_problems(node, columns, strict=True)
 
 
-def bind_sources(digests, describe):
+def bind_sources(sources, describe):
     """Run DESCRIBE, a second read of the planned sources, and keep it only if it read the sources the plan recorded.
 
-    DIGESTS maps each source path to the digest its plan recorded. DESCRIBE(observed) fills OBSERVED with the digest
-    its reader saw for each path. The read is kept when the sources match before it, it observed every recorded
-    digest, and they match after it; an observed mismatch is never redeemed by a later match. Otherwise the machine
-    response refuses with SOURCE_CHANGED and publishes no columns, while the written plan keeps its stage and
-    artifacts. A read that fails on an unchanged source raises as before. Human output is unchanged.
+    SOURCES lists (path, digest) for each planned source entry, as its plan recorded it; two entries may read one
+    path. DESCRIBE(observed) appends (path, digest) to OBSERVED for every read, as its reader saw it. The read is kept
+    when the sources match before it, every observed digest is the one planned for its path, every planned path was
+    read, and they match after it. An observed mismatch is never redeemed: not by a later read of the same path, nor
+    by a later failure. Otherwise the machine response refuses with SOURCE_CHANGED and publishes no columns, while the
+    written plan keeps its stage and artifacts. A read that fails on unchanged sources, with nothing mismatched
+    observed, raises as before. Human output is unchanged.
     """
     from ai4ts.data_protocols.preparation.registry import file_sha256
 
@@ -46,22 +86,28 @@ def bind_sources(digests, describe):
     from .agent_contract import machine_requested
 
     if not machine_requested():
-        return describe({})
+        return describe([])
+    planned = {}
+    for path, digest in sources:
+        planned.setdefault(path, set()).add(digest)
 
     def same():
         try:
-            return all(file_sha256(path) == digest for path, digest in digests.items())
+            return all(len(digests) == 1 and file_sha256(path) in digests for path, digests in planned.items())
         except OSError:
             return False
 
-    observed, value = {}, None
+    def mismatched():
+        return any(digest not in planned.get(path, ()) for path, digest in observed)
+
+    observed, value = [], None
     if same():
         try:
             value = describe(observed)
         except Exception:
-            if same():
+            if same() and not mismatched():
                 raise  # the planned source itself cannot be described
-    if value is None or any(observed.get(path) != digest for path, digest in digests.items()) or not same():
+    if value is None or mismatched() or {path for path, _ in observed} != planned.keys() or not same():
         click.get_current_context().meta["plan_source_error"] = refusal(
             ValueError("Source changed after planning"),
             "SOURCE_CHANGED",
