@@ -86,11 +86,20 @@ def create_plan(csv_path, **request):
     return result
 
 
-def _validate(plan, source, *, verify=False):
+def _validate(plan, source, *, verify=False, operation=None):
     from ai4ts.data_protocols.profiling.analysis_plans import validate_analysis_plan
 
     validate_analysis_plan(plan, source)
     request = plan["request"]
+    # A plan made to read rows in place (snapshot False) is never executed: it was not bounded for an evidence copy.
+    if operation is not None and request.get("snapshot") is False:
+        raise refusal(
+            ValueError("A plan that reads its rows in place cannot be executed; plan the analysis to execute it"),
+            "PLAN_KIND_MISMATCH",
+            variant="matching",
+            message="The supplied plan does not describe the requested operation or a supported plan kind.",
+            details={"expected_kind": operation},
+        )
     identity = request["execution_identity"]
     remedy = "Run ai4ts-cli analyze plan with the current source and confirmed scope."
     if not isinstance(identity, dict):
@@ -303,7 +312,7 @@ def _report(root, plan, result, meta):
 
 
 def _execute(csv_path, plan, output_dir, expected_kind):
-    _validate(plan, csv_path)
+    _validate(plan, csv_path, operation=expected_kind)
     if plan["request"]["kind"] != expected_kind:
         raise refusal(
             ValueError("Plan kind does not match the selected analysis operation"),

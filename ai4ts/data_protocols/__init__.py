@@ -52,6 +52,7 @@ from .preparation.reconstruction import reconstruct_from_predictions, reconstruc
 from .preparation.registry import WindowEntry, WindowRegistry
 from .preparation.source_data import read_source
 from .preparation.source_splits import split_by_sample_id, split_source_rows
+from .profiling.analysis_plans import analysis_rows, create_analysis_plan, validate_analysis_plan
 from .profiling.dataset import DataProfile, DatasetStats, SchemaMapping, TimestampInfo, analyze_dataset
 from .tabular.array_operations import (
     compute_n_samples,
@@ -161,3 +162,5 @@ __all__ += ["preview_time_basis"]
 __all__ += ["create_merge_plan", "inspect_merge_result", "run_merge", "validate_merge_plan"]
 
 __all__ += ["export_tsfm_frames", "validate_future_covariates"]
+
+__all__ += ["analysis_rows", "create_analysis_plan", "validate_analysis_plan"]

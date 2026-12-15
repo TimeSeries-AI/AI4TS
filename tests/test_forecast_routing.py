@@ -465,3 +465,189 @@ def test_a_history_receipt_its_plan_did_not_verify_is_refused_before_it_is_read(
         live_future(composed, future, plan)
     document = from_error(caught.value, "ai4ts-cli")
     assert (document["reason"], document["category"]) == ("RESULT_BINDING_MISMATCH", "STATE")
+
+
+def test_an_exported_future_inherits_the_history_readings_and_asks_what_stays_open(tmp_path, composed):
+    """data export-tsfm reads an original future as the live future does; only what stays open is asked."""
+    from ai4ts.data_protocols import export_tsfm_frames
+    from ai4ts.data_protocols.contracts.entries import Clarification
+    from ai4ts.tsa_cli_core import from_error
+    from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
+
+    def export(history, name, times, codes):
+        future = write_future(tmp_path / f"{name}.csv", times, codes)
+        options = {"timestamp_col": "time", "feature_columns": ["y", "k"], "target_features": ["y"]}
+        export_tsfm_frames(
+            history,
+            tmp_path / name,
+            **options,
+            n_pred_steps=HORIZON,
+            covariates=KNOWN,
+            future_csv=future,
+            frequency="h",
+        )
+        return pd.read_csv(tmp_path / name / "future.csv", keep_default_na=False)
+
+    # Naive local times are read in the composition's zone, and the code it recorded reads as missing.
+    exported = export(composed, "seen", LOCAL[30:], SEEN)
+    assert exported["time"].iloc[0] == "2024-01-01 22:00:00+00:00"
+    assert exported["k"].tolist() == ["1030", "", "1032", "", "1034", "", "1036", "1037"]
+    # A code the history never saw is asked about, with an answer that composes the future table.
+    with pytest.raises(Clarification) as asked:
+        export(composed, "unseen", LOCAL[30:], UNSEEN)
+    assert [(item["reason"], item["details"]["column"]) for item in asked.value.questions] == [
+        ("VALUE_READING_UNDECLARED", "k")
+    ]
+    # No question reads naive times against a history that recorded instants: they are refused, as for the live future.
+    history = tmp_path / "history.csv"
+    utc = pd.date_range("2024-01-01", periods=38, freq="h", tz="UTC").strftime("%Y-%m-%dT%H:%M:%SZ")
+    history.write_text("time,y,k\n" + "".join(f"{time},{i},{i}\n" for i, time in enumerate(utc[:30])))
+    with pytest.raises(ValueError) as caught:
+        export(history, "naive", LOCAL[30:], ["1"] * HORIZON)
+    assert_produced(from_error(caught.value, "ai4ts-cli"), REGISTRY, "FUTURE_TABLE_MISMATCH", "reading_open")
+    assert export(history, "aware", utc[30:], ["1"] * HORIZON)["time"].iloc[0] == "2024-01-02 06:00:00+00:00"
+
+
+def test_an_exported_future_keeps_the_checks_and_questions_its_inheritance_cannot_answer(tmp_path):
+    """A recorded clock format is inherited only where it reads the future's clock, and inherited readings are applied
+    only after the tables' columns and open readings are checked."""
+    from ai4ts.data_protocols import export_tsfm_frames
+    from ai4ts.data_protocols.contracts.entries import Clarification
+
+    def outcome(history, name, header, rows):
+        future = tmp_path / f"{name}.csv"
+        future.write_text(header + "\n" + "".join(",".join(map(str, row)) + "\n" for row in rows))
+        options = {"timestamp_col": "time", "feature_columns": ["y", "k"], "target_features": ["y"]}
+        try:
+            export_tsfm_frames(
+                history, tmp_path / name, **options, n_pred_steps=HORIZON, covariates=KNOWN, future_csv=future
+            )
+        except Clarification as error:
+            return [(item["reason"], item["details"].get("source")) for item in error.questions]
+        except ValueError as error:
+            return error.reason
+        return pd.read_csv(tmp_path / name / "future.csv")["time"].iloc[0]
+
+    written = "%d-%b-%Y %H:%M"
+    rows = [(time, i, 1000 + i) for i, time in enumerate(pd.to_datetime(LOCAL[:30]).strftime(written))]
+    formatted = compose(tmp_path, "formatted", "time,y,k", rows, "--timestamp-format", written)
+    utc = pd.date_range("2024-01-01T22:00", periods=HORIZON, freq="h").strftime("%Y-%m-%dT%H:%M:%SZ")
+    other = pd.to_datetime(LOCAL[30:]).strftime("%Y/%m/%d %H:%M")
+    codes = [1030 + i for i in range(HORIZON)]
+    # Aligned instants need no recorded format; another format is asked about, as without inheritance.
+    assert outcome(formatted, "instants", "time,k", zip(utc, codes)) == "2024-01-01 22:00:00+00:00"
+    assert outcome(formatted, "other", "time,k", zip(other, codes)) == [("TIMESTAMP_FORMAT_UNDECLARED", "--future")]
+    (part,) = live_future(formatted, write_future(tmp_path / "live.csv", utc, map(str, codes)))[0].values()
+    assert read_k(part) == codes
+    # Refusals of the future's columns and the history's own questions come before a naive clock is refused.
+    aware = pd.date_range("2024-01-01", periods=30, freq="h").strftime("%Y-%m-%dT%H:%M:%S+00:00")
+    raw = tmp_path / "raw.csv"
+    raw.write_text("time,y,k\n" + "".join(f"{time},{i},{1000 + i}\n" for i, time in enumerate(aware)))
+    naive = pd.date_range("2024-01-02 06:00", periods=HORIZON, freq="h").strftime("%Y-%m-%dT%H:%M:%S")
+    assert outcome(raw, "target", "time,k,y", zip(naive, codes, codes)) == "HELDOUT_READING_UNSAFE"
+    assert outcome(raw, "extra", "time,k,z", zip(naive, codes, codes)) == "FUTURE_TABLE_MISMATCH"
+    coded = tmp_path / "coded.csv"
+    coded.write_text("time,y,k\n" + "".join(f"{t},{i},{-999 if i % 5 == 0 else i}\n" for i, t in enumerate(aware)))
+    assert outcome(coded, "history", "time,k", zip([*naive[:-1], "later"], codes)) == [
+        ("VALUE_READING_UNDECLARED", None)
+    ]
+    clockless = tmp_path / "clockless.csv"
+    clockless.write_text(raw.read_text().replace("time,", "when,", 1))
+    assert outcome(clockless, "clockless", "time,k", zip(naive, codes)) == "SOURCE_COLUMNS_MISSING"
+
+
+def test_a_recorded_clock_format_reads_future_cells_written_with_different_offsets(tmp_path):
+    """The format is kept when it reads every cell on its own, as it is applied, even when the column mixes offsets."""
+    from ai4ts.data_protocols import export_tsfm_frames
+
+    written = "%d-%b-%Y %H:%M %z"
+    utc = pd.date_range("2024-01-01", periods=30 + HORIZON, freq="h", tz="UTC")
+    rows = [(time.strftime(written), i, 1000 + i) for i, time in enumerate(utc[:30])]
+    history = compose(tmp_path, "history", "time,y,k", rows, "--timestamp-format", written)
+    mixed = [time.tz_convert("Asia/Kolkata" if i % 2 else "UTC").strftime(written) for i, time in enumerate(utc[30:])]
+    assert {cell[-5:] for cell in mixed} == {"+0000", "+0530"}
+    codes = [str(1030 + i) for i in range(HORIZON)]
+    future = write_future(tmp_path / "future.csv", mixed, codes)
+    options = {"timestamp_col": "time", "feature_columns": ["y", "k"], "target_features": ["y"]}
+    export_tsfm_frames(history, tmp_path / "out", **options, n_pred_steps=HORIZON, covariates=KNOWN, future_csv=future)
+    exported = pd.read_csv(tmp_path / "out" / "future.csv")
+    assert exported["time"].tolist() == [str(time) for time in utc[30:]]
+    (part,) = live_future(history, future)[0].values()
+    assert read_k(part) == [float(code) for code in codes]
+
+
+@pytest.mark.parametrize("bound", ["bytes", "cells"])
+def test_a_future_over_the_source_bounds_is_refused_before_it_is_read(tmp_path, monkeypatch, bound):
+    """The inherited clock format is checked on the admitted table, never by reading an unadmitted one."""
+    from ai4ts.data_protocols import export_tsfm_frames
+    from ai4ts.data_protocols.preparation import ingestion_plans
+
+    written = "%d-%b-%Y %H:%M"
+    rows = [(time, i, 1000 + i) for i, time in enumerate(pd.to_datetime(LOCAL[:30]).strftime(written))]
+    history = compose(tmp_path, "history", "time,y,k", rows, "--timestamp-format", written)
+    times = pd.to_datetime(LOCAL[30:]).strftime(written)
+    future = write_future(tmp_path / "future.csv", times, [str(1030 + i) for i in range(HORIZON)])
+    if bound == "bytes":  # blank lines: past the byte bound, without a cell to read
+        future.write_text(future.read_text() + "\n" * 4096)
+        monkeypatch.setattr(ingestion_plans, "MAX_CSV_BYTES", history.stat().st_size + 1024)
+    else:
+        future.write_text(future.read_text() + "".join(f"{times[0]},1\n" for _ in range(100)))
+        monkeypatch.setattr(ingestion_plans, "MAX_SOURCE_CELLS", 30 * 3)
+    reads, original = [], pd.read_csv
+    monkeypatch.setattr(pd, "read_csv", lambda path, *a, **k: reads.append(str(path)) or original(path, *a, **k))
+    options = {"timestamp_col": "time", "feature_columns": ["y", "k"], "target_features": ["y"]}
+    for call in (
+        lambda: export_tsfm_frames(
+            history, tmp_path / "out", **options, n_pred_steps=HORIZON, covariates=KNOWN, future_csv=future
+        ),
+        lambda: live_future(history, future),
+    ):
+        with pytest.raises(ValueError) as caught:
+            call()
+        assert caught.value.reason == "RESOURCE_LIMIT_EXCEEDED"
+    assert str(future) not in reads
+
+
+def test_a_recorded_epoch_unit_reads_only_futures_it_is_a_candidate_reading_of(tmp_path):
+    """Any unit parses whole numbers, so an inherited unit fits only when it is a candidate reading of the future."""
+    from ai4ts.data_protocols import export_tsfm_frames
+    from ai4ts.data_protocols.contracts.entries import Clarification
+
+    utc = pd.date_range("2024-01-01", periods=30 + HORIZON, freq="h", tz="UTC")
+    seconds = [int(time.timestamp()) for time in utc]
+    history = compose(
+        tmp_path, "history", "time,y,k", [(s, i, i) for i, s in enumerate(seconds[:30])], "--epoch-unit", "s"
+    )
+    codes = [str(1030 + i) for i in range(HORIZON)]
+    options = {"timestamp_col": "time", "feature_columns": ["y", "k"], "target_features": ["y"]}
+
+    def export(name, times):
+        future = write_future(tmp_path / f"{name}.csv", times, codes)
+        export_tsfm_frames(
+            history, tmp_path / name, **options, n_pred_steps=HORIZON, covariates=KNOWN, future_csv=future
+        )
+        return pd.read_csv(tmp_path / name / "future.csv")["time"].tolist()
+
+    assert export("seconds", seconds[30:]) == [str(time) for time in utc[30:]]
+    # Whole numbers no reading proposes keep the recorded unit.
+    assert export("decimal", [f"{s}.0" for s in seconds[30:]]) == [str(time) for time in utc[30:]]
+    assert export("signed", [f"+{s}" for s in seconds[30:]]) == [str(time) for time in utc[30:]]
+    with pytest.raises(Clarification) as asked:
+        export("milliseconds", [s * 1000 for s in seconds[30:]])  # read as seconds, these would be in year 55973
+    assert {item["details"].get("source") for item in asked.value.questions} == {"--future"}
+
+
+def test_a_recorded_epoch_unit_reads_dates_outside_the_candidates_window(tmp_path):
+    from ai4ts.data_protocols import export_tsfm_frames
+
+    utc = pd.date_range("1995-01-01", periods=30 + HORIZON, freq="h", tz="UTC")
+    seconds = [int(time.timestamp()) for time in utc]
+    history = compose(
+        tmp_path, "history", "time,y,k", [(s, i, i) for i, s in enumerate(seconds[:30])], "--epoch-unit", "s"
+    )
+    future = write_future(tmp_path / "future.csv", seconds[30:], [str(1030 + i) for i in range(HORIZON)])
+    options = {"timestamp_col": "time", "feature_columns": ["y", "k"], "target_features": ["y"]}
+    export_tsfm_frames(history, tmp_path / "out", **options, n_pred_steps=HORIZON, covariates=KNOWN, future_csv=future)
+    assert pd.read_csv(tmp_path / "out" / "future.csv")["time"].tolist() == [str(time) for time in utc[30:]]
+    (part,) = live_future(history, future)[0].values()
+    assert read_k(part) == [float(1030 + i) for i in range(HORIZON)]

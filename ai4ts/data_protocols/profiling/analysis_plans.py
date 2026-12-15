@@ -66,6 +66,7 @@ def create_analysis_plan(
     merge_result=None,
     diagnostic_compute_seconds=None,
     timezone=None,
+    snapshot=True,
 ):
     """Create a source-bound analysis preview without fitting or backend calls.
 
@@ -120,6 +121,10 @@ def create_analysis_plan(
     timezone : {"UTC"} or None
         Declares a naive clock UTC, as the analysis reads it. A naive clock in another zone is composed in that zone
         first.
+    snapshot : bool
+        Whether the analysis copies the source into its evidence, as ``diagnose`` and ``compare_baselines`` do; the
+        copy bounds the source at the analysis snapshot size. A consumer that reads the rows in place with
+        ``analysis_rows`` and keeps no copy plans with False, which is recorded, under the general CSV bound.
 
     Returns
     -------
@@ -169,7 +174,10 @@ def create_analysis_plan(
             request["diagnostic_compute_seconds"] = diagnostic_compute_seconds
         if timezone is not None:
             request["timezone"] = timezone
-        plan["source"] = inspect_csv(csv_path, max_bytes=MAX_ANALYSIS_CSV_BYTES, _legacy=True)
+        if snapshot is False:
+            request["snapshot"] = False  # recorded only when set, so earlier plans keep their hashes
+        bound = None if snapshot is False else MAX_ANALYSIS_CSV_BYTES
+        plan["source"] = inspect_csv(csv_path, max_bytes=bound, _legacy=True)
         derived = None
         if sum(ref is not None for ref in (temporal_result, reshape_result, merge_result)) > 1:
             raise ValueError("Choose one top-level derived reference")
@@ -211,7 +219,7 @@ def create_analysis_plan(
             return _seal(plan)
         features = roles.get("feature_cols")
         readings = value_readings.result_readings(features, derived.get("composition")) if derived else None
-        source, roles, facts = read_analysis_source(csv_path, roles, readings=readings)
+        source, roles, facts = read_analysis_source(csv_path, roles, readings=readings, max_bytes=bound)
         require_readable_clock(source, roles)
         if roles["timestamp_col"]:
             # The analysis reads its clock as UTC: a naive clock must be declared so.
@@ -313,26 +321,28 @@ def create_analysis_plan(
         subset = source.loc[selected]
         groups = analysis_groups(subset, roles)
         series_count = len(groups) * len(roles["feature_cols"])
-        if series_count > 8:
-            raise refusal(
-                ValueError("Analysis exceeds 8 series or 4096 rows per entity; explicitly reduce scope"),
-                "RESOURCE_LIMIT_EXCEEDED",
-                variant="scope_limit",
-                details={"limit": "analysis_series", "measured": series_count, "maximum": 8, "unit": "series"},
-            )
-        for _, group in groups:
-            if len(group) > 4096:
+        # The series and row budgets bound executed methods; a plan read in place executes none.
+        if snapshot is not False:
+            if series_count > 8:
                 raise refusal(
                     ValueError("Analysis exceeds 8 series or 4096 rows per entity; explicitly reduce scope"),
                     "RESOURCE_LIMIT_EXCEEDED",
                     variant="scope_limit",
-                    details={
-                        "limit": "analysis_rows_per_entity",
-                        "measured": len(group),
-                        "maximum": 4096,
-                        "unit": "rows",
-                    },
+                    details={"limit": "analysis_series", "measured": series_count, "maximum": 8, "unit": "series"},
                 )
+            for _, group in groups:
+                if len(group) > 4096:
+                    raise refusal(
+                        ValueError("Analysis exceeds 8 series or 4096 rows per entity; explicitly reduce scope"),
+                        "RESOURCE_LIMIT_EXCEEDED",
+                        variant="scope_limit",
+                        details={
+                            "limit": "analysis_rows_per_entity",
+                            "measured": len(group),
+                            "maximum": 4096,
+                            "unit": "rows",
+                        },
+                    )
         plan.update(
             selected_rows=selected,
             feature_semantics=units,
@@ -551,6 +561,24 @@ def create_analysis_plan(
 def _seal(plan):
     plan["sha256"] = content_sha256(plan)
     return plan
+
+
+def analysis_rows(csv_path, plan):
+    """The rows a ready analysis PLAN selected from CSV_PATH, as it reads them, after verifying the plan by replay.
+
+    Only the plan's selected rows are returned, in source order with their source labels: a scoped plan never yields
+    rows outside its scope. Features are numbers, read as the plan read them; the entity is its text; the clock, when
+    there is one, is UTC instants, a naive clock being UTC as the plan declared it.
+    """
+    from .analysis_source import plan_readings
+
+    validate_analysis_plan(plan, csv_path)
+    bound = None if plan["request"].get("snapshot") is False else MAX_ANALYSIS_CSV_BYTES
+    frame, roles, _ = read_analysis_source(csv_path, plan["roles"], readings=plan_readings(plan), max_bytes=bound)
+    frame = frame.loc[plan["selected_rows"]]
+    if clock := roles["timestamp_col"]:
+        frame[clock] = formats.instants(frame[clock].str.strip())
+    return frame
 
 
 def validate_analysis_plan(plan, csv_path):

@@ -9,6 +9,7 @@ import re
 import shutil
 import warnings
 from decimal import Decimal
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -374,7 +375,10 @@ def _prepare_frames(
     covariates,
     frequency,
     accounts=(),
+    *,
+    read_future=None,
 ):
+    """Validate the history and future tables; READ_FUTURE reads a checked future's cells before they are parsed."""
     single_series = sample_id_col is None
     source_keys = [timestamp_col] if single_series else [sample_id_col, timestamp_col]
     if not _names(source_keys):
@@ -469,6 +473,8 @@ def _prepare_frames(
     supplied_future = future is not None
     if supplied_future:
         _check_future_columns(future, history_columns, target_features, future_columns)
+        if read_future is not None:
+            future = read_future(future)
         future = _normalize(future[future_columns], keys, numeric, "Future", single_series)
         sizes = future.groupby(sample_id_col, sort=False).size()
         if set(sizes.index) != set(origins.index):
@@ -652,6 +658,100 @@ def _planned_composition(history_csv, reference):
     return saved if saved.get("schema") == SCHEMA else None
 
 
+def _inherited_readings(history_clock, known, composition):
+    """The zone, clock rule and value rules an original future table inherits from its history (A1).
+
+    A composed history gives the zone and clock rule it recorded, and its readings of the KNOWN covariates; the clock
+    rule is kept only where it reads the future (``_read_future``). Otherwise naive future times are read as the
+    history read its own: as UTC only when the history's clock, the cells HISTORY_CLOCK returns, is naive.
+    """
+    if composition is not None:
+        rules = {name: item for name, item in (composition.get("value_readings") or {}).items() if name in known}
+        return composition.get("timezone"), composition.get("timestamp_rule"), rules
+    return (None if formats.aware(history_clock()).any() else "UTC"), None, {}
+
+
+def _reads_clock(cells, rule):
+    """Whether RULE reads every written cell of CELLS, each on its own, as the inherited clock is applied.
+
+    Any epoch unit parses whole numbers, so a recorded unit gives way to a competing candidate reading of the cells,
+    such as another unit: those cells stay open. Whole numbers no reading proposes, such as dates outside the
+    candidates' window or signed and decimal spellings, keep the recorded unit. The column is parsed at once first;
+    cells written with different offsets parse only one by one.
+    """
+    if cells is None:
+        return False
+    written = cells[cells.str.strip().ne("")]
+    if "epoch_unit" in rule and (candidates := formats.candidate_rules(written)) and rule not in candidates:
+        return False
+    try:
+        formats.parse(written, rule)
+        return True
+    except (ValueError, TypeError, OverflowError):
+        pass
+    try:
+        for cell in written:
+            formats.parse([cell], rule)
+    except (ValueError, TypeError, OverflowError):
+        return False
+    return True
+
+
+def _read_future(future_csv, roles, context, rule):
+    """FUTURE_CSV as admitted and accounted, with the inherited clock RULE where it reads every written clock cell.
+
+    The table is read once with RULE, within the source bounds. A rule that does not fit is not inherited: the table
+    is read again without it, so its clock is read, or asked about, as written. Returns the frame, its digest, its
+    account, the questions its read collected, and the clock rule kept.
+    """
+    with decisions.collecting() as own:
+        frame, sha256, account = _read_csv(future_csv, roles, context, {"timestamp_rule": rule} if rule else None)
+    if rule is not None and not _reads_clock(frame.get(roles["timestamp_col"]), rule):
+        rule = None
+        with decisions.collecting() as own:
+            frame, sha256, account = _read_csv(future_csv, roles, context)
+    return frame, sha256, account, own, rule
+
+
+def _still_open(frame, account, numeric, rules):
+    """The columns whose reading ACCOUNT asked about and no inherited rule in RULES answers.
+
+    A recorded reading answers the question about one of the NUMERIC columns only when it reads the cells as one of
+    the question's candidate readings does, so a code the history never saw stays open.
+    """
+    from ..contracts.entries import READING_QUESTIONS
+
+    asked = {
+        item.get("details", {}).get("column") for item in account["decisions"] if item["reason"] in READING_QUESTIONS
+    }
+    for name in set(numeric).intersection(asked, rules):
+        inherited = _read_by(frame[name], rules[name])
+        if inherited is not None and inherited in [
+            _read_by(frame[name], candidate) for candidate in value_readings.candidate_rules(frame[name])
+        ]:
+            asked.discard(name)
+    return asked
+
+
+def _apply_inherited(frame, future_csv, clock, zone, rule, rules):
+    """FRAME with its clock in UTC and the inherited value RULES applied; a cell they do not read stays open."""
+    from zoneinfo import ZoneInfo
+
+    from .composition import _normalize_timestamp
+
+    zone = ZoneInfo(zone) if zone else None
+    for name, how in [
+        (clock, lambda cell: _normalize_timestamp(cell, zone, rule) if cell.strip() else cell),  # empty: grid check
+        *((name, lambda cell, item=item: value_readings.apply(cell, item)) for name, item in rules.items()),
+    ]:
+        if name in frame:
+            try:
+                frame[name] = frame[name].map(how)
+            except ValueError as error:
+                raise _reading_open(future_csv, [name]) from error
+    return frame
+
+
 def read_live_future(history_csv, future_csv, *, columns, keys, targets, known, numeric, plan=None):
     """The live future table at FUTURE_CSV, as text, read with the readings the history at HISTORY_CSV recorded (A1).
 
@@ -665,11 +765,6 @@ def read_live_future(history_csv, future_csv, *, columns, keys, targets, known, 
     otherwise an open reading is refused, never asked: the future is composed first and handed over as its result.
     Returns the frame, with an original future's clock in UTC, and the future's digest.
     """
-    from zoneinfo import ZoneInfo
-
-    from ..contracts.entries import READING_QUESTIONS
-    from .composition import _normalize_timestamp
-
     sample_id_col, clock = keys
     roles = {"sample_id_col": sample_id_col, "timestamp_col": clock, "feature_cols": list(known)}
     context = _handed_over(future_csv, roles if known else None)
@@ -679,39 +774,22 @@ def read_live_future(history_csv, future_csv, *, columns, keys, targets, known, 
     zone = rule = None
     rules = {}
     if context is None:
-        if composition is not None:
-            zone, rule = composition.get("timezone"), composition.get("timestamp_rule")
-            rules = {name: item for name, item in (composition.get("value_readings") or {}).items() if name in known}
-        else:
-            text = pd.read_csv(history_csv, usecols=[clock], dtype=str, keep_default_na=False, encoding="utf-8-sig")
-            zone = None if formats.aware(text[clock]).any() else "UTC"
-    with decisions.collecting():  # refused below, never asked: no caller of the live future answers a question
-        frame, sha256, account = _read_csv(future_csv, roles, context, {"timestamp_rule": rule} if rule else None)
+
+        def history_clock():
+            return pd.read_csv(history_csv, dtype=str, keep_default_na=False, encoding="utf-8-sig", usecols=[clock])[
+                clock
+            ]
+
+        zone, rule, rules = _inherited_readings(history_clock, known, composition)
+    # Its questions are refused below, never asked: no caller of the live future answers a question.
+    frame, sha256, account, _, rule = _read_future(future_csv, roles, context, rule)
     _check_future_columns(frame, columns, targets, [name for name in keys if name] + list(known))
-    asked = {
-        item.get("details", {}).get("column") for item in account["decisions"] if item["reason"] in READING_QUESTIONS
-    }
-    for name in set(numeric).intersection(asked, rules):
-        inherited = _read_by(frame[name], rules[name])
-        if inherited is not None and inherited in [
-            _read_by(frame[name], candidate) for candidate in value_readings.candidate_rules(frame[name])
-        ]:
-            asked.discard(name)
+    asked = _still_open(frame, account, numeric, rules)
     if open_columns := [name for name in (clock, *numeric) if name in asked]:
         raise _reading_open(future_csv, open_columns)
     if context is not None:
         return frame, sha256
-    zone = ZoneInfo(zone) if zone else None
-    for name, how in [
-        (clock, lambda cell: _normalize_timestamp(cell, zone, rule) if cell.strip() else cell),  # empty: grid check
-        *((name, lambda cell, item=item: value_readings.apply(cell, item)) for name, item in rules.items()),
-    ]:
-        if name in frame:
-            try:
-                frame[name] = frame[name].map(how)
-            except ValueError as error:
-                raise _reading_open(future_csv, [name]) from error
-    return frame, sha256
+    return _apply_inherited(frame, future_csv, clock, zone, rule, rules), sha256
 
 
 def export_tsfm_frames(
@@ -728,21 +806,45 @@ def export_tsfm_frames(
     frequency: str | None = None,
 ) -> dict:
     """Write validated raw-scale context and future tables with a source-bound manifest."""
+    from ..contracts.entries import READING_QUESTIONS
+
     # Saved results are handed over: verified, and read as they recorded their entity and values (A6).
     sample_id_col = _recorded_entity(history_csv, sample_id_col)
     keys = {"sample_id_col": sample_id_col, "timestamp_col": timestamp_col}
     history_roles = {**keys, "feature_cols": feature_columns}
-    history, source_sha, account = _read_csv(history_csv, history_roles, _handed_over(history_csv, history_roles))
+    handed = _handed_over(history_csv, history_roles)
+    history, source_sha, account = _read_csv(history_csv, history_roles, handed)
     accounts = [("--input", account, None)]
-    future = future_sha = None
+    future = future_sha = inherit = None
     if future_csv is not None:
         # The future holds the known covariates only: its result is checked against them, never against the targets.
         declared = covariates if isinstance(covariates, dict) else {}
         known = [name for name, item in declared.items() if isinstance(item, dict) and item.get("role") == "known"]
         future_roles = {**keys, "feature_cols": known}
         context = _handed_over(future_csv, future_roles if known else None)
-        with decisions.collecting() as own:  # apart from the history's questions about the same columns
-            future, future_sha, account = _read_csv(future_csv, future_roles, context)
+        rule, rules = None, {}
+        if context is None:  # an original future reads as the history recorded, as the live future does
+            zone, rule, rules = _inherited_readings(
+                lambda: history.get(timestamp_col, pd.Series(dtype=str)), known, (handed or {}).get("composition")
+            )
+        # The future's own questions are collected apart from the history's about the same columns.
+        future, future_sha, account, own, rule = _read_future(future_csv, future_roles, context, rule)
+        if context is None:
+            numeric = [name for name in known if declared[name].get("kind") == "numeric"]
+            # An inherited reading is not asked again; what stays open is asked, and composes the future table.
+            asked = _still_open(future, account, numeric, rules)
+            account = {
+                **account,
+                "decisions": [
+                    item
+                    for item in account["decisions"]
+                    if item["reason"] not in READING_QUESTIONS or item.get("details", {}).get("column") in asked
+                ],
+            }
+            # Applied once the tables' columns and their open readings have been checked, as without inheritance.
+            inherit = partial(
+                _apply_inherited, future_csv=future_csv, clock=timestamp_col, zone=zone, rule=rule, rules=rules
+            )
         accounts.append(("--future", account, own))
     context, future, roles, offset = _prepare_frames(
         history,
@@ -755,6 +857,7 @@ def export_tsfm_frames(
         covariates,
         frequency,
         accounts,
+        read_future=inherit,
     )
     consequences = [
         {"dropped_rows": 0},

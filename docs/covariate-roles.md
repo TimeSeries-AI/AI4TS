@@ -154,6 +154,11 @@ that refusal before any reading is checked. A composed history is read through
 the ingestion plan that verified it: its receipt and data are checked against
 the plan's digests, so the composition's original sources are not needed.
 
+`data export-tsfm` reads an original `--future` table with the same inherited
+readings. A reading that stays open is asked about rather than refused, naming
+the column and `--future`, except naive future timestamps against a history
+that recorded instants, which are refused as above.
+
 ## History and future validation
 
 1. Provide nonempty history with unique, nonempty column names and a
