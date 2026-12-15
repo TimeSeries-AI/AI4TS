@@ -9,6 +9,7 @@ from click.testing import CliRunner
 
 from ai4ts.cli import cli
 from ai4ts.data_protocols.registry import file_sha256
+from ai4ts.tsa_cli_core import load_child
 
 
 def invoke(*args, code=0):
@@ -17,6 +18,8 @@ def invoke(*args, code=0):
     assert len(result.stdout_bytes) <= 8192
     response = json.loads(result.stdout)
     assert response["schema"] == "tsa-cli/1"
+    if response["complete"] is False:
+        response = load_child(result.stdout)  # machine data are whole; a large response's are in its detail file
     reply = response["data"]
     assert {"status", "errors", "notices", "artifacts"} <= reply.keys()
     for artifact in reply["artifacts"].values():
@@ -63,7 +66,7 @@ def test_time_preview_summary_preserves_full_detail(tmp_path, entities, steps):
     assert summary["artifacts"]["detail"]["path"] == str(path)
 
 
-def test_profile_summary_is_capped_and_stdout_is_json_only(tmp_path, monkeypatch):
+def test_profile_machine_data_are_whole_and_stdout_is_json_only(tmp_path, monkeypatch):
     from ai4ts.data_protocols import profile as profile_module
 
     analyze = profile_module.analyze_dataset
@@ -86,7 +89,7 @@ def test_profile_summary_is_capped_and_stdout_is_json_only(tmp_path, monkeypatch
     summary, result = invoke("data", "profile", "--input", source, "--sample-id", "SAMPLE_ID", "--record-output", path)
     assert summary["dataset_stats"]["n_features"] == 100
     assert summary["dataset_stats"]["n_samples"] == 200
-    assert 0 < len(summary["feature_types"]) < 100
+    assert len(summary["feature_types"]) == 100  # whole: only the shared core compacts stdout (round 8)
     assert summary["feature_types"]["x0"] == "numeric"
     assert summary["dataset_stats"]["per_feature_value_domain"]["x0"]["constant"] is True
     assert summary["dataset_stats"]["per_feature_missing_rate"]["x0"] == 0

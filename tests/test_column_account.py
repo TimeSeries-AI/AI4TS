@@ -186,7 +186,8 @@ def test_wide_account_remains_complete_in_detail(tmp_path):
     header = [f"reading_{i}" for i in range(120)]
     source.write_text(",".join(header) + "\n" + ",".join(["5"] * len(header)) + "\n")
     reply = invoke("inspect", source)
-    assert len(json.dumps(reply).encode()) < 8192
-    assert "column_account" in reply["data"]["truncated"]
+    # Machine data are whole (round 8): every column is in the response, and the legacy record is still written.
+    assert reply["data"]["truncated"] == []
+    assert_account(reply, header)
     detail = json.loads(Path(reply["data"]["artifacts"]["detail"]["path"]).read_text())
     assert_account({"data": detail}, header)

@@ -87,7 +87,9 @@ def next_steps(result, command):
     return steps
 
 
-def summarize(result, command, project=None, detail_output=None, files=None, params=None):
+def summarize(result, command, project=None, detail_output=None, files=None, params=None, uncut=False):
+    """The machine presentation of RESULT. UNCUT keeps every value whole for tsa-cli/1, where only the shared core
+    compacts stdout (round 8 §3); legacy records are written by the same rules either way."""
     artifacts = _artifacts(result, files)
     original = presentation(result, params or {}, summary=True)
     original["errors"] = original.get("errors") or ([original["error"]] if original.get("error") else [])
@@ -99,17 +101,9 @@ def summarize(result, command, project=None, detail_output=None, files=None, par
         artifacts["detail"] = _write_detail(result, detail_output)
 
     reply = {"summary_schema": SUMMARY_SCHEMA, "status": result["status"], "artifacts": artifacts, "truncated": []}
-    identity = (key for key in ("semantic_version", "producer") if key in value)
-    for key in (
-        "errors",
-        "notices",
-        "next_steps",
-        "unresolved",
-        *identity,
-        "column_account",
-        "column_accounts",
-        *value,
-    ):
+    identity = [key for key in ("semantic_version", "producer") if key in value]
+    order = ("errors", "notices", "next_steps", "unresolved", *identity, "column_account", "column_accounts", *value)
+    for key in order:
         if key in reply or key not in value:
             continue
         # Signed selections and executable commands must be complete when included.
@@ -138,6 +132,11 @@ def summarize(result, command, project=None, detail_output=None, files=None, par
         )
     ):
         artifacts["detail"] = _write_detail(result)
+
+    if uncut:
+        whole = {"summary_schema": SUMMARY_SCHEMA, "status": result["status"], "artifacts": artifacts, "truncated": []}
+        whole.update((key, value[key]) for key in order if key in value and key not in whole)
+        return encode(whole)
 
     if len(encode(reply).encode("utf-8")) >= MAX_STDOUT_BYTES:
         # Keep full paths and diagnostics retrievable even for unusually deep output paths.

@@ -120,7 +120,15 @@ def emit_json_result(action, *, project=None, files=None, observe=False, usage=F
         with cli_diagnostics(redirect_stdout=True):
             result = action()
             if bounded:
-                payload = summarize(result, command, project, ctx.meta.get("record_output"), files, ctx.params)
+                payload = summarize(
+                    result,
+                    command,
+                    project,
+                    ctx.meta.get("record_output"),
+                    files,
+                    ctx.params,
+                    uncut=machine_requested(),
+                )
             else:
                 payload = render_legacy(presentation(result, ctx.params, summary=human), human, command)
         # The same outcome in both modes; exit 2 is reserved for usage errors.
@@ -130,7 +138,7 @@ def emit_json_result(action, *, project=None, files=None, observe=False, usage=F
         result = {"status": "failed", "error": f"{type(error).__name__}: {shown(error)}"}
         code = 2 if getattr(error, "exit_code", None) == 2 else 1  # as the machine response's category decides
         if bounded:
-            payload = summarize(result, command, params=ctx.params)
+            payload = summarize(result, command, params=ctx.params, uncut=machine_requested())
         else:
             payload = render_legacy(presentation(result, ctx.params), human, command)
     if machine_requested():
