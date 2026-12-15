@@ -506,3 +506,51 @@ def test_an_exported_future_inherits_the_history_readings_and_asks_what_stays_op
         export(history, "naive", LOCAL[30:], ["1"] * HORIZON)
     assert_produced(from_error(caught.value, "ai4ts-cli"), REGISTRY, "FUTURE_TABLE_MISMATCH", "reading_open")
     assert export(history, "aware", utc[30:], ["1"] * HORIZON)["time"].iloc[0] == "2024-01-02 06:00:00+00:00"
+
+
+def test_an_exported_future_keeps_the_checks_and_questions_its_inheritance_cannot_answer(tmp_path):
+    """A recorded clock format is inherited only where it reads the future's clock, and inherited readings are applied
+    only after the tables' columns and open readings are checked."""
+    from ai4ts.data_protocols import export_tsfm_frames
+    from ai4ts.data_protocols.contracts.entries import Clarification
+
+    def outcome(history, name, header, rows):
+        future = tmp_path / f"{name}.csv"
+        future.write_text(header + "\n" + "".join(",".join(map(str, row)) + "\n" for row in rows))
+        options = {"timestamp_col": "time", "feature_columns": ["y", "k"], "target_features": ["y"]}
+        try:
+            export_tsfm_frames(
+                history, tmp_path / name, **options, n_pred_steps=HORIZON, covariates=KNOWN, future_csv=future
+            )
+        except Clarification as error:
+            return [(item["reason"], item["details"].get("source")) for item in error.questions]
+        except ValueError as error:
+            return error.reason
+        return pd.read_csv(tmp_path / name / "future.csv")["time"].iloc[0]
+
+    written = "%d-%b-%Y %H:%M"
+    rows = [(time, i, 1000 + i) for i, time in enumerate(pd.to_datetime(LOCAL[:30]).strftime(written))]
+    formatted = compose(tmp_path, "formatted", "time,y,k", rows, "--timestamp-format", written)
+    utc = pd.date_range("2024-01-01T22:00", periods=HORIZON, freq="h").strftime("%Y-%m-%dT%H:%M:%SZ")
+    other = pd.to_datetime(LOCAL[30:]).strftime("%Y/%m/%d %H:%M")
+    codes = [1030 + i for i in range(HORIZON)]
+    # Aligned instants need no recorded format; another format is asked about, as without inheritance.
+    assert outcome(formatted, "instants", "time,k", zip(utc, codes)) == "2024-01-01 22:00:00+00:00"
+    assert outcome(formatted, "other", "time,k", zip(other, codes)) == [("TIMESTAMP_FORMAT_UNDECLARED", "--future")]
+    (part,) = live_future(formatted, write_future(tmp_path / "live.csv", utc, map(str, codes)))[0].values()
+    assert read_k(part) == codes
+    # Refusals of the future's columns and the history's own questions come before a naive clock is refused.
+    aware = pd.date_range("2024-01-01", periods=30, freq="h").strftime("%Y-%m-%dT%H:%M:%S+00:00")
+    raw = tmp_path / "raw.csv"
+    raw.write_text("time,y,k\n" + "".join(f"{time},{i},{1000 + i}\n" for i, time in enumerate(aware)))
+    naive = pd.date_range("2024-01-02 06:00", periods=HORIZON, freq="h").strftime("%Y-%m-%dT%H:%M:%S")
+    assert outcome(raw, "target", "time,k,y", zip(naive, codes, codes)) == "HELDOUT_READING_UNSAFE"
+    assert outcome(raw, "extra", "time,k,z", zip(naive, codes, codes)) == "FUTURE_TABLE_MISMATCH"
+    coded = tmp_path / "coded.csv"
+    coded.write_text("time,y,k\n" + "".join(f"{t},{i},{-999 if i % 5 == 0 else i}\n" for i, t in enumerate(aware)))
+    assert outcome(coded, "history", "time,k", zip([*naive[:-1], "later"], codes)) == [
+        ("VALUE_READING_UNDECLARED", None)
+    ]
+    clockless = tmp_path / "clockless.csv"
+    clockless.write_text(raw.read_text().replace("time,", "when,", 1))
+    assert outcome(clockless, "clockless", "time,k", zip(naive, codes)) == "SOURCE_COLUMNS_MISSING"
