@@ -226,10 +226,13 @@ for inspection. Recompose into a new directory with the confirmed option.
 Numbers are not always written as plain numbers. A column can hide a missing-value
 code (`-999`, `-`), use thousands separators (`1,234`) or a decimal comma (`20,5`),
 or write booleans as text (`yes`/`no`). AI4TS never applies a dtype default to such
-a column. The column account lists every reading that fits all its cells under
-`value_rules`, with how many cells become missing and the value range each reading
-gives, and returns `needs_input` until one is recorded. `1,234` fits two readings
-(one thousand two hundred thirty-four, or 1.234), and the question names both.
+a column. In generation 1 `data profile` and `data time-basis` responses, read
+the live `questions` and their choices on `needs_input`. For example, `1,234`
+can mean one thousand two hundred thirty-four or 1.234. The question names both.
+For the full map, open the saved record by role `record` in `data.artifacts`.
+Its `column_account.value_rules` lists compatible readings, missing counts and
+value ranges. Inspection and planning responses that still return
+`data.column_account` expose the same map there.
 
 Record the readings once, in a JSON file that maps each column to its reading, and
 pass it to `data compose`:
@@ -269,8 +272,10 @@ Without a reading, a cell is a plain number or one of the standard missing spell
 `1_000`, are asked about or refused, never read by a library's wider grammar.
 
 `inf`, `-inf`, `Infinity` and numbers too large for a float, such as `1e309`, are numbers by
-convention and are never asked about. `data inspect`, `data profile` and `data compose` count them
-per column under `non_finite` in the column account; compose knows no roles, so a class label spelled
+convention and are never asked about. In generation 1 `data profile` and `data time-basis`,
+read positive counts in `data.columns[].non_finite` by literal column name. The saved record
+keeps the `column_account.non_finite` map. For `data inspect` and `data compose`, read the map
+in the returned column account. Compose knows no roles, so a class label spelled
 `inf` is kept. `data plan` and `analyze plan` refuse a feature that holds any
 (`ARRAY_VALUES_INVALID`, `check: finite`, with the column, the count and the spellings), because no
 model or metric reads them. Cells are found by their read value, after the column's declared reading.
@@ -308,10 +313,12 @@ declared clock's own reading is still asked about.
 
 AI4TS never guesses how to read a timestamp. A guess can swap day and month
 within one column (`03/04/2026` and `13/04/2026` read as March and April), and
-can read Unix seconds as nanoseconds after 1970. The column account lists every
-reading that fits all values of a non-ISO column under `timestamp_rules`, with
-the time range each reading gives, and returns `needs_input` until one is
-recorded. Record it once with `data compose`:
+can read Unix seconds as nanoseconds after 1970. In generation 1 `data profile`
+and `data time-basis`, read the current `questions` and their choices on
+`needs_input`. The saved record (role `record` in `data.artifacts`) keeps
+`column_account.timestamp_rules`, with every compatible reading of a non-ISO
+column and its time range. Inspection and planning responses that still return
+`data.column_account` keep the map there. Record the choice once with `data compose`:
 
 ```sh
 ai4ts-cli data compose --input sales.csv --timestamp-column clock \
