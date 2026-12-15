@@ -465,7 +465,7 @@ def test_merge_accounts_show_retained_metadata_as_retained(tmp_path):
     args = ["data", "merge", "plan", "--sources", str(path), "--join", "left"]
     args += ["--entity-meaning", "Same confirmed device identifiers", "--output", str(tmp_path / "plan"), "--json"]
     reply = json.loads(CliRunner().invoke(cli, args).stdout)
-    columns = reply["data"]["column_accounts"]["a"]["columns"]
+    columns = {row["column"]: row for row in reply["data"]["columns"] if row["source"] == "a"}
     assert (columns["note"]["role"], columns["note"]["origin"]) == ("retained", "declared"), columns
     assert columns["label"]["role"] == "label_col"  # a retained label keeps its own role
 

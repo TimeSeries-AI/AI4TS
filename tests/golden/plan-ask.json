@@ -1,0 +1,313 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "data plan",
+  "status": "needs_input",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "stage": "needs_clarification",
+    "plan_version": 1,
+    "plan_sha256": "65dfdcd8aec9aef90cf137af51e361a7f90d00d4a3de04db94b77ec3b9da907f",
+    "task": "forecasting",
+    "split_policy": null,
+    "source_rows": 48,
+    "artifacts": [
+      {
+        "role": "plan",
+        "access": "written",
+        "path": {
+          "path": "out/plan.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "794f95ccfb04ba2ee3fa5de6260ef1dd7a0e22a62b0a84639a59fb9de808f384",
+        "bytes": 2997
+      },
+      {
+        "role": "preview",
+        "access": "written",
+        "path": {
+          "path": "out/preview.md",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "c092c5d72838eb85ba1602924b6f216b46129fb7f05ba171e774c951fe8074b4",
+        "bytes": 686
+      },
+      {
+        "role": "evidence",
+        "access": "written",
+        "path": {
+          "path": "out/column-account.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "7d21739bf493746a6e940564084ba66ce266a4086fdfe5caa49f131d59746b48",
+        "bytes": 1976
+      }
+    ],
+    "columns": [
+      {
+        "role": "timestamp_col",
+        "reason": "Every row contains a parseable timestamp.",
+        "origin": "structural",
+        "evidence": {
+          "dtype": "str",
+          "distinct_values": 48,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "time",
+        "position": 0,
+        "entity_candidate": false,
+        "timestamp_candidate": true
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Numeric values are eligible measurements.",
+        "origin": "default",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 7,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "y",
+        "position": 1,
+        "entity_candidate": false,
+        "timestamp_candidate": false
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Numeric values are eligible measurements.",
+        "origin": "default",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 3,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "x",
+        "position": 2,
+        "entity_candidate": false,
+        "timestamp_candidate": false
+      }
+    ],
+    "unstable": {
+      "time_selection": null,
+      "next_step": null,
+      "notes": [
+        {
+          "text": "ai4ts-cli data plan-summary --plan <cwd>/out/plan.json --json"
+        }
+      ],
+      "sample_rows": [
+        [
+          "2024-01-01T00:00:00Z",
+          "0",
+          "0"
+        ],
+        [
+          "2024-01-01T01:00:00Z",
+          "1",
+          "1"
+        ],
+        [
+          "2024-01-01T02:00:00Z",
+          "2",
+          "2"
+        ]
+      ]
+    }
+  },
+  "diagnostics": [],
+  "questions": [
+    {
+      "id": "q1",
+      "origin": "ai4ts-cli",
+      "reason": "ROLES_UNDECLARED",
+      "question": "Which columns identify the entity/sample, clock, ordered features and label/targets?",
+      "why": "Roles separate measurement, identity, clock and target.",
+      "target": "--features",
+      "answer": {
+        "form": "supply",
+        "command": "ai4ts-cli data plan --input source.csv --task forecasting --output out-2 --json",
+        "argv": [
+          "ai4ts-cli",
+          "data",
+          "plan",
+          "--input",
+          "source.csv",
+          "--task",
+          "forecasting",
+          "--output",
+          "out-2",
+          "--json"
+        ],
+        "option": "--features",
+        "value_type": "string"
+      }
+    },
+    {
+      "id": "q2",
+      "origin": "ai4ts-cli",
+      "reason": "SPLIT_POLICY_UNDECLARED",
+      "question": "Which evaluation partition policy matches the application?",
+      "why": "The split determines whether judgment concerns new entities or future observations.",
+      "target": "--split_policy",
+      "choices": [
+        {
+          "id": "c1",
+          "value": "entity",
+          "args": [
+            "--split_policy",
+            "entity"
+          ]
+        },
+        {
+          "id": "c2",
+          "value": "chronological",
+          "args": [
+            "--split_policy",
+            "chronological"
+          ]
+        },
+        {
+          "id": "c3",
+          "value": "row_order",
+          "args": [
+            "--split_policy",
+            "row_order"
+          ]
+        },
+        {
+          "id": "c4",
+          "value": "entity_chronological",
+          "args": [
+            "--split_policy",
+            "entity_chronological"
+          ]
+        }
+      ],
+      "answer": {
+        "form": "choose",
+        "command": "ai4ts-cli data plan --input source.csv --task forecasting --output out-2 --json",
+        "argv": [
+          "ai4ts-cli",
+          "data",
+          "plan",
+          "--input",
+          "source.csv",
+          "--task",
+          "forecasting",
+          "--output",
+          "out-2",
+          "--json"
+        ]
+      }
+    },
+    {
+      "id": "q3",
+      "origin": "ai4ts-cli",
+      "reason": "WINDOW_UNDECLARED",
+      "question": "What history/window length is intended?",
+      "why": "History length determines what each sample sees.",
+      "target": "--window_size",
+      "answer": {
+        "form": "supply",
+        "command": "ai4ts-cli data plan --input source.csv --task forecasting --output out-2 --json",
+        "argv": [
+          "ai4ts-cli",
+          "data",
+          "plan",
+          "--input",
+          "source.csv",
+          "--task",
+          "forecasting",
+          "--output",
+          "out-2",
+          "--json"
+        ],
+        "option": "--window_size",
+        "value_type": "integer"
+      }
+    },
+    {
+      "id": "q4",
+      "origin": "ai4ts-cli",
+      "reason": "HORIZON_UNDECLARED",
+      "question": "How far ahead should forecasts be scored?",
+      "why": "The horizon defines the predicted future steps.",
+      "target": "--n_pred_steps",
+      "answer": {
+        "form": "supply",
+        "command": "ai4ts-cli data plan --input source.csv --task forecasting --output out-2 --json",
+        "argv": [
+          "ai4ts-cli",
+          "data",
+          "plan",
+          "--input",
+          "source.csv",
+          "--task",
+          "forecasting",
+          "--output",
+          "out-2",
+          "--json"
+        ],
+        "option": "--n_pred_steps",
+        "value_type": "integer"
+      }
+    },
+    {
+      "id": "q5",
+      "origin": "ai4ts-cli",
+      "reason": "TARGETS_UNDECLARED",
+      "question": "Which ordered features are forecast targets?",
+      "why": "Targets determine what predictions are scored and their order.",
+      "target": "--target_features",
+      "answer": {
+        "form": "supply",
+        "command": "ai4ts-cli data plan --input source.csv --task forecasting --output out-2 --json",
+        "argv": [
+          "ai4ts-cli",
+          "data",
+          "plan",
+          "--input",
+          "source.csv",
+          "--task",
+          "forecasting",
+          "--output",
+          "out-2",
+          "--json"
+        ],
+        "option": "--target_features",
+        "value_type": "string"
+      }
+    }
+  ],
+  "next_steps": [
+    {
+      "command": "ai4ts-cli data plan-summary --plan <cwd>/out/plan.json --json",
+      "argv": [
+        "ai4ts-cli",
+        "data",
+        "plan-summary",
+        "--plan",
+        "<cwd>/out/plan.json",
+        "--json"
+      ],
+      "requires_approval": true,
+      "why": "Continue with the indicated operation."
+    }
+  ]
+}

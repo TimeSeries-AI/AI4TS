@@ -145,7 +145,7 @@ def test_group_successes(tmp_path, monkeypatch):
                 "--feature",
                 "x",
             ],
-            "plan",
+            "impact",
         ),
         (
             ("data", "merge", "plan"),
@@ -159,16 +159,17 @@ def test_group_successes(tmp_path, monkeypatch):
                 "--output",
                 str(tmp_path / "merge"),
             ],
-            "plan",
+            "impact",
         ),
     )
     for path, options, field in cases:
         result = CliRunner().invoke(cli, [*path, *options, "--json"])
         data = assert_response(result, path, "ok", 0)["data"]
         assert field in data
-        if path == ("data", "profile"):
-            assert [row["column"] for row in data["columns"]] == source.read_text().splitlines()[0].split(",")
-            assert all(row["role"] and row["reason"] for row in data["columns"])
+        if "columns" in data:
+            assert data["columns"] and all(row["role"] and row["reason"] for row in data["columns"])
+            if path == ("data", "profile"):
+                assert [row["column"] for row in data["columns"]] == source.read_text().splitlines()[0].split(",")
         elif path[0] == "data":
             accounts = [data["column_account"]] if "column_account" in data else data["column_accounts"].values()
             assert accounts
@@ -392,7 +393,17 @@ def test_generation_one_data_queries():
 
     registry = json.loads(agent_contract.PAYLOADS.read_text(encoding="utf-8"))
     assert registry["generation"] == 1
-    assert set(registry["commands"]) == {"data profile", "data time-basis", "data validate", "data convert"}
+    assert set(registry["commands"]) == {
+        "data profile",
+        "data time-basis",
+        "data validate",
+        "data convert",
+        "data plan",
+        "data temporal plan",
+        "data reshape plan",
+        "data merge plan",
+        "data plan-summary",
+    }
 
 
 def _activate(tmp_path, monkeypatch, *commands):

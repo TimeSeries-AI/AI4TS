@@ -21,12 +21,16 @@ def invoke(*args, code=0):
     if response["complete"] is False:
         response = load_child(result.stdout)  # machine data are whole; a large response's are in its detail file
     reply = response["data"]
-    if response["command"] in ("data profile", "data time-basis"):
-        assert response["payloads"] == 1 and response["status"] == ("error" if code else "ok")
+    if "payloads" in response:
+        # An active command lists its files with their identity (round 8 §6.1).
+        assert response["payloads"] == 1
         for artifact in reply.get("artifacts", []):
             path = Path(artifact["path"]["path"])
-            assert artifact["role"] == "record" and artifact["exists"] and artifact["usable"]
-            assert artifact["bytes"] == path.stat().st_size and file_sha256(path) == artifact["sha256"]
+            assert artifact["exists"] and artifact["bytes"] == path.stat().st_size
+            assert file_sha256(path) == artifact["sha256"]
+        if response["command"] in ("data profile", "data time-basis"):
+            assert response["status"] == ("error" if code else "ok")
+            assert all(item["role"] == "record" and item["usable"] for item in reply.get("artifacts", []))
         return reply, result
     assert {"status", "errors", "notices", "artifacts"} <= reply.keys()
     for artifact in reply["artifacts"].values():
@@ -137,9 +141,16 @@ def test_plan_summary_agrees_with_fresh_plan(tmp_path):
     source.unlink()
     inspected, _ = invoke("data", "plan-summary", "--plan", path)
     assert inspected["windows"] == summary["windows"]
-    assert inspected["artifacts"]["plan"] == summary["artifacts"]["plan"]
+    identity = [
+        {key: item[key] for key in ("path", "sha256", "bytes")}
+        for reply in (inspected, summary)
+        for item in reply["artifacts"]
+        if item["role"] == "plan"
+    ]
+    assert identity[0] == identity[1]
     path.write_text(json.dumps(dict(plan, status="blocked")))
-    assert "fingerprint" in invoke("data", "plan-summary", "--plan", path, code=1)[0]["errors"][0]
+    _, result = invoke("data", "plan-summary", "--plan", path, code=1)
+    assert json.loads(result.stdout)["diagnostics"][0]["reason"] == "PLAN_CHANGED"
 
 
 def test_json_usage_errors_are_bounded():

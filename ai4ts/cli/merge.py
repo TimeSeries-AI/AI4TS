@@ -70,8 +70,10 @@ def plan(sources, join, primary, entity_meaning, single_series, preserve_split, 
         notices = _bind_parents(declared["sources"]) if isinstance(declared["sources"], list) else []
         value = create_merge_plan(declared["sources"], join, primary, entity_meaning, single_series, preserve_split)
         folder = write_merge_plan(value, output)
-        accounts = {}
-        if value["status"] == "ready":
+        click.get_current_context().meta["plan_status"] = value["status"]
+
+        def describe():
+            accounts = {}
             for binding, source in zip(value["sources"], declared["sources"], strict=True):
                 roles = dict(
                     binding["roles"],
@@ -83,6 +85,17 @@ def plan(sources, join, primary, entity_meaning, single_series, preserve_split, 
                 parent = any(binding.get(key) for key in ("temporal_result", "reshape_result"))
                 facts = inspect_csv(source["path"], _roles=roles, _readings=declared_readings, _result=parent)
                 accounts[binding["source_id"]] = facts["column_account"]
+            return accounts
+
+        accounts = {}
+        if value["status"] == "ready":
+            from .plan_payloads import bind_sources
+
+            digests = {
+                source["path"]: binding["source"]["sha256"]
+                for binding, source in zip(value["sources"], declared["sources"], strict=True)
+            }
+            accounts = bind_sources(digests, describe) or {}
         return {
             "column_accounts": accounts,
             "status": value["status"],

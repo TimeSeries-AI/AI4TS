@@ -232,6 +232,7 @@ def plan(**args):
             **{key: path for key, path in results.items() if path is not None},
         )
         output = write_temporal_plan(value, args["output"])
+        click.get_current_context().meta["plan_status"] = value["status"]
         summary = dict(
             status=value["status"],
             plan=str(output / "plan.json"),
@@ -249,8 +250,14 @@ def plan(**args):
             from ai4ts.data_protocols.profiling.analysis_source import RESULT_KEYS
 
             # A plan that records its parent verified it: that result's readings are not asked again.
+            from .plan_payloads import bind_sources
+
             verified = any(value.get(key) for key in RESULT_KEYS)
-            return describe_csv(summary, input_path, value.get("roles") or roles, result=verified)
+            described = bind_sources(
+                {input_path: value["source"]["sha256"]},
+                lambda: describe_csv(summary, input_path, value.get("roles") or roles, result=verified),
+            )
+            return described or summary
         return summary
 
     emit_json_result(action)

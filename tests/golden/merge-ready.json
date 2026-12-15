@@ -1,0 +1,348 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "data merge plan",
+  "status": "ok",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "stage": "ready",
+    "impact": {
+      "output_rows": 3,
+      "feature_cells": 6,
+      "sources": [
+        {
+          "source": "a",
+          "input_rows": 3,
+          "matched_keys": 3,
+          "unmatched_output_keys": 0,
+          "output_key_denominator": 3,
+          "excluded_rows": []
+        },
+        {
+          "source": "b",
+          "input_rows": 3,
+          "matched_keys": 2,
+          "unmatched_output_keys": 1,
+          "output_key_denominator": 3,
+          "excluded_rows": [
+            1
+          ]
+        }
+      ],
+      "features": [
+        {
+          "column": "x",
+          "finite": 2,
+          "original_missing": 1,
+          "unmatched": 0
+        },
+        {
+          "column": "y",
+          "finite": 2,
+          "original_missing": 0,
+          "unmatched": 1
+        }
+      ],
+      "split_status": "unsplit",
+      "estimated_csv_bytes_upper_bound": 392
+    },
+    "artifacts": [
+      {
+        "role": "plan",
+        "access": "written",
+        "path": {
+          "path": "out/plan.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      },
+      {
+        "role": "preview",
+        "access": "written",
+        "path": {
+          "path": "out/preview.md",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "1d3f8d4d3d134c028c28323282605093e7433a5198685c16b9228b3de66b1585",
+        "bytes": 741
+      }
+    ],
+    "columns": [
+      {
+        "role": "sample_id_col",
+        "reason": "Role supplied by the caller or verified result.",
+        "origin": "declared",
+        "evidence": {
+          "dtype": "float64",
+          "distinct_values": 2,
+          "empty_cells": 0,
+          "unique_with_timestamp": true,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "id",
+        "position": 0,
+        "entity_candidate": false,
+        "timestamp_candidate": false,
+        "source": "a"
+      },
+      {
+        "role": "timestamp_col",
+        "reason": "Role supplied by the caller or verified result.",
+        "origin": "declared",
+        "evidence": {
+          "dtype": "str",
+          "distinct_values": 2,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "time",
+        "position": 1,
+        "entity_candidate": false,
+        "timestamp_candidate": true,
+        "source": "a"
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Role supplied by the caller or verified result.",
+        "origin": "declared",
+        "evidence": {
+          "dtype": "float64",
+          "distinct_values": 3,
+          "empty_cells": 1,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "x",
+        "position": 2,
+        "entity_candidate": false,
+        "timestamp_candidate": false,
+        "source": "a"
+      },
+      {
+        "role": "sample_id_col",
+        "reason": "Role supplied by the caller or verified result.",
+        "origin": "declared",
+        "evidence": {
+          "dtype": "float64",
+          "distinct_values": 2,
+          "empty_cells": 0,
+          "unique_with_timestamp": true,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "device",
+        "position": 0,
+        "entity_candidate": false,
+        "timestamp_candidate": false,
+        "source": "b"
+      },
+      {
+        "role": "timestamp_col",
+        "reason": "Role supplied by the caller or verified result.",
+        "origin": "declared",
+        "evidence": {
+          "dtype": "str",
+          "distinct_values": 3,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "clock",
+        "position": 1,
+        "entity_candidate": false,
+        "timestamp_candidate": true,
+        "source": "b"
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Role supplied by the caller or verified result.",
+        "origin": "declared",
+        "evidence": {
+          "dtype": "float64",
+          "distinct_values": 3,
+          "empty_cells": 1,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "y",
+        "position": 2,
+        "entity_candidate": false,
+        "timestamp_candidate": false,
+        "source": "b"
+      }
+    ],
+    "unstable": {
+      "semantic_version": "merge-1",
+      "producer": "<environment>",
+      "column_accounts": {
+        "a": {
+          "header": [
+            "id",
+            "time",
+            "x"
+          ],
+          "columns": {
+            "id": {
+              "role": "sample_id_col",
+              "reason": "Role supplied by the caller or verified result.",
+              "origin": "declared",
+              "evidence": {
+                "dtype": "float64",
+                "distinct_values": 2,
+                "empty_cells": 0,
+                "unique_with_timestamp": true,
+                "constant_and_distinct_by_source": false,
+                "shared_across_nonoverlapping_sources": false
+              }
+            },
+            "time": {
+              "role": "timestamp_col",
+              "reason": "Role supplied by the caller or verified result.",
+              "origin": "declared",
+              "evidence": {
+                "dtype": "str",
+                "distinct_values": 2,
+                "empty_cells": 0,
+                "unique_with_timestamp": false,
+                "constant_and_distinct_by_source": false,
+                "shared_across_nonoverlapping_sources": false
+              }
+            },
+            "x": {
+              "role": "feature_cols",
+              "reason": "Role supplied by the caller or verified result.",
+              "origin": "declared",
+              "evidence": {
+                "dtype": "float64",
+                "distinct_values": 3,
+                "empty_cells": 1,
+                "unique_with_timestamp": false,
+                "constant_and_distinct_by_source": false,
+                "shared_across_nonoverlapping_sources": false
+              }
+            }
+          },
+          "sample_rows": [
+            [
+              "001",
+              "2024-01-01T00:00:00Z",
+              "0"
+            ],
+            [
+              "001",
+              "2024-01-01T00:02:00Z",
+              ""
+            ],
+            [
+              "NA",
+              "2024-01-01T00:00:00Z",
+              "2"
+            ]
+          ],
+          "timestamp_candidates": [
+            "time"
+          ],
+          "timestamp_rules": {},
+          "value_rules": {},
+          "entity_candidates": [],
+          "source_identity_candidate": false,
+          "nonoverlapping_source_ranges": false,
+          "long_layouts": [],
+          "questions": [],
+          "decisions": []
+        },
+        "b": {
+          "header": [
+            "device",
+            "clock",
+            "y"
+          ],
+          "columns": {
+            "device": {
+              "role": "sample_id_col",
+              "reason": "Role supplied by the caller or verified result.",
+              "origin": "declared",
+              "evidence": {
+                "dtype": "float64",
+                "distinct_values": 2,
+                "empty_cells": 0,
+                "unique_with_timestamp": true,
+                "constant_and_distinct_by_source": false,
+                "shared_across_nonoverlapping_sources": false
+              }
+            },
+            "clock": {
+              "role": "timestamp_col",
+              "reason": "Role supplied by the caller or verified result.",
+              "origin": "declared",
+              "evidence": {
+                "dtype": "str",
+                "distinct_values": 3,
+                "empty_cells": 0,
+                "unique_with_timestamp": false,
+                "constant_and_distinct_by_source": false,
+                "shared_across_nonoverlapping_sources": false
+              }
+            },
+            "y": {
+              "role": "feature_cols",
+              "reason": "Role supplied by the caller or verified result.",
+              "origin": "declared",
+              "evidence": {
+                "dtype": "float64",
+                "distinct_values": 3,
+                "empty_cells": 1,
+                "unique_with_timestamp": false,
+                "constant_and_distinct_by_source": false,
+                "shared_across_nonoverlapping_sources": false
+              }
+            }
+          },
+          "sample_rows": [
+            [
+              "001",
+              "2024-01-01T08:00:00+08:00",
+              "3"
+            ],
+            [
+              "001",
+              "2024-01-01T00:01:00.000001Z",
+              ""
+            ],
+            [
+              "NA",
+              "2024-01-01T00:00:00Z",
+              "4"
+            ]
+          ],
+          "timestamp_candidates": [
+            "clock"
+          ],
+          "timestamp_rules": {},
+          "value_rules": {},
+          "entity_candidates": [],
+          "source_identity_candidate": false,
+          "nonoverlapping_source_ranges": false,
+          "long_layouts": [],
+          "questions": [],
+          "decisions": []
+        }
+      }
+    }
+  },
+  "diagnostics": [],
+  "questions": [],
+  "next_steps": []
+}

@@ -322,6 +322,204 @@
       "compact": {
         "unreachable": "data_cmd.convert refuses invalid inputs, raises on conversion failure or publishes a written file. It emits no questions."
       }
+    },
+    {
+      "command": "data plan",
+      "variant": "plan-ready",
+      "outcome": "ok",
+      "in-process": "tests/test_plan_payloads.py::test_plan_payload[plan-ready-in-process]",
+      "subprocess": "tests/test_plan_payloads.py::test_plan_payload[plan-ready-subprocess]",
+      "compact": "tests/test_plan_payloads.py::test_plan_payload[plan-ready-compact]"
+    },
+    {
+      "command": "data plan",
+      "variant": "plan-ask",
+      "outcome": "needs_input",
+      "in-process": "tests/test_plan_payloads.py::test_plan_payload[plan-ask-in-process]",
+      "subprocess": "tests/test_plan_payloads.py::test_plan_payload[plan-ask-subprocess]",
+      "compact": "tests/test_plan_payloads.py::test_plan_payload[plan-ask-compact]"
+    },
+    {
+      "command": "data plan",
+      "variant": "plan-blocked",
+      "outcome": "error",
+      "in-process": "tests/test_plan_payloads.py::test_plan_payload[plan-blocked-in-process]",
+      "subprocess": "tests/test_plan_payloads.py::test_plan_payload[plan-blocked-subprocess]",
+      "compact": "tests/test_plan_payloads.py::test_plan_payload[plan-blocked-compact]"
+    },
+    {
+      "command": "data plan",
+      "variant": "plan-preparation",
+      "outcome": "error",
+      "in-process": "tests/test_plan_payloads.py::test_plan_payload[plan-preparation-in-process]",
+      "subprocess": "tests/test_plan_payloads.py::test_plan_payload[plan-preparation-subprocess]",
+      "compact": "tests/test_plan_payloads.py::test_plan_payload[plan-preparation-compact]"
+    },
+    {
+      "command": "data plan",
+      "variant": "plan-selection-error",
+      "outcome": "error",
+      "in-process": "tests/test_plan_payloads.py::test_plan_payload[plan-selection-error-in-process]",
+      "subprocess": "tests/test_plan_payloads.py::test_plan_payload[plan-selection-error-subprocess]",
+      "compact": "tests/test_plan_payloads.py::test_plan_payload[plan-selection-error-compact]"
+    },
+    {
+      "command": "data temporal plan",
+      "variant": "temporal-ready",
+      "outcome": "ok",
+      "in-process": "tests/test_plan_payloads.py::test_plan_payload[temporal-ready-in-process]",
+      "subprocess": "tests/test_plan_payloads.py::test_plan_payload[temporal-ready-subprocess]",
+      "compact": "tests/test_plan_payloads.py::test_plan_payload[temporal-ready-compact]"
+    },
+    {
+      "command": "data temporal plan",
+      "variant": "temporal-ask",
+      "outcome": "needs_input",
+      "in-process": "tests/test_plan_payloads.py::test_plan_payload[temporal-ask-in-process]",
+      "subprocess": "tests/test_plan_payloads.py::test_plan_payload[temporal-ask-subprocess]",
+      "compact": "tests/test_plan_payloads.py::test_plan_payload[temporal-ask-compact]"
+    },
+    {
+      "command": "data temporal plan",
+      "variant": "temporal-blocked",
+      "outcome": "error",
+      "in-process": "tests/test_plan_payloads.py::test_plan_payload[temporal-blocked-in-process]",
+      "subprocess": "tests/test_plan_payloads.py::test_plan_payload[temporal-blocked-subprocess]",
+      "compact": "tests/test_plan_payloads.py::test_plan_payload[temporal-blocked-compact]"
+    },
+    {
+      "command": "data temporal plan",
+      "variant": "temporal-changed",
+      "outcome": "error",
+      "in-process": "tests/test_plan_payloads.py::test_plan_payload[temporal-changed-in-process]",
+      "subprocess": "tests/test_plan_payloads.py::test_plan_payload[temporal-changed-subprocess]",
+      "compact": "tests/test_plan_payloads.py::test_plan_payload[temporal-changed-compact]"
+    },
+    {
+      "command": "data reshape plan",
+      "variant": "reshape-ready",
+      "outcome": "ok",
+      "in-process": "tests/test_plan_payloads.py::test_plan_payload[reshape-ready-in-process]",
+      "subprocess": "tests/test_plan_payloads.py::test_plan_payload[reshape-ready-subprocess]",
+      "compact": "tests/test_plan_payloads.py::test_plan_payload[reshape-ready-compact]"
+    },
+    {
+      "command": "data reshape plan",
+      "variant": "reshape-ask",
+      "outcome": "needs_input",
+      "in-process": "tests/test_plan_payloads.py::test_plan_payload[reshape-ask-in-process]",
+      "subprocess": "tests/test_plan_payloads.py::test_plan_payload[reshape-ask-subprocess]",
+      "compact": "tests/test_plan_payloads.py::test_plan_payload[reshape-ask-compact]"
+    },
+    {
+      "command": "data reshape plan",
+      "variant": "reshape-blocked",
+      "outcome": "error",
+      "in-process": "tests/test_plan_payloads.py::test_plan_payload[reshape-blocked-in-process]",
+      "subprocess": "tests/test_plan_payloads.py::test_plan_payload[reshape-blocked-subprocess]",
+      "compact": "tests/test_plan_payloads.py::test_plan_payload[reshape-blocked-compact]"
+    },
+    {
+      "command": "data reshape plan",
+      "variant": "reshape-changed",
+      "outcome": "error",
+      "in-process": "tests/test_plan_payloads.py::test_plan_payload[reshape-changed-in-process]",
+      "subprocess": "tests/test_plan_payloads.py::test_plan_payload[reshape-changed-subprocess]",
+      "compact": "tests/test_plan_payloads.py::test_plan_payload[reshape-changed-compact]"
+    },
+    {
+      "command": "data merge plan",
+      "variant": "merge-ready",
+      "outcome": "ok",
+      "in-process": "tests/test_plan_payloads.py::test_plan_payload[merge-ready-in-process]",
+      "subprocess": "tests/test_plan_payloads.py::test_plan_payload[merge-ready-subprocess]",
+      "compact": "tests/test_plan_payloads.py::test_plan_payload[merge-ready-compact]"
+    },
+    {
+      "command": "data merge plan",
+      "variant": "merge-ask",
+      "outcome": "needs_input",
+      "in-process": "tests/test_plan_payloads.py::test_plan_payload[merge-ask-in-process]",
+      "subprocess": "tests/test_plan_payloads.py::test_plan_payload[merge-ask-subprocess]",
+      "compact": "tests/test_plan_payloads.py::test_plan_payload[merge-ask-compact]"
+    },
+    {
+      "command": "data merge plan",
+      "variant": "merge-refusal",
+      "outcome": "error",
+      "in-process": "tests/test_plan_payloads.py::test_plan_payload[merge-refusal-in-process]",
+      "subprocess": "tests/test_plan_payloads.py::test_plan_payload[merge-refusal-subprocess]",
+      "compact": "tests/test_plan_payloads.py::test_plan_payload[merge-refusal-compact]"
+    },
+    {
+      "command": "data merge plan",
+      "variant": "merge-changed",
+      "outcome": "error",
+      "in-process": "tests/test_plan_payloads.py::test_plan_payload[merge-changed-in-process]",
+      "subprocess": "tests/test_plan_payloads.py::test_plan_payload[merge-changed-subprocess]",
+      "compact": "tests/test_plan_payloads.py::test_plan_payload[merge-changed-compact]"
+    },
+    {
+      "command": "data plan-summary",
+      "variant": "summary-ready",
+      "outcome": "ok",
+      "in-process": "tests/test_plan_payloads.py::test_plan_payload[summary-ready-in-process]",
+      "subprocess": "tests/test_plan_payloads.py::test_plan_payload[summary-ready-subprocess]",
+      "compact": "tests/test_plan_payloads.py::test_plan_payload[summary-ready-compact]"
+    },
+    {
+      "command": "data plan-summary",
+      "variant": "summary-ask",
+      "outcome": "ok",
+      "in-process": "tests/test_plan_payloads.py::test_plan_payload[summary-ask-in-process]",
+      "subprocess": "tests/test_plan_payloads.py::test_plan_payload[summary-ask-subprocess]",
+      "compact": "tests/test_plan_payloads.py::test_plan_payload[summary-ask-compact]"
+    },
+    {
+      "command": "data plan-summary",
+      "variant": "summary-blocked",
+      "outcome": "ok",
+      "in-process": "tests/test_plan_payloads.py::test_plan_payload[summary-blocked-in-process]",
+      "subprocess": "tests/test_plan_payloads.py::test_plan_payload[summary-blocked-subprocess]",
+      "compact": "tests/test_plan_payloads.py::test_plan_payload[summary-blocked-compact]"
+    },
+    {
+      "command": "data plan-summary",
+      "variant": "summary-preparation",
+      "outcome": "ok",
+      "in-process": "tests/test_plan_payloads.py::test_plan_payload[summary-preparation-in-process]",
+      "subprocess": "tests/test_plan_payloads.py::test_plan_payload[summary-preparation-subprocess]",
+      "compact": "tests/test_plan_payloads.py::test_plan_payload[summary-preparation-compact]"
+    },
+    {
+      "command": "data plan-summary",
+      "variant": "summary-changed",
+      "outcome": "error",
+      "in-process": "tests/test_plan_payloads.py::test_plan_payload[summary-changed-in-process]",
+      "subprocess": "tests/test_plan_payloads.py::test_plan_payload[summary-changed-subprocess]",
+      "compact": "tests/test_plan_payloads.py::test_plan_payload[summary-changed-compact]"
+    },
+    {
+      "command": "data plan-summary",
+      "variant": "summary-binding",
+      "outcome": "error",
+      "in-process": "tests/test_plan_payloads.py::test_plan_payload[summary-binding-in-process]",
+      "subprocess": "tests/test_plan_payloads.py::test_plan_payload[summary-binding-subprocess]",
+      "compact": "tests/test_plan_payloads.py::test_plan_payload[summary-binding-compact]"
+    },
+    {
+      "command": "data plan-summary",
+      "variant": "all",
+      "outcome": "needs_input",
+      "in-process": {
+        "unreachable": "data_plan_summary publishes with observe: a saved plan's questions are recorded observations, never asked."
+      },
+      "subprocess": {
+        "unreachable": "data_plan_summary publishes with observe: a saved plan's questions are recorded observations, never asked."
+      },
+      "compact": {
+        "unreachable": "data_plan_summary publishes with observe: a saved plan's questions are recorded observations, never asked."
+      }
     }
   ]
 }

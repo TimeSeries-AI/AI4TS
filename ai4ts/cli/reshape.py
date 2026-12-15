@@ -107,6 +107,7 @@ def plan(**args):
             readings=_read_readings(args["readings"], args["reading"]),
         )
         output = write_reshape_plan(value, args["output"])
+        click.get_current_context().meta["plan_status"] = value["status"]
         summary = {
             "status": value["status"],
             "plan": str(output / "plan.json"),
@@ -120,15 +121,21 @@ def plan(**args):
             "producer": value["producer"],
         }
         if "source" in value:
+            from .plan_payloads import bind_sources
+
             request = value.get("request") or {}  # a plan blocked at its size bound keeps no request
-            return describe_csv(
-                summary,
-                args["input_path"],
-                dict(value.get("roles") or roles or {}, drop_columns=request.get("drop_columns")),
-                run="reshape plan",
-                # The effective declarations, inherited from a confirmed plan when not given again.
-                readings={"timestamp_rule": request.get("timestamp_rule"), "value_rules": request.get("readings")},
+            described = bind_sources(
+                {args["input_path"]: value["source"]["sha256"]},
+                lambda: describe_csv(
+                    summary,
+                    args["input_path"],
+                    dict(value.get("roles") or roles or {}, drop_columns=request.get("drop_columns")),
+                    run="reshape plan",
+                    # The effective declarations, inherited from a confirmed plan when not given again.
+                    readings={"timestamp_rule": request.get("timestamp_rule"), "value_rules": request.get("readings")},
+                ),
             )
+            return described or summary
         return summary
 
     emit_json_result(action)

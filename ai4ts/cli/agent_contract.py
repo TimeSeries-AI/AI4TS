@@ -144,12 +144,16 @@ def publish(data, *, stage=None, error=None, entries=None, observe=False, steps=
         # The saved preview still contains the original question. It no longer applies to this source.
         error, asked = ctx.meta["time_scan_error"], ()
         response.data["status"] = "blocked"
+    if error is None and "plan_source_error" in ctx.meta:
+        # The plan's source changed before its columns were read: their questions no longer apply.
+        error, asked = ctx.meta["plan_source_error"], ()
     if error is not None:
         response.diagnostics.append(diagnostic(error))
     if observe:
         if recorded := {key: value for key, value in (("diagnostics", stored), ("questions", asked)) if value}:
             response.data.setdefault("recorded", recorded)
         _observations(response)
+        _present(response, ctx)
         return True
     if error is None and stored:
         response.diagnostics.extend(stored)
@@ -166,14 +170,26 @@ def publish(data, *, stage=None, error=None, entries=None, observe=False, steps=
     for item in decisions.merge(asked):
         response.questions.append(answers.resolve(item, decisions.full(item), ctx, response.argv))
     _observations(response)
-    if response.command in ("data profile", "data time-basis", "data convert") and not _control(response):
-        from .query_payloads import query_data
-
-        try:
-            response.data = query_data(response.command, response.data, ctx)
-        except Exception:  # noqa: BLE001 - a presentation failure must never retry a completed write
-            response.broken = True
+    _present(response, ctx)
     return True
+
+
+def _present(response, ctx):
+    """Shape an active family's data before projection (round 8 §4.4)."""
+    from . import plan_payloads, query_payloads
+
+    if response.command in ("data profile", "data time-basis", "data convert"):
+        present = query_payloads.query_data
+    elif response.command in plan_payloads.COMMANDS:
+        present = plan_payloads.plan_data
+    else:
+        return
+    if _control(response):
+        return
+    try:
+        response.data = present(response.command, response.data, ctx)
+    except Exception:  # noqa: BLE001 - a presentation failure must never retry a completed write
+        response.broken = True
 
 
 def _observations(response):

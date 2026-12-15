@@ -26,17 +26,18 @@ def invoke(*args):
 
 
 def assert_account(reply, header):
-    if reply.get("command") in ("data profile", "data time-basis"):
+    if reply.get("command") in ("data profile", "data time-basis", "data plan", "data plan-summary"):
         columns = reply["data"]["columns"]
         assert [(row["position"], row["column"]) for row in columns] == list(enumerate(header))
-        record = reply["data"]["artifacts"][0]
-        assert record["role"] == "record"
+        # The whole account is saved beside the public columns: a query's record or a plan's column record.
+        (record,) = [item for item in reply["data"]["artifacts"] if item["role"] in ("record", "evidence")]
         account = json.loads(Path(record["path"]["path"]).read_bytes())["column_account"]
         for row in columns:
             expected = account["columns"][row["column"]]
             assert all(row[key] == expected[key] for key in ("role", "origin", "reason", "evidence"))
         assert [row["column"] for row in columns if row["entity_candidate"]] == account["entity_candidates"]
-        assert bool(reply["questions"]) == bool(account["questions"])
+        if reply["command"] != "data plan-summary":  # an observed plan asks nothing
+            assert bool(reply["questions"]) == bool(account["questions"])
     else:
         account = reply["data"]["column_account"]
     assert account["header"] == header

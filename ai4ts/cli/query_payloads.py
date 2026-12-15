@@ -8,15 +8,16 @@ from pathlib import Path
 
 
 def _path(value):
+    value = os.fspath(value)  # a Path's replace() would rename the file
     if not os.path.isabs(value) and ".." in value.replace("\\", "/").split("/"):
         value = os.path.abspath(value)
     return {"path": value, "base": "absolute" if os.path.isabs(value) else "cwd"}
 
 
-def _written(role, path, *, usable=True, digest=None):
+def _written(role, path, *, usable=True, digest=None, access="written"):
     file = Path(path)
     exists = file.is_file()
-    item = {"role": role, "access": "written", "path": _path(path), "exists": exists, "usable": exists and usable}
+    item = {"role": role, "access": access, "path": _path(path), "exists": exists, "usable": exists and usable}
     if exists and digest is not None:
         item.update(sha256=digest, bytes=file.stat().st_size)
     return item

@@ -1,0 +1,70 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "data plan",
+  "status": "error",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "stage": "blocked",
+    "artifacts": [
+      {
+        "role": "plan",
+        "access": "written",
+        "path": {
+          "path": "out/plan.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": false,
+        "sha256": "fdbe96de7c027233ab1bd4b0e31a6bc90a39a1567ac6dab96e581fbef0fa47fd",
+        "bytes": 2115
+      },
+      {
+        "role": "preview",
+        "access": "written",
+        "path": {
+          "path": "out/preview.md",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": false,
+        "sha256": "923576ab50bb9d879a35c1ca00716c40b974e9bf36621c5c88e7b28243086eb5",
+        "bytes": 466
+      },
+      {
+        "role": "evidence",
+        "access": "written",
+        "path": {
+          "path": "out/column-account.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "352e57fbeaa291d40156aeba74268ed9ff153507b994c3243d850fb22b964540",
+        "bytes": 1994
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "severity": "error",
+      "origin": "ai4ts-cli",
+      "category": "INPUT",
+      "message": "A split role is shorter than one forecast window and its horizon.",
+      "reason": "SPLIT_SUPPORT_TOO_SHORT",
+      "protects": "Each required role has enough independent data to evaluate the agreed task.",
+      "fix": "A split role (details.role) holds fewer rows than one forecast window and its horizon (details.minimum). Supply more observations, or shorten the window or the horizon; ask before changing the study design.",
+      "requires_approval": true,
+      "details": {
+        "role": "val",
+        "entity": "0",
+        "measured": 4,
+        "minimum": 21,
+        "unit": "rows"
+      }
+    }
+  ],
+  "questions": [],
+  "next_steps": []
+}

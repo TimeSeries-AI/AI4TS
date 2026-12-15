@@ -280,6 +280,7 @@ def save_plan(plan, output_path, description):
     from ai4ts.data_protocols.preparation.plan_files import write_ingestion_plan
 
     output = write_ingestion_plan(plan, output_path, description=description)
+    click.get_current_context().meta["plan_status"] = plan["status"]
     if summary_requested():
         return dict(
             _plan_summary(plan, output / "plan.json"),
@@ -343,6 +344,7 @@ def data_plan_summary(plan_path):
         from ai4ts.data_protocols.preparation.plan_files import read_ingestion_plan
 
         plan = read_ingestion_plan(plan_path)
+        click.get_current_context().meta["plan_status"] = plan["status"]
         result = _plan_summary(plan, plan_path.absolute())
         account_path = plan_path.with_name("column-account.json")
         if account_path.is_file():

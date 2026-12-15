@@ -1,0 +1,331 @@
+"""Exercise real data plan producers and compare their verified full responses."""
+
+# Created by Wenjie Du <wdu@time-series.ai>
+# SPDX-License-Identifier: Apache-2.0
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from click.testing import CliRunner
+
+from ai4ts.cli import agent_contract, cli
+from ai4ts.tsa_cli_core import load_child
+
+GOLDEN = Path(__file__).with_name("golden")
+SERIES = "time,y,x\n" + "".join(f"2024-01-{1 + h // 24:02}T{h % 24:02}:00:00Z,{h % 7},{h % 3}\n" for h in range(48))
+TALL = "time,variable,value\n" + "".join(
+    f"2024-01-01T{h:02}:00:00Z,{name},{h if name == 'a' else 2 * h}\n" for h in range(6) for name in "ab"
+)
+A_CSV = "id,time,x\n001,2024-01-01T00:00:00Z,0\n001,2024-01-01T00:02:00Z,\nNA,2024-01-01T00:00:00Z,2\n"
+B_CSV = "device,clock,y\n001,2024-01-01T08:00:00+08:00,3\n001,2024-01-01T00:01:00.000001Z,\nNA,2024-01-01T00:00:00Z,4\n"
+SOURCES = {
+    "sources": [
+        {
+            "source_id": "a",
+            "path": "a.csv",
+            "roles": {"sample_id_col": "id", "timestamp_col": "time", "feature_cols": ["x"], "label_col": None},
+            "retain_columns": [],
+            "drop_columns": [],
+        },
+        {
+            "source_id": "b",
+            "path": "b.csv",
+            "roles": {"sample_id_col": "device", "timestamp_col": "clock", "feature_cols": ["y"], "label_col": None},
+            "retain_columns": [],
+            "drop_columns": [],
+        },
+    ]
+}
+READY = (
+    "--input source.csv --task forecasting --timestamp time --features y,x --split_policy chronological "
+    "--window_size 2 --n_pred_steps 1 --target_features y"
+)
+GRID = (
+    "--time-basis regular_grid --frequency 2h --grid-mode aggregate --reducers y=mean,x=mean --timezone UTC "
+    "--time-confirmation Two-hour-means"
+)
+TEMPORAL = "--input source.csv --timestamp time --features y,x"
+RESHAPE = "--input source.csv --timestamp time --variable variable --value value"
+MERGE = "--sources sources.json --join left --entity-meaning Same-devices"
+# Sources that change between the written plan and the read of its columns.
+CHANGED = {"temporal-changed", "reshape-changed", "merge-changed"}
+CASES = {
+    "plan-ready": ("plan", "ok", SERIES, READY + " --output out"),
+    "plan-ask": ("plan", "needs_input", SERIES, "--input source.csv --task forecasting --output out"),
+    "plan-blocked": ("plan", "error", SERIES, READY.replace("--window_size 2", "--window_size 20") + " --output out"),
+    "plan-preparation": ("plan", "error", SERIES, f"{READY} {GRID} --output out"),
+    "plan-selection-error": ("plan", "error", SERIES, READY + " --time-selection bad.json --output out"),
+    "temporal-ready": ("temporal", "ok", SERIES, TEMPORAL + " --mode aggregate --frequency 2h --reducers y=mean,x=sum"),
+    "temporal-ask": ("temporal", "needs_input", SERIES, TEMPORAL + " --mode aggregate --frequency 2h"),
+    "temporal-blocked": ("temporal", "error", SERIES, TEMPORAL + " --mode regularize --frequency 45min"),
+    "temporal-changed": ("temporal", "error", SERIES, TEMPORAL + " --mode normalize"),
+    "reshape-ready": ("reshape", "ok", TALL, RESHAPE + " --feature a --feature b"),
+    "reshape-ask": ("reshape", "needs_input", TALL, RESHAPE),
+    "reshape-blocked": ("reshape", "error", TALL, RESHAPE + " --feature a --feature zz"),
+    "reshape-changed": ("reshape", "error", TALL, RESHAPE + " --feature a --feature b"),
+    "merge-ready": ("merge", "ok", None, MERGE),
+    "merge-ask": ("merge", "needs_input", None, "--sources sources.json"),
+    "merge-refusal": ("merge", "error", None, "--sources bad.json --join left"),
+    "merge-changed": ("merge", "error", None, MERGE),
+    "summary-ready": ("plan-summary", "ok", SERIES, "--plan saved/plan.json"),
+    "summary-ask": ("plan-summary", "ok", SERIES, "--plan saved/plan.json"),
+    "summary-blocked": ("plan-summary", "ok", SERIES, "--plan saved/plan.json"),
+    "summary-preparation": ("plan-summary", "ok", SERIES, "--plan saved/plan.json"),
+    "summary-changed": ("plan-summary", "error", SERIES, "--plan saved/plan.json"),
+    "summary-binding": ("plan-summary", "error", SERIES, "--plan saved/plan.json"),
+}
+# The data plan each summary case observes.
+SAVED = {
+    "summary-ready": READY,
+    "summary-ask": "--input source.csv --task forecasting",
+    "summary-blocked": READY.replace("--window_size 2", "--window_size 20"),
+    "summary-preparation": f"{READY} {GRID}",
+    "summary-changed": READY,
+    "summary-binding": READY,
+}
+GOLDEN_CASES = {
+    "plan-ready",
+    "plan-ask",
+    "plan-blocked",
+    "plan-preparation",
+    "temporal-ready",
+    "temporal-ask",
+    "temporal-blocked",
+    "reshape-ready",
+    "merge-ready",
+    "merge-ask",
+    "summary-ask",
+    "summary-preparation",
+    "summary-changed",
+}
+TRANSPORTS = ("in-process", "subprocess", "compact")
+OPERATIONS = ("temporal plan", "reshape plan", "merge plan")
+
+
+def _change_source(case, monkeypatch):
+    """Append a row to the planned source just before its columns are read."""
+    from ai4ts.cli import reshape, temporal
+    from ai4ts.data_protocols.preparation import ingestion_plans
+
+    module, name = {
+        "temporal-changed": (temporal, "describe_csv"),
+        "reshape-changed": (reshape, "describe_csv"),
+        "merge-changed": (ingestion_plans, "inspect_csv"),
+    }[case]
+    original = getattr(module, name)
+
+    def changed(*args, **kwargs):
+        source = Path("b.csv" if case == "merge-changed" else "source.csv")
+        if not source.with_suffix(".changed").exists():
+            source.with_suffix(".changed").write_text("")
+            source.write_text(source.read_text() + source.read_text().splitlines()[-1] + "\n")
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(module, name, changed)
+
+
+def _setup(case):
+    command, _, csv, options = CASES[case]
+    if csv is not None:
+        Path("source.csv").write_text(csv)
+    Path("a.csv").write_text(A_CSV)
+    Path("b.csv").write_text(B_CSV)
+    Path("sources.json").write_text(json.dumps(SOURCES))
+    Path("bad.json").write_text(json.dumps({"sources": [], "extra": 1}))
+    if case in SAVED:
+        saved = CliRunner().invoke(cli, ["data", "plan", *SAVED[case].split(), "--output", "saved"])
+        assert Path("saved/plan.json").is_file(), saved.output
+        if case == "summary-changed":
+            plan = json.loads(Path("saved/plan.json").read_text())
+            Path("saved/plan.json").write_text(json.dumps(dict(plan, status="blocked")))
+        if case == "summary-binding":
+            account = json.loads(Path("saved/column-account.json").read_text())
+            Path("saved/column-account.json").write_text(json.dumps(dict(account, plan_sha256="0" * 64)))
+    group = ["data", command] if command in ("plan", "plan-summary") else ["data", command, "plan"]
+    if command in ("temporal", "reshape", "merge"):
+        options += " --output out"
+    return [*group, *options.split(), "--json"]
+
+
+def _invoke(case, transport, monkeypatch):
+    status = CASES[case][1]
+    args = _setup(case)
+    if transport == "subprocess":
+        script = "from ai4ts.cli import cli; "
+        if case in CHANGED:
+            script += f"from test_plan_payloads import _change_source, pytest; _change_source({case!r}, pytest.MonkeyPatch()); "
+        result = subprocess.run(
+            [sys.executable, "-c", script + "cli.main()", *args],
+            check=False,
+            capture_output=True,
+            env={**os.environ, "PYTHONPATH": os.pathsep.join([str(GOLDEN.parent), *sys.path])},
+            timeout=120,
+        )
+        stdout, code = result.stdout, result.returncode
+    else:
+        if case in CHANGED:
+            _change_source(case, monkeypatch)
+        if transport == "compact":
+            monkeypatch.setattr(agent_contract, "MAX_STDOUT_BYTES", 128)
+        result = CliRunner().invoke(cli, args)
+        stdout, code = result.stdout_bytes, result.exit_code
+    if transport == "compact":
+        assert json.loads(stdout)["complete"] is False and json.loads(stdout)["data"] == {}
+    response = load_child(stdout)
+    assert (code, response["status"]) == (int(status == "error"), status), response
+    assert response["payloads"] == 1
+    return response
+
+
+def _digest(path):
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def _verify(case, response):
+    command = response["command"]
+    data = response["data"]
+    removed = {"status", "summary_schema", "truncated", "error", "errors", "unresolved", "notices"}
+    assert removed.isdisjoint(data) and removed.isdisjoint(data.get("unstable", {}))
+    assert not isinstance(data.get("plan"), str) and not isinstance(data.get("preview"), str)
+    if command != "data plan-summary":
+        assert "recorded" not in data and "recorded" not in data.get("unstable", {})
+    plans = [item for item in data.get("artifacts", []) if item["role"] == "plan"]
+    for item in data.get("artifacts", []):
+        # Identity first: each listed file is the file at its presented path (round 8 §11).
+        assert item["path"]["base"] == "cwd" and item["exists"]
+        assert item["sha256"] == _digest(item["path"]["path"])
+        assert item["bytes"] == Path(item["path"]["path"]).stat().st_size
+        assert item["access"] == ("read" if command == "data plan-summary" else "written")
+    if plans:
+        saved = json.loads(Path(plans[0]["path"]["path"]).read_text())
+        # The stage is the saved plan's own status, never the presentation status.
+        if case != "summary-changed":
+            assert data["stage"] == saved["status"]
+        assert all(
+            item["usable"] == (saved["status"] != "blocked") for item in data["artifacts"] if item["role"] != "evidence"
+        )
+    elif case != "summary-binding":
+        assert "stage" not in data
+    if "columns" in data:
+        if command == "data merge plan":
+            expected = [("a", i, c) for i, c in enumerate(A_CSV.split("\n")[0].split(","))]
+            expected += [("b", i, c) for i, c in enumerate(B_CSV.split("\n")[0].split(","))]
+            assert [(row["source"], row["position"], row["column"]) for row in data["columns"]] == expected
+        else:
+            header = CASES[case][2].splitlines()[0].split(",")
+            assert [(row["position"], row["column"]) for row in data["columns"]] == list(enumerate(header))
+    if case in CHANGED:
+        assert set(data) == {"stage", "artifacts"} and not response["questions"]
+        assert response["diagnostics"][0]["reason"] == "SOURCE_CHANGED"
+    if case == "merge-ready":
+        impact = data["impact"]
+        assert [item["source"] for item in impact["sources"]] == ["a", "b"]
+        assert [item["column"] for item in impact["features"]] == ["x", "y"]
+        assert impact["sources"][1]["excluded_rows"] == [1]
+    if case in ("plan-ready", "summary-ready"):
+        assert data["windows"] and data["parameters"]["window_size"] == 2
+    if case == "plan-preparation":
+        (step,) = response["diagnostics"][0]["fix_commands"]
+        assert response["diagnostics"][0]["reason"] == "TIME_GRID_PREPARATION_REQUIRED"
+        assert step["argv"][1:4] == ["data", "temporal", "plan"]
+        assert set(data) == {"stage", "artifacts"}
+    if command == "data plan-summary" and response["status"] == "ok":
+        recorded = data.get("recorded", {})
+        if case == "summary-ask":
+            assert [item["reason"] for item in recorded["questions"]] == [q["reason"] for q in saved["questions"]]
+            assert all(
+                json.loads(choice["value_json"]) for q in recorded["questions"] for choice in q.get("choices", [])
+            )
+        if case == "summary-blocked":
+            assert [item["reason"] for item in recorded["diagnostics"]] == [d["reason"] for d in saved["diagnostics"]]
+        if case == "summary-preparation":
+            assert recorded["preparation"]["operation"] == "temporal"
+            assert json.loads(recorded["preparation"]["parameters_json"])["grid"]["frequency"] == "2h"
+        assert "next_step" not in data.get("unstable", {})
+    if case == "summary-changed":
+        assert response["diagnostics"][0]["reason"] == "PLAN_CHANGED" and data == {}
+    if case == "summary-binding":
+        assert response["diagnostics"][0]["reason"] == "RESULT_BINDING_MISMATCH"
+        assert data["stage"] == "ready"
+
+
+def _normalize(response):
+    """Mask the values a producer's code or environment fixes, after _verify checked their identity."""
+    text = json.dumps(response).replace(os.getcwd(), "<cwd>")
+    response = json.loads(text)
+    data = response["data"]
+    if response["command"].removeprefix("data ") in OPERATIONS:
+        # The plan records the producer's code digest, so its file identity changes with any code change.
+        for item in data.get("artifacts", []):
+            if item["role"] == "plan":
+                item.update(sha256="<verified>", bytes="<verified>")
+        if "producer" in data.get("unstable", {}):
+            data["unstable"]["producer"] = "<environment>"
+    return response
+
+
+@pytest.mark.parametrize("transport", TRANSPORTS)
+@pytest.mark.parametrize("case", CASES)
+def test_plan_payload(tmp_path, monkeypatch, case, transport):
+    monkeypatch.chdir(tmp_path)
+    response = _invoke(case, transport, monkeypatch)
+    _verify(case, response)
+    if case in GOLDEN_CASES:
+        assert _normalize(response) == json.loads((GOLDEN / f"{case}.json").read_text())
+
+
+@pytest.mark.parametrize(
+    "command", [["plan"], ["temporal", "plan"], ["reshape", "plan"], ["merge", "plan"], ["plan-summary"]]
+)
+@pytest.mark.parametrize("option", ["--help", "--unknown-option"])
+def test_controls(command, option):
+    result = CliRunner().invoke(cli, ["data", *command, option, "--json"])
+    assert result.exit_code == (0 if option == "--help" else 2)
+    assert "payloads" not in load_child(result.stdout)
+
+
+def test_stage_is_the_saved_status(tmp_path, monkeypatch):
+    """A column question makes the outcome needs_input; the stage stays the saved plan's own status (round 8 §5).
+
+    The planner and the column account share one reader, so real inputs agree; the question of another source is
+    injected into the account of a ready plan."""
+    from ai4ts.cli import source_account
+    from ai4ts.data_protocols.preparation.ingestion_plans import inspect_csv
+
+    monkeypatch.chdir(tmp_path)
+    Path("source.csv").write_text(SERIES)
+    # Thousands separators: the account asks how to read them.
+    Path("other.csv").write_text("time,y,x\n" + "".join(f'2024-01-01T{h:02}:00:00Z,"{h},000",{h}\n' for h in range(6)))
+    asking = inspect_csv("other.csv", _roles={"timestamp_col": "time", "feature_cols": ["y", "x"]})["column_account"]
+    assert asking["questions"] and asking["decisions"]
+    original = source_account.describe
+    monkeypatch.setattr(
+        source_account,
+        "describe",
+        lambda value, account: original(
+            value, dict(account, questions=asking["questions"], decisions=asking["decisions"])
+        ),
+    )
+    args = ["data", "temporal", "plan", *(TEMPORAL + " --mode normalize --output out --json").split()]
+    response = load_child(CliRunner().invoke(cli, args).stdout)
+    assert json.loads(Path("out/plan.json").read_text())["status"] == "ready"
+    assert response["status"] == "needs_input" and response["data"]["stage"] == "ready", response
+
+
+def test_parent_segments(tmp_path, monkeypatch):
+    target = tmp_path / "target"
+    (target / "child").mkdir(parents=True)
+    (tmp_path / "link").symlink_to(target, target_is_directory=True)
+    monkeypatch.chdir(tmp_path)
+    Path("source.csv").write_text(SERIES)
+    args = ["data", "plan", *READY.split(), "--output", "link/child/../out", "--json"]
+    response = load_child(CliRunner().invoke(cli, args).stdout)
+    for item in response["data"]["artifacts"]:
+        name = Path(item["path"]["path"]).name
+        assert item["path"] == {"base": "absolute", "path": os.path.abspath(f"link/out/{name}")}
+        assert (target / "out" / name).is_file()

@@ -56,6 +56,15 @@
       1
     ]
   ],
+  "cli/plan_payloads.py": [
+    [
+      "bind_sources",
+      "refusal",
+      "SOURCE_CHANGED",
+      "0d20e6c4fde24925a5b5",
+      1
+    ]
+  ],
   "cli/time_basis.py": [
     [
       "action",

@@ -575,12 +575,17 @@ def test_cli_plan_covariates_match_api_and_validate_declaration(tmp_path, error)
             str(output),
         ],
     )
-    summary = json.loads(result.stdout)["data"]
+    response = json.loads(result.stdout)
+    summary = response["data"]
     if error:
-        assert error in " ".join(summary["errors"]), summary
+        # A refused declaration is diagnosed; a blocked plan also keeps its legacy error texts.
+        texts = [item["message"] for item in response["diagnostics"]]
+        if (output / "plan.json").is_file():
+            texts += json.loads((output / "plan.json").read_text())["errors"]
+        assert error in " ".join(texts), response
         return
 
-    assert result.exit_code == 0 and summary["status"] == "ready", summary
+    assert result.exit_code == 0 and summary["stage"] == "ready", summary
     path = output / "plan.json"
     plan = json.loads(path.read_text())
     expected = create_ingestion_plan(

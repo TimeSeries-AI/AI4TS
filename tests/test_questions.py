@@ -292,7 +292,7 @@ def test_a_blocked_plan_exits_alike_in_both_modes_and_is_displayed_read_only(tmp
     assert human.exit_code == 1 and json.loads(human.stdout)["status"] == "blocked"
     code, summary = invoke(tmp_path, "data", "plan-summary", "--plan", tmp_path / "human" / "plan.json")
     assert code == 0 and summary["status"] == "ok" and summary["diagnostics"] == []
-    assert summary["data"]["status"] == "blocked" and summary["data"]["recorded"]["diagnostics"]
+    assert summary["data"]["stage"] == "blocked" and summary["data"]["recorded"]["diagnostics"]
 
 
 def test_the_open_entries_of_a_legacy_plan_fit_the_details_limit():
@@ -386,7 +386,8 @@ def test_a_compose_answer_never_starts_from_a_reshaped_result(tmp_path, monkeypa
                         "--sample-id", "id", "--timestamp", "time", "--variable", "metric", "--value", "value",
                         "--feature", "x", "--feature", "y", "--reading", "value", '{"missing": []}')  # fmt: skip
     # -999 is declared a real value here, so the result keeps it and its inspection asks about it.
-    _, done = invoke(tmp_path, "data", "reshape", "run", "--input", source, "--plan", planned["data"]["plan"],
+    (plan,) = [item["path"]["path"] for item in planned["data"]["artifacts"] if item["role"] == "plan"]
+    _, done = invoke(tmp_path, "data", "reshape", "run", "--input", source, "--plan", plan,
                      "--output", "wide")  # fmt: skip
     assert done["status"] == "ok", done
     _, response = invoke(tmp_path, "data", "inspect", tmp_path / "wide" / "data.csv", "--timestamp", "time",

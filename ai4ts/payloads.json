@@ -1240,6 +1240,1374 @@
           "properties": {}
         }
       }
+    },
+    "data plan": {
+      "object": "plan",
+      "outcomes": {
+        "ok": {
+          "type": "object",
+          "properties": {
+            "stage": {
+              "type": "string",
+              "known": [
+                "ready",
+                "needs_clarification",
+                "needs_preparation",
+                "blocked"
+              ]
+            },
+            "artifacts": {
+              "shared": "artifacts"
+            },
+            "columns": {
+              "shared": "columns",
+              "properties": {
+                "evidence": {
+                  "type": "object",
+                  "properties": {
+                    "dtype": {
+                      "type": "string"
+                    },
+                    "distinct_values": {
+                      "type": "integer",
+                      "unit": "values",
+                      "minimum": 0
+                    },
+                    "empty_cells": {
+                      "type": "integer",
+                      "unit": "cells",
+                      "minimum": 0
+                    },
+                    "unique_with_timestamp": {
+                      "type": "boolean"
+                    },
+                    "constant_and_distinct_by_source": {
+                      "type": "boolean"
+                    },
+                    "shared_across_nonoverlapping_sources": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "dtype",
+                    "distinct_values",
+                    "empty_cells",
+                    "unique_with_timestamp",
+                    "constant_and_distinct_by_source",
+                    "shared_across_nonoverlapping_sources"
+                  ]
+                },
+                "entity_candidate": {
+                  "type": "boolean"
+                },
+                "timestamp_candidate": {
+                  "type": "boolean"
+                },
+                "non_finite": {
+                  "type": "integer",
+                  "unit": "cells",
+                  "minimum": 1
+                }
+              }
+            },
+            "task": {
+              "type": "string",
+              "known": [
+                "imputation",
+                "classification",
+                "forecasting",
+                "clustering",
+                "anomaly_detection",
+                "representation"
+              ]
+            },
+            "plan_version": {
+              "type": "integer",
+              "unit": "versions",
+              "minimum": 1
+            },
+            "plan_sha256": {
+              "type": "string",
+              "pattern": "[0-9a-f]{64}"
+            },
+            "split_policy": {
+              "type": "string",
+              "known": [
+                "entity",
+                "chronological",
+                "row_order",
+                "entity_chronological"
+              ],
+              "nullable": true
+            },
+            "source_rows": {
+              "type": "integer",
+              "unit": "rows",
+              "minimum": 0,
+              "nullable": true
+            },
+            "windows": {
+              "type": "object",
+              "properties": {
+                "train": {
+                  "type": "integer",
+                  "unit": "windows",
+                  "minimum": 0
+                },
+                "val": {
+                  "type": "integer",
+                  "unit": "windows",
+                  "minimum": 0
+                },
+                "test": {
+                  "type": "integer",
+                  "unit": "windows",
+                  "minimum": 0
+                },
+                "full": {
+                  "type": "integer",
+                  "unit": "windows",
+                  "minimum": 0
+                }
+              }
+            },
+            "unknown_future_windows": {
+              "type": "integer",
+              "unit": "windows",
+              "minimum": 0,
+              "nullable": true
+            },
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "window_size": {
+                  "type": "integer",
+                  "unit": "steps",
+                  "minimum": 1
+                },
+                "window_stride": {
+                  "type": "integer",
+                  "unit": "steps",
+                  "minimum": 1
+                },
+                "window_phase": {
+                  "type": "string",
+                  "known": [
+                    "split",
+                    "aligned"
+                  ]
+                },
+                "horizon": {
+                  "type": "integer",
+                  "unit": "steps",
+                  "minimum": 1,
+                  "nullable": true
+                },
+                "targets": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "nullable": true
+                }
+              },
+              "required": [
+                "window_size"
+              ]
+            },
+            "covariate_roles": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "column": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "column",
+                  "role"
+                ]
+              }
+            }
+          },
+          "required": [
+            "stage",
+            "artifacts",
+            "task",
+            "plan_version",
+            "plan_sha256",
+            "split_policy",
+            "source_rows",
+            "windows",
+            "unknown_future_windows",
+            "parameters"
+          ]
+        },
+        "needs_input": {
+          "type": "object",
+          "properties": {
+            "stage": {
+              "type": "string",
+              "known": [
+                "ready",
+                "needs_clarification",
+                "needs_preparation",
+                "blocked"
+              ]
+            },
+            "artifacts": {
+              "shared": "artifacts"
+            },
+            "columns": {
+              "shared": "columns",
+              "properties": {
+                "evidence": {
+                  "type": "object",
+                  "properties": {
+                    "dtype": {
+                      "type": "string"
+                    },
+                    "distinct_values": {
+                      "type": "integer",
+                      "unit": "values",
+                      "minimum": 0
+                    },
+                    "empty_cells": {
+                      "type": "integer",
+                      "unit": "cells",
+                      "minimum": 0
+                    },
+                    "unique_with_timestamp": {
+                      "type": "boolean"
+                    },
+                    "constant_and_distinct_by_source": {
+                      "type": "boolean"
+                    },
+                    "shared_across_nonoverlapping_sources": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "dtype",
+                    "distinct_values",
+                    "empty_cells",
+                    "unique_with_timestamp",
+                    "constant_and_distinct_by_source",
+                    "shared_across_nonoverlapping_sources"
+                  ]
+                },
+                "entity_candidate": {
+                  "type": "boolean"
+                },
+                "timestamp_candidate": {
+                  "type": "boolean"
+                },
+                "non_finite": {
+                  "type": "integer",
+                  "unit": "cells",
+                  "minimum": 1
+                }
+              }
+            },
+            "task": {
+              "type": "string",
+              "known": [
+                "imputation",
+                "classification",
+                "forecasting",
+                "clustering",
+                "anomaly_detection",
+                "representation"
+              ]
+            },
+            "plan_version": {
+              "type": "integer",
+              "unit": "versions",
+              "minimum": 1
+            },
+            "plan_sha256": {
+              "type": "string",
+              "pattern": "[0-9a-f]{64}"
+            },
+            "split_policy": {
+              "type": "string",
+              "known": [
+                "entity",
+                "chronological",
+                "row_order",
+                "entity_chronological"
+              ],
+              "nullable": true
+            },
+            "source_rows": {
+              "type": "integer",
+              "unit": "rows",
+              "minimum": 0,
+              "nullable": true
+            },
+            "covariate_roles": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "column": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "column",
+                  "role"
+                ]
+              }
+            }
+          },
+          "required": [
+            "stage",
+            "artifacts",
+            "task",
+            "plan_version",
+            "plan_sha256"
+          ]
+        },
+        "error": {
+          "type": "object",
+          "properties": {
+            "stage": {
+              "type": "string",
+              "known": [
+                "ready",
+                "needs_clarification",
+                "needs_preparation",
+                "blocked"
+              ]
+            },
+            "artifacts": {
+              "shared": "artifacts"
+            }
+          }
+        }
+      }
+    },
+    "data temporal plan": {
+      "object": "plan",
+      "outcomes": {
+        "ok": {
+          "type": "object",
+          "properties": {
+            "stage": {
+              "type": "string",
+              "known": [
+                "ready",
+                "needs_clarification",
+                "blocked"
+              ]
+            },
+            "artifacts": {
+              "shared": "artifacts"
+            },
+            "columns": {
+              "shared": "columns",
+              "properties": {
+                "evidence": {
+                  "type": "object",
+                  "properties": {
+                    "dtype": {
+                      "type": "string"
+                    },
+                    "distinct_values": {
+                      "type": "integer",
+                      "unit": "values",
+                      "minimum": 0
+                    },
+                    "empty_cells": {
+                      "type": "integer",
+                      "unit": "cells",
+                      "minimum": 0
+                    },
+                    "unique_with_timestamp": {
+                      "type": "boolean"
+                    },
+                    "constant_and_distinct_by_source": {
+                      "type": "boolean"
+                    },
+                    "shared_across_nonoverlapping_sources": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "dtype",
+                    "distinct_values",
+                    "empty_cells",
+                    "unique_with_timestamp",
+                    "constant_and_distinct_by_source",
+                    "shared_across_nonoverlapping_sources"
+                  ]
+                },
+                "entity_candidate": {
+                  "type": "boolean"
+                },
+                "timestamp_candidate": {
+                  "type": "boolean"
+                },
+                "non_finite": {
+                  "type": "integer",
+                  "unit": "cells",
+                  "minimum": 1
+                }
+              }
+            },
+            "impact": {
+              "type": "object",
+              "properties": {
+                "input_rows": {
+                  "type": "integer",
+                  "unit": "rows",
+                  "minimum": 0
+                },
+                "output_rows": {
+                  "type": "integer",
+                  "unit": "rows",
+                  "minimum": 0
+                },
+                "feature_cells": {
+                  "type": "integer",
+                  "unit": "cells",
+                  "minimum": 0
+                },
+                "estimated_csv_bytes_upper_bound": {
+                  "type": "integer",
+                  "unit": "bytes",
+                  "minimum": 0
+                },
+                "contribution_references": {
+                  "type": "integer",
+                  "unit": "references",
+                  "minimum": 0
+                },
+                "original_missing": {
+                  "type": "integer",
+                  "unit": "cells",
+                  "minimum": 0
+                },
+                "retained_rows": {
+                  "type": "integer",
+                  "unit": "rows",
+                  "minimum": 0
+                },
+                "unselected_duplicates": {
+                  "type": "integer",
+                  "unit": "rows",
+                  "minimum": 0
+                },
+                "grid_added_rows": {
+                  "type": "integer",
+                  "unit": "rows",
+                  "minimum": 0
+                },
+                "dropped_columns": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "split_status": {
+                  "type": "string",
+                  "known": [
+                    "unsplit",
+                    "inherited"
+                  ]
+                },
+                "bucket_rule": {
+                  "type": "string",
+                  "nullable": true
+                }
+              },
+              "required": [
+                "input_rows",
+                "output_rows",
+                "feature_cells",
+                "estimated_csv_bytes_upper_bound",
+                "contribution_references",
+                "original_missing",
+                "retained_rows",
+                "unselected_duplicates",
+                "grid_added_rows",
+                "dropped_columns",
+                "split_status",
+                "bucket_rule"
+              ]
+            }
+          },
+          "required": [
+            "stage",
+            "artifacts",
+            "columns",
+            "impact"
+          ]
+        },
+        "needs_input": {
+          "type": "object",
+          "properties": {
+            "stage": {
+              "type": "string",
+              "known": [
+                "ready",
+                "needs_clarification",
+                "blocked"
+              ]
+            },
+            "artifacts": {
+              "shared": "artifacts"
+            },
+            "columns": {
+              "shared": "columns",
+              "properties": {
+                "evidence": {
+                  "type": "object",
+                  "properties": {
+                    "dtype": {
+                      "type": "string"
+                    },
+                    "distinct_values": {
+                      "type": "integer",
+                      "unit": "values",
+                      "minimum": 0
+                    },
+                    "empty_cells": {
+                      "type": "integer",
+                      "unit": "cells",
+                      "minimum": 0
+                    },
+                    "unique_with_timestamp": {
+                      "type": "boolean"
+                    },
+                    "constant_and_distinct_by_source": {
+                      "type": "boolean"
+                    },
+                    "shared_across_nonoverlapping_sources": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "dtype",
+                    "distinct_values",
+                    "empty_cells",
+                    "unique_with_timestamp",
+                    "constant_and_distinct_by_source",
+                    "shared_across_nonoverlapping_sources"
+                  ]
+                },
+                "entity_candidate": {
+                  "type": "boolean"
+                },
+                "timestamp_candidate": {
+                  "type": "boolean"
+                },
+                "non_finite": {
+                  "type": "integer",
+                  "unit": "cells",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "stage",
+            "artifacts"
+          ]
+        },
+        "error": {
+          "type": "object",
+          "properties": {
+            "stage": {
+              "type": "string",
+              "known": [
+                "ready",
+                "needs_clarification",
+                "blocked"
+              ]
+            },
+            "artifacts": {
+              "shared": "artifacts"
+            }
+          }
+        }
+      }
+    },
+    "data reshape plan": {
+      "object": "plan",
+      "outcomes": {
+        "ok": {
+          "type": "object",
+          "properties": {
+            "stage": {
+              "type": "string",
+              "known": [
+                "ready",
+                "needs_clarification",
+                "blocked"
+              ]
+            },
+            "artifacts": {
+              "shared": "artifacts"
+            },
+            "columns": {
+              "shared": "columns",
+              "properties": {
+                "evidence": {
+                  "type": "object",
+                  "properties": {
+                    "dtype": {
+                      "type": "string"
+                    },
+                    "distinct_values": {
+                      "type": "integer",
+                      "unit": "values",
+                      "minimum": 0
+                    },
+                    "empty_cells": {
+                      "type": "integer",
+                      "unit": "cells",
+                      "minimum": 0
+                    },
+                    "unique_with_timestamp": {
+                      "type": "boolean"
+                    },
+                    "constant_and_distinct_by_source": {
+                      "type": "boolean"
+                    },
+                    "shared_across_nonoverlapping_sources": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "dtype",
+                    "distinct_values",
+                    "empty_cells",
+                    "unique_with_timestamp",
+                    "constant_and_distinct_by_source",
+                    "shared_across_nonoverlapping_sources"
+                  ]
+                },
+                "entity_candidate": {
+                  "type": "boolean"
+                },
+                "timestamp_candidate": {
+                  "type": "boolean"
+                },
+                "non_finite": {
+                  "type": "integer",
+                  "unit": "cells",
+                  "minimum": 1
+                }
+              }
+            },
+            "impact": {
+              "type": "object",
+              "properties": {
+                "input_rows": {
+                  "type": "integer",
+                  "unit": "rows",
+                  "minimum": 0
+                },
+                "output_rows": {
+                  "type": "integer",
+                  "unit": "rows",
+                  "minimum": 0
+                },
+                "feature_cells": {
+                  "type": "integer",
+                  "unit": "cells",
+                  "minimum": 0
+                },
+                "absent_measurements": {
+                  "type": "integer",
+                  "unit": "cells",
+                  "minimum": 0
+                },
+                "recorded_missing": {
+                  "type": "integer",
+                  "unit": "cells",
+                  "minimum": 0
+                },
+                "finite_measurements": {
+                  "type": "integer",
+                  "unit": "cells",
+                  "minimum": 0
+                },
+                "unselected_duplicates": {
+                  "type": "integer",
+                  "unit": "rows",
+                  "minimum": 0
+                },
+                "excluded_variable_records": {
+                  "type": "integer",
+                  "unit": "rows",
+                  "minimum": 0
+                },
+                "dropped_columns": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "estimated_csv_bytes_upper_bound": {
+                  "type": "integer",
+                  "unit": "bytes",
+                  "minimum": 0
+                },
+                "split_status": {
+                  "type": "string",
+                  "known": [
+                    "unsplit",
+                    "inherited"
+                  ]
+                }
+              },
+              "required": [
+                "input_rows",
+                "output_rows",
+                "feature_cells",
+                "absent_measurements",
+                "recorded_missing",
+                "finite_measurements",
+                "unselected_duplicates",
+                "excluded_variable_records",
+                "dropped_columns",
+                "estimated_csv_bytes_upper_bound",
+                "split_status"
+              ]
+            }
+          },
+          "required": [
+            "stage",
+            "artifacts",
+            "columns",
+            "impact"
+          ]
+        },
+        "needs_input": {
+          "type": "object",
+          "properties": {
+            "stage": {
+              "type": "string",
+              "known": [
+                "ready",
+                "needs_clarification",
+                "blocked"
+              ]
+            },
+            "artifacts": {
+              "shared": "artifacts"
+            },
+            "columns": {
+              "shared": "columns",
+              "properties": {
+                "evidence": {
+                  "type": "object",
+                  "properties": {
+                    "dtype": {
+                      "type": "string"
+                    },
+                    "distinct_values": {
+                      "type": "integer",
+                      "unit": "values",
+                      "minimum": 0
+                    },
+                    "empty_cells": {
+                      "type": "integer",
+                      "unit": "cells",
+                      "minimum": 0
+                    },
+                    "unique_with_timestamp": {
+                      "type": "boolean"
+                    },
+                    "constant_and_distinct_by_source": {
+                      "type": "boolean"
+                    },
+                    "shared_across_nonoverlapping_sources": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "dtype",
+                    "distinct_values",
+                    "empty_cells",
+                    "unique_with_timestamp",
+                    "constant_and_distinct_by_source",
+                    "shared_across_nonoverlapping_sources"
+                  ]
+                },
+                "entity_candidate": {
+                  "type": "boolean"
+                },
+                "timestamp_candidate": {
+                  "type": "boolean"
+                },
+                "non_finite": {
+                  "type": "integer",
+                  "unit": "cells",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "stage",
+            "artifacts"
+          ]
+        },
+        "error": {
+          "type": "object",
+          "properties": {
+            "stage": {
+              "type": "string",
+              "known": [
+                "ready",
+                "needs_clarification",
+                "blocked"
+              ]
+            },
+            "artifacts": {
+              "shared": "artifacts"
+            }
+          }
+        }
+      }
+    },
+    "data merge plan": {
+      "object": "plan",
+      "outcomes": {
+        "ok": {
+          "type": "object",
+          "properties": {
+            "stage": {
+              "type": "string",
+              "known": [
+                "ready",
+                "needs_clarification",
+                "blocked"
+              ]
+            },
+            "artifacts": {
+              "shared": "artifacts"
+            },
+            "columns": {
+              "shared": "columns",
+              "properties": {
+                "evidence": {
+                  "type": "object",
+                  "properties": {
+                    "dtype": {
+                      "type": "string"
+                    },
+                    "distinct_values": {
+                      "type": "integer",
+                      "unit": "values",
+                      "minimum": 0
+                    },
+                    "empty_cells": {
+                      "type": "integer",
+                      "unit": "cells",
+                      "minimum": 0
+                    },
+                    "unique_with_timestamp": {
+                      "type": "boolean"
+                    },
+                    "constant_and_distinct_by_source": {
+                      "type": "boolean"
+                    },
+                    "shared_across_nonoverlapping_sources": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "dtype",
+                    "distinct_values",
+                    "empty_cells",
+                    "unique_with_timestamp",
+                    "constant_and_distinct_by_source",
+                    "shared_across_nonoverlapping_sources"
+                  ]
+                },
+                "entity_candidate": {
+                  "type": "boolean"
+                },
+                "timestamp_candidate": {
+                  "type": "boolean"
+                },
+                "non_finite": {
+                  "type": "integer",
+                  "unit": "cells",
+                  "minimum": 1
+                }
+              }
+            },
+            "impact": {
+              "type": "object",
+              "properties": {
+                "output_rows": {
+                  "type": "integer",
+                  "unit": "rows",
+                  "minimum": 0
+                },
+                "feature_cells": {
+                  "type": "integer",
+                  "unit": "cells",
+                  "minimum": 0
+                },
+                "sources": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "source": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "input_rows": {
+                        "type": "integer",
+                        "unit": "rows",
+                        "minimum": 0
+                      },
+                      "matched_keys": {
+                        "type": "integer",
+                        "unit": "keys",
+                        "minimum": 0
+                      },
+                      "unmatched_output_keys": {
+                        "type": "integer",
+                        "unit": "keys",
+                        "minimum": 0
+                      },
+                      "output_key_denominator": {
+                        "type": "integer",
+                        "unit": "keys",
+                        "minimum": 0
+                      },
+                      "excluded_rows": {
+                        "type": "array",
+                        "items": {
+                          "type": "integer",
+                          "unit": "rows",
+                          "minimum": 0
+                        }
+                      }
+                    },
+                    "required": [
+                      "source",
+                      "input_rows",
+                      "matched_keys",
+                      "unmatched_output_keys",
+                      "output_key_denominator",
+                      "excluded_rows"
+                    ]
+                  }
+                },
+                "features": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "column": {
+                        "type": "string"
+                      },
+                      "finite": {
+                        "type": "integer",
+                        "unit": "cells",
+                        "minimum": 0
+                      },
+                      "original_missing": {
+                        "type": "integer",
+                        "unit": "cells",
+                        "minimum": 0
+                      },
+                      "unmatched": {
+                        "type": "integer",
+                        "unit": "cells",
+                        "minimum": 0
+                      },
+                      "parent_missing": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "reason": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "cells": {
+                              "type": "integer",
+                              "unit": "cells",
+                              "minimum": 1
+                            }
+                          },
+                          "required": [
+                            "reason",
+                            "cells"
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "column",
+                      "finite",
+                      "original_missing",
+                      "unmatched"
+                    ]
+                  }
+                },
+                "split_status": {
+                  "type": "string",
+                  "known": [
+                    "unsplit",
+                    "inherited"
+                  ]
+                },
+                "estimated_csv_bytes_upper_bound": {
+                  "type": "integer",
+                  "unit": "bytes",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "output_rows",
+                "feature_cells",
+                "sources",
+                "features",
+                "split_status",
+                "estimated_csv_bytes_upper_bound"
+              ]
+            }
+          },
+          "required": [
+            "stage",
+            "artifacts",
+            "columns",
+            "impact"
+          ]
+        },
+        "needs_input": {
+          "type": "object",
+          "properties": {
+            "stage": {
+              "type": "string",
+              "known": [
+                "ready",
+                "needs_clarification",
+                "blocked"
+              ]
+            },
+            "artifacts": {
+              "shared": "artifacts"
+            },
+            "columns": {
+              "shared": "columns",
+              "properties": {
+                "evidence": {
+                  "type": "object",
+                  "properties": {
+                    "dtype": {
+                      "type": "string"
+                    },
+                    "distinct_values": {
+                      "type": "integer",
+                      "unit": "values",
+                      "minimum": 0
+                    },
+                    "empty_cells": {
+                      "type": "integer",
+                      "unit": "cells",
+                      "minimum": 0
+                    },
+                    "unique_with_timestamp": {
+                      "type": "boolean"
+                    },
+                    "constant_and_distinct_by_source": {
+                      "type": "boolean"
+                    },
+                    "shared_across_nonoverlapping_sources": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "dtype",
+                    "distinct_values",
+                    "empty_cells",
+                    "unique_with_timestamp",
+                    "constant_and_distinct_by_source",
+                    "shared_across_nonoverlapping_sources"
+                  ]
+                },
+                "entity_candidate": {
+                  "type": "boolean"
+                },
+                "timestamp_candidate": {
+                  "type": "boolean"
+                },
+                "non_finite": {
+                  "type": "integer",
+                  "unit": "cells",
+                  "minimum": 1
+                }
+              }
+            }
+          },
+          "required": [
+            "stage",
+            "artifacts"
+          ]
+        },
+        "error": {
+          "type": "object",
+          "properties": {
+            "stage": {
+              "type": "string",
+              "known": [
+                "ready",
+                "needs_clarification",
+                "blocked"
+              ]
+            },
+            "artifacts": {
+              "shared": "artifacts"
+            }
+          }
+        }
+      }
+    },
+    "data plan-summary": {
+      "object": "plan",
+      "outcomes": {
+        "ok": {
+          "type": "object",
+          "properties": {
+            "stage": {
+              "type": "string",
+              "known": [
+                "ready",
+                "needs_clarification",
+                "needs_preparation",
+                "blocked"
+              ]
+            },
+            "artifacts": {
+              "shared": "artifacts"
+            },
+            "columns": {
+              "shared": "columns",
+              "properties": {
+                "evidence": {
+                  "type": "object",
+                  "properties": {
+                    "dtype": {
+                      "type": "string"
+                    },
+                    "distinct_values": {
+                      "type": "integer",
+                      "unit": "values",
+                      "minimum": 0
+                    },
+                    "empty_cells": {
+                      "type": "integer",
+                      "unit": "cells",
+                      "minimum": 0
+                    },
+                    "unique_with_timestamp": {
+                      "type": "boolean"
+                    },
+                    "constant_and_distinct_by_source": {
+                      "type": "boolean"
+                    },
+                    "shared_across_nonoverlapping_sources": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "dtype",
+                    "distinct_values",
+                    "empty_cells",
+                    "unique_with_timestamp",
+                    "constant_and_distinct_by_source",
+                    "shared_across_nonoverlapping_sources"
+                  ]
+                },
+                "entity_candidate": {
+                  "type": "boolean"
+                },
+                "timestamp_candidate": {
+                  "type": "boolean"
+                },
+                "non_finite": {
+                  "type": "integer",
+                  "unit": "cells",
+                  "minimum": 1
+                }
+              }
+            },
+            "task": {
+              "type": "string",
+              "known": [
+                "imputation",
+                "classification",
+                "forecasting",
+                "clustering",
+                "anomaly_detection",
+                "representation"
+              ]
+            },
+            "plan_version": {
+              "type": "integer",
+              "unit": "versions",
+              "minimum": 1
+            },
+            "plan_sha256": {
+              "type": "string",
+              "pattern": "[0-9a-f]{64}"
+            },
+            "split_policy": {
+              "type": "string",
+              "known": [
+                "entity",
+                "chronological",
+                "row_order",
+                "entity_chronological"
+              ],
+              "nullable": true
+            },
+            "source_rows": {
+              "type": "integer",
+              "unit": "rows",
+              "minimum": 0,
+              "nullable": true
+            },
+            "windows": {
+              "type": "object",
+              "properties": {
+                "train": {
+                  "type": "integer",
+                  "unit": "windows",
+                  "minimum": 0
+                },
+                "val": {
+                  "type": "integer",
+                  "unit": "windows",
+                  "minimum": 0
+                },
+                "test": {
+                  "type": "integer",
+                  "unit": "windows",
+                  "minimum": 0
+                },
+                "full": {
+                  "type": "integer",
+                  "unit": "windows",
+                  "minimum": 0
+                }
+              }
+            },
+            "unknown_future_windows": {
+              "type": "integer",
+              "unit": "windows",
+              "minimum": 0,
+              "nullable": true
+            },
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "window_size": {
+                  "type": "integer",
+                  "unit": "steps",
+                  "minimum": 1
+                },
+                "window_stride": {
+                  "type": "integer",
+                  "unit": "steps",
+                  "minimum": 1
+                },
+                "window_phase": {
+                  "type": "string",
+                  "known": [
+                    "split",
+                    "aligned"
+                  ]
+                },
+                "horizon": {
+                  "type": "integer",
+                  "unit": "steps",
+                  "minimum": 1,
+                  "nullable": true
+                },
+                "targets": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "nullable": true
+                }
+              },
+              "required": [
+                "window_size"
+              ]
+            },
+            "covariate_roles": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "column": {
+                    "type": "string"
+                  },
+                  "role": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "column",
+                  "role"
+                ]
+              }
+            },
+            "recorded": {
+              "shared": "recorded"
+            }
+          },
+          "required": [
+            "stage",
+            "artifacts",
+            "task",
+            "plan_version",
+            "plan_sha256"
+          ]
+        },
+        "error": {
+          "type": "object",
+          "properties": {
+            "stage": {
+              "type": "string",
+              "known": [
+                "ready",
+                "needs_clarification",
+                "needs_preparation",
+                "blocked"
+              ]
+            },
+            "artifacts": {
+              "shared": "artifacts"
+            }
+          }
+        }
+      }
     }
   }
 }

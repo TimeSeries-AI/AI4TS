@@ -310,7 +310,8 @@ def test_merge_sources_given_by_path(results, tmp_path, kind):
         assert_produced(reply, REGISTRY, "RESULT_INPUT_UNSUPPORTED", "merge_parent", details=details)
         return
     reply = run(*args, "--output", tmp_path / "plan")
-    assert str(root) in json.dumps(reply["data"]["notices"])
+    # An active plan reports its handoff notices as info diagnostics (round 8 §8).
+    assert str(root) in json.dumps([item for item in reply["diagnostics"] if item["severity"] == "info"])
     bound = saved_plan(tmp_path / "plan")["sources"][0]
     assert bound[PARENT[kind]]["path"] == str(root)
     assert bound["feature_semantics"]["units"] == UNITS

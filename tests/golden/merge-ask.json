@@ -1,0 +1,94 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "data merge plan",
+  "status": "needs_input",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "stage": "needs_clarification",
+    "artifacts": [
+      {
+        "role": "plan",
+        "access": "written",
+        "path": {
+          "path": "out/plan.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      },
+      {
+        "role": "preview",
+        "access": "written",
+        "path": {
+          "path": "out/preview.md",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "ef12e26c74396ecbe97f45aec391150b1a6712e896f22bc75d8f0e6ff08519fe",
+        "bytes": 78
+      }
+    ],
+    "unstable": {
+      "semantic_version": "merge-1",
+      "producer": "<environment>",
+      "column_accounts": {}
+    }
+  },
+  "diagnostics": [],
+  "questions": [
+    {
+      "id": "q1",
+      "origin": "ai4ts-cli",
+      "reason": "JOIN_UNDECLARED",
+      "question": "Should the sources a, b be joined with a left join or an outer join?",
+      "why": "The join determines whether timestamps missing from the primary source are kept.",
+      "target": "--join",
+      "details": {
+        "sources": [
+          "a",
+          "b"
+        ],
+        "sources_total": 2
+      },
+      "choices": [
+        {
+          "id": "c1",
+          "value": "left",
+          "args": [
+            "--join",
+            "left"
+          ]
+        },
+        {
+          "id": "c2",
+          "value": "outer",
+          "args": [
+            "--join",
+            "outer"
+          ]
+        }
+      ],
+      "answer": {
+        "form": "choose",
+        "command": "ai4ts-cli data merge plan --sources sources.json --output out-2 --json",
+        "argv": [
+          "ai4ts-cli",
+          "data",
+          "merge",
+          "plan",
+          "--sources",
+          "sources.json",
+          "--output",
+          "out-2",
+          "--json"
+        ]
+      }
+    }
+  ],
+  "next_steps": []
+}

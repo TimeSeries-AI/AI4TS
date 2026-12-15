@@ -284,12 +284,17 @@ INFERRED = {
 }
 
 
+def _plan_path(response):
+    """The saved plan file of an active plan response (round 8 §6.1)."""
+    return next(item["path"]["path"] for item in response["data"]["artifacts"] if item["role"] == "plan")
+
+
 @pytest.mark.parametrize("name", CLASSES)
 @pytest.mark.parametrize("reader", INFERRED)
 def test_an_inferred_reading_is_never_a_silent_default(tmp_path, reader, name):
     path, column, task = _source(tmp_path, name)
     response = _run(*INFERRED[reader](path, task, tmp_path / "out"))
-    if reader == "time-basis":
+    if reader == "time-basis" or "columns" in response["data"]:
         columns = {row["column"]: row for row in response["data"].get("columns", [])}
     else:
         columns = response["data"].get("column_account", {}).get("columns", {})
@@ -521,7 +526,7 @@ def test_following_the_answer_reads_the_column_by_it_and_replays(tmp_path, name)
     args[args.index("--window_size") + 1], args[args.index("--n_pred_steps") + 1] = "2", "1"  # 48 rows split in time
     planned = _run(*args)
     assert planned["status"] == "ok", planned
-    plan = json.loads(Path(planned["data"]["artifacts"]["plan"]["path"]).read_text(encoding="utf-8"))
+    plan = json.loads(Path(_plan_path(planned)).read_text(encoding="utf-8"))
     assert plan["status"] == "ready", plan
     validate_ingestion_plan(plan, root / "data.csv")
 
@@ -702,7 +707,7 @@ def test_reshape_questions_lead_to_a_verified_result(tmp_path):
             argv = [*question["answer"]["argv"][1:-1], question["answer"]["option"], "UTC"]
     assert asked == ["TIMESTAMP_FORMAT_UNDECLARED", "TIMEZONE_UNDECLARED", "VALUE_READING_UNDECLARED"]
     assert response["status"] == "ok", response
-    plan = response["data"]["artifacts"]["plan"]["path"]
+    plan = _plan_path(response)
     run = _run("data", "reshape", "run", "--input", path, "--plan", plan, "--output", tmp_path / "result")
     assert run["status"] == "ok", run
     rows = (tmp_path / "result" / "data.csv").read_text().splitlines()

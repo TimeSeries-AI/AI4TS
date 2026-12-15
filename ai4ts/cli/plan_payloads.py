@@ -1,0 +1,188 @@
+"""Present data plans for tsa-cli/1 after collecting live decisions and writing the saved plans."""
+
+# Created by Wenjie Du <wdu@time-series.ai>
+# SPDX-License-Identifier: Apache-2.0
+
+from pathlib import Path
+
+import click
+
+from .. import tsa_cli_core as core
+from .query_payloads import _columns, _written
+
+COMMANDS = ("data plan", "data temporal plan", "data reshape plan", "data merge plan", "data plan-summary")
+# Facts of a plan that are measured only once it is ready.
+READY_FACTS = ("windows", "unknown_future_windows", "parameters")
+
+
+def bind_sources(digests, describe):
+    """Run DESCRIBE, a second read of the planned sources, only while each still has the digest its plan recorded.
+
+    DIGESTS maps each source path to that digest. On a change the machine response refuses with SOURCE_CHANGED
+    and publishes no columns; human output is unchanged.
+    """
+    from ai4ts.data_protocols.preparation.registry import file_sha256
+
+    from ..refusals import refusal
+    from .agent_contract import machine_requested
+
+    if not machine_requested():
+        return describe()
+
+    def same():
+        try:
+            return all(file_sha256(path) == digest for path, digest in digests.items())
+        except OSError:
+            return False
+
+    value = describe() if same() else None
+    if value is None or not same():
+        click.get_current_context().meta["plan_source_error"] = refusal(
+            ValueError("Source changed after planning"),
+            "SOURCE_CHANGED",
+            variant="during_read",
+            message="The source no longer matches the plan, so its columns are not reported.",
+            details={"check": "during_read", "stage": "plan"},
+        )
+    return value
+
+
+def _recorded(data):
+    """The observed plan's entries in the fixed shapes of round 8 §6.3; display only."""
+    stored = data.pop("recorded", None) or {}
+    out = {}
+    if stored.get("diagnostics"):
+        out["diagnostics"] = [
+            {
+                key: value
+                for key, value in (
+                    ("reason", item.get("reason")),
+                    ("category", item.get("category")),
+                    ("severity", item.get("severity")),
+                    ("message", item.get("message")),
+                    ("details_json", core.encode(item["details"]) if "details" in item else None),
+                    ("cause_json", core.encode(item["cause"]) if "cause" in item else None),
+                )
+                if value is not None
+            }
+            for item in stored["diagnostics"]
+        ]
+    if stored.get("questions"):
+        out["questions"] = [_question(item) for item in stored["questions"]]
+    for key in ("errors", "unresolved"):
+        if texts := data.get(key):
+            out[key] = list(texts)
+    if step := data.pop("next_step", None):
+        parameters = {key: value for key, value in step.items() if key not in ("operation", "reason")}
+        out["preparation"] = {
+            "operation": step["operation"],
+            "parameters_json": core.encode(parameters),
+            "reason": step["reason"],
+        }
+    return out
+
+
+def _question(item):
+    question = {
+        key: value
+        for key, value in (
+            ("reason", item.get("reason")),
+            ("text", item.get("question")),
+            ("why", item.get("why")),
+            ("target", item.get("target")),
+            ("details_json", core.encode(item["details"]) if "details" in item else None),
+        )
+        if value is not None
+    }
+    if item.get("choices"):
+        question["choices"] = [
+            {
+                key: value
+                for key, value in (
+                    ("id", choice.get("id")),
+                    ("label", choice.get("label")),
+                    ("value_json", core.encode(choice["value"]) if "value" in choice else None),
+                )
+                if value is not None
+            }
+            for choice in item["choices"]
+        ]
+    return question
+
+
+def _merge_impact(impact):
+    impact["sources"] = [dict(source=name, **facts) for name, facts in impact["sources"].items()]
+    features = []
+    for name, facts in impact["features"].items():
+        item = dict(column=name, **{key: value for key, value in facts.items() if key != "parent_missing"})
+        if facts.get("parent_missing"):
+            item["parent_missing"] = [{"reason": key, "cells": count} for key, count in facts["parent_missing"].items()]
+        features.append(item)
+    impact["features"] = features
+
+
+def plan_data(command, data, ctx):
+    stage = ctx.meta.get("plan_status")
+    usable = stage != "blocked"
+    observed = command == "data plan-summary"
+    files = data.pop("artifacts", {})
+    # Paths in the form the user gave them (round 8 §6.2), not the absolute form the producer returns.
+    if observed:
+        plan_file = Path(ctx.params["plan_path"])
+    else:
+        plan_file = Path(ctx.params.get("output_path") or ctx.params["output"]) / "plan.json"
+    access = "read" if observed else "written"
+    artifacts = []
+    if plan := files.get("plan"):
+        artifacts.append(_written("plan", plan_file, usable=usable, digest=plan["sha256"], access=access))
+    if preview := files.get("preview"):
+        artifacts.append(
+            _written("preview", plan_file.with_name("preview.md"), usable=usable, digest=preview["sha256"])
+        )
+    account_file = plan_file.with_name("column-account.json")
+    if command in ("data plan", "data plan-summary") and plan and account_file.is_file():
+        from ai4ts.data_protocols.preparation.registry import file_sha256
+
+        artifacts.append(_written("evidence", account_file, digest=file_sha256(account_file), access=access))
+    if detail := files.get("detail"):
+        artifacts.append(_written("record", detail["path"], usable=usable, digest=detail["sha256"]))
+    if artifacts:
+        data["artifacts"] = artifacts
+
+    columns = stage != "blocked" and "plan_source_error" not in ctx.meta
+    if command in ("data plan", "data plan-summary"):
+        # The saved column record holds the whole account; only its clipped sample stays for display.
+        if (account := data.pop("column_account", None)) and columns:
+            data["columns"] = list(_columns(account, {}))
+            data["sample_rows"] = account["sample_rows"]
+    elif command == "data merge plan":
+        if (accounts := data.get("column_accounts")) and columns:
+            data["columns"] = [
+                dict(item, source=name) for name, account in accounts.items() for item in _columns(account, {})
+            ]
+    elif (account := data.get("column_account")) and columns:
+        data["columns"] = list(_columns(account, {}))
+
+    if (impact := data.get("impact")) is None:
+        data.pop("impact", None)
+    elif command == "data merge plan":
+        _merge_impact(impact)
+    if stage != "ready":
+        for key in READY_FACTS:
+            data.pop(key, None)
+    if isinstance(roles := data.get("covariate_roles"), dict):
+        data["covariate_roles"] = [{"column": name, "role": role} for name, role in roles.items()]
+    if observed:
+        if recorded := _recorded(data):
+            data["recorded"] = recorded
+    else:
+        # The live diagnostics and questions report what the plan recorded.
+        data.pop("recorded", None)
+    for key in ("stage", "status", "summary_schema", "truncated", "errors", "error", "unresolved", "notices"):
+        data.pop(key, None)
+    for key in ("plan", "preview"):
+        if isinstance(data.get(key), str):
+            data.pop(key)
+    if stage is not None:
+        data["stage"] = stage
+    return data

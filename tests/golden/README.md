@@ -22,3 +22,18 @@ and time-refusal were checked against AI4TS 19ee55b with the same inputs.
 Keep these as saved-byte regression checks. If an environment changes a
 serialized value such as a pandas dtype, compare both versions in that
 environment before updating fixtures.
+
+# Data plan responses
+
+The `plan-*`, `temporal-*`, `reshape-*`, `merge-*` and `summary-*` files are
+complete responses for the matching cases in `tests/test_plan_payloads.py`.
+Each case runs in a fresh working directory with relative paths.
+
+Identity comes first: every listed artifact is the file at its presented path,
+with its size and SHA-256, and the stage is the saved plan's own status. Only
+then is the response normalized and compared. Normalization replaces the
+working directory with `<cwd>`, which the envelope's suggested `plan-summary`
+step contains. Temporal, reshape and merge plans record the producer's code
+digest, so their plan file's size and SHA-256, and `unstable.producer`, are
+masked after that check; any code change would otherwise change them. Nothing
+else is masked.

@@ -26,6 +26,20 @@ def run_json(*args, code=0):
     return response
 
 
+def machine_error(*args, code):
+    """The refusal of a machine response: its diagnostics' messages and fixes."""
+    reply = CliRunner().invoke(cli, list(map(str, args)))
+    assert reply.exit_code == code, reply.output
+    return " ".join(f"{item['message']} {item.get('fix', '')}" for item in load_child(reply.stdout)["diagnostics"])
+
+
+def plan_file(data):
+    """The saved plan: an artifact of an active command (round 8 §6.1), else the legacy path field."""
+    if isinstance(data.get("artifacts"), list):
+        return next(item["path"]["path"] for item in data["artifacts"] if item["role"] == "plan")
+    return data["plan"]
+
+
 @pytest.fixture
 def composition(tmp_path):
     path = tmp_path / "observed.csv"
@@ -409,7 +423,7 @@ def test_saved_time_selection_schema_precedes_conflicts(tmp_path, composition):
         "--grid-mode",
         "regularize",
     )
-    error = run_json(
+    error = machine_error(
         *plan_args,
         "--output",
         tmp_path / "wrong",
@@ -419,13 +433,13 @@ def test_saved_time_selection_schema_precedes_conflicts(tmp_path, composition):
         "--reducers",
         "invalid",
         code=1,
-    )["error"]
+    )
     assert "time preview (timeseries-time-preview-v1)" in error
     assert "time_selection" in error and "data plan" in error
     assert "drop --time-selection" in error and "--time-basis" in error and "--time-confirmation" in error
     for supplied, description in (({"schema": "another-v1"}, "another-v1"), ({}, "no schema")):
         preview.write_text(json.dumps(supplied))
-        error = run_json(*plan_args, "--output", tmp_path / "wrong", "--time-selection", preview, code=1)["error"]
+        error = machine_error(*plan_args, "--output", tmp_path / "wrong", "--time-selection", preview, code=1)
         assert description in error and "drop --time-selection" in error
 
     ready = run_json(
@@ -437,8 +451,10 @@ def test_saved_time_selection_schema_precedes_conflicts(tmp_path, composition):
         *conflicts,
     )
     selection = tmp_path / "selection.json"
-    selection.write_text(json.dumps(ready["time_selection"]))
-    error = run_json(
+    # The saved plan holds the complete selection to reuse (round 8b data plans, Gate A).
+    saved = json.loads(Path(plan_file(ready)).read_text())["time_selection"]
+    selection.write_text(json.dumps(saved))
+    error = machine_error(
         *plan_args,
         "--output",
         tmp_path / "wrong",
@@ -446,7 +462,7 @@ def test_saved_time_selection_schema_precedes_conflicts(tmp_path, composition):
         selection,
         *conflicts,
         code=2,
-    )["error"]
+    )
     human = CliRunner().invoke(
         cli,
         list(map(str, [*plan_args[:-1], "--output", tmp_path / "wrong", "--time-selection", selection, *conflicts])),
@@ -459,14 +475,14 @@ def test_saved_time_selection_schema_precedes_conflicts(tmp_path, composition):
     for option in ("--time-confirmation", "--timezone", "--frequency", "--origin", "--grid-mode"):
         assert option in error
     seen = run_json(*plan_args, "--output", tmp_path / "reused", "--time-selection", selection)
-    assert seen["time_selection"] == ready["time_selection"]
+    assert json.loads(Path(plan_file(seen)).read_text())["time_selection"] == saved
 
     # A hand-written declaration has no schema; it must keep working as before.
     declared = tmp_path / "declared.json"
     declared.write_text(
         json.dumps({"kind": "observation_index", "reason": "Use record steps", "impact_acknowledged": True})
     )
-    assert run_json(*plan_args, "--output", tmp_path / "declared", "--time-selection", declared)["status"] == "ready"
+    assert run_json(*plan_args, "--output", tmp_path / "declared", "--time-selection", declared)["stage"] == "ready"
 
 
 def test_other_plan_commands_take_the_result_as_input(tmp_path):
@@ -492,12 +508,15 @@ def test_other_plan_commands_take_the_result_as_input(tmp_path):
         "x",
     )
     root = tmp_path / "wide"
-    run_json("data", "reshape", "run", "--input", source, "--plan", planned["plan"], "--output", root)
+    run_json("data", "reshape", "run", "--input", source, "--plan", plan_file(planned), "--output", root)
     for command in (("data", "temporal", "plan", "--mode", "normalize"), ("analyze", "plan")):
         out = tmp_path / command[0]
-        reply = run_json(*command, "--result", root, "--output", out, "--json")
-        assert not reply["notices"]
-        plan = json.loads(Path(reply["plan"]).read_text())
+        reply = CliRunner().invoke(cli, list(map(str, [*command, "--result", root, "--output", out, "--json"])))
+        response = load_child(reply.stdout)
+        # An active command reports its notices as info diagnostics; an inactive one keeps them in data.
+        notices = response["data"].get("notices") or [d for d in response["diagnostics"] if d["severity"] == "info"]
+        assert reply.exit_code == 0 and not notices, response
+        plan = json.loads(Path(plan_file(response["data"])).read_text())
         assert plan["reshape_result"]["derived_sha256"] == file_sha256(root / "data.csv")
         reply = run_json(*command, "--result", root, "--input", source, "--output", out, code=2)
         assert "--input" in reply["error"] and "--result" in reply["error"]

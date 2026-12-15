@@ -124,6 +124,7 @@
     ["data_plan_summary.action", "KeyError", "ANALYSIS_RECORD_INVALID", 1],
     ["data_plan_summary.action", "ValueError", "RESULT_BINDING_MISMATCH", 1]
   ],
+  "cli/plan_payloads.py": [],
   "cli/profile.py": [
     ["data_profile", "click.ClickException", "none", 1],
     ["data_profile.action", "click.UsageError", "COMPOSITION_OPTIONS_INVALID", 1]

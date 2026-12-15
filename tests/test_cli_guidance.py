@@ -146,7 +146,7 @@ def test_temporal_preparation_suggests_an_executable_plan_command(tmp_path):
     response = json.loads(result.stdout)
     assert response["status"] == "error"
     assert response["diagnostics"][0]["reason"] == "TIME_GRID_PREPARATION_REQUIRED"
-    assert response["data"]["status"] == "needs_preparation"
+    assert response["data"]["stage"] == "needs_preparation"
     from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
 
     # The command is generated from the actual plan; the fixed recovery
@@ -159,7 +159,7 @@ def test_temporal_preparation_suggests_an_executable_plan_command(tmp_path):
     assert not Path(command[command.index("--output") + 1]).exists()
     retry = runner.invoke(cli, command)
     assert retry.exit_code == 0, retry.output
-    assert json.loads(retry.stdout)["data"]["status"] == "ready"
+    assert json.loads(retry.stdout)["data"]["stage"] == "ready"
 
 
 class TerminalOutput:
