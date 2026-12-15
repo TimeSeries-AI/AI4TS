@@ -520,3 +520,57 @@ def test_a_plan_that_reads_rows_in_place_takes_the_general_bound(tmp_path, monke
     source.write_text(source.read_text().replace(",1\n", ",2\n", 1))
     with pytest.raises(ValueError):
         analysis_rows(source, plan)
+
+
+@pytest.mark.parametrize("operation", ["diagnose", "compare_baselines"])
+@pytest.mark.parametrize("factory", ["create_analysis_plan", "create_plan"])
+def test_a_plan_read_in_place_is_never_executed(csv, tmp_path, factory, operation):
+    from ai4ts.data_protocols import create_analysis_plan
+    from ai4ts.tsa_cli_core import from_error
+    from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
+
+    make = create_analysis_plan if factory == "create_analysis_plan" else a.create_plan  # without, with an identity
+    kind = {"diagnose": "diagnostics", "compare_baselines": "forecast-baselines"}[operation]
+    extra = (
+        {"targets": ["x"], "split_policy": "chronological", "seasonal_period": 12} if operation != "diagnose" else {}
+    )
+    plan = make(csv, kind=kind, roles=ROLES, snapshot=False, **extra)
+    assert plan["status"] == "ready", plan
+    with pytest.raises(ValueError) as caught:
+        getattr(a, operation)(csv, plan, tmp_path / "evidence")
+    assert_produced(from_error(caught.value, "ai4ts-cli"), REGISTRY, "PLAN_KIND_MISMATCH", "matching")
+    assert not (tmp_path / "evidence").exists()
+
+
+def test_rows_read_in_place_stay_in_the_plan_scope(csv):
+    from ai4ts.data_protocols import analysis_rows, create_analysis_plan, create_ingestion_plan
+
+    picked = create_analysis_plan(csv, roles=ROLES, rows=[1, 4, 8, 121], snapshot=False)
+    assert analysis_rows(csv, picked).index.tolist() == [1, 4, 8, 121]
+    split = create_ingestion_plan(csv, "imputation", roles=ROLES, split_policy="chronological", window_size=12)
+    for part, rows in split["split"]["rows"].items():
+        plan = create_analysis_plan(csv, roles=ROLES, scope=part, scope_plan=split, snapshot=False)
+        read = analysis_rows(csv, plan)
+        assert read.index.tolist() == rows and set(read["id"]) == {"001"}, part
+        assert read["x"].tolist() == [float(row % 12) for row in rows]
+
+
+def test_a_plan_read_in_place_takes_no_execution_budget(tmp_path):
+    """The 8-series and 4096-rows-per-entity budgets bound executed methods; a plan read in place executes none."""
+    from ai4ts.data_protocols import analysis_rows, create_analysis_plan
+
+    source = tmp_path / "long.csv"
+    long, short = (
+        pd.date_range("2024-01-01", periods=4100, freq="h", tz="UTC"),
+        pd.date_range("2024-01-01", periods=50, freq="h", tz="UTC"),
+    )
+    ids = ["000"] * len(long) + [f"{entity:03d}" for entity in range(1, 9) for _ in short]
+    times = [*long, *(time for _ in range(1, 9) for time in short)]
+    pd.DataFrame({"id": ids, "time": times, "x": np.arange(len(ids), dtype=float)}).to_csv(source, index=False)
+    copied = create_analysis_plan(source, roles=ROLES)
+    assert copied["status"] == "blocked"
+    assert {item["reason"] for item in copied["diagnostics"]} == {"RESOURCE_LIMIT_EXCEEDED"}
+    plan = create_analysis_plan(source, roles=ROLES, snapshot=False)
+    assert plan["status"] == "ready", plan
+    rows = analysis_rows(source, plan)
+    assert len(rows) == 4500 and rows["id"].nunique() == 9 and rows["id"].iloc[0] == "000"

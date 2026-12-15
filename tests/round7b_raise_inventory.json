@@ -12,6 +12,7 @@
     ["_execute", "RuntimeError", "none", 1],
     ["_execute", "ValueError", "PLAN_KIND_MISMATCH", 1],
     ["_execute", "ValueError", "SOURCE_CHANGED", 1],
+    ["_validate", "ValueError", "PLAN_KIND_MISMATCH", 1],
     ["_validate", "ValueError", "PRODUCER_IDENTITY_INVALID", 3],
     ["read_json", "ValueError", "none", 1]
   ],

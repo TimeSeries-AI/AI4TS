@@ -321,26 +321,28 @@ def create_analysis_plan(
         subset = source.loc[selected]
         groups = analysis_groups(subset, roles)
         series_count = len(groups) * len(roles["feature_cols"])
-        if series_count > 8:
-            raise refusal(
-                ValueError("Analysis exceeds 8 series or 4096 rows per entity; explicitly reduce scope"),
-                "RESOURCE_LIMIT_EXCEEDED",
-                variant="scope_limit",
-                details={"limit": "analysis_series", "measured": series_count, "maximum": 8, "unit": "series"},
-            )
-        for _, group in groups:
-            if len(group) > 4096:
+        # The series and row budgets bound executed methods; a plan read in place executes none.
+        if snapshot is not False:
+            if series_count > 8:
                 raise refusal(
                     ValueError("Analysis exceeds 8 series or 4096 rows per entity; explicitly reduce scope"),
                     "RESOURCE_LIMIT_EXCEEDED",
                     variant="scope_limit",
-                    details={
-                        "limit": "analysis_rows_per_entity",
-                        "measured": len(group),
-                        "maximum": 4096,
-                        "unit": "rows",
-                    },
+                    details={"limit": "analysis_series", "measured": series_count, "maximum": 8, "unit": "series"},
                 )
+            for _, group in groups:
+                if len(group) > 4096:
+                    raise refusal(
+                        ValueError("Analysis exceeds 8 series or 4096 rows per entity; explicitly reduce scope"),
+                        "RESOURCE_LIMIT_EXCEEDED",
+                        variant="scope_limit",
+                        details={
+                            "limit": "analysis_rows_per_entity",
+                            "measured": len(group),
+                            "maximum": 4096,
+                            "unit": "rows",
+                        },
+                    )
         plan.update(
             selected_rows=selected,
             feature_semantics=units,
@@ -562,16 +564,18 @@ def _seal(plan):
 
 
 def analysis_rows(csv_path, plan):
-    """The rows of CSV_PATH as a ready analysis PLAN reads them, after verifying the plan by replay.
+    """The rows a ready analysis PLAN selected from CSV_PATH, as it reads them, after verifying the plan by replay.
 
-    Features are numbers, read as the plan read them; the entity is its text; the clock, when there is one, is UTC
-    instants, a naive clock being UTC as the plan declared it. Rows keep their source order and labels.
+    Only the plan's selected rows are returned, in source order with their source labels: a scoped plan never yields
+    rows outside its scope. Features are numbers, read as the plan read them; the entity is its text; the clock, when
+    there is one, is UTC instants, a naive clock being UTC as the plan declared it.
     """
     from .analysis_source import plan_readings
 
     validate_analysis_plan(plan, csv_path)
     bound = None if plan["request"].get("snapshot") is False else MAX_ANALYSIS_CSV_BYTES
     frame, roles, _ = read_analysis_source(csv_path, plan["roles"], readings=plan_readings(plan), max_bytes=bound)
+    frame = frame.loc[plan["selected_rows"]]
     if clock := roles["timestamp_col"]:
         frame[clock] = formats.instants(frame[clock].str.strip())
     return frame
