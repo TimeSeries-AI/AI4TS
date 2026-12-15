@@ -17,8 +17,9 @@ from . import answers
 from .summaries import MAX_STDOUT_BYTES
 
 TOOL = "ai4ts-cli"
-# Payload keys that a compact response keeps until round 8 declares summary fields.
+# Payload keys that a compact response of an undeclared command keeps; a declared one keeps its stage (round 8 §10).
 SUMMARY_KEYS = ("summary_schema", "stage", "status", "artifacts", "truncated")
+PAYLOADS = Path(core.__file__).with_name("payloads.json")
 _active = ContextVar("ai4ts_cli_response", default=None)
 
 
@@ -175,6 +176,29 @@ def _settle(response):
     response.next_steps = []
 
 
+def _finish(response):
+    """Settle the response and finish it in the core (round 8 §2): any failure after collection is the fallback."""
+    try:
+        _settle(response)
+        document = core.finish(
+            TOOL,
+            response.command,
+            core.load_registry(PAYLOADS),
+            data=response.data,
+            diagnostics=response.diagnostics,
+            questions=response.questions,
+            next_steps=response.next_steps,
+        )
+    except Exception:  # noqa: BLE001 - one valid document whatever the failure
+        document = core.internal_response(TOOL, response.command or TOOL)
+    if document["diagnostics"][:1] and document["diagnostics"][0].get("reason") == "RESPONSE_CONSTRUCTION_FAILED":
+        # The originals stay out of the contract; a person running the command still sees what they were.
+        for item in getattr(response, "diagnostics", ()):
+            reason = item.get("reason") or item.get("category") if isinstance(item, dict) else type(item).__name__
+            print(f"{TOOL}: {reason}", file=sys.stderr)
+    return document
+
+
 def _detail_option(ctx, param, value):
     if value and (response := _active.get()) is not None:
         response.detail_output = value
@@ -260,20 +284,12 @@ class ContractGroup(click.Group):
                     if getattr(error, "ctx", None) is not None:
                         note_command(error.ctx)
                     response.diagnostics.append(diagnostic(error))
-            _settle(response)
-            document = core.build(
-                TOOL,
-                response.command,
-                data=response.data,
-                diagnostics=response.diagnostics,
-                questions=response.questions,
-                next_steps=response.next_steps,
-            )
+            document = _finish(response)
             payload, exit_code = core.render(
                 document,
                 bound=MAX_STDOUT_BYTES,
                 detail_output=response.detail_output,
-                keep=SUMMARY_KEYS,
+                keep=("stage",) if "payloads" in document else SUMMARY_KEYS,
                 prefix=f"{TOOL}-",
             )
         finally:
