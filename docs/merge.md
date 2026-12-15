@@ -101,9 +101,11 @@ of its entry. So does `LOCAL_TIME_INVALID` (`source_entry`), for a source that m
 and offset-aware timestamps or whose local times do not exist, or repeat, in its declared
 `timezone`.
 
-In the plan response, `data.columns` lists each source's columns with its `source`; a
-column listed in `retain_columns` has the role `retained`, and a retained label keeps
-`label_col`.
+Once the plan is ready, `data.columns` in the plan response lists each source's columns, in
+its header order, with its `source`; a column listed in `retain_columns` has the role
+`retained`, and a retained label keeps `label_col`. A plan that asks, or is refused, has
+no `columns`. Run it only when the response's `status` is `ok` and `data.stage` is
+`ready`.
 
 A source that is a verified result keeps the readings its result recorded. Declaring
 `timestamp_format`, `epoch_unit` or `readings` for it is refused as `DECLARATION_INVALID`;

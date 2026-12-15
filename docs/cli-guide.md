@@ -69,9 +69,11 @@ ai4ts-cli data time-basis --input source.csv --timestamp time --features tempera
 sample lengths, per-feature missing rates, and sampling summaries.
 `task_type_source` indicates whether the task was supplied or inferred.
 
-Profile, time-basis and the planning commands (`data plan`, `data temporal
-plan`, `data reshape plan`, `data merge plan` and `data plan-summary`) list
-every column in `data.columns` in CSV header order, including exclusions. Each
+When they describe a source, profile, time-basis and the planning commands
+(`data plan`, `data temporal plan`, `data reshape plan`, `data merge plan` and
+`data plan-summary`) list every column in `data.columns` in CSV header order,
+including exclusions. Errors, blocked plans and questions asked before the
+source is read have no `columns`; a merge plan lists them once it is ready. Each
 row gives the literal `column`, zero-based `position`, `role`, `origin`,
 `reason` and supporting `evidence`. A merge plan lists each source's columns in
 its own header order, and each row names its `source`. Check
@@ -82,7 +84,8 @@ Inspection and composition still use `column_account`. Ingestion planning
 stores the whole account next to the signed plan in `column-account.json`
 (role `evidence` in `data.artifacts`), so `data plan-summary` can display it
 without reopening the CSV. Temporal, reshape and merge plans save no account;
-their full account is display only, under `data.unstable`.
+their full account is display only, under `data.unstable`. Never act on
+anything under `data.unstable`.
 
 If repeated timestamps leave entity boundaries unresolved, the response's
 `tsa-cli/1` status is `needs_input`. Each open decision is one question with a
@@ -96,8 +99,12 @@ Saved plans that are not ready keep these questions without commands, and
 `data plan-summary` shows them under `data.recorded` with status `ok`. A plan
 command's `data.stage` is the saved plan's own status: `ready`,
 `needs_clarification`, `needs_preparation` (`data plan` only) or `blocked`. A
-plan is `usable` in `data.artifacts` unless it is blocked; only a ready plan
-runs.
+plan is `usable` in `data.artifacts` unless it is blocked. Run a plan only when
+the response's `status` is `ok` and `data.stage` is `ready`: a ready plan can
+still ask about its columns (`needs_input`), or be refused because its source
+changed after planning (`SOURCE_CHANGED`). `data plan-summary` only observes a
+saved plan: its `data.recorded` entries are the plan's own, for display, and are
+never answered or run.
 
 Use `data validate FILE` to check the AI4TS CSV protocol. With `--json`,
 success gives `data.valid` equal to true. On error read the diagnostics.
@@ -237,12 +244,14 @@ or write booleans as text (`yes`/`no`). AI4TS never applies a dtype default to s
 a column. In generation 1 responses (profile, time-basis and the planning
 commands), read the live `questions` and their choices on `needs_input`. For
 example, `1,234` can mean one thousand two hundred thirty-four or 1.234. The
-question names both. For the full map, open the saved record by role `record`
-in `data.artifacts`, or an ingestion plan's column record by role `evidence`.
-Its `column_account.value_rules` lists compatible readings, missing counts and
-value ranges. Temporal, reshape and merge plans keep the map under
-`data.unstable`; inspection and composition responses return it in
-`data.column_account`.
+question names both; a question that `data plan-summary` shows under
+`data.recorded` was asked when the plan was saved, and is answered by planning
+again. For the full map, open the saved record by role `record` in
+`data.artifacts`, or an ingestion plan's column record by role `evidence`. Its
+`column_account.value_rules` lists compatible readings, missing counts and
+value ranges. Temporal and reshape plans show the map, and merge plans each
+source's map, under `data.unstable` for display only; inspection and composition
+responses return it in `data.column_account`.
 
 Record the readings once, in a JSON file that maps each column to its reading, and
 pass it to `data compose`:
@@ -330,9 +339,9 @@ can read Unix seconds as nanoseconds after 1970. In generation 1 responses
 and their choices on `needs_input`. The saved record (role `record` in
 `data.artifacts`), or an ingestion plan's column record (role `evidence`), keeps
 `column_account.timestamp_rules`, with every compatible reading of a non-ISO
-column and its time range. Temporal, reshape and merge plans keep the map under
-`data.unstable`; inspection and composition responses return it in
-`data.column_account`. Record the choice once with `data compose`:
+column and its time range. Temporal and reshape plans show the map, and merge
+plans each source's map, under `data.unstable` for display only; inspection and
+composition responses return it in `data.column_account`. Record the choice once with `data compose`:
 
 ```sh
 ai4ts-cli data compose --input sales.csv --timestamp-column clock \
