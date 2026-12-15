@@ -122,9 +122,12 @@
     ["data_plan", "click.UsageError", "RESOURCE_OPTIONS_INVALID", 2],
     ["data_plan.make_plan", "click.ClickException", "none", 1],
     ["data_plan_summary.action", "KeyError", "ANALYSIS_RECORD_INVALID", 1],
+    ["data_plan_summary.action", "ValueError", "ANALYSIS_RECORD_INVALID", 1],
     ["data_plan_summary.action", "ValueError", "RESULT_BINDING_MISMATCH", 1]
   ],
-  "cli/plan_payloads.py": [],
+  "cli/plan_payloads.py": [
+    ["bind_sources", "<bare>", "none", 1]
+  ],
   "cli/profile.py": [
     ["data_profile", "click.ClickException", "none", 1],
     ["data_profile.action", "click.UsageError", "COMPOSITION_OPTIONS_INVALID", 1]

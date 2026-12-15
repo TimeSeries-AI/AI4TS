@@ -255,7 +255,9 @@ def plan(**args):
             verified = any(value.get(key) for key in RESULT_KEYS)
             described = bind_sources(
                 {input_path: value["source"]["sha256"]},
-                lambda: describe_csv(summary, input_path, value.get("roles") or roles, result=verified),
+                lambda observed: describe_csv(
+                    summary, input_path, value.get("roles") or roles, result=verified, observed=observed
+                ),
             )
             return described or summary
         return summary

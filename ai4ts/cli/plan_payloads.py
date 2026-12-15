@@ -13,13 +13,32 @@ from .query_payloads import _columns, _written
 COMMANDS = ("data plan", "data temporal plan", "data reshape plan", "data merge plan", "data plan-summary")
 # Facts of a plan that are measured only once it is ready.
 READY_FACTS = ("windows", "unknown_future_windows", "parameters")
+# The statuses an ingestion plan is saved with (round 8 §5.1).
+PLAN_STAGES = ("ready", "needs_clarification", "needs_preparation", "blocked")
+
+
+def valid_account(account):
+    """Whether a saved column account can be presented as the declared public columns (round 8 §6.7)."""
+    from .agent_contract import PAYLOADS
+
+    if not isinstance(account, dict) or not isinstance(account.get("sample_rows"), list):
+        return False
+    try:
+        columns = list(_columns(account, {}))
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return False
+    node = core.load_registry(PAYLOADS)["commands"]["data plan-summary"]["outcomes"]["ok"]["properties"]["columns"]
+    return not core.payload_value_problems(node, columns, strict=True)
 
 
 def bind_sources(digests, describe):
-    """Run DESCRIBE, a second read of the planned sources, only while each still has the digest its plan recorded.
+    """Run DESCRIBE, a second read of the planned sources, and keep it only if it read the sources the plan recorded.
 
-    DIGESTS maps each source path to that digest. On a change the machine response refuses with SOURCE_CHANGED
-    and publishes no columns; human output is unchanged.
+    DIGESTS maps each source path to the digest its plan recorded. DESCRIBE(observed) fills OBSERVED with the digest
+    its reader saw for each path. The read is kept when the sources match before it, it observed every recorded
+    digest, and they match after it; an observed mismatch is never redeemed by a later match. Otherwise the machine
+    response refuses with SOURCE_CHANGED and publishes no columns, while the written plan keeps its stage and
+    artifacts. A read that fails on an unchanged source raises as before. Human output is unchanged.
     """
     from ai4ts.data_protocols.preparation.registry import file_sha256
 
@@ -27,7 +46,7 @@ def bind_sources(digests, describe):
     from .agent_contract import machine_requested
 
     if not machine_requested():
-        return describe()
+        return describe({})
 
     def same():
         try:
@@ -35,8 +54,14 @@ def bind_sources(digests, describe):
         except OSError:
             return False
 
-    value = describe() if same() else None
-    if value is None or not same():
+    observed, value = {}, None
+    if same():
+        try:
+            value = describe(observed)
+        except Exception:
+            if same():
+                raise  # the planned source itself cannot be described
+    if value is None or any(observed.get(path) != digest for path, digest in digests.items()) or not same():
         click.get_current_context().meta["plan_source_error"] = refusal(
             ValueError("Source changed after planning"),
             "SOURCE_CHANGED",
@@ -115,7 +140,7 @@ def _merge_impact(impact):
     features = []
     for name, facts in impact["features"].items():
         item = dict(column=name, **{key: value for key, value in facts.items() if key != "parent_missing"})
-        if facts.get("parent_missing"):
+        if "parent_missing" in facts:  # a verified parent's, even when empty
             item["parent_missing"] = [{"reason": key, "cells": count} for key, count in facts["parent_missing"].items()]
         features.append(item)
     impact["features"] = features

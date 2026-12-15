@@ -72,7 +72,7 @@ def plan(sources, join, primary, entity_meaning, single_series, preserve_split, 
         folder = write_merge_plan(value, output)
         click.get_current_context().meta["plan_status"] = value["status"]
 
-        def describe():
+        def describe(observed):
             accounts = {}
             for binding, source in zip(value["sources"], declared["sources"], strict=True):
                 roles = dict(
@@ -84,6 +84,7 @@ def plan(sources, join, primary, entity_meaning, single_series, preserve_split, 
                 declared_readings = {"timestamp_rule": rule or None, "value_rules": source.get("readings")}
                 parent = any(binding.get(key) for key in ("temporal_result", "reshape_result"))
                 facts = inspect_csv(source["path"], _roles=roles, _readings=declared_readings, _result=parent)
+                observed[source["path"]] = facts["sha256"]
                 accounts[binding["source_id"]] = facts["column_account"]
             return accounts
 

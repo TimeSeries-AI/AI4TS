@@ -343,7 +343,17 @@ def data_plan_summary(plan_path):
     def action():
         from ai4ts.data_protocols.preparation.plan_files import read_ingestion_plan
 
+        from .plan_payloads import PLAN_STAGES, valid_account
+
         plan = read_ingestion_plan(plan_path)
+        if plan.get("status") not in PLAN_STAGES:
+            # A digest only proves the content is unchanged, not that it is a plan state.
+            raise refusal(
+                ValueError(f"The saved plan's status is not one of {', '.join(PLAN_STAGES)}."),
+                "ANALYSIS_RECORD_INVALID",
+                variant="restore",
+                details={"path": plan_path.name, "field": "status", "check": "value"},
+            )
         click.get_current_context().meta["plan_status"] = plan["status"]
         result = _plan_summary(plan, plan_path.absolute())
         account_path = plan_path.with_name("column-account.json")
@@ -351,7 +361,7 @@ def data_plan_summary(plan_path):
             from ai4ts.data_protocols.temporal.sources import recorded_declaration
 
             account = recorded_declaration(account_path, "column_account")
-            if "column_account" not in account:
+            if not valid_account(account.get("column_account")):
                 raise refusal(
                     KeyError("column_account"),
                     "ANALYSIS_RECORD_INVALID",

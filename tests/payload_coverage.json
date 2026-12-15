@@ -508,6 +508,86 @@
       "compact": "tests/test_plan_payloads.py::test_plan_payload[summary-binding-compact]"
     },
     {
+      "command": "data temporal plan",
+      "variant": "temporal-restored",
+      "outcome": "error",
+      "in-process": "tests/test_plan_payloads.py::test_plan_payload[temporal-restored-in-process]",
+      "subprocess": "tests/test_plan_payloads.py::test_plan_payload[temporal-restored-subprocess]",
+      "compact": "tests/test_plan_payloads.py::test_plan_payload[temporal-restored-compact]"
+    },
+    {
+      "command": "data temporal plan",
+      "variant": "temporal-deleted",
+      "outcome": "error",
+      "in-process": "tests/test_plan_payloads.py::test_plan_payload[temporal-deleted-in-process]",
+      "subprocess": "tests/test_plan_payloads.py::test_plan_payload[temporal-deleted-subprocess]",
+      "compact": "tests/test_plan_payloads.py::test_plan_payload[temporal-deleted-compact]"
+    },
+    {
+      "command": "data reshape plan",
+      "variant": "reshape-restored",
+      "outcome": "error",
+      "in-process": "tests/test_plan_payloads.py::test_plan_payload[reshape-restored-in-process]",
+      "subprocess": "tests/test_plan_payloads.py::test_plan_payload[reshape-restored-subprocess]",
+      "compact": "tests/test_plan_payloads.py::test_plan_payload[reshape-restored-compact]"
+    },
+    {
+      "command": "data merge plan",
+      "variant": "merge-restored-a",
+      "outcome": "error",
+      "in-process": "tests/test_plan_payloads.py::test_plan_payload[merge-restored-a-in-process]",
+      "subprocess": "tests/test_plan_payloads.py::test_plan_payload[merge-restored-a-subprocess]",
+      "compact": "tests/test_plan_payloads.py::test_plan_payload[merge-restored-a-compact]"
+    },
+    {
+      "command": "data merge plan",
+      "variant": "merge-restored-b",
+      "outcome": "error",
+      "in-process": "tests/test_plan_payloads.py::test_plan_payload[merge-restored-b-in-process]",
+      "subprocess": "tests/test_plan_payloads.py::test_plan_payload[merge-restored-b-subprocess]",
+      "compact": "tests/test_plan_payloads.py::test_plan_payload[merge-restored-b-compact]"
+    },
+    {
+      "command": "data merge plan",
+      "variant": "merge-headerless",
+      "outcome": "error",
+      "in-process": "tests/test_plan_payloads.py::test_plan_payload[merge-headerless-in-process]",
+      "subprocess": "tests/test_plan_payloads.py::test_plan_payload[merge-headerless-subprocess]",
+      "compact": "tests/test_plan_payloads.py::test_plan_payload[merge-headerless-compact]"
+    },
+    {
+      "command": "data plan-summary",
+      "variant": "summary-bad-status",
+      "outcome": "error",
+      "in-process": "tests/test_plan_payloads.py::test_plan_payload[summary-bad-status-in-process]",
+      "subprocess": "tests/test_plan_payloads.py::test_plan_payload[summary-bad-status-subprocess]",
+      "compact": "tests/test_plan_payloads.py::test_plan_payload[summary-bad-status-compact]"
+    },
+    {
+      "command": "data plan-summary",
+      "variant": "summary-null-status",
+      "outcome": "error",
+      "in-process": "tests/test_plan_payloads.py::test_plan_payload[summary-null-status-in-process]",
+      "subprocess": "tests/test_plan_payloads.py::test_plan_payload[summary-null-status-subprocess]",
+      "compact": "tests/test_plan_payloads.py::test_plan_payload[summary-null-status-compact]"
+    },
+    {
+      "command": "data plan-summary",
+      "variant": "summary-null-account",
+      "outcome": "error",
+      "in-process": "tests/test_plan_payloads.py::test_plan_payload[summary-null-account-in-process]",
+      "subprocess": "tests/test_plan_payloads.py::test_plan_payload[summary-null-account-subprocess]",
+      "compact": "tests/test_plan_payloads.py::test_plan_payload[summary-null-account-compact]"
+    },
+    {
+      "command": "data plan-summary",
+      "variant": "summary-short-account",
+      "outcome": "error",
+      "in-process": "tests/test_plan_payloads.py::test_plan_payload[summary-short-account-in-process]",
+      "subprocess": "tests/test_plan_payloads.py::test_plan_payload[summary-short-account-subprocess]",
+      "compact": "tests/test_plan_payloads.py::test_plan_payload[summary-short-account-compact]"
+    },
+    {
       "command": "data plan-summary",
       "variant": "all",
       "outcome": "needs_input",

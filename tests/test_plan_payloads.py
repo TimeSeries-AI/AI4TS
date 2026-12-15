@@ -53,7 +53,17 @@ TEMPORAL = "--input source.csv --timestamp time --features y,x"
 RESHAPE = "--input source.csv --timestamp time --variable variable --value value"
 MERGE = "--sources sources.json --join left --entity-meaning Same-devices"
 # Sources that change between the written plan and the read of its columns.
-CHANGED = {"temporal-changed", "reshape-changed", "merge-changed"}
+CHANGED = {
+    "temporal-changed",
+    "temporal-restored",
+    "temporal-deleted",
+    "reshape-changed",
+    "reshape-restored",
+    "merge-changed",
+    "merge-restored-a",
+    "merge-restored-b",
+    "merge-headerless",
+}
 CASES = {
     "plan-ready": ("plan", "ok", SERIES, READY + " --output out"),
     "plan-ask": ("plan", "needs_input", SERIES, "--input source.csv --task forecasting --output out"),
@@ -64,20 +74,30 @@ CASES = {
     "temporal-ask": ("temporal", "needs_input", SERIES, TEMPORAL + " --mode aggregate --frequency 2h"),
     "temporal-blocked": ("temporal", "error", SERIES, TEMPORAL + " --mode regularize --frequency 45min"),
     "temporal-changed": ("temporal", "error", SERIES, TEMPORAL + " --mode normalize"),
+    "temporal-restored": ("temporal", "error", SERIES, TEMPORAL + " --mode normalize"),
+    "temporal-deleted": ("temporal", "error", SERIES, TEMPORAL + " --mode normalize"),
     "reshape-ready": ("reshape", "ok", TALL, RESHAPE + " --feature a --feature b"),
     "reshape-ask": ("reshape", "needs_input", TALL, RESHAPE),
     "reshape-blocked": ("reshape", "error", TALL, RESHAPE + " --feature a --feature zz"),
     "reshape-changed": ("reshape", "error", TALL, RESHAPE + " --feature a --feature b"),
+    "reshape-restored": ("reshape", "error", TALL, RESHAPE + " --feature a --feature b"),
     "merge-ready": ("merge", "ok", None, MERGE),
     "merge-ask": ("merge", "needs_input", None, "--sources sources.json"),
     "merge-refusal": ("merge", "error", None, "--sources bad.json --join left"),
     "merge-changed": ("merge", "error", None, MERGE),
+    "merge-restored-a": ("merge", "error", None, MERGE),
+    "merge-restored-b": ("merge", "error", None, MERGE),
+    "merge-headerless": ("merge", "error", None, MERGE),
     "summary-ready": ("plan-summary", "ok", SERIES, "--plan saved/plan.json"),
     "summary-ask": ("plan-summary", "ok", SERIES, "--plan saved/plan.json"),
     "summary-blocked": ("plan-summary", "ok", SERIES, "--plan saved/plan.json"),
     "summary-preparation": ("plan-summary", "ok", SERIES, "--plan saved/plan.json"),
     "summary-changed": ("plan-summary", "error", SERIES, "--plan saved/plan.json"),
     "summary-binding": ("plan-summary", "error", SERIES, "--plan saved/plan.json"),
+    "summary-bad-status": ("plan-summary", "error", SERIES, "--plan saved/plan.json"),
+    "summary-null-status": ("plan-summary", "error", SERIES, "--plan saved/plan.json"),
+    "summary-null-account": ("plan-summary", "error", SERIES, "--plan saved/plan.json"),
+    "summary-short-account": ("plan-summary", "error", SERIES, "--plan saved/plan.json"),
 }
 # The data plan each summary case observes.
 SAVED = {
@@ -87,6 +107,10 @@ SAVED = {
     "summary-preparation": f"{READY} {GRID}",
     "summary-changed": READY,
     "summary-binding": READY,
+    "summary-bad-status": READY,
+    "summary-null-status": READY,
+    "summary-null-account": READY,
+    "summary-short-account": READY,
 }
 GOLDEN_CASES = {
     "plan-ready",
@@ -108,25 +132,32 @@ OPERATIONS = ("temporal plan", "reshape plan", "merge plan")
 
 
 def _change_source(case, monkeypatch):
-    """Append a row to the planned source just before its columns are read."""
-    from ai4ts.cli import reshape, temporal
+    """Change a planned source while its columns are read, after the plan is written, as CASE names.
+
+    `-changed` appends a row for good, `-restored` appends one and restores the bytes after the read, `-deleted`
+    removes the file and `-headerless` leaves only its header. A merge changes b.csv, or a.csv for `-a`."""
     from ai4ts.data_protocols.preparation import ingestion_plans
 
-    module, name = {
-        "temporal-changed": (temporal, "describe_csv"),
-        "reshape-changed": (reshape, "describe_csv"),
-        "merge-changed": (ingestion_plans, "inspect_csv"),
-    }[case]
-    original = getattr(module, name)
+    original = ingestion_plans.inspect_csv
+    target = Path("a.csv" if case.endswith("-a") else "b.csv" if case.startswith("merge") else "source.csv")
 
-    def changed(*args, **kwargs):
-        source = Path("b.csv" if case == "merge-changed" else "source.csv")
-        if not source.with_suffix(".changed").exists():
-            source.with_suffix(".changed").write_text("")
-            source.write_text(source.read_text() + source.read_text().splitlines()[-1] + "\n")
-        return original(*args, **kwargs)
+    def changed(path, *args, **kwargs):
+        if not Path("out/plan.json").is_file() or Path(path).name != target.name:
+            return original(path, *args, **kwargs)
+        before = target.read_bytes()
+        if "deleted" in case:
+            target.unlink()
+        elif "headerless" in case:
+            target.write_bytes(before.splitlines(keepends=True)[0])
+        else:
+            target.write_bytes(before + before.splitlines(keepends=True)[-1])
+        try:
+            return original(path, *args, **kwargs)
+        finally:
+            if "restored" in case:
+                target.write_bytes(before)
 
-    monkeypatch.setattr(module, name, changed)
+    monkeypatch.setattr(ingestion_plans, "inspect_csv", changed)
 
 
 def _setup(case):
@@ -146,6 +177,18 @@ def _setup(case):
         if case == "summary-binding":
             account = json.loads(Path("saved/column-account.json").read_text())
             Path("saved/column-account.json").write_text(json.dumps(dict(account, plan_sha256="0" * 64)))
+        if case in ("summary-bad-status", "summary-null-status"):
+            # A digest-consistent plan whose status is not a plan state.
+            from ai4ts.data_protocols.contracts.fingerprints import content_sha256
+
+            plan = json.loads(Path("saved/plan.json").read_text())
+            plan["status"] = "failed" if case == "summary-bad-status" else None
+            content = {key: item for key, item in plan.items() if key not in ("sha256", "execution_identity")}
+            Path("saved/plan.json").write_text(json.dumps(dict(plan, sha256=content_sha256(content))))
+        if case in ("summary-null-account", "summary-short-account"):
+            account = json.loads(Path("saved/column-account.json").read_text())
+            account["column_account"] = None if case == "summary-null-account" else {"header": ["time"]}
+            Path("saved/column-account.json").write_text(json.dumps(account))
     group = ["data", command] if command in ("plan", "plan-summary") else ["data", command, "plan"]
     if command in ("temporal", "reshape", "merge"):
         options += " --output out"
@@ -209,7 +252,7 @@ def _verify(case, response):
         assert all(
             item["usable"] == (saved["status"] != "blocked") for item in data["artifacts"] if item["role"] != "evidence"
         )
-    elif case != "summary-binding":
+    elif case not in ("summary-binding", "summary-null-account", "summary-short-account"):
         assert "stage" not in data
     if "columns" in data:
         if command == "data merge plan":
@@ -252,6 +295,12 @@ def _verify(case, response):
     if case == "summary-binding":
         assert response["diagnostics"][0]["reason"] == "RESULT_BINDING_MISMATCH"
         assert data["stage"] == "ready"
+    if case in ("summary-bad-status", "summary-null-status"):
+        assert response["diagnostics"][0]["reason"] == "ANALYSIS_RECORD_INVALID" and data == {}
+        assert response["diagnostics"][0]["details"]["field"] == "status"
+    if case in ("summary-null-account", "summary-short-account"):
+        # The plan verified, its column record did not: an error that keeps the saved stage.
+        assert response["diagnostics"][0]["reason"] == "ANALYSIS_RECORD_INVALID" and data == {"stage": "ready"}
 
 
 def _normalize(response):

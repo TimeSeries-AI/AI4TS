@@ -312,6 +312,10 @@ def test_merge_sources_given_by_path(results, tmp_path, kind):
     reply = run(*args, "--output", tmp_path / "plan")
     # An active plan reports its handoff notices as info diagnostics (round 8 §8).
     assert str(root) in json.dumps([item for item in reply["diagnostics"] if item["severity"] == "info"])
+    # A verified parent's features report their missing reasons, even none; a raw source's have none.
+    features = {item["column"]: item for item in reply["data"]["impact"]["features"]}
+    assert all(isinstance(features[name]["parent_missing"], list) for name in ("x", "y"))
+    assert "parent_missing" not in features["z"]
     bound = saved_plan(tmp_path / "plan")["sources"][0]
     assert bound[PARENT[kind]]["path"] == str(root)
     assert bound["feature_semantics"]["units"] == UNITS

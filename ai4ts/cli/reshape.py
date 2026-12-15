@@ -126,13 +126,14 @@ def plan(**args):
             request = value.get("request") or {}  # a plan blocked at its size bound keeps no request
             described = bind_sources(
                 {args["input_path"]: value["source"]["sha256"]},
-                lambda: describe_csv(
+                lambda observed: describe_csv(
                     summary,
                     args["input_path"],
                     dict(value.get("roles") or roles or {}, drop_columns=request.get("drop_columns")),
                     run="reshape plan",
                     # The effective declarations, inherited from a confirmed plan when not given again.
                     readings={"timestamp_rule": request.get("timestamp_rule"), "value_rules": request.get("readings")},
+                    observed=observed,
                 ),
             )
             return described or summary
