@@ -13,6 +13,7 @@ from click.testing import CliRunner
 from ai4ts.cli import cli
 from ai4ts.data_protocols.ingestion import content_sha256, validate_ingestion_plan
 from ai4ts.data_protocols.registry import file_sha256
+from ai4ts.tsa_cli_core import load_child
 
 
 def run_json(*args, code=0):
@@ -21,7 +22,7 @@ def run_json(*args, code=0):
     response = json.loads(reply.stdout)
     if "--json" in args:
         assert response["schema"] == "tsa-cli/1"
-        return response["data"]
+        return load_child(reply.stdout)["data"]
     return response
 
 
@@ -72,7 +73,7 @@ def test_result_only_binds_plan_and_preview_and_rejects_other_files(tmp_path, co
         "x",
         "--json",
     )
-    full = Path(same["artifacts"]["detail"]["path"])
+    full = Path(same["artifacts"][0]["path"]["path"])
     assert json.loads(full.read_bytes()) == reply
     plan = (
         "data",
@@ -297,7 +298,14 @@ def test_grid_limits_put_verified_handoff_first(tmp_path, composition, monkeypat
     assert [step["command"] for step in response["diagnostics"][0]["fix_commands"]] == [
         f"ai4ts-cli data time-basis --result {quote(str(composition))} --sample-id station --features x --json"
     ]
-    for reply in (plan, response["data"]):
+    recovery = response["data"]
+    assert set(recovery) == {"artifacts", "entities", "roles", "finite_support", "requires_normalization"}
+    assert recovery["entities"] and recovery["finite_support"][0]["column"] == "x"
+    assert response["diagnostics"][0]["reason"] == "RESOURCE_LIMIT_EXCEEDED"
+    details = response["diagnostics"][0]["details"]
+    assert details["limit"] == limit and details["maximum"] == 23
+    record = json.loads(Path(recovery["artifacts"][0]["path"]["path"]).read_bytes())
+    for reply in (plan, record):
         error = reply["errors"][0]
         assert "limit exceeded" in error
         assert f"--result {quote(str(composition))}" in error
@@ -371,7 +379,7 @@ def test_saved_time_selection_schema_precedes_conflicts(tmp_path, composition):
     source = composition / "data.csv"
     time_args = ("data", "time-basis", "--input", source, "--timestamp", "timestamp", "--features", "x")
     preview = tmp_path / "preview.json"
-    preview.write_text(json.dumps(run_json(*time_args, "--json")))
+    run_json(*time_args, "--json", "--record-output", preview)
     plan_args = (
         "data",
         "plan",

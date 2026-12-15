@@ -1,0 +1,101 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "data profile",
+  "status": "needs_input",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "artifacts": [
+      {
+        "role": "record",
+        "access": "written",
+        "path": {
+          "path": "record.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "28a958ce6be4d66e249c7cee9d6180f244888b5443fdb2c499ad7b3ad247ab1b",
+        "bytes": 3560
+      }
+    ],
+    "columns": [
+      {
+        "role": "feature_cols",
+        "reason": "Numeric values are eligible measurements.",
+        "origin": "default",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 2,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "x",
+        "position": 0,
+        "entity_candidate": false,
+        "timestamp_candidate": false
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Numeric values are eligible measurements.",
+        "origin": "default",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 2,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "y",
+        "position": 1,
+        "entity_candidate": false,
+        "timestamp_candidate": false
+      }
+    ],
+    "unstable": {
+      "schema": "ai4ts-data-profile-v1",
+      "sample_rows": [
+        [
+          "4",
+          "3"
+        ],
+        [
+          "8",
+          "5"
+        ]
+      ]
+    }
+  },
+  "diagnostics": [],
+  "questions": [
+    {
+      "id": "q1",
+      "origin": "ai4ts-cli",
+      "reason": "CLOCK_UNDECLARED",
+      "question": "Which column defines the clock for forecasting, or is observation order intended?",
+      "why": "Without a clock, physical gaps and sampling intervals are unknown.",
+      "details": {
+        "task": "forecasting",
+        "candidates": [],
+        "candidates_total": 0
+      },
+      "choices": [
+        {
+          "id": "c1",
+          "value": "other_column",
+          "label": "Another column is the clock"
+        },
+        {
+          "id": "c2",
+          "value": "row_order",
+          "label": "Rows are in time order at a regular interval"
+        }
+      ]
+    }
+  ],
+  "next_steps": []
+}

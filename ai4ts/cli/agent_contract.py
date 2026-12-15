@@ -162,6 +162,13 @@ def publish(data, *, stage=None, error=None, entries=None, observe=False, steps=
     for item in decisions.merge(asked):
         response.questions.append(answers.resolve(item, decisions.full(item), ctx, response.argv))
     _observations(response)
+    if response.command in ("data profile", "data time-basis", "data convert") and not _control(response):
+        from .query_payloads import query_data
+
+        try:
+            response.data = query_data(response.command, response.data, ctx)
+        except Exception:  # noqa: BLE001 - a presentation failure must never retry a completed write
+            response.broken = True
     return True
 
 

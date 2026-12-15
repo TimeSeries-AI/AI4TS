@@ -1,0 +1,271 @@
+{
+  "format": 1,
+  "description": "Each row identifies a command, presentation variant and outcome. Each transport property is one coverage cell naming its pytest node or giving an unreachable reason. Controls are excluded.",
+  "transports": {
+    "in-process": "Click runner at production bound",
+    "subprocess": "CLI interpreter at production bound",
+    "compact": "Real producer with 128-byte renderer bound. profile-wide also compacts at the production bound in both other transports."
+  },
+  "cells": [
+    {
+      "command": "data profile",
+      "variant": "profile-ok",
+      "outcome": "ok",
+      "in-process": "tests/test_query_payloads.py::test_query_payload[profile-ok-in-process]",
+      "subprocess": "tests/test_query_payloads.py::test_query_payload[profile-ok-subprocess]",
+      "compact": "tests/test_query_payloads.py::test_query_payload[profile-ok-compact]"
+    },
+    {
+      "command": "data profile",
+      "variant": "profile-ask",
+      "outcome": "needs_input",
+      "in-process": "tests/test_query_payloads.py::test_query_payload[profile-ask-in-process]",
+      "subprocess": "tests/test_query_payloads.py::test_query_payload[profile-ask-subprocess]",
+      "compact": "tests/test_query_payloads.py::test_query_payload[profile-ask-compact]"
+    },
+    {
+      "command": "data profile",
+      "variant": "profile-error",
+      "outcome": "error",
+      "in-process": "tests/test_query_payloads.py::test_query_payload[profile-error-in-process]",
+      "subprocess": "tests/test_query_payloads.py::test_query_payload[profile-error-subprocess]",
+      "compact": "tests/test_query_payloads.py::test_query_payload[profile-error-compact]"
+    },
+    {
+      "command": "data time-basis",
+      "variant": "time-grid",
+      "outcome": "ok",
+      "in-process": "tests/test_query_payloads.py::test_query_payload[time-grid-in-process]",
+      "subprocess": "tests/test_query_payloads.py::test_query_payload[time-grid-subprocess]",
+      "compact": "tests/test_query_payloads.py::test_query_payload[time-grid-compact]"
+    },
+    {
+      "command": "data time-basis",
+      "variant": "time-late",
+      "outcome": "needs_input",
+      "in-process": "tests/test_query_payloads.py::test_query_payload[time-late-in-process]",
+      "subprocess": "tests/test_query_payloads.py::test_query_payload[time-late-subprocess]",
+      "compact": "tests/test_query_payloads.py::test_query_payload[time-late-compact]"
+    },
+    {
+      "command": "data time-basis",
+      "variant": "time-refusal",
+      "outcome": "error",
+      "in-process": "tests/test_query_payloads.py::test_query_payload[time-refusal-in-process]",
+      "subprocess": "tests/test_query_payloads.py::test_query_payload[time-refusal-subprocess]",
+      "compact": "tests/test_query_payloads.py::test_query_payload[time-refusal-compact]"
+    },
+    {
+      "command": "data validate",
+      "variant": "validate-ok",
+      "outcome": "ok",
+      "in-process": "tests/test_query_payloads.py::test_query_payload[validate-ok-in-process]",
+      "subprocess": "tests/test_query_payloads.py::test_query_payload[validate-ok-subprocess]",
+      "compact": "tests/test_query_payloads.py::test_query_payload[validate-ok-compact]"
+    },
+    {
+      "command": "data validate",
+      "variant": "validate-error",
+      "outcome": "error",
+      "in-process": "tests/test_query_payloads.py::test_query_payload[validate-error-in-process]",
+      "subprocess": "tests/test_query_payloads.py::test_query_payload[validate-error-subprocess]",
+      "compact": "tests/test_query_payloads.py::test_query_payload[validate-error-compact]"
+    },
+    {
+      "command": "data convert",
+      "variant": "convert-ok",
+      "outcome": "ok",
+      "in-process": "tests/test_query_payloads.py::test_query_payload[convert-ok-in-process]",
+      "subprocess": "tests/test_query_payloads.py::test_query_payload[convert-ok-subprocess]",
+      "compact": "tests/test_query_payloads.py::test_query_payload[convert-ok-compact]"
+    },
+    {
+      "command": "data convert",
+      "variant": "convert-error",
+      "outcome": "error",
+      "in-process": "tests/test_query_payloads.py::test_query_payload[convert-error-in-process]",
+      "subprocess": "tests/test_query_payloads.py::test_query_payload[convert-error-subprocess]",
+      "compact": "tests/test_query_payloads.py::test_query_payload[convert-error-compact]"
+    },
+    {
+      "command": "data profile",
+      "variant": "profile-wide",
+      "outcome": "ok",
+      "in-process": "tests/test_query_payloads.py::test_query_payload[profile-wide-in-process]",
+      "subprocess": "tests/test_query_payloads.py::test_query_payload[profile-wide-subprocess]",
+      "compact": "tests/test_query_payloads.py::test_query_payload[profile-wide-compact]"
+    },
+    {
+      "command": "data profile",
+      "variant": "profile-clock",
+      "outcome": "ok",
+      "in-process": "tests/test_query_payloads.py::test_query_payload[profile-clock-in-process]",
+      "subprocess": "tests/test_query_payloads.py::test_query_payload[profile-clock-subprocess]",
+      "compact": "tests/test_query_payloads.py::test_query_payload[profile-clock-compact]"
+    },
+    {
+      "command": "data profile",
+      "variant": "profile-result-error",
+      "outcome": "error",
+      "in-process": "tests/test_query_payloads.py::test_query_payload[profile-result-error-in-process]",
+      "subprocess": "tests/test_query_payloads.py::test_query_payload[profile-result-error-subprocess]",
+      "compact": "tests/test_query_payloads.py::test_query_payload[profile-result-error-compact]"
+    },
+    {
+      "command": "data time-basis",
+      "variant": "time-result-error",
+      "outcome": "error",
+      "in-process": "tests/test_query_payloads.py::test_query_payload[time-result-error-in-process]",
+      "subprocess": "tests/test_query_payloads.py::test_query_payload[time-result-error-subprocess]",
+      "compact": "tests/test_query_payloads.py::test_query_payload[time-result-error-compact]"
+    },
+    {
+      "command": "data time-basis",
+      "variant": "time-result-grid",
+      "outcome": "ok",
+      "in-process": "tests/test_query_payloads.py::test_query_payload[time-result-grid-in-process]",
+      "subprocess": "tests/test_query_payloads.py::test_query_payload[time-result-grid-subprocess]",
+      "compact": "tests/test_query_payloads.py::test_query_payload[time-result-grid-compact]"
+    },
+    {
+      "command": "data time-basis",
+      "variant": "time-result-late",
+      "outcome": "needs_input",
+      "in-process": "tests/test_query_payloads.py::test_query_payload[time-result-late-in-process]",
+      "subprocess": "tests/test_query_payloads.py::test_query_payload[time-result-late-subprocess]",
+      "compact": "tests/test_query_payloads.py::test_query_payload[time-result-late-compact]"
+    },
+    {
+      "command": "data time-basis",
+      "variant": "time-result-refusal",
+      "outcome": "error",
+      "in-process": "tests/test_query_payloads.py::test_query_payload[time-result-refusal-in-process]",
+      "subprocess": "tests/test_query_payloads.py::test_query_payload[time-result-refusal-subprocess]",
+      "compact": "tests/test_query_payloads.py::test_query_payload[time-result-refusal-compact]"
+    },
+    {
+      "command": "data profile",
+      "variant": "profile-result",
+      "outcome": "ok",
+      "in-process": "tests/test_query_payloads.py::test_query_payload[profile-result-in-process]",
+      "subprocess": "tests/test_query_payloads.py::test_query_payload[profile-result-subprocess]",
+      "compact": "tests/test_query_payloads.py::test_query_payload[profile-result-compact]"
+    },
+    {
+      "command": "data profile",
+      "variant": "profile-result-ask",
+      "outcome": "needs_input",
+      "in-process": "tests/test_query_payloads.py::test_query_payload[profile-result-ask-in-process]",
+      "subprocess": "tests/test_query_payloads.py::test_query_payload[profile-result-ask-subprocess]",
+      "compact": "tests/test_query_payloads.py::test_query_payload[profile-result-ask-compact]"
+    },
+    {
+      "command": "data time-basis",
+      "variant": "time-result",
+      "outcome": "ok",
+      "in-process": "tests/test_query_payloads.py::test_query_payload[time-result-in-process]",
+      "subprocess": "tests/test_query_payloads.py::test_query_payload[time-result-subprocess]",
+      "compact": "tests/test_query_payloads.py::test_query_payload[time-result-compact]"
+    },
+    {
+      "command": "data time-basis",
+      "variant": "time-result-ask",
+      "outcome": "needs_input",
+      "in-process": "tests/test_query_payloads.py::test_query_payload[time-result-ask-in-process]",
+      "subprocess": "tests/test_query_payloads.py::test_query_payload[time-result-ask-subprocess]",
+      "compact": "tests/test_query_payloads.py::test_query_payload[time-result-ask-compact]"
+    },
+    {
+      "command": "data time-basis",
+      "variant": "time-early",
+      "outcome": "needs_input",
+      "in-process": "tests/test_query_payloads.py::test_query_payload[time-early-in-process]",
+      "subprocess": "tests/test_query_payloads.py::test_query_payload[time-early-subprocess]",
+      "compact": "tests/test_query_payloads.py::test_query_payload[time-early-compact]"
+    },
+    {
+      "command": "data time-basis",
+      "variant": "time-observed",
+      "outcome": "ok",
+      "in-process": "tests/test_query_payloads.py::test_query_payload[time-observed-in-process]",
+      "subprocess": "tests/test_query_payloads.py::test_query_payload[time-observed-subprocess]",
+      "compact": "tests/test_query_payloads.py::test_query_payload[time-observed-compact]"
+    },
+    {
+      "command": "data time-basis",
+      "variant": "time-aggregate",
+      "outcome": "ok",
+      "in-process": "tests/test_query_payloads.py::test_query_payload[time-aggregate-in-process]",
+      "subprocess": "tests/test_query_payloads.py::test_query_payload[time-aggregate-subprocess]",
+      "compact": "tests/test_query_payloads.py::test_query_payload[time-aggregate-compact]"
+    },
+    {
+      "command": "data time-basis",
+      "variant": "time-blocked",
+      "outcome": "error",
+      "in-process": "tests/test_query_payloads.py::test_query_payload[time-blocked-in-process]",
+      "subprocess": "tests/test_query_payloads.py::test_query_payload[time-blocked-subprocess]",
+      "compact": "tests/test_query_payloads.py::test_query_payload[time-blocked-compact]"
+    },
+    {
+      "command": "data time-basis",
+      "variant": "time-early-error",
+      "outcome": "error",
+      "in-process": "tests/test_query_payloads.py::test_query_payload[time-early-error-in-process]",
+      "subprocess": "tests/test_query_payloads.py::test_query_payload[time-early-error-subprocess]",
+      "compact": "tests/test_query_payloads.py::test_query_payload[time-early-error-compact]"
+    },
+    {
+      "command": "data convert",
+      "variant": "convert-csv",
+      "outcome": "ok",
+      "in-process": "tests/test_query_payloads.py::test_query_payload[convert-csv-in-process]",
+      "subprocess": "tests/test_query_payloads.py::test_query_payload[convert-csv-subprocess]",
+      "compact": "tests/test_query_payloads.py::test_query_payload[convert-csv-compact]"
+    },
+    {
+      "command": "data convert",
+      "variant": "convert-scalar",
+      "outcome": "ok",
+      "in-process": "tests/test_query_payloads.py::test_query_payload[convert-scalar-in-process]",
+      "subprocess": "tests/test_query_payloads.py::test_query_payload[convert-scalar-subprocess]",
+      "compact": "tests/test_query_payloads.py::test_query_payload[convert-scalar-compact]"
+    },
+    {
+      "command": "data convert",
+      "variant": "convert-key",
+      "outcome": "error",
+      "in-process": "tests/test_query_payloads.py::test_query_payload[convert-key-in-process]",
+      "subprocess": "tests/test_query_payloads.py::test_query_payload[convert-key-subprocess]",
+      "compact": "tests/test_query_payloads.py::test_query_payload[convert-key-compact]"
+    },
+    {
+      "command": "data validate",
+      "variant": "all",
+      "outcome": "needs_input",
+      "in-process": {
+        "unreachable": "data_cmd.validate checks CSV and frame, then publishes valid or raises. It emits no questions."
+      },
+      "subprocess": {
+        "unreachable": "data_cmd.validate checks CSV and frame, then publishes valid or raises. It emits no questions."
+      },
+      "compact": {
+        "unreachable": "data_cmd.validate checks CSV and frame, then publishes valid or raises. It emits no questions."
+      }
+    },
+    {
+      "command": "data convert",
+      "variant": "all",
+      "outcome": "needs_input",
+      "in-process": {
+        "unreachable": "data_cmd.convert refuses invalid inputs, raises on conversion failure or publishes a written file. It emits no questions."
+      },
+      "subprocess": {
+        "unreachable": "data_cmd.convert refuses invalid inputs, raises on conversion failure or publishes a written file. It emits no questions."
+      },
+      "compact": {
+        "unreachable": "data_cmd.convert refuses invalid inputs, raises on conversion failure or publishes a written file. It emits no questions."
+      }
+    }
+  ]
+}

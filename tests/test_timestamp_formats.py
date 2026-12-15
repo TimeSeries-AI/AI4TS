@@ -3,14 +3,13 @@
 # Created by Wenjie Du <wdu@time-series.ai>
 # SPDX-License-Identifier: Apache-2.0
 
-import json
-
 import pandas as pd
 import pytest
 from click.testing import CliRunner
 
 from ai4ts.cli import cli
 from ai4ts.data_protocols.temporal import formats
+from ai4ts.tsa_cli_core import load_child
 
 
 @pytest.mark.parametrize(
@@ -54,7 +53,7 @@ def test_guessing_parsers_are_replaced_by_refusals_that_name_the_reading():
 
 def _run(*args):
     result = CliRunner().invoke(cli, [*map(str, args), "--json"])
-    return json.loads(result.stdout)
+    return load_child(result.stdout)
 
 
 def test_compose_records_and_replays_the_declared_reading(tmp_path):
@@ -111,10 +110,10 @@ def test_column_account_asks_for_a_non_iso_reading(tmp_path, rows, expected):
     source = tmp_path / "source.csv"
     source.write_text("clock,units\n" + rows)
     envelope = _run("data", "profile", "--input", source)
-    account = envelope["data"]["column_account"]
-    assert envelope["status"] == "needs_input" and "clock" in account["timestamp_rules"]
-    assert account["columns"]["clock"]["role"] == "timestamp_col"
-    assert any(expected in question for question in account["questions"]), account["questions"]
+    assert envelope["status"] == "needs_input"
+    assert envelope["data"]["columns"][0]["role"] == "timestamp_col"
+    question = next(q for q in envelope["questions"] if q["target"] == "clock")
+    assert any(expected in f"{c.get('label')} ({c.get('evidence')})" for c in question["choices"])
 
 
 def test_temporal_tasks_ask_when_no_column_is_a_clock(tmp_path):
@@ -123,8 +122,9 @@ def test_temporal_tasks_ask_when_no_column_is_a_clock(tmp_path):
     source = tmp_path / "steps.csv"
     source.write_text("units,temp\n1,20\n2,21\n3,22\n")
     asked = _run("data", "profile", "--input", source, "--task", "forecasting")
-    question = " ".join(asked["data"]["column_account"]["questions"])
-    assert asked["status"] == "needs_input" and "--split_policy" in question and "gaps" in question
+    question = next(q for q in asked["questions"] if q["reason"] == "CLOCK_UNDECLARED")
+    assert asked["status"] == "needs_input" and "gaps" in question["why"]
+    assert "row_order" in [choice["value"] for choice in question["choices"]]
     assert _run("data", "profile", "--input", source)["status"] == "ok"
     assert account_columns(source, task="imputation", row_order=True)["questions"] == []
 
@@ -132,10 +132,10 @@ def test_temporal_tasks_ask_when_no_column_is_a_clock(tmp_path):
 def test_month_names_are_read_and_unknown_time_like_text_is_flagged(tmp_path):
     named = tmp_path / "named.csv"
     named.write_text("when,units\n30-Dec-2026 17:00,1\n30-Dec-2026 18:00,2\n")
-    account = _run("data", "profile", "--input", named)["data"]["column_account"]
-    assert account["timestamp_rules"] == {"when": [{"format": "%d-%b-%Y %H:%M"}]}
+    question = _run("data", "profile", "--input", named)["questions"][0]
+    assert question["target"] == "when" and question["choices"][0]["value"] == {"format": "%d-%b-%Y %H:%M"}
     odd = tmp_path / "odd.csv"
     odd.write_text("when,units\n30.12.26 5pm,1\n30.12.26 6pm,2\n30.12.26 7pm,3\n")
-    account = _run("data", "profile", "--input", odd, "--task", "anomaly_detection")["data"]["column_account"]
-    assert "may be a clock" in account["columns"]["when"]["reason"]
-    assert any("possible clocks: when" in question for question in account["questions"])
+    response = _run("data", "profile", "--input", odd, "--task", "anomaly_detection")
+    assert "may be a clock" in response["data"]["columns"][0]["reason"]
+    assert response["questions"][0]["details"]["candidates"] == ["when"]

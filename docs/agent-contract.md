@@ -131,6 +131,13 @@ identical in the three projects.
 
 ## Payload and saved files
 
+Generation 1 covers `data profile`, `data time-basis`, `data validate` and `data convert`.
+These queries have no lifecycle stage. Their compact responses retain the marker and have empty data.
+Help and usage controls have no marker. Follow the [CLI guide](cli-guide.md) for fields by command.
+For a file reference, read its own path object. A relative user path uses `cwd`, except that a relative
+path containing a parent segment and outputs derived from it use the lexical absolute form without
+resolving symlinks. This presentation leaves the actual write and digest paths unchanged.
+
 - `data` is the command's result for display and branching: `data.stage` is the command's lifecycle position,
   `data.review` the settings a confirmation accepts (`key`, `value`, `reason`, `locus`, `attention`), `data.notes`
   explanations that are never commands, and `data.checks` the outcome of each check of a checker command.

@@ -1,0 +1,29 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "data convert",
+  "status": "error",
+  "complete": true,
+  "payloads": 1,
+  "data": {},
+  "diagnostics": [
+    {
+      "severity": "error",
+      "origin": "ai4ts-cli",
+      "category": "INPUT",
+      "message": "Table mode cannot preserve the source role columns.",
+      "reason": "TABLE_ROLE_COLUMNS_UNSUPPORTED",
+      "protects": "Conversion cannot silently remove source role information.",
+      "fix": "Remove the role columns (details.columns) for a feature-only table, or plan the source with ai4ts-cli data plan and prepare it with pypots-cli data prepare to keep their roles.",
+      "requires_approval": false,
+      "details": {
+        "columns": [
+          "time"
+        ],
+        "columns_total": 1
+      }
+    }
+  ],
+  "questions": [],
+  "next_steps": []
+}

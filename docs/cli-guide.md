@@ -30,12 +30,18 @@ recorded-state conflicts, and environment errors exit 1. A duplicated inline
 and an inline option reports `VALUE_READING_INVALID` (`INPUT`). Follow the
 producer's outermost diagnostic and approval flag; execute only structured
 recovery commands, not legacy display notes.
-Each artifact entry gives an absolute `path` and a file `sha256`.
-Lists and maps preview up to 12 entries. The `truncated` field identifies
-sections shortened or omitted to fit. Diagnostics go to stderr.
+For `data profile`, `data time-basis`, `data validate` and `data convert`,
+generation 1 responses have no stage. Follow the envelope outcome. A compact
+response has empty data. Verify and read its full detail before acting.
 
-`data profile` and `data time-basis` save a full record under
-`data.artifacts.detail`. Use `--record-output FILE` to choose its path. Without
+For profile and time-basis, find the saved record in the `data.artifacts`
+list by `role` equal to `record`. Check `exists`, `bytes` and `sha256`.
+A blocked preview can be inspected even when `usable` is false. Each path
+has a `base` and a `path` string. Resolve `cwd` against the invocation's working
+directory and use `absolute` as given. Commands without the generation marker
+can still return an artifact map with absolute path strings.
+
+Use `--record-output FILE` to choose the saved record path. Without
 this option, they use a new file in the system temporary directory. Other
 commands link to their existing artifacts. Inspection commands and
 `analyze capabilities` also accept `--record-output` for a full view.
@@ -63,11 +69,13 @@ ai4ts-cli data time-basis --input source.csv --timestamp time --features tempera
 sample lengths, per-feature missing rates, and sampling summaries.
 `task_type_source` indicates whether the task was supplied or inferred.
 
-JSON descriptions include a `column_account` with the ordered CSV header,
-up to three literal sample rows, and the candidate role, reason, and evidence
-for every column. A preview cell longer than 256 UTF-8 bytes ends in an
-ellipsis. For wide sources, read the complete account in the JSON
-detail artifact listed under `artifacts.detail`. Merge planning reports an
+Profile and time-basis list every column in `data.columns` in CSV header
+order, including exclusions. Each row gives the literal `column`, zero-based
+`position`, `role`, `origin`, `reason` and supporting `evidence`. Check
+`entity_candidate` and `timestamp_candidate` before assigning roles. Read
+the original CSV or verified `data.csv` for literal values. The saved account
+samples at most three rows and clips cells to 256 UTF-8 bytes.
+Inspection and planning still use `column_account`. Merge planning reports an
 account per source under `column_accounts`. Ingestion planning stores the
 account next to the signed plan in `column-account.json`, so `data
 plan-summary` can display it without reopening the CSV.
@@ -83,14 +91,18 @@ Answer one question per run and read the new response. For long tables, use
 Saved plans that are not ready keep these questions without commands, and
 `data plan-summary` shows them under `data.recorded` with status `ok`.
 
-Use `data validate FILE` to check a file against the AI4TS CSV protocol.
+Use `data validate FILE` to check the AI4TS CSV protocol. With `--json`,
+success gives `data.valid` equal to true. On error read the diagnostics.
 For multiple entities, pass their identifier with `--sample-id` to `time-basis`. See
 [time representation](time-basis.md) and [feature units](feature-units.md) for
 explicit time and unit declarations.
 
-`data profile --json` includes recognized feature types, missingness, and
-observed value-domain facts for the previewed numeric features in
-`dataset_stats.per_feature_value_domain`. The `ai4ts-data-profile-v1` detail
+For `data profile --json`, find each selected numeric feature by its exact
+name in `data.columns`. Its `profile` holds `feature_type`, `missing_rate` and
+`value_domain`. When features were analyzed, `data.dataset_stats` gives
+aggregate lengths and missingness, `data.schema_mapping` gives role order
+and `data.timestamp_info` includes any sampling warning. A column-only
+success can omit those objects. The `ai4ts-data-profile-v1` record
 has the complete feature maps and `sample_lengths`. The flags use only finite
 observations. `nonnegative` means every observed value is at least zero,
 `integer_valued` means every observed value is exactly integral, and `constant`
@@ -125,7 +137,10 @@ is a clock written as text. Integer columns convert as the numbers written,
 even in an epoch or date range. Such a source is planned with `data plan`
 and prepared with `pypots-cli data prepare`, which also make 3D samples.
 NPY-to-CSV uses the stored dimensions by default, and `--mode` checks them.
-Extracting from NPZ requires an explicit `--key`.
+Extracting from NPZ requires an explicit `--key`. With `--json`, check
+`data.format` and `data.shape` (the array dimensions before CSV conversion).
+Read the written file from the usable `data.artifacts` item with role `data`.
+Its path includes any appended NPY suffix. The converter does not hash it.
 
 ## Transform data when needed
 
@@ -361,7 +376,9 @@ A saved result's `data.csv` keeps its lineage and units wherever it is given:
 - `data plan`, `data time-basis`, `data profile`, `data inspect`, `analyze plan`
   and `data temporal plan` hand a result's `data.csv` given as `--input` (or as
   `FILE`) over exactly as `--result`, and report the resolved directory in a
-  notice. `data inspect` then verifies and reports the result, as with
+  notice. In profile and time-basis JSON this is an info diagnostic.
+  A verified parent appears as `data.derived_result` when available.
+  `data inspect` then verifies and reports the result, as with
   `--result`; in both forms, `--sample-id` and `--timestamp` refine its column
   account.
 - A result whose `data.csv` changed after it was written is
@@ -389,7 +406,10 @@ See [task data and exports](task-data-and-exports.md) for state, masks, and
 task-specific outputs.
 
 `data time-basis --json` shows entity and row counts, observed steps and
-candidate-grid support. The `timeseries-time-preview-v1` detail preserves
+candidate-grid support. Compare `data.source.rows` with grid output size,
+then match `data.finite_support` and the grid's `features` list by `column`.
+An early question can precede measurement. A later question or refused grid
+can retain measured support. The `timeseries-time-preview-v1` record preserves
 complete source columns and role candidates, entity row and timestamp arrays,
 duplicate and reversed row indices, any inherited split, and all feature
 coverage records.

@@ -149,7 +149,11 @@ def test_a_plan_refuses_an_infinite_feature_and_its_fix_composes_it_again(tmp_pa
     composed = compose(path, tmp_path / "composed")
     assert composed["data"]["column_account"]["non_finite"] == {"v": 8}, composed
     for command in (("data", "inspect", path), ("data", "profile", "--input", path, "--task", "forecasting")):
-        assert run(*command)["data"]["column_account"]["non_finite"] == {"v": 8}
+        data = run(*command)["data"]
+        if command[1] == "profile":
+            assert {row["column"]: row["non_finite"] for row in data["columns"] if "non_finite" in row} == {"v": 8}
+        else:
+            assert data["column_account"]["non_finite"] == {"v": 8}
     spellings = ["-Infinity", "1e309", "inf"]
     details = {"check": "finite", "column": "v", "count": 8, "spellings": spellings, "spellings_total": 3}
     for plan in (data_plan, analyze_plan):

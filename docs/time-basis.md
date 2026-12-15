@@ -12,6 +12,15 @@ ai4ts-cli data time-basis --input sensors.csv --timestamp time \
   --features temperature --frequency 5min
 ```
 
+Add `--json` for the machine response. Match `data.entities` by the exact
+`entity` string and compare `data.finite_support` with `data.grid.features`
+by `column` when the grid is present. Both lists follow header order.
+`data.roles.feature_cols` keeps the requested order. An early question has
+no support yet. A refused grid may retain entities, roles, source support,
+normalization requirements and a record artifact for diagnosis. Check
+`diagnostics` before retrying. For original row positions and timestamps
+read the record selected by role `record` from `data.artifacts`.
+
 This example uses ISO timestamps with offsets. For a source with naive
 timestamps, pass a confirmed `--timezone`.
 

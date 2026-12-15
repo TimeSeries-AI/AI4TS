@@ -10,7 +10,7 @@ import pytest
 from click.testing import CliRunner
 
 from ai4ts.cli import cli
-from ai4ts.tsa_cli_core import from_error
+from ai4ts.tsa_cli_core import from_error, load_child
 from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
 
 HOURS = [f"2024-02-01T{hour:02}:00:00Z" for hour in range(24)]
@@ -28,7 +28,7 @@ ROLES = {"sample_id_col": "id", "timestamp_col": "time", "feature_cols": ["x", "
 def run(*args, code=0):
     reply = CliRunner().invoke(cli, [*map(str, args), "--json"])
     assert reply.exit_code == code, reply.output
-    return json.loads(reply.stdout)
+    return load_child(reply.stdout)
 
 
 def saved_plan(folder):
@@ -179,10 +179,10 @@ def test_every_result_reader_hands_the_input_over(results, tmp_path, command):
     data = ("--input", root / "data.csv")
     if command == "profile":
         reply = run("data", "profile", *data)
-        assert reply["data"]["derived_result"]["path"] == str(root)
+        assert reply["data"]["derived_result"]["path"] == {"path": str(root), "base": "absolute"}
     elif command == "time-basis":
         reply = run("data", "time-basis", *data, "--sample-id", "id", "--timestamp", "time", "--features", "x,y")
-        assert reply["data"]["derived_reference"]["path"] == str(root)
+        assert reply["data"]["derived_result"]["path"] == {"path": str(root), "base": "absolute"}
     elif command == "inspect":
         reply = run("data", "inspect", root / "data.csv")
     else:

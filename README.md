@@ -58,8 +58,9 @@ ai4ts-cli data plan --input source.csv --task imputation \
 ai4ts-cli analyze capabilities --json
 ```
 
-Commands that support `--json` print one bounded summary on stdout with `status`, `errors`, `notices`, `next_steps`
-and `artifacts`; diagnostics go to stderr. The [CLI guide](docs/cli-guide.md) walks through every command group.
+With `--json`, read the envelope's `status`, `diagnostics`, `questions` and `next_steps`. If `complete` is false,
+verify and read the detail file first. Profile and time-basis expose ordered `data.columns` and list saved
+records in `data.artifacts`. The [CLI guide](docs/cli-guide.md) walks through every command group.
 
 ## Documentation
 

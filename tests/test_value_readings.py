@@ -12,6 +12,7 @@ from click.testing import CliRunner
 from ai4ts.cli import cli
 from ai4ts.data_protocols.preparation import values
 from ai4ts.refusals import refusal
+from ai4ts.tsa_cli_core import load_child
 
 
 @pytest.mark.parametrize(
@@ -43,7 +44,7 @@ def test_a_cell_outside_the_declared_reading_is_refused():
 
 
 def _run(*args):
-    return json.loads(CliRunner().invoke(cli, [*map(str, args), "--json"]).stdout)
+    return load_child(CliRunner().invoke(cli, [*map(str, args), "--json"]).stdout)
 
 
 def test_compose_records_value_readings_and_replays_them(tmp_path):
@@ -70,7 +71,7 @@ def test_compose_records_value_readings_and_replays_them(tmp_path):
     rows = (tmp_path / "out" / "data.csv").read_text().splitlines()
     assert rows[1].endswith(",") and rows[2].endswith(",1201.5")
     assert _run("data", "inspect", "--result", tmp_path / "out")["status"] == "ok"
-    assert _run("data", "profile", "--result", tmp_path / "out")["data"]["column_account"]["questions"] == []
+    assert _run("data", "profile", "--result", tmp_path / "out")["questions"] == []
 
 
 def test_row_index_and_label_flags_are_structural_hints(tmp_path):
@@ -79,15 +80,16 @@ def test_row_index_and_label_flags_are_structural_hints(tmp_path):
         "No,time,y,is_fault,level\n"
         + "".join(f"{i + 1},2024-01-01T{i:02d}:00:00Z,{i % 7},{int(i == 5)},{i}\n" for i in range(12))
     )
-    account = _run("data", "profile", "--input", source, "--task", "anomaly_detection")["data"]["column_account"]
-    assert account["columns"]["No"]["role"] == "excluded" and account["columns"]["No"]["origin"] == "structural"
-    assert account["columns"]["y"]["origin"] == "default"
+    response = _run("data", "profile", "--input", source, "--task", "anomaly_detection")
+    columns = {row["column"]: row for row in response["data"]["columns"]}
+    assert columns["No"]["role"] == "excluded" and columns["No"]["origin"] == "structural"
+    assert columns["y"]["origin"] == "default"
     # Consecutive integers without an index-like name stay a measurement with a hint: structure alone decides nothing.
-    level = account["columns"]["level"]
+    level = columns["level"]
     assert level["role"] == "feature_cols" and level["origin"] == "default" and "number the records" in level["reason"]
-    assert any("'is_fault' the label or event flag" in question for question in account["questions"])
-    forecast = _run("data", "profile", "--input", source, "--task", "forecasting")["data"]["column_account"]
-    assert not any("is_fault" in question for question in forecast["questions"])
+    assert any(q["reason"] == "LABEL_ROLE_AMBIGUOUS" and q["target"] == "is_fault" for q in response["questions"])
+    forecast = _run("data", "profile", "--input", source, "--task", "forecasting")
+    assert not any(q.get("target") == "is_fault" for q in forecast["questions"])
 
 
 def test_duplicate_reading_file_content_vs_inline(tmp_path):

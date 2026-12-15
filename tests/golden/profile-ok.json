@@ -1,0 +1,163 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "data profile",
+  "status": "ok",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "dataset_stats": {
+      "n_samples": 1,
+      "n_features": 2,
+      "total_rows": 2,
+      "missing_rate": 0.25,
+      "min_sample_length": 2,
+      "max_sample_length": 2,
+      "avg_sample_length": 2.0,
+      "has_variable_length": false
+    },
+    "schema_mapping": {
+      "sample_id_col": null,
+      "timestamp_col": "time",
+      "feature_cols": [
+        "001",
+        "x"
+      ],
+      "label_col": null,
+      "n_classes": null
+    },
+    "timestamp_info": {
+      "has_timestamp": true,
+      "is_regular": true,
+      "median_step_seconds": 3600.0,
+      "step_variance": 0.0,
+      "warning": null
+    },
+    "task_type": "imputation",
+    "task_type_source": "inferred",
+    "artifacts": [
+      {
+        "role": "record",
+        "access": "written",
+        "path": {
+          "path": "record.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "15a5df8da52ad8751561ff9732b866f40beca8992878d0c48c8c5ecfb05a6441",
+        "bytes": 3358
+      }
+    ],
+    "columns": [
+      {
+        "role": "timestamp_col",
+        "reason": "Every row contains a parseable timestamp.",
+        "origin": "structural",
+        "evidence": {
+          "dtype": "str",
+          "distinct_values": 2,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "time",
+        "position": 0,
+        "entity_candidate": false,
+        "timestamp_candidate": true
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Numeric values are eligible measurements.",
+        "origin": "default",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 2,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "001",
+        "position": 1,
+        "entity_candidate": false,
+        "timestamp_candidate": false,
+        "profile": {
+          "feature_type": "numeric",
+          "missing_rate": 0.0,
+          "value_domain": {
+            "nonnegative": true,
+            "integer_valued": true,
+            "constant": false,
+            "one_signed": true,
+            "leading_missing": {
+              "length": 0,
+              "entity": null,
+              "n_entities": 0
+            },
+            "longest_gap": {
+              "length": 0,
+              "entity": null
+            }
+          }
+        }
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Numeric values are eligible measurements.",
+        "origin": "default",
+        "evidence": {
+          "dtype": "float64",
+          "distinct_values": 2,
+          "empty_cells": 1,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "x",
+        "position": 2,
+        "entity_candidate": false,
+        "timestamp_candidate": false,
+        "profile": {
+          "feature_type": "numeric",
+          "missing_rate": 0.5,
+          "value_domain": {
+            "nonnegative": true,
+            "integer_valued": true,
+            "constant": true,
+            "one_signed": true,
+            "leading_missing": {
+              "length": 0,
+              "entity": null,
+              "n_entities": 0
+            },
+            "longest_gap": {
+              "length": 0,
+              "entity": null
+            }
+          }
+        }
+      }
+    ],
+    "unstable": {
+      "schema": "ai4ts-data-profile-v1",
+      "split_info": null,
+      "sample_rows": [
+        [
+          "2024-01-01T00:00:00Z",
+          "5",
+          "8"
+        ],
+        [
+          "2024-01-01T01:00:00Z",
+          "9",
+          ""
+        ]
+      ]
+    }
+  },
+  "diagnostics": [],
+  "questions": [],
+  "next_steps": []
+}

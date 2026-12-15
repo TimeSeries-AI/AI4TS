@@ -131,8 +131,10 @@ For source CSVs with separate calendar fields, see
 Repeat `--input` in one `data compose` command to put entities from
 files with identical headers in one result. Verification checks its row map
 against the original files. Use the result directory with `--result`
-as the source for `data time-basis`, `data plan` and `data temporal plan`. A
-temporal plan binds the composition as its parent, and its result keeps that
+as the source for `data time-basis`, `data plan` and `data temporal plan`.
+In time-basis and profile JSON, `data.derived_result` identifies a verified
+parent when present. It carries a path with its base and separate digests
+for the manifest and derived CSV. A temporal plan binds the composition as its parent, and its result keeps that
 parent, so a merge can take the temporal result with the composition as its
 ancestor. A temporal run result cannot be the parent of another temporal plan
 (`RESULT_INPUT_UNSUPPORTED`): plan the original source once, since regularize and

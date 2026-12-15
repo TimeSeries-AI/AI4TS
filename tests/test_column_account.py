@@ -12,6 +12,7 @@ import pytest
 from click.testing import CliRunner
 
 from ai4ts.cli import cli
+from ai4ts.tsa_cli_core import load_child
 
 
 def invoke(*args):
@@ -19,13 +20,25 @@ def invoke(*args):
     detail = Path(tempfile.mkdtemp()) / "response.json"
     result = CliRunner().invoke(cli, ["data", *map(str, args), "--json", "--detail-output", str(detail)])
     assert result.exit_code == 0, result.output
-    response = json.loads(detail.read_text())
+    response = load_child(result.stdout, str(detail))
     assert response["status"] == json.loads(result.stdout)["status"]
     return response
 
 
 def assert_account(reply, header):
-    account = reply["data"]["column_account"]
+    if reply.get("command") in ("data profile", "data time-basis"):
+        columns = reply["data"]["columns"]
+        assert [(row["position"], row["column"]) for row in columns] == list(enumerate(header))
+        record = reply["data"]["artifacts"][0]
+        assert record["role"] == "record"
+        account = json.loads(Path(record["path"]["path"]).read_bytes())["column_account"]
+        for row in columns:
+            expected = account["columns"][row["column"]]
+            assert all(row[key] == expected[key] for key in ("role", "origin", "reason", "evidence"))
+        assert [row["column"] for row in columns if row["entity_candidate"]] == account["entity_candidates"]
+        assert bool(reply["questions"]) == bool(account["questions"])
+    else:
+        account = reply["data"]["column_account"]
     assert account["header"] == header
     assert list(account["columns"]) == header
     assert all(item["role"] and item["reason"] and item["evidence"] for item in account["columns"].values())
@@ -74,6 +87,8 @@ def test_composition_entity_evidence(tmp_path, case):
     for reply in (composed, inspected, profile, basis, plan, raw_inspection, plan_summary):
         account = assert_account(reply, header)
         assert reply["status"] == ("ok" if reply is plan_summary else "needs_input")
+        if reply["command"] in ("data profile", "data time-basis"):
+            assert asked["reason"] in {q["reason"] for q in reply["questions"]}
         question = " ".join(account["questions"])
         if case in ("string", "numeric"):
             assert account["entity_candidates"] == ["branch"]
@@ -146,6 +161,9 @@ def test_long_layout_names_the_structural_alternatives(tmp_path):
     for reply in (invoke("inspect", source), invoke("profile", "--input", source)):
         account = assert_account(reply, header)
         assert reply["status"] == "needs_input"
+        if reply["command"] == "data profile":
+            layout = next(q for q in reply["questions"] if q["reason"] == "LAYOUT_KEYS_AMBIGUOUS")
+            assert {choice["value"]["variable"] for choice in layout["choices"]} == {"line", "channel"}
         assert account["long_layouts"]
         assert {"line", "channel"} == {name for layout in account["long_layouts"] for name in layout["key_columns"]}
         assert "--variable" in " ".join(account["questions"])
@@ -175,7 +193,7 @@ def test_multiple_entity_candidates_are_not_ranked_by_name(tmp_path):
     assert pending["status"] == "needs_input"
     account = assert_account(pending, header)
     assert account["entity_candidates"] == ["id", "shop"]
-    assert "id, shop" in account["questions"][0]
+    assert pending["questions"][0]["details"]["candidates"] == ["id", "shop"]
     confirmed = invoke("profile", "--input", source, "--sample-id", "shop")
     assert confirmed["status"] == "ok"
     assert confirmed["data"]["schema_mapping"]["sample_id_col"] == "shop"

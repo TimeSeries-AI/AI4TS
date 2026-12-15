@@ -1,0 +1,976 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "data profile",
+  "status": "ok",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "dataset_stats": {
+      "n_samples": 1,
+      "n_features": 24,
+      "total_rows": 1,
+      "missing_rate": 0.0,
+      "min_sample_length": 1,
+      "max_sample_length": 1,
+      "avg_sample_length": 1.0,
+      "has_variable_length": false
+    },
+    "schema_mapping": {
+      "sample_id_col": null,
+      "timestamp_col": null,
+      "feature_cols": [
+        "x0",
+        "x1",
+        "x2",
+        "x3",
+        "x4",
+        "x5",
+        "x6",
+        "x7",
+        "x8",
+        "x9",
+        "x10",
+        "x11",
+        "x12",
+        "x13",
+        "x14",
+        "x15",
+        "x16",
+        "x17",
+        "x18",
+        "x19",
+        "x20",
+        "x21",
+        "x22",
+        "x23"
+      ],
+      "label_col": null,
+      "n_classes": null
+    },
+    "timestamp_info": {
+      "has_timestamp": false,
+      "is_regular": true,
+      "median_step_seconds": null,
+      "step_variance": null,
+      "warning": null
+    },
+    "task_type": "imputation",
+    "task_type_source": "inferred",
+    "artifacts": [
+      {
+        "role": "record",
+        "access": "written",
+        "path": {
+          "path": "record.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "3b293993f63771b65fe2396c62165428cce97fa57d179c906ae55a4336d08177",
+        "bytes": 20619
+      }
+    ],
+    "columns": [
+      {
+        "role": "feature_cols",
+        "reason": "Numeric values are eligible measurements.",
+        "origin": "default",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 1,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "x0",
+        "position": 0,
+        "entity_candidate": false,
+        "timestamp_candidate": false,
+        "profile": {
+          "feature_type": "numeric",
+          "missing_rate": 0.0,
+          "value_domain": {
+            "nonnegative": true,
+            "integer_valued": true,
+            "constant": true,
+            "one_signed": true,
+            "leading_missing": {
+              "length": 0,
+              "entity": null,
+              "n_entities": 0
+            },
+            "longest_gap": {
+              "length": 0,
+              "entity": null
+            }
+          }
+        }
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Numeric values are eligible measurements.",
+        "origin": "default",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 1,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "x1",
+        "position": 1,
+        "entity_candidate": false,
+        "timestamp_candidate": false,
+        "profile": {
+          "feature_type": "numeric",
+          "missing_rate": 0.0,
+          "value_domain": {
+            "nonnegative": true,
+            "integer_valued": true,
+            "constant": true,
+            "one_signed": true,
+            "leading_missing": {
+              "length": 0,
+              "entity": null,
+              "n_entities": 0
+            },
+            "longest_gap": {
+              "length": 0,
+              "entity": null
+            }
+          }
+        }
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Numeric values are eligible measurements.",
+        "origin": "default",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 1,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "x2",
+        "position": 2,
+        "entity_candidate": false,
+        "timestamp_candidate": false,
+        "profile": {
+          "feature_type": "numeric",
+          "missing_rate": 0.0,
+          "value_domain": {
+            "nonnegative": true,
+            "integer_valued": true,
+            "constant": true,
+            "one_signed": true,
+            "leading_missing": {
+              "length": 0,
+              "entity": null,
+              "n_entities": 0
+            },
+            "longest_gap": {
+              "length": 0,
+              "entity": null
+            }
+          }
+        }
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Numeric values are eligible measurements.",
+        "origin": "default",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 1,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "x3",
+        "position": 3,
+        "entity_candidate": false,
+        "timestamp_candidate": false,
+        "profile": {
+          "feature_type": "numeric",
+          "missing_rate": 0.0,
+          "value_domain": {
+            "nonnegative": true,
+            "integer_valued": true,
+            "constant": true,
+            "one_signed": true,
+            "leading_missing": {
+              "length": 0,
+              "entity": null,
+              "n_entities": 0
+            },
+            "longest_gap": {
+              "length": 0,
+              "entity": null
+            }
+          }
+        }
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Numeric values are eligible measurements.",
+        "origin": "default",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 1,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "x4",
+        "position": 4,
+        "entity_candidate": false,
+        "timestamp_candidate": false,
+        "profile": {
+          "feature_type": "numeric",
+          "missing_rate": 0.0,
+          "value_domain": {
+            "nonnegative": true,
+            "integer_valued": true,
+            "constant": true,
+            "one_signed": true,
+            "leading_missing": {
+              "length": 0,
+              "entity": null,
+              "n_entities": 0
+            },
+            "longest_gap": {
+              "length": 0,
+              "entity": null
+            }
+          }
+        }
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Numeric values are eligible measurements.",
+        "origin": "default",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 1,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "x5",
+        "position": 5,
+        "entity_candidate": false,
+        "timestamp_candidate": false,
+        "profile": {
+          "feature_type": "numeric",
+          "missing_rate": 0.0,
+          "value_domain": {
+            "nonnegative": true,
+            "integer_valued": true,
+            "constant": true,
+            "one_signed": true,
+            "leading_missing": {
+              "length": 0,
+              "entity": null,
+              "n_entities": 0
+            },
+            "longest_gap": {
+              "length": 0,
+              "entity": null
+            }
+          }
+        }
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Numeric values are eligible measurements.",
+        "origin": "default",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 1,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "x6",
+        "position": 6,
+        "entity_candidate": false,
+        "timestamp_candidate": false,
+        "profile": {
+          "feature_type": "numeric",
+          "missing_rate": 0.0,
+          "value_domain": {
+            "nonnegative": true,
+            "integer_valued": true,
+            "constant": true,
+            "one_signed": true,
+            "leading_missing": {
+              "length": 0,
+              "entity": null,
+              "n_entities": 0
+            },
+            "longest_gap": {
+              "length": 0,
+              "entity": null
+            }
+          }
+        }
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Numeric values are eligible measurements.",
+        "origin": "default",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 1,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "x7",
+        "position": 7,
+        "entity_candidate": false,
+        "timestamp_candidate": false,
+        "profile": {
+          "feature_type": "numeric",
+          "missing_rate": 0.0,
+          "value_domain": {
+            "nonnegative": true,
+            "integer_valued": true,
+            "constant": true,
+            "one_signed": true,
+            "leading_missing": {
+              "length": 0,
+              "entity": null,
+              "n_entities": 0
+            },
+            "longest_gap": {
+              "length": 0,
+              "entity": null
+            }
+          }
+        }
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Numeric values are eligible measurements.",
+        "origin": "default",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 1,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "x8",
+        "position": 8,
+        "entity_candidate": false,
+        "timestamp_candidate": false,
+        "profile": {
+          "feature_type": "numeric",
+          "missing_rate": 0.0,
+          "value_domain": {
+            "nonnegative": true,
+            "integer_valued": true,
+            "constant": true,
+            "one_signed": true,
+            "leading_missing": {
+              "length": 0,
+              "entity": null,
+              "n_entities": 0
+            },
+            "longest_gap": {
+              "length": 0,
+              "entity": null
+            }
+          }
+        }
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Numeric values are eligible measurements.",
+        "origin": "default",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 1,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "x9",
+        "position": 9,
+        "entity_candidate": false,
+        "timestamp_candidate": false,
+        "profile": {
+          "feature_type": "numeric",
+          "missing_rate": 0.0,
+          "value_domain": {
+            "nonnegative": true,
+            "integer_valued": true,
+            "constant": true,
+            "one_signed": true,
+            "leading_missing": {
+              "length": 0,
+              "entity": null,
+              "n_entities": 0
+            },
+            "longest_gap": {
+              "length": 0,
+              "entity": null
+            }
+          }
+        }
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Numeric values are eligible measurements.",
+        "origin": "default",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 1,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "x10",
+        "position": 10,
+        "entity_candidate": false,
+        "timestamp_candidate": false,
+        "profile": {
+          "feature_type": "numeric",
+          "missing_rate": 0.0,
+          "value_domain": {
+            "nonnegative": true,
+            "integer_valued": true,
+            "constant": true,
+            "one_signed": true,
+            "leading_missing": {
+              "length": 0,
+              "entity": null,
+              "n_entities": 0
+            },
+            "longest_gap": {
+              "length": 0,
+              "entity": null
+            }
+          }
+        }
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Numeric values are eligible measurements.",
+        "origin": "default",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 1,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "x11",
+        "position": 11,
+        "entity_candidate": false,
+        "timestamp_candidate": false,
+        "profile": {
+          "feature_type": "numeric",
+          "missing_rate": 0.0,
+          "value_domain": {
+            "nonnegative": true,
+            "integer_valued": true,
+            "constant": true,
+            "one_signed": true,
+            "leading_missing": {
+              "length": 0,
+              "entity": null,
+              "n_entities": 0
+            },
+            "longest_gap": {
+              "length": 0,
+              "entity": null
+            }
+          }
+        }
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Numeric values are eligible measurements.",
+        "origin": "default",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 1,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "x12",
+        "position": 12,
+        "entity_candidate": false,
+        "timestamp_candidate": false,
+        "profile": {
+          "feature_type": "numeric",
+          "missing_rate": 0.0,
+          "value_domain": {
+            "nonnegative": true,
+            "integer_valued": true,
+            "constant": true,
+            "one_signed": true,
+            "leading_missing": {
+              "length": 0,
+              "entity": null,
+              "n_entities": 0
+            },
+            "longest_gap": {
+              "length": 0,
+              "entity": null
+            }
+          }
+        }
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Numeric values are eligible measurements.",
+        "origin": "default",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 1,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "x13",
+        "position": 13,
+        "entity_candidate": false,
+        "timestamp_candidate": false,
+        "profile": {
+          "feature_type": "numeric",
+          "missing_rate": 0.0,
+          "value_domain": {
+            "nonnegative": true,
+            "integer_valued": true,
+            "constant": true,
+            "one_signed": true,
+            "leading_missing": {
+              "length": 0,
+              "entity": null,
+              "n_entities": 0
+            },
+            "longest_gap": {
+              "length": 0,
+              "entity": null
+            }
+          }
+        }
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Numeric values are eligible measurements.",
+        "origin": "default",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 1,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "x14",
+        "position": 14,
+        "entity_candidate": false,
+        "timestamp_candidate": false,
+        "profile": {
+          "feature_type": "numeric",
+          "missing_rate": 0.0,
+          "value_domain": {
+            "nonnegative": true,
+            "integer_valued": true,
+            "constant": true,
+            "one_signed": true,
+            "leading_missing": {
+              "length": 0,
+              "entity": null,
+              "n_entities": 0
+            },
+            "longest_gap": {
+              "length": 0,
+              "entity": null
+            }
+          }
+        }
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Numeric values are eligible measurements.",
+        "origin": "default",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 1,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "x15",
+        "position": 15,
+        "entity_candidate": false,
+        "timestamp_candidate": false,
+        "profile": {
+          "feature_type": "numeric",
+          "missing_rate": 0.0,
+          "value_domain": {
+            "nonnegative": true,
+            "integer_valued": true,
+            "constant": true,
+            "one_signed": true,
+            "leading_missing": {
+              "length": 0,
+              "entity": null,
+              "n_entities": 0
+            },
+            "longest_gap": {
+              "length": 0,
+              "entity": null
+            }
+          }
+        }
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Numeric values are eligible measurements.",
+        "origin": "default",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 1,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "x16",
+        "position": 16,
+        "entity_candidate": false,
+        "timestamp_candidate": false,
+        "profile": {
+          "feature_type": "numeric",
+          "missing_rate": 0.0,
+          "value_domain": {
+            "nonnegative": true,
+            "integer_valued": true,
+            "constant": true,
+            "one_signed": true,
+            "leading_missing": {
+              "length": 0,
+              "entity": null,
+              "n_entities": 0
+            },
+            "longest_gap": {
+              "length": 0,
+              "entity": null
+            }
+          }
+        }
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Numeric values are eligible measurements.",
+        "origin": "default",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 1,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "x17",
+        "position": 17,
+        "entity_candidate": false,
+        "timestamp_candidate": false,
+        "profile": {
+          "feature_type": "numeric",
+          "missing_rate": 0.0,
+          "value_domain": {
+            "nonnegative": true,
+            "integer_valued": true,
+            "constant": true,
+            "one_signed": true,
+            "leading_missing": {
+              "length": 0,
+              "entity": null,
+              "n_entities": 0
+            },
+            "longest_gap": {
+              "length": 0,
+              "entity": null
+            }
+          }
+        }
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Numeric values are eligible measurements.",
+        "origin": "default",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 1,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "x18",
+        "position": 18,
+        "entity_candidate": false,
+        "timestamp_candidate": false,
+        "profile": {
+          "feature_type": "numeric",
+          "missing_rate": 0.0,
+          "value_domain": {
+            "nonnegative": true,
+            "integer_valued": true,
+            "constant": true,
+            "one_signed": true,
+            "leading_missing": {
+              "length": 0,
+              "entity": null,
+              "n_entities": 0
+            },
+            "longest_gap": {
+              "length": 0,
+              "entity": null
+            }
+          }
+        }
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Numeric values are eligible measurements.",
+        "origin": "default",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 1,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "x19",
+        "position": 19,
+        "entity_candidate": false,
+        "timestamp_candidate": false,
+        "profile": {
+          "feature_type": "numeric",
+          "missing_rate": 0.0,
+          "value_domain": {
+            "nonnegative": true,
+            "integer_valued": true,
+            "constant": true,
+            "one_signed": true,
+            "leading_missing": {
+              "length": 0,
+              "entity": null,
+              "n_entities": 0
+            },
+            "longest_gap": {
+              "length": 0,
+              "entity": null
+            }
+          }
+        }
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Numeric values are eligible measurements.",
+        "origin": "default",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 1,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "x20",
+        "position": 20,
+        "entity_candidate": false,
+        "timestamp_candidate": false,
+        "profile": {
+          "feature_type": "numeric",
+          "missing_rate": 0.0,
+          "value_domain": {
+            "nonnegative": true,
+            "integer_valued": true,
+            "constant": true,
+            "one_signed": true,
+            "leading_missing": {
+              "length": 0,
+              "entity": null,
+              "n_entities": 0
+            },
+            "longest_gap": {
+              "length": 0,
+              "entity": null
+            }
+          }
+        }
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Numeric values are eligible measurements.",
+        "origin": "default",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 1,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "x21",
+        "position": 21,
+        "entity_candidate": false,
+        "timestamp_candidate": false,
+        "profile": {
+          "feature_type": "numeric",
+          "missing_rate": 0.0,
+          "value_domain": {
+            "nonnegative": true,
+            "integer_valued": true,
+            "constant": true,
+            "one_signed": true,
+            "leading_missing": {
+              "length": 0,
+              "entity": null,
+              "n_entities": 0
+            },
+            "longest_gap": {
+              "length": 0,
+              "entity": null
+            }
+          }
+        }
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Numeric values are eligible measurements.",
+        "origin": "default",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 1,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "x22",
+        "position": 22,
+        "entity_candidate": false,
+        "timestamp_candidate": false,
+        "profile": {
+          "feature_type": "numeric",
+          "missing_rate": 0.0,
+          "value_domain": {
+            "nonnegative": true,
+            "integer_valued": true,
+            "constant": true,
+            "one_signed": true,
+            "leading_missing": {
+              "length": 0,
+              "entity": null,
+              "n_entities": 0
+            },
+            "longest_gap": {
+              "length": 0,
+              "entity": null
+            }
+          }
+        }
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Numeric values are eligible measurements.",
+        "origin": "default",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 1,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "x23",
+        "position": 23,
+        "entity_candidate": false,
+        "timestamp_candidate": false,
+        "profile": {
+          "feature_type": "numeric",
+          "missing_rate": 0.0,
+          "value_domain": {
+            "nonnegative": true,
+            "integer_valued": true,
+            "constant": true,
+            "one_signed": true,
+            "leading_missing": {
+              "length": 0,
+              "entity": null,
+              "n_entities": 0
+            },
+            "longest_gap": {
+              "length": 0,
+              "entity": null
+            }
+          }
+        }
+      }
+    ],
+    "unstable": {
+      "schema": "ai4ts-data-profile-v1",
+      "split_info": null,
+      "sample_rows": [
+        [
+          "5",
+          "5",
+          "5",
+          "5",
+          "5",
+          "5",
+          "5",
+          "5",
+          "5",
+          "5",
+          "5",
+          "5",
+          "5",
+          "5",
+          "5",
+          "5",
+          "5",
+          "5",
+          "5",
+          "5",
+          "5",
+          "5",
+          "5",
+          "5"
+        ]
+      ]
+    }
+  },
+  "diagnostics": [],
+  "questions": [],
+  "next_steps": []
+}

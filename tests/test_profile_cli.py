@@ -11,6 +11,7 @@ from click.testing import CliRunner
 
 from ai4ts.cli import cli
 from ai4ts.data_protocols.profile import DataProfile, analyze_dataset
+from ai4ts.tsa_cli_core import load_child
 
 
 def test_profile_accepts_verified_temporal_result(tmp_path):
@@ -33,13 +34,12 @@ def test_profile_accepts_verified_temporal_result(tmp_path):
     assert profile.schema_mapping.sample_id_col == "station"
     assert profile.timestamp_info.median_step_seconds == 3600
     assert DataProfile.from_dict(profile.to_dict()) == profile
-    summary = json.loads(machine.stdout)["data"]
-    assert summary["derived_result"] == profile.temporal_result
-    assert summary["derived_result"]["path"] == str(root)
+    summary = load_child(machine.stdout)["data"]
+    assert summary["derived_result"] == dict(profile.temporal_result, path={"base": "absolute", "path": str(root)})
     assert data.read_bytes() == original
 
     both = runner.invoke(cli, [*args, "--input", str(data), "--json"])
-    assert both.exit_code != 0 and "exactly one" in json.loads(both.stdout)["data"]["error"]
+    assert both.exit_code != 0 and json.loads(both.stdout)["diagnostics"][0]["reason"] == "COMPOSITION_OPTIONS_INVALID"
     with pytest.raises(ValueError, match="exactly one"):
         analyze_dataset(data, temporal_result=root)
 
@@ -76,7 +76,8 @@ def test_profile_rejects_missing_or_corrupt_temporal_parents(tmp_path, damage):
         human = CliRunner().invoke(cli, ["data", "profile", "--result", str(root)])
         assert human.exit_code == 1
     else:
-        assert "temporal result" in json.loads(result.stdout)["data"]["error"].lower()
+        expected = "SOURCE_PATH_UNSAFE" if damage == "source" else "ANALYSIS_ARTIFACT_MISSING"
+        assert load_child(result.stdout)["diagnostics"][0]["reason"] == expected
 
 
 def test_profile_prints_summary_and_json(tmp_path):
@@ -93,16 +94,19 @@ def test_profile_prints_summary_and_json(tmp_path):
     assert "y: 40.00%" in human.stdout
     machine = runner.invoke(cli, [*args, "--json"])
     assert machine.exit_code == 0, machine.output
-    value = json.loads(machine.stdout)["data"]
+    value = load_child(machine.stdout)["data"]
     assert (value["task_type"], value["task_type_source"]) == ("classification", "inferred")
     stats = value["dataset_stats"]
     assert (stats["n_samples"], stats["n_features"], stats["total_rows"]) == (2, 2, 5)
     assert stats["missing_rate"] == 0.3
-    assert stats["per_feature_missing_rate"] == {"x": 0.2, "y": 0.4}
+    assert {row["column"]: row["profile"]["missing_rate"] for row in value["columns"] if "profile" in row} == {
+        "x": 0.2,
+        "y": 0.4,
+    }
     assert (stats["min_sample_length"], stats["max_sample_length"], stats["avg_sample_length"]) == (2, 3, 2.5)
     assert stats["has_variable_length"] is True
     assert "sample_lengths" not in value
-    detail = json.loads(Path(value["artifacts"]["detail"]["path"]).read_bytes())
+    detail = json.loads(Path(value["artifacts"][0]["path"]["path"]).read_bytes())
     assert detail["sample_lengths"] == [2, 3]
     assert value["schema_mapping"]["sample_id_col"] == "SAMPLE_ID"
 
@@ -126,7 +130,7 @@ def test_profile_reports_sampling_and_an_explicit_task_hint(tmp_path):
     assert "Sampling: regular, median interval 300s" in human.stdout
     machine = runner.invoke(cli, [*args, "--json"])
     assert machine.exit_code == 0, machine.output
-    value = json.loads(machine.stdout)["data"]
+    value = load_child(machine.stdout)["data"]
     assert (value["task_type"], value["task_type_source"]) == ("forecasting", "provided")
 
 
@@ -151,8 +155,8 @@ def test_profile_json_reports_finite_value_domains_and_gaps_by_entity(tmp_path):
     source.write_text(csv)
     result = CliRunner().invoke(cli, ["data", "profile", "--input", str(source), "--json"])
     assert result.exit_code == 0, result.output
-    payload = json.loads(result.stdout)["data"]
-    domains = payload["dataset_stats"]["per_feature_value_domain"]
+    payload = load_child(result.stdout)["data"]
+    domains = {row["column"]: row["profile"]["value_domain"] for row in payload["columns"] if "profile" in row}
     assert set(domains) == {"x", "negative", "mixed", "empty", "nonfinite"}
     assert domains["x"] == {
         "nonnegative": True,
@@ -173,7 +177,8 @@ def test_profile_json_reports_finite_value_domains_and_gaps_by_entity(tmp_path):
     assert domains["mixed"]["one_signed"] is False
     unavailable = {**dict.fromkeys(domains["x"]), "reason": "no_finite_observations"}
     assert domains["empty"] == domains["nonfinite"] == unavailable
-    assert DataProfile.from_dict(payload).dataset_stats.per_feature_value_domain == domains
+    record = json.loads(Path(payload["artifacts"][0]["path"]["path"]).read_bytes())
+    assert DataProfile.from_dict(record).dataset_stats.per_feature_value_domain == domains
     assert source.read_text() == csv
 
 

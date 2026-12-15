@@ -223,7 +223,7 @@ def convert(file, output, fmt, mode, key):
     except Exception as error:
         raise click.ClickException(f"Conversion failed: {shown(error)}") from error
 
-    if publish({"path": str(out_path), "format": fmt, "shape": shape}):
+    if publish({"path": str(out_path), "format": fmt, "shape": list(shape)}):
         return
     click.echo(f"Converted to {out_path}")
     if fmt == "npy":

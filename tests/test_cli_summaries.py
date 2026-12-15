@@ -21,6 +21,13 @@ def invoke(*args, code=0):
     if response["complete"] is False:
         response = load_child(result.stdout)  # machine data are whole; a large response's are in its detail file
     reply = response["data"]
+    if response["command"] in ("data profile", "data time-basis"):
+        assert response["payloads"] == 1 and response["status"] == ("error" if code else "ok")
+        for artifact in reply.get("artifacts", []):
+            path = Path(artifact["path"]["path"])
+            assert artifact["role"] == "record" and artifact["exists"] and artifact["usable"]
+            assert artifact["bytes"] == path.stat().st_size and file_sha256(path) == artifact["sha256"]
+        return reply, result
     assert {"status", "errors", "notices", "artifacts"} <= reply.keys()
     for artifact in reply["artifacts"].values():
         assert file_sha256(artifact["path"]) == artifact["sha256"]
@@ -57,13 +64,13 @@ def test_time_preview_summary_preserves_full_detail(tmp_path, entities, steps):
     assert summary["grid"]["frequency_ns"] == 60_000_000_000
     grid_rows = ((steps - 1) // 60 * 1440 + (steps - 1) % 60 + 1) * entities
     assert summary["grid"]["output_rows"] == grid_rows
-    assert summary["grid"]["features"]["x"]["missing_rate"] == pytest.approx(1 - entities * steps / grid_rows)
+    assert summary["grid"]["features"][0]["missing_rate"] == pytest.approx(1 - entities * steps / grid_rows)
     assert "times_ns" not in summary["entities"][0]
     detail = json.loads(path.read_bytes())
     assert detail["schema"] == "timeseries-time-preview-v1"
     assert len(detail["entities"]) == entities
     assert len(detail["entities"][-1]["times_ns"]) == steps
-    assert summary["artifacts"]["detail"]["path"] == str(path)
+    assert summary["artifacts"][0]["path"]["path"] == str(path)
 
 
 def test_profile_machine_data_are_whole_and_stdout_is_json_only(tmp_path, monkeypatch):
@@ -89,14 +96,16 @@ def test_profile_machine_data_are_whole_and_stdout_is_json_only(tmp_path, monkey
     summary, result = invoke("data", "profile", "--input", source, "--sample-id", "SAMPLE_ID", "--record-output", path)
     assert summary["dataset_stats"]["n_features"] == 100
     assert summary["dataset_stats"]["n_samples"] == 200
-    assert len(summary["feature_types"]) == 100  # whole: only the shared core compacts stdout (round 8)
-    assert summary["feature_types"]["x0"] == "numeric"
-    assert summary["dataset_stats"]["per_feature_value_domain"]["x0"]["constant"] is True
-    assert summary["dataset_stats"]["per_feature_missing_rate"]["x0"] == 0
+    profiles = {row["column"]: row["profile"] for row in summary["columns"] if "profile" in row}
+    assert len(profiles) == 100
+    assert profiles["x0"]["feature_type"] == "numeric"
+    assert profiles["x0"]["value_domain"]["constant"] is True
+    assert profiles["x0"]["missing_rate"] == 0
     assert json.loads(path.read_bytes())["dataset_stats"]["per_feature_missing_rate"]["x99"] == 0
     assert "this diagnostic belongs on stderr" in result.stderr
     assert result.stderr.count("UserWarning: repeated diagnostic") == 1
-    assert invoke("data", "profile", "--input", source, "--record-output", path, code=1)[0]["errors"]
+    data, failure = invoke("data", "profile", "--input", source, "--record-output", path, code=1)
+    assert data == {} and load_child(failure.stdout)["diagnostics"][0]["severity"] == "error"
 
 
 def test_plan_summary_agrees_with_fresh_plan(tmp_path):

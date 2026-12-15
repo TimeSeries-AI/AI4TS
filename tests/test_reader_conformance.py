@@ -116,6 +116,7 @@ def _named(response, column):
     ):
         return True
     texts = [item.get("message", "") for item in diagnostics]
+    texts += [item["question"] for item in response.get("questions", [])]
     texts += data.get("column_account", {}).get("questions", [])
     return any(re.search(rf"\b{re.escape(column)}\b", text) for text in texts)
 
@@ -125,7 +126,7 @@ def test_profile_never_takes_a_silent_default(tmp_path, name):
     path, column, task = _source(tmp_path, name)
     response = _run("data", "profile", "--input", path, *(("--task", task) if task else ()))
     if name == "row-index":
-        item = response["data"]["column_account"]["columns"][column]
+        item = next(row for row in response["data"]["columns"] if row["column"] == column)
         assert item["role"] == "excluded" and item["origin"] == "structural", item
         return
     assert response["status"] in ("needs_input", "error") and _named(response, column), response
@@ -288,7 +289,10 @@ INFERRED = {
 def test_an_inferred_reading_is_never_a_silent_default(tmp_path, reader, name):
     path, column, task = _source(tmp_path, name)
     response = _run(*INFERRED[reader](path, task, tmp_path / "out"))
-    columns = response["data"].get("column_account", {}).get("columns", {})
+    if reader == "time-basis":
+        columns = {row["column"]: row for row in response["data"].get("columns", [])}
+    else:
+        columns = response["data"].get("column_account", {}).get("columns", {})
     if name == "row-index":
         assert (columns[column]["role"], columns[column]["origin"]) == ("excluded", "structural"), response
     elif name == "label-flag" and reader != "data plan":

@@ -166,7 +166,10 @@ def test_group_successes(tmp_path, monkeypatch):
         result = CliRunner().invoke(cli, [*path, *options, "--json"])
         data = assert_response(result, path, "ok", 0)["data"]
         assert field in data
-        if path[0] == "data":
+        if path == ("data", "profile"):
+            assert [row["column"] for row in data["columns"]] == source.read_text().splitlines()[0].split(",")
+            assert all(row["role"] and row["reason"] for row in data["columns"])
+        elif path[0] == "data":
             accounts = [data["column_account"]] if "column_account" in data else data["column_accounts"].values()
             assert accounts
             for account in accounts:
@@ -397,8 +400,7 @@ def _activate(tmp_path, monkeypatch, *commands):
     monkeypatch.setattr(agent_contract, "PAYLOADS", path)
 
 
-def test_controls_of_an_active_command_are_never_projected_or_marked(tmp_path, monkeypatch):
-    _activate(tmp_path, monkeypatch, "data profile")
+def test_controls_of_an_active_command_are_never_projected_or_marked(tmp_path):
     source = tmp_path / "x.csv"
     source.write_text("a,b\n1,2\n", encoding="utf-8")
     controls = (["data", "profile", "--help", "--json"], ["data", "profile", "--json"])
