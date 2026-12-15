@@ -8,6 +8,62 @@
   },
   "cells": [
     {
+      "command": "data time-basis",
+      "variant": "time-replaced",
+      "outcome": "error",
+      "in-process": "tests/test_query_payloads.py::test_query_payload[time-replaced-in-process]",
+      "subprocess": "tests/test_query_payloads.py::test_query_payload[time-replaced-subprocess]",
+      "compact": "tests/test_query_payloads.py::test_query_payload[time-replaced-compact]"
+    },
+    {
+      "command": "data time-basis",
+      "variant": "time-duplicate",
+      "outcome": "error",
+      "in-process": "tests/test_query_payloads.py::test_query_payload[time-duplicate-in-process]",
+      "subprocess": "tests/test_query_payloads.py::test_query_payload[time-duplicate-subprocess]",
+      "compact": "tests/test_query_payloads.py::test_query_payload[time-duplicate-compact]"
+    },
+    {
+      "command": "data time-basis",
+      "variant": "time-result-duplicate",
+      "outcome": "error",
+      "in-process": "tests/test_query_payloads.py::test_query_payload[time-result-duplicate-in-process]",
+      "subprocess": "tests/test_query_payloads.py::test_query_payload[time-result-duplicate-subprocess]",
+      "compact": "tests/test_query_payloads.py::test_query_payload[time-result-duplicate-compact]"
+    },
+    {
+      "command": "data time-basis",
+      "variant": "time-planner-final",
+      "outcome": "error",
+      "in-process": "tests/test_query_payloads.py::test_query_payload[time-planner-final-in-process]",
+      "subprocess": "tests/test_query_payloads.py::test_query_payload[time-planner-final-subprocess]",
+      "compact": "tests/test_query_payloads.py::test_query_payload[time-planner-final-compact]"
+    },
+    {
+      "command": "data time-basis",
+      "variant": "time-planner-access",
+      "outcome": "error",
+      "in-process": "tests/test_query_payloads.py::test_query_payload[time-planner-access-in-process]",
+      "subprocess": "tests/test_query_payloads.py::test_query_payload[time-planner-access-subprocess]",
+      "compact": "tests/test_query_payloads.py::test_query_payload[time-planner-access-compact]"
+    },
+    {
+      "command": "data time-basis",
+      "variant": "time-refusal-recheck",
+      "outcome": "error",
+      "in-process": "tests/test_query_payloads.py::test_query_payload[time-refusal-recheck-in-process]",
+      "subprocess": "tests/test_query_payloads.py::test_query_payload[time-refusal-recheck-subprocess]",
+      "compact": "tests/test_query_payloads.py::test_query_payload[time-refusal-recheck-compact]"
+    },
+    {
+      "command": "data time-basis",
+      "variant": "time-late-recheck",
+      "outcome": "error",
+      "in-process": "tests/test_query_payloads.py::test_query_payload[time-late-recheck-in-process]",
+      "subprocess": "tests/test_query_payloads.py::test_query_payload[time-late-recheck-subprocess]",
+      "compact": "tests/test_query_payloads.py::test_query_payload[time-late-recheck-compact]"
+    },
+    {
       "command": "data profile",
       "variant": "profile-ok",
       "outcome": "ok",

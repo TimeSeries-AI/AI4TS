@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import itertools
 from collections import Counter
+from dataclasses import dataclass
 
 import numpy as np
 
@@ -79,6 +80,14 @@ def _grid_support(source, plan):
     }
 
 
+@dataclass
+class _PreviewScan:
+    """Transient source binding for the CLI, outside the signed preview and plan."""
+
+    sha256: str | None = None
+    verified: bool = False
+
+
 def preview_time_basis(
     csv_path,
     roles=None,
@@ -94,6 +103,7 @@ def preview_time_basis(
     merge_result=None,
     _plan_snapshot=False,
     _description=None,
+    _scan=None,
 ):
     """Preview physical intervals and optional fixed-grid support without producing data.
 
@@ -231,6 +241,9 @@ def preview_time_basis(
             }
             for feature in roles["feature_cols"]
         }
+        if _scan is not None:
+            _scan.sha256 = observed["sha256"]
+            _scan.verified = True
         if frequency is not None:
             if mode not in ("regularize", "aggregate"):
                 raise stated(
@@ -238,6 +251,9 @@ def preview_time_basis(
                     "Use --grid-mode regularize or --grid-mode aggregate according to the confirmed operation.",
                     requires_approval=False,
                 )
+            if _scan is not None:
+                # The planner must independently observe the same source.
+                _scan.verified = False
             grid_plan = create_temporal_plan(
                 csv_path,
                 mode=mode,
@@ -249,6 +265,7 @@ def preview_time_basis(
                 drop_columns=drop_columns,
                 _preview_temporal_result=derived["reference"] if temporal_result is not None else None,
                 _preview_readings=readings,
+                _preview_scan=_scan,
             )
             if grid_plan["status"] == "needs_clarification":
                 raise Clarification("; ".join(grid_plan["unresolved"]), questions=grid_plan.get("questions", []))
@@ -265,11 +282,21 @@ def preview_time_basis(
                 answer={"supply": "frequency", "value_type": "string"},
             )
         if file_sha256(csv_path) != facts["sha256"]:
+            if _scan is not None:
+                _scan.verified = False
             raise ValueError("Source changed during time preview")
         value["status"] = "ready"
     except Clarification as error:
         value.update(unresolved=[str(error)], **asked(error))
     except (ValueError, TypeError, KeyError, OSError, OverflowError) as error:
+        if _scan is not None and isinstance(error, OSError):
+            _scan.verified = False
         blocked(value, error)
+    if _scan is not None and _scan.verified and value["status"] != "ready":
+        # A refusal or late question bypassed the normal final fingerprint check.
+        try:
+            _scan.verified = file_sha256(csv_path) == _scan.sha256
+        except OSError:
+            _scan.verified = False
     value["sha256"] = content_sha256(value)
     return value

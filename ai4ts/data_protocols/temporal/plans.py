@@ -85,6 +85,7 @@ def create_temporal_plan(
     *,
     _preview_temporal_result=None,
     _preview_readings=None,
+    _preview_scan=None,
     _identity=None,
 ):
     """Plan explicit time operations without producing transformed numerical data.
@@ -222,6 +223,8 @@ def create_temporal_plan(
         source, roles, observed, times = _source(csv_path, roles, timezone, readings=readings)
         if observed["sha256"] != facts["sha256"]:
             raise ValueError("Source changed while planning")
+        if _preview_scan is not None:
+            _preview_scan.verified = observed["sha256"] == _preview_scan.sha256
         plan["roles"] = roles
         if mode != "normalize" and frequency is None:
             raise Clarification(
@@ -474,10 +477,14 @@ def create_temporal_plan(
             status="ready",
         )
         if file_sha256(csv_path) != facts["sha256"]:
+            if _preview_scan is not None:
+                _preview_scan.verified = False
             raise ValueError("Source changed while planning")
     except Clarification as error:
         plan.update(unresolved=[str(error)], **entries.asked(error))
     except (ValueError, TypeError, KeyError, OSError, OverflowError) as error:
+        if _preview_scan is not None and isinstance(error, OSError):
+            _preview_scan.verified = False
         blocked(plan, error)
     plan["sha256"] = content_sha256(plan)
     return plan

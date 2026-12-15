@@ -44,15 +44,13 @@ def _support(header, features):
     return [dict(column=name, **features[name]) for name in header if name in features]
 
 
-def _time_data(data, header, frequency):
+def _time_data(data, header, verified):
     data.get("source", {}).pop("candidates", None)
     if "derived_reference" in data:
         data["derived_result"] = data.pop("derived_reference")
-    # Only a refused grid retains the scan. A later failure can invalidate the source.
-    invalid = data["status"] == "blocked" and (not frequency or data["grid"] is not None)
     if data["status"] != "ready":
         data.pop("grid", None)
-    if invalid or not data["finite_support"]:
+    if not verified:
         for name in (
             "roles",
             "requires_normalization",
@@ -82,7 +80,7 @@ def query_data(command, data, ctx):
         data["artifacts"] = [_written("record", path, usable=data["status"] != "blocked", digest=detail["sha256"])]
     account = data.pop("column_account", None)
     if command == "data time-basis" and "finite_support" in data:
-        _time_data(data, account["header"] if account else (), ctx.params.get("frequency"))
+        _time_data(data, account["header"] if account else (), ctx.meta.get("time_scan_verified", False))
     if account and data["status"] != "blocked":
         data["columns"] = list(_columns(account, data))
         data["sample_rows"] = account["sample_rows"]

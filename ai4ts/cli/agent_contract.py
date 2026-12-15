@@ -139,6 +139,11 @@ def publish(data, *, stage=None, error=None, entries=None, observe=False, steps=
         # The entries are reported whole from the full result; only data fields can be cut.
         response.data["truncated"] = [key for key in cut if key not in ("diagnostics", "questions")]
     stored, asked = full.get("diagnostics") or [], full.get("questions") or []
+    ctx = click.get_current_context()
+    if error is None and response.command == "data time-basis" and "time_scan_error" in ctx.meta:
+        # The saved preview still contains the original question. It no longer applies to this source.
+        error, asked = ctx.meta["time_scan_error"], ()
+        response.data["status"] = "blocked"
     if error is not None:
         response.diagnostics.append(diagnostic(error))
     if observe:
@@ -158,7 +163,6 @@ def publish(data, *, stage=None, error=None, entries=None, observe=False, steps=
     # Questions this invocation asked; unresolved texts are display only and never become questions.
     if isinstance(account := response.data.get("column_account"), dict) and "decisions" in account:
         response.data["column_account"] = {key: value for key, value in account.items() if key != "decisions"}
-    ctx = click.get_current_context()
     for item in decisions.merge(asked):
         response.questions.append(answers.resolve(item, decisions.full(item), ctx, response.argv))
     _observations(response)

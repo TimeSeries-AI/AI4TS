@@ -26,7 +26,17 @@ EMPTY = "x,y\n"
 WIDE = ",".join(f"x{i}" for i in range(24)) + "\n" + "5," * 23 + "5\n"
 TIME = "--input source.csv --timestamp time --features x,001"
 # The first ten cases cover every reachable outcome. Use stable cwd paths for the saved responses.
+SCAN_FAILURES = {
+    "time-replaced": TIME + " --frequency 3h",
+    "time-duplicate": TIME + " --frequency 30min",
+    "time-result-duplicate": "--result parent --features x,001 --frequency 30min",
+    "time-planner-final": TIME + " --frequency 30min",
+    "time-planner-access": TIME + " --frequency 30min",
+    "time-refusal-recheck": TIME + " --frequency 3h",
+    "time-late-recheck": TIME + " --grid-mode aggregate",
+}
 CASES = {
+    **{case: ("time-basis", "error", SERIES, args) for case, args in SCAN_FAILURES.items()},
     "profile-ok": ("profile", "ok", SERIES, "--input source.csv"),
     "profile-ask": ("profile", "needs_input", PLAIN, "--input source.csv --task forecasting"),
     "profile-error": ("profile", "error", EMPTY, "--input source.csv"),
@@ -78,6 +88,37 @@ GOLDEN_CASES = {
 TRANSPORTS = ("in-process", "subprocess", "compact")
 
 
+def _change_source(case, monkeypatch):
+    from ai4ts.data_protocols.temporal import plans, time_basis
+
+    module, name = time_basis, "create_temporal_plan"
+    if case.endswith("-recheck"):
+        name = "file_sha256"
+    elif case.startswith("time-planner-"):
+        module, name = plans, "file_sha256"
+    original = getattr(module, name)
+
+    def changed(path, *args, **kwargs):
+        if case == "time-planner-access":
+            raise PermissionError("Source inaccessible at planner fingerprint")
+        source = Path(path)
+        before = source.read_bytes()
+        after = (
+            before.replace(b"01:00:00", b"00:00:00")
+            if case.endswith("duplicate")
+            else before + b"2024-01-01T02:00:00Z,1,2\n"
+        )
+        assert after != before
+        source.write_bytes(after)
+        try:
+            return original(path, *args, **kwargs)
+        finally:
+            # Even restoring the original file cannot undo a planner identity failure.
+            source.write_bytes(before)
+
+    monkeypatch.setattr(module, name, changed)
+
+
 def _invoke(case, transport, monkeypatch):
     command, status, csv, options = CASES[case]
     source = Path("source.csv")
@@ -100,15 +141,20 @@ def _invoke(case, transport, monkeypatch):
     if command in ("profile", "time-basis"):
         args.extend(["--record-output", "record.json"])
     if transport == "subprocess":
+        script = "from ai4ts.cli import cli; "
+        if case in SCAN_FAILURES:
+            script += f"from test_query_payloads import _change_source, pytest; _change_source({case!r}, pytest.MonkeyPatch()); "
         result = subprocess.run(
-            [sys.executable, "-c", "from ai4ts.cli import cli; cli.main()", *args],
+            [sys.executable, "-c", script + "cli.main()", *args],
             check=False,
             capture_output=True,
-            env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
+            env={**os.environ, "PYTHONPATH": os.pathsep.join([str(GOLDEN.parent), *sys.path])},
             timeout=60,
         )
         stdout, code = result.stdout, result.returncode
     else:
+        if case in SCAN_FAILURES:
+            _change_source(case, monkeypatch)
         if transport == "compact":
             monkeypatch.setattr(agent_contract, "MAX_STDOUT_BYTES", 128)
         result = CliRunner().invoke(cli, args)
@@ -176,6 +222,21 @@ def _verify(case, response):
             assert "grid" not in data and response["questions"][0]["reason"] == "GRID_FREQUENCY_UNDECLARED"
     if case in ("time-refusal", "time-result-refusal"):
         assert set(data) == {"roles", "entities", "requires_normalization", "finite_support", "artifacts"}
+    if case in SCAN_FAILURES:
+        assert set(data) == {"artifacts"} and not response["questions"]
+        record = json.loads(Path("record.json").read_bytes())
+        assert record["finite_support"] and record["entities"]
+        if case == "time-late-recheck":
+            assert response["diagnostics"][0]["reason"] == "SOURCE_CHANGED"
+            pending = json.loads((GOLDEN / "time-late.json").read_text())["data"]["artifacts"][0]
+            assert data["artifacts"] == [dict(pending, usable=False)]
+        else:
+            assert record["status"] == "blocked"
+            assert response["diagnostics"][0]["message"] == record["diagnostics"][0]["message"]
+            if case.endswith("duplicate"):
+                assert response["diagnostics"][0]["reason"] == "SOURCE_TIMESTAMP_MISMATCH"
+            if case == "time-planner-final":
+                assert record["errors"] == ["Source changed while planning"]
     if case == "time-blocked":
         assert set(data) == {"artifacts"}
     if case in ("time-early", "time-result-ask"):

@@ -9,6 +9,7 @@ from shlex import join
 import click
 
 from ..refusals import refusal, stated
+from .agent_contract import machine_requested
 from .derived_input import derived_result_option, resolve_handoff, resolve_input
 from .json_output import JsonCommand, emit_json_result, json_option, record_option, summary_requested
 
@@ -172,7 +173,7 @@ def time_basis(**args):
 
     def action():
         from ai4ts.data_protocols.contracts.fingerprints import content_sha256
-        from ai4ts.data_protocols.temporal.time_basis import preview_time_basis
+        from ai4ts.data_protocols.temporal.time_basis import _PreviewScan, preview_time_basis
 
         results = {key: args[key] for key in ("temporal_result", "reshape_result", "merge_result")}
         notices = resolve_handoff(args["input_path"], results)
@@ -186,6 +187,7 @@ def time_basis(**args):
         ):
             if args[flag] is not None:
                 roles = dict(roles or {}, **{key: args[flag]})
+        scan = _PreviewScan() if machine_requested() else None
         value = preview_time_basis(
             input_path,
             roles,
@@ -195,8 +197,20 @@ def time_basis(**args):
             mode=args["mode"],
             reducers=reducers_from_option(args["reducers"]),
             drop_columns=(args["drop_columns"].split(",") if args["drop_columns"] else None),
+            _scan=scan,
             **results,
         )
+        if scan is not None:
+            meta = click.get_current_context().meta
+            meta["time_scan_verified"] = scan.verified
+            if scan.sha256 and not scan.verified and value["status"] != "blocked":
+                meta["time_scan_error"] = refusal(
+                    ValueError("Source changed during time preview"),
+                    "SOURCE_CHANGED",
+                    variant="during_read",
+                    message="The source could not be verified after the time scan.",
+                    details={"check": "during_read", "stage": "time-basis"},
+                )
         account = value.get("source", {}).get("column_account")
         if account:
             notices = dict(notices, column_account=account)
