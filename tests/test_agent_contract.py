@@ -387,6 +387,14 @@ def test_environment_fallback_is_not_input(tmp_path, monkeypatch, fault):
             assert "reason" not in entry
 
 
+def test_generation_one_data_queries():
+    from ai4ts.cli import agent_contract
+
+    registry = json.loads(agent_contract.PAYLOADS.read_text(encoding="utf-8"))
+    assert registry["generation"] == 1
+    assert set(registry["commands"]) == {"data profile", "data time-basis", "data validate", "data convert"}
+
+
 def _activate(tmp_path, monkeypatch, *commands):
     """Activate COMMANDS through a fixture registry (round 8 review F4)."""
     from ai4ts.cli import agent_contract
