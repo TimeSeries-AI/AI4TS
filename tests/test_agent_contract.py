@@ -382,3 +382,44 @@ def test_environment_fallback_is_not_input(tmp_path, monkeypatch, fault):
             entry = json.loads(result.stdout)["diagnostics"][0]
             assert entry["category"] == "ENVIRONMENT", entry
             assert "reason" not in entry
+
+
+def _activate(tmp_path, monkeypatch, command):
+    """Activate COMMAND through a fixture registry (round 8 review F4)."""
+    from ai4ts.cli import agent_contract
+
+    outcome = {"type": "object", "properties": {}}
+    registry = {"origin": "ai4ts-cli", "generation": 1, "review_keys": {}, "commands": {
+        command: {"outcomes": {"ok": outcome, "needs_input": outcome, "error": outcome}},
+    }}  # fmt: skip
+    path = tmp_path / "payloads.json"
+    path.write_text(json.dumps(registry), encoding="utf-8")
+    monkeypatch.setattr(agent_contract, "PAYLOADS", path)
+
+
+def test_controls_of_an_active_command_are_never_projected_or_marked(tmp_path, monkeypatch):
+    _activate(tmp_path, monkeypatch, "data profile")
+    source = tmp_path / "x.csv"
+    source.write_text("a,b\n1,2\n", encoding="utf-8")
+    controls = (["data", "profile", "--help", "--json"], ["data", "profile", "--json"])
+    for args in controls:
+        response = json.loads(CliRunner().invoke(cli, args).stdout)
+        assert "payloads" not in response, args
+    for args in (
+        ["data", "profile", "--input", str(source), "--sample-id", "--help", "--json"],
+        ["data", "profile", "--input", str(source), "--json"],
+    ):
+        response = json.loads(CliRunner().invoke(cli, args).stdout)
+        assert response["payloads"] == 1, args  # the leaf ran: its result is projected and marked
+
+
+def test_a_response_that_cannot_be_collected_or_encoded_is_the_fallback(capsys):
+    from ai4ts.cli.agent_contract import Response, _finish
+
+    for response in (Response(diagnostics=None), Response(data={"path": "x\udcff"}), Response(broken=True)):
+        document = _finish(response)
+        assert [item["reason"] for item in document["diagnostics"]] == ["RESPONSE_CONSTRUCTION_FAILED"]
+        assert "payloads" not in document and document["data"] == {}
+    explained = Response(diagnostics=[{"reason": "SOURCE_MISSING"}, {"reason": "x\nINJECTED"}, None], broken=True)
+    _finish(explained)
+    assert capsys.readouterr().err.splitlines()[-1:] == ["ai4ts-cli: SOURCE_MISSING"]

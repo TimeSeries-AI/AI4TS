@@ -4,7 +4,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import sys
-from contextlib import redirect_stdout
+from contextlib import redirect_stdout, suppress
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -60,6 +60,8 @@ class Response:
     next_steps: list = field(default_factory=list)
     detail_output: str = None
     argv: list = field(default_factory=list)
+    ran: bool = False  # a leaf command's callback was invoked
+    broken: bool = False  # collecting the response failed
 
 
 def machine_requested():
@@ -179,6 +181,8 @@ def _settle(response):
 def _finish(response):
     """Settle the response and finish it in the core (round 8 §2): any failure after collection is the fallback."""
     try:
+        if response.broken:
+            raise RuntimeError("the response could not be collected")
         _settle(response)
         document = core.finish(
             TOOL,
@@ -188,15 +192,28 @@ def _finish(response):
             diagnostics=response.diagnostics,
             questions=response.questions,
             next_steps=response.next_steps,
+            control=_control(response),
         )
     except Exception:  # noqa: BLE001 - one valid document whatever the failure
         document = core.internal_response(TOOL, response.command or TOOL)
     if document["diagnostics"][:1] and document["diagnostics"][0].get("reason") == "RESPONSE_CONSTRUCTION_FAILED":
-        # The originals stay out of the contract; a person running the command still sees what they were.
-        for item in getattr(response, "diagnostics", ()):
-            reason = item.get("reason") or item.get("category") if isinstance(item, dict) else type(item).__name__
-            print(f"{TOOL}: {reason}", file=sys.stderr)
+        _explain(response)
     return document
+
+
+def _control(response):
+    """Help, a root or group without a leaf, or a usage error (round 8 §2): never projected and never marked."""
+    usage = any(isinstance(item, dict) and item.get("category") == "USAGE" for item in response.diagnostics)
+    return not response.ran or usage
+
+
+def _explain(response):
+    """The original reasons on stderr, for a person: best effort, never part of the contract, never fatal."""
+    with suppress(Exception):
+        for item in response.diagnostics:
+            reason = item.get("reason") if isinstance(item, dict) else None
+            if isinstance(reason, str) and len(reason) <= 64 and core.REASON.fullmatch(reason):
+                print(f"{TOOL}: {reason}", file=sys.stderr)
 
 
 def _detail_option(ctx, param, value):
@@ -211,6 +228,9 @@ class ContractContext(click.Context):
 
     def invoke(self, callback, *args, **kwargs):
         response = _active.get()
+        leaf = callback is getattr(self.command, "callback", None) and not isinstance(self.command, click.Group)
+        if response is not None and leaf:
+            response.ran = True  # the parsed command reached its leaf: not a control response
         if response is not None and response.detail_output and callback is getattr(self.command, "callback", None):
             outputs = [value for name, value in self.params.items() if "output" in name and isinstance(value, str)]
             outputs.append(self.meta.get("record_output"))
@@ -273,17 +293,20 @@ class ContractGroup(click.Group):
         response = Response(detail_output=detail_output, argv=args)
         token = _active.set(response)
         try:
-            with redirect_stdout(sys.stderr), decisions.collecting():
-                try:
-                    result = super().main(args, prog_name, complete_var, False, **extra)
-                    if type(result) is int and result:
-                        response.diagnostics.append(
-                            diagnostic(CommandError("The command did not complete.", category="INTERNAL"))
-                        )
-                except Exception as error:  # noqa: BLE001 - CLI boundary reports one failure document
-                    if getattr(error, "ctx", None) is not None:
-                        note_command(error.ctx)
-                    response.diagnostics.append(diagnostic(error))
+            try:
+                with redirect_stdout(sys.stderr), decisions.collecting():
+                    try:
+                        result = super().main(args, prog_name, complete_var, False, **extra)
+                        if type(result) is int and result:
+                            response.diagnostics.append(
+                                diagnostic(CommandError("The command did not complete.", category="INTERNAL"))
+                            )
+                    except Exception as error:  # noqa: BLE001 - CLI boundary reports one failure document
+                        if getattr(error, "ctx", None) is not None:
+                            note_command(error.ctx)
+                        response.diagnostics.append(diagnostic(error))
+            except Exception:  # noqa: BLE001 - a failure while collecting is a construction failure (round 8 §2)
+                response.broken = True
             document = _finish(response)
             payload, exit_code = core.render(
                 document,
