@@ -69,7 +69,8 @@ def machine_requested():
 
 
 def note_command(ctx):
-    if (response := _active.get()) is not None:
+    # The parsed command is the response's identity: contexts a leaf creates (ctx.invoke, ctx.forward) never change it.
+    if (response := _active.get()) is not None and not response.ran:
         response.command = ctx.command_path.removeprefix(ctx.find_root().command_path).strip() or TOOL
 
 
