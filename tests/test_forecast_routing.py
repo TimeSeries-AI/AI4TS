@@ -554,3 +554,55 @@ def test_an_exported_future_keeps_the_checks_and_questions_its_inheritance_canno
     clockless = tmp_path / "clockless.csv"
     clockless.write_text(raw.read_text().replace("time,", "when,", 1))
     assert outcome(clockless, "clockless", "time,k", zip(naive, codes)) == "SOURCE_COLUMNS_MISSING"
+
+
+def test_a_recorded_clock_format_reads_future_cells_written_with_different_offsets(tmp_path):
+    """The format is kept when it reads every cell on its own, as it is applied, even when the column mixes offsets."""
+    from ai4ts.data_protocols import export_tsfm_frames
+
+    written = "%d-%b-%Y %H:%M %z"
+    utc = pd.date_range("2024-01-01", periods=30 + HORIZON, freq="h", tz="UTC")
+    rows = [(time.strftime(written), i, 1000 + i) for i, time in enumerate(utc[:30])]
+    history = compose(tmp_path, "history", "time,y,k", rows, "--timestamp-format", written)
+    mixed = [time.tz_convert("Asia/Kolkata" if i % 2 else "UTC").strftime(written) for i, time in enumerate(utc[30:])]
+    assert {cell[-5:] for cell in mixed} == {"+0000", "+0530"}
+    codes = [str(1030 + i) for i in range(HORIZON)]
+    future = write_future(tmp_path / "future.csv", mixed, codes)
+    options = {"timestamp_col": "time", "feature_columns": ["y", "k"], "target_features": ["y"]}
+    export_tsfm_frames(history, tmp_path / "out", **options, n_pred_steps=HORIZON, covariates=KNOWN, future_csv=future)
+    exported = pd.read_csv(tmp_path / "out" / "future.csv")
+    assert exported["time"].tolist() == [str(time) for time in utc[30:]]
+    (part,) = live_future(history, future)[0].values()
+    assert read_k(part) == [float(code) for code in codes]
+
+
+@pytest.mark.parametrize("bound", ["bytes", "cells"])
+def test_a_future_over_the_source_bounds_is_refused_before_it_is_read(tmp_path, monkeypatch, bound):
+    """The inherited clock format is checked on the admitted table, never by reading an unadmitted one."""
+    from ai4ts.data_protocols import export_tsfm_frames
+    from ai4ts.data_protocols.preparation import ingestion_plans
+
+    written = "%d-%b-%Y %H:%M"
+    rows = [(time, i, 1000 + i) for i, time in enumerate(pd.to_datetime(LOCAL[:30]).strftime(written))]
+    history = compose(tmp_path, "history", "time,y,k", rows, "--timestamp-format", written)
+    times = pd.to_datetime(LOCAL[30:]).strftime(written)
+    future = write_future(tmp_path / "future.csv", times, [str(1030 + i) for i in range(HORIZON)])
+    if bound == "bytes":  # blank lines: past the byte bound, without a cell to read
+        future.write_text(future.read_text() + "\n" * 4096)
+        monkeypatch.setattr(ingestion_plans, "MAX_CSV_BYTES", history.stat().st_size + 1024)
+    else:
+        future.write_text(future.read_text() + "".join(f"{times[0]},1\n" for _ in range(100)))
+        monkeypatch.setattr(ingestion_plans, "MAX_SOURCE_CELLS", 30 * 3)
+    reads, original = [], pd.read_csv
+    monkeypatch.setattr(pd, "read_csv", lambda path, *a, **k: reads.append(str(path)) or original(path, *a, **k))
+    options = {"timestamp_col": "time", "feature_columns": ["y", "k"], "target_features": ["y"]}
+    for call in (
+        lambda: export_tsfm_frames(
+            history, tmp_path / "out", **options, n_pred_steps=HORIZON, covariates=KNOWN, future_csv=future
+        ),
+        lambda: live_future(history, future),
+    ):
+        with pytest.raises(ValueError) as caught:
+            call()
+        assert caught.value.reason == "RESOURCE_LIMIT_EXCEEDED"
+    assert str(future) not in reads
