@@ -842,6 +842,7 @@
     ["require_binding", "ValueError", "ANALYSIS_BINDING_MISMATCH", 1]
   ],
   "tsa_cli_core.py": [
+    ["_finite", "ValueError", "none", 1],
     ["_instantiate", "ValueError", "none", 1],
     ["_no_constant", "ValueError", "none", 1],
     ["_template_fields", "ValueError", "none", 1],
