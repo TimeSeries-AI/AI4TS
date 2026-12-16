@@ -16,6 +16,7 @@ import click
 
 from .. import tsa_cli_core as core
 from .argv import option_spans
+from .next_steps import option_value
 
 TOOL = "ai4ts-cli"
 RUN = {"compose": ("data", "compose"), "reshape plan": ("data", "reshape", "plan")}
@@ -79,8 +80,10 @@ def _args(command, settings):
         param = _param(command, name)
         if param.is_flag:
             args += [_flag(param)] if value is True else []
+        elif isinstance(value, (list, tuple)):
+            args += [_flag(param), *map(str, value)]
         else:
-            args += [_flag(param), *map(str, value if isinstance(value, (list, tuple)) else [value])]
+            args += option_value(_flag(param), value)
     return args
 
 
@@ -121,7 +124,7 @@ def _invocation(command, argv, *, append=False):
         elif param is not None and param.name in {"json", "detail_output"}:
             continue
         elif param is not None and param.name in OUTPUTS:
-            kept.extend((words[0].partition("=")[0], fresh(values[0])))
+            kept.extend(option_value(words[0].partition("=")[0], fresh(values[0])))
         else:
             kept.extend(words)
     return [*kept, "--json"]
@@ -164,10 +167,9 @@ def _run(ctx, argv, name, settings, source_param=None):
     return target, [
         TOOL,
         *RUN[name],
-        *(part for item in sources for part in (option, str(item))),
-        _flag(_param(target, "output")),
-        beside(ctx.params, RUN_OUTPUT[name]),
-        *(part for key, value in carried.items() for part in (_flag(_param(target, key)), str(value))),
+        *(part for item in sources for part in option_value(option, item)),
+        *option_value(_flag(_param(target, "output")), beside(ctx.params, RUN_OUTPUT[name])),
+        *(part for key, value in carried.items() for part in option_value(_flag(_param(target, key)), value)),
         "--json",
     ]
 

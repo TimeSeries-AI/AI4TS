@@ -70,6 +70,26 @@ def test_replay_refreshes_real_destinations_only(tmp_path):
     ]  # fmt: skip
 
 
+def test_replay_keeps_a_flag_shaped_destination_as_one_option_value(tmp_path, monkeypatch):
+    from ai4ts.cli.next_steps import validate_route
+
+    monkeypatch.chdir(tmp_path)
+    argv = ["data", "plan", "--input", "load.csv", "--task", "forecasting", "--output=-plan", "--json"]
+    replay = _invocation(cli, argv)
+    assert replay == [
+        "ai4ts-cli",
+        "data",
+        "plan",
+        "--input",
+        "load.csv",
+        "--task",
+        "forecasting",
+        "--output=-plan",
+        "--json",
+    ]
+    validate_route(cli, replay, require_json=True)
+
+
 def test_group_and_leaf_separators_and_unknowns_have_distinct_boundaries():
     argv = [
         "--", "data", "inspect", "--unknown", "--json", "--timestamp", "--detail-output",
