@@ -34,7 +34,15 @@ SCHEMAS = {
 HEX = frozenset("0123456789abcdef")
 # Runtime identity, verification method, explanatory prose and the units a result records: display only, never
 # result identity (round 8 §8); the units stay in the saved bundle.
-UNSTABLE = ("semantic_version", "producer", "verification", "limitations", "worker_seconds", "notes", "feature_semantics")
+UNSTABLE = (
+    "semantic_version",
+    "producer",
+    "verification",
+    "limitations",
+    "worker_seconds",
+    "notes",
+    "feature_semantics",
+)
 # The files a failed run's supervisor writes, in the order it writes them.
 SUPERVISED = (
     ("worker_log", "worker.stdout.log"),
