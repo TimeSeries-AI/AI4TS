@@ -1989,6 +1989,13 @@
     [
       "_population",
       "refusal",
+      "CSV_UNREADABLE",
+      "c6f8f414da1e13d2e177",
+      1
+    ],
+    [
+      "_population",
+      "refusal",
       "ENTITY_VALUE_MISSING",
       "d3c2bbf6cf6e8e20ec13",
       1
