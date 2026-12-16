@@ -273,7 +273,8 @@ def _invoke(case, transport, tmp_path, monkeypatch):
 
 def _verify(case, response, tmp_path, transport):
     command, outcome, _ = CASES[case]
-    data = response["data"]
+    # Pop only from a local mapping: the golden must compare the entire verified payload.
+    data = response["data"].copy()
     logs = data.pop("artifacts", [])
     assert "stage" not in data and "unstable" not in data
     assert [(Path(row["path"]["path"]).name, row["access"], row["path"]["base"]) for row in logs] == LOGS.get(case, [])
@@ -334,7 +335,7 @@ def test_service_payload(tmp_path, monkeypatch, case, transport):
     _verify(case, response, tmp_path, transport)
     if case in GOLDEN_CASES:
         golden = GOLDEN / f"service-{case}.json"
-        normalized = _normalize(json.loads(json.dumps(response)))
+        normalized = _normalize(response)
         if os.environ.get("AI4TS_WRITE_GOLDEN") and transport == "in-process":
             golden.write_text(json.dumps(normalized, indent=2, ensure_ascii=False) + "\n")
         from golden_index import assert_golden
