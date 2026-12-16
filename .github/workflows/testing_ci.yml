@@ -52,4 +52,6 @@ jobs:
                   python -m pip list
 
             - name: Run the test suite
+              env:
+                TSA_CONFORMANCE_STRICT: "1"
               run: python -m pytest tests -q -rfE
