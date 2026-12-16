@@ -52,7 +52,7 @@
     ["_require", "ValueError", "<dynamic>", 1],
     ["_resource_bound", "ValueError", "RESOURCE_LIMIT_EXCEEDED", 1],
     ["inspect_analysis", "ValueError", "OUTPUT_OCCUPIED", 1],
-    ["verify_analysis", "ValueError", "ANALYSIS_RECORD_INVALID", 2],
+    ["verify_analysis", "ValueError", "ANALYSIS_RECORD_INVALID", 1],
     ["verify_analysis", "ValueError", "ARTIFACT_DIGEST_MISMATCH", 1]
   ],
   "analysis/worker.py": [],

@@ -192,7 +192,9 @@ def run(input_path, plan_path, output):
         from ai4ts.analysis.artifacts import read_json
 
         value = read_json(plan_path)
-        operation = diagnose if value["request"]["kind"] == "diagnostics" else compare_baselines
+        request = value.get("request") if isinstance(value, dict) else None
+        kind = request.get("kind") if isinstance(request, dict) else None  # the operation validates the plan itself
+        operation = diagnose if kind == "diagnostics" else compare_baselines
         claim(output)
         return collect_run(operation(input_path, value, output), value)
 
@@ -222,8 +224,9 @@ def inspect(analysis, view, feature, entity, method, output):
             readings = {"value_rules": plan_readings(plan)}
             return describe_csv(value, root / "source.csv", plan["roles"], readings=readings, observed=observed)
 
-        def verify(export):
-            return inspect_analysis(analysis, view, feature, entity, method, output if export else None)
+        def verify(export, observed=None):
+            target = output if export else None
+            return inspect_analysis(analysis, view, feature, entity, method, target, observed=observed)
 
         return inspect_bound(analysis, output, verify, describe)
 

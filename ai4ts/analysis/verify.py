@@ -495,7 +495,14 @@ def _score(value, test=False):
         and count(value.get("scored_positions"))
         and count(value.get("excluded_positions"))
         and ((mae is None and test) or (type(mae) in (int, float) and np.isfinite(mae) and mae >= 0))
-        and (not test or isinstance(value.get("evaluated"), bool))
+        and (
+            not test
+            or (
+                isinstance(value.get("evaluated"), bool)
+                and value["evaluated"] is (value["scored_positions"] > 0)
+                and (mae is not None) is value["evaluated"]
+            )
+        )
     )
 
 
@@ -531,8 +538,12 @@ OPTIONAL_RECORD = {
 }
 
 
-def verify_analysis(bundle):
-    """Check saved evidence without invoking statistical/forecasting estimators."""
+def verify_analysis(bundle, observed=None):
+    """Check saved evidence without invoking statistical/forecasting estimators.
+
+    OBSERVED, a dict when given, receives the digest of the manifest this verification accepted
+    (``observed["complete.json"]``), so a caller reading the bundle again can bind to it.
+    """
     from ai4ts.data_protocols.profiling.analysis_source import plan_readings, read_analysis_source
 
     root = Path(bundle).absolute()
@@ -544,6 +555,8 @@ def verify_analysis(bundle):
         details={"path": ".", "check": "bundle_directory"},
     )
     complete = read_json(_safe_file(root, "complete.json"))
+    manifest_sha256 = sha(_safe_file(root, "complete.json"))
+    require_record({"manifest": complete}, {"manifest": mapping}, path="complete.json")
     _require(
         complete.get("schema") == SCHEMA and complete.get("status") in ("success", "partial"),
         "Unsupported or incomplete analysis",
@@ -551,14 +564,8 @@ def verify_analysis(bundle):
         variant="restore",
         details={"field": "schema", "check": "schema_status"},
     )
+    require_record(complete, {"files": mapping}, path="complete.json")
     files = complete["files"]
-    if not isinstance(files, dict):
-        raise refusal(
-            ValueError("File manifest exceeds bounds"),
-            "ANALYSIS_RECORD_INVALID",
-            variant="restore",
-            details={"field": "files", "check": "type", "path": "complete.json"},
-        )
     _resource_bound(len(files), 256, "analysis_manifest_files", "files", "File manifest exceeds bounds")
     _require(
         {"analysis.json", "plan.json", "results.json", "source.csv", "arrays.npz", "calls.jsonl", "report.md"}.issubset(
@@ -570,6 +577,9 @@ def verify_analysis(bundle):
         details={"path": "complete.json", "artifact": "manifest inventory", "check": "manifest_inventory"},
     )
     for relative, facts in files.items():
+        entry = f"complete.json files[{relative}]"
+        require_record({"entry": facts}, {"entry": mapping}, path=entry)
+        require_record(facts, {"sha256": text, "bytes": count}, path=entry)
         path = _safe_file(root, relative)
         if not (path.stat().st_size == facts["bytes"] and sha(path) == facts["sha256"]):
             raise refusal(
@@ -580,7 +590,11 @@ def verify_analysis(bundle):
                 message="An analysis artifact differs from its manifest.",
             )
     meta, plan, result = [read_json(_safe_file(root, name)) for name in ("analysis.json", "plan.json", "results.json")]
+    require_record({"metadata": meta}, {"metadata": mapping}, path="analysis.json")
     require_record(meta, METADATA, path="analysis.json")
+    figures = lambda value: isinstance(value, list) and all(isinstance(f, dict) and text(f.get("path")) for f in value)  # noqa: E731
+    require_record({"results": result}, {"results": mapping}, path="results.json")
+    require_record(result, {"records": sequence, "figures": figures}, path="results.json")
     require_binding(
         meta["schema"] == SCHEMA and meta["status"] == complete["status"], "Analysis outcome differs", "outcome"
     )
@@ -622,6 +636,9 @@ def verify_analysis(bundle):
     )
     features = plan["roles"]["feature_cols"] if diagnostic else plan["request"]["targets"]
     expected_keys = {(g["entity"], f, m) for g in plan["groups"] for f in features for m in methods}
+    for index, item in enumerate(records):  # typed before their keys are compared
+        require_record({"record": item}, {"record": mapping}, path=f"results.json records[{index}]")
+        require_record(item, RECORD, path=f"results.json records[{index}]")
     require_binding(
         len(records) == len(expected_keys)
         and {(r["entity"], r["feature"], r["method"]) for r in records} == expected_keys,
@@ -772,6 +789,8 @@ def verify_analysis(bundle):
     )
     expected_status = "success" if all(i["status"] == "succeeded" for i in records) else "partial"
     require_binding(meta["status"] == expected_status, "Overall method outcome differs", "method_outcome")
+    if observed is not None:
+        observed["complete.json"] = manifest_sha256
     return (
         meta,
         plan,
@@ -787,7 +806,7 @@ def verify_analysis(bundle):
     )
 
 
-def inspect_analysis(bundle, view="summary", feature=None, entity=None, method=None, output_dir=None):
+def inspect_analysis(bundle, view="summary", feature=None, entity=None, method=None, output_dir=None, observed=None):
     """Read verified saved facts without rerunning any statistical backend.
 
     Parameters
@@ -800,6 +819,8 @@ def inspect_analysis(bundle, view="summary", feature=None, entity=None, method=N
         Exact selector for the chosen view.
     output_dir : str or Path or None
         Optional new directory for a local view export.
+    observed : dict or None
+        Receives the digest of the verified manifest, as in ``verify_analysis``.
 
     Returns
     -------
@@ -823,7 +844,7 @@ def inspect_analysis(bundle, view="summary", feature=None, entity=None, method=N
             details={"view": view},
         )
     root = Path(bundle).absolute()
-    meta, _plan, result, verified = verify_analysis(root)
+    meta, _plan, result, verified = verify_analysis(root, observed)
     identity = {key: verified.pop(key) for key in ("semantic_version", "producer", "notices") if key in verified}
     records = [i for i in result["records"] if view == "summary" or i[view] == selector[view]]
     facts = dict(
