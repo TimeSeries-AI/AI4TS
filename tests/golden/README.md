@@ -75,3 +75,16 @@ rendering, so their size and SHA-256, the plan digest, package versions,
 `unstable.producer` and a worker failure's message are masked after that check,
 as is the path of an automatic detail record in a new temporary directory. The
 source and its snapshot keep their digests.
+
+# Service, account, settings and version responses
+
+The `service-*` files are complete responses for the matching cases in
+`tests/test_service_payloads.py`. Each case runs in a fresh working directory with its own shared settings home; every
+request goes to an in-memory loopback fixture, so no network, account or credential is used. One private marker string
+stands for every key, token, session ID, verification code, email and remote text the fixture returns, and every
+transport checks that it appears in no response, captured stream or log.
+
+Identity comes first: each listed log is the file this invocation created, at its presented path, with fixed progress
+events only; the published facts equal the fixture's replies and the settings written. Only then is the response
+normalized and compared. Normalization replaces the working directory with `<cwd>`, a temporary log directory with
+`<temporary>`, the settings homes with `<home>` and the package version with `<package>`.

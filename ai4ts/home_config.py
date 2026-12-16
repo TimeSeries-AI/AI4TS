@@ -152,11 +152,19 @@ def get_account_token(base_url: str) -> str | None:
     if token is None:
         return None
     if not isinstance(token, str) or document.get("account_token_base_url") != base_url:
-        raise classified(
+        error = classified(
             ValueError("The stored account token does not match this API URL. Run ai4ts-cli login for this URL."),
             "ENVIRONMENT",
         )
+        error.vetted = True  # fixed text, safe to publish in machine mode
+        raise error
     return token
+
+
+def account_token_saved() -> bool:
+    """Whether the credentials hold an account token entry at all, valid or not."""
+    remove_legacy_home()
+    return "account_token" in _read_toml(timeseries_home() / "credentials")
 
 
 def _write_toml(path, document):

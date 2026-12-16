@@ -15,6 +15,7 @@ import requests
 
 from .config import API_PATH
 from .home_config import (
+    account_token_saved,
     get_account_base_url,
     get_account_token,
     get_base_url,
@@ -42,6 +43,12 @@ _DEVICE_ERRORS = {
 }
 
 
+def _fixed(error):
+    """Mark an account error whose message is fixed text, safe to publish in machine mode."""
+    error.vetted = True
+    return error
+
+
 def _account_request(base_url, route, command, *, body=None, token=None):
     retry = f"Check the account API URL with ai4ts-cli config show, then retry ai4ts-cli {command}."
     try:
@@ -58,26 +65,30 @@ def _account_request(base_url, route, command, *, body=None, token=None):
         ) as response:
             status = response.status_code
             if status == 401 and token:
-                raise classified(
-                    ValueError("The account API rejected the saved token. Run ai4ts-cli login."), "ENVIRONMENT"
+                raise _fixed(
+                    classified(
+                        ValueError("The account API rejected the saved token. Run ai4ts-cli login."), "ENVIRONMENT"
+                    )
                 )
             if status == 429:
-                raise classified(
-                    ValueError(f"The account API is rate limiting requests. Wait, then run ai4ts-cli {command}."),
-                    "ENVIRONMENT",
+                raise _fixed(
+                    classified(
+                        ValueError(f"The account API is rate limiting requests. Wait, then run ai4ts-cli {command}."),
+                        "ENVIRONMENT",
+                    )
                 )
             if status != 200 and (status != 400 or route != "/v1/device/token"):
-                raise classified(ValueError(f"The account API returned HTTP {status}. {retry}"), "ENVIRONMENT")
+                raise _fixed(classified(ValueError(f"The account API returned HTTP {status}. {retry}"), "ENVIRONMENT"))
             try:
                 data = response.json()
             except ValueError:
                 data = None
     except requests.Timeout:
-        raise classified(ValueError(f"The account API request timed out. {retry}"), "ENVIRONMENT") from None
+        raise _fixed(classified(ValueError(f"The account API request timed out. {retry}"), "ENVIRONMENT")) from None
     except requests.RequestException:
-        raise classified(ValueError(f"Could not reach the account API. {retry}"), "ENVIRONMENT") from None
+        raise _fixed(classified(ValueError(f"Could not reach the account API. {retry}"), "ENVIRONMENT")) from None
     if not isinstance(data, dict):
-        raise classified(ValueError(f"The account API returned an invalid response. {retry}"), "ENVIRONMENT")
+        raise _fixed(classified(ValueError(f"The account API returned an invalid response. {retry}"), "ENVIRONMENT"))
     return status, data
 
 
@@ -107,12 +118,12 @@ def login_account(show_verification):
         or not _account_text(user_code, 32)
         or not _account_text(uri, 2048)
     ):
-        raise classified(ValueError(invalid), "ENVIRONMENT")
+        raise _fixed(classified(ValueError(invalid), "ENVIRONMENT"))
     try:
         parse_web_url(uri)
         expires_at = monotonic() + lifetime
     except (ValueError, OverflowError):
-        raise classified(ValueError(invalid), "ENVIRONMENT") from None
+        raise _fixed(classified(ValueError(invalid), "ENVIRONMENT")) from None
 
     show_verification(uri, user_code, grant.get("verification_uri_complete"))
     poll = dict(client, grant_type="urn:ietf:params:oauth:grant-type:device_code", device_code=device_code)
@@ -120,15 +131,18 @@ def login_account(show_verification):
         try:
             sleep(min(interval, remaining))
         except OverflowError:
-            raise classified(ValueError(invalid), "ENVIRONMENT") from None
+            raise _fixed(classified(ValueError(invalid), "ENVIRONMENT")) from None
         if interval >= remaining or monotonic() >= expires_at:
             break
         status, data = _account_request(base_url, "/v1/device/token", "login", body=poll)
         if status == 200:
             token = data.get("access_token")
             if data.get("token_type") != "Bearer" or not _valid_bearer_token(token):
-                raise classified(
-                    ValueError("The account API returned an invalid token. Run ai4ts-cli login again."), "ENVIRONMENT"
+                raise _fixed(
+                    classified(
+                        ValueError("The account API returned an invalid token. Run ai4ts-cli login again."),
+                        "ENVIRONMENT",
+                    )
                 )
             set_account_token(token, base_url)
             return
@@ -140,8 +154,10 @@ def login_account(show_verification):
             interval += 5
             continue
         reason = _DEVICE_ERRORS.get(code) if isinstance(code, str) else None
-        raise classified(ValueError(f"{reason or 'Device sign-in failed.'} Run ai4ts-cli login again."), "ENVIRONMENT")
-    raise classified(ValueError(f"{_DEVICE_ERRORS['expired_token']} Run ai4ts-cli login again."), "ENVIRONMENT")
+        raise _fixed(
+            classified(ValueError(f"{reason or 'Device sign-in failed.'} Run ai4ts-cli login again."), "ENVIRONMENT")
+        )
+    raise _fixed(classified(ValueError(f"{_DEVICE_ERRORS['expired_token']} Run ai4ts-cli login again."), "ENVIRONMENT"))
 
 
 def get_account_profile():
@@ -149,21 +165,32 @@ def get_account_profile():
     base_url = get_account_base_url()
     token = get_account_token(base_url)
     if not _valid_bearer_token(token):
-        raise classified(ValueError("No valid account token is saved. Run ai4ts-cli login."), "ENVIRONMENT")
+        raise _fixed(classified(ValueError("No valid account token is saved. Run ai4ts-cli login."), "ENVIRONMENT"))
     _, data = _account_request(base_url, "/v1/me", "whoami", token=token)
     email, mfa_enabled = data.get("email"), data.get("mfa_enabled")
     if not _account_text(email, 254) or type(mfa_enabled) is not bool:
-        raise classified(
-            ValueError("The account API returned an invalid profile. Run ai4ts-cli whoami again."), "ENVIRONMENT"
+        raise _fixed(
+            classified(
+                ValueError("The account API returned an invalid profile. Run ai4ts-cli whoami again."), "ENVIRONMENT"
+            )
         )
     return {"email": email, "mfa_enabled": mfa_enabled}
 
 
 def revoke_account_token():
     """Revoke the saved token at the API that issued it. Returns False when that server could not be reached."""
+    return account_revocation()[0] != "unconfirmed"
+
+
+def account_revocation():
+    """Revoke the saved token and say what happened: the branch and whether a saved entry was malformed.
+
+    The branch is ``not_attempted`` (no valid saved token), ``acknowledged`` (HTTP 204), ``unauthorized`` (HTTP 401:
+    already revoked or expired, not proof that this call revoked it) or ``unconfirmed`` (any other reply or none).
+    """
     token, base_url = get_saved_account_token()
     if not _valid_bearer_token(token):
-        return True
+        return "not_attempted", account_token_saved()
     try:
         with requests.request(
             "DELETE",
@@ -176,9 +203,9 @@ def revoke_account_token():
             proxies={"http": ""} if base_url.lower().startswith("http://") else None,
         ) as response:
             # 401 means the token is already revoked or expired, which is the goal.
-            return response.status_code in (204, 401)
+            return {204: "acknowledged", 401: "unauthorized"}.get(response.status_code, "unconfirmed"), False
     except requests.RequestException:
-        return False
+        return "unconfirmed", False
 
 
 class TimeSeriesAI:
@@ -214,6 +241,7 @@ class TimeSeriesAI:
         self.chat_session_id = None
         self.max_file_size_in_mb = None
         self._response_progress = None
+        self.last_status = None  # the HTTP status of the last successful request
 
     def _post(self, route, *, headers, **kwargs):
         with self.http_session.post(
@@ -225,6 +253,7 @@ class TimeSeriesAI:
             response.raise_for_status()
             if not 200 <= response.status_code < 300:
                 raise RuntimeError(f"Unexpected service response (HTTP {response.status_code})")
+            self.last_status = response.status_code
             if self._response_progress is not None:
                 return response_handler(response, progress=self._response_progress)
             return response_handler(response)

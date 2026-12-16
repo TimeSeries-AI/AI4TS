@@ -4916,6 +4916,530 @@
           }
         }
       }
+    },
+    "config set": {
+      "outcomes": {
+        "ok": {
+          "type": "object",
+          "properties": {
+            "setting": {
+              "type": "string",
+              "enum": [
+                "api_key",
+                "base_url",
+                "account_base_url"
+              ]
+            },
+            "saved": {
+              "type": "boolean",
+              "const": true
+            }
+          },
+          "required": [
+            "setting",
+            "saved"
+          ]
+        },
+        "error": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    },
+    "config set-key": {
+      "outcomes": {
+        "ok": {
+          "type": "object",
+          "properties": {
+            "setting": {
+              "type": "string",
+              "const": "api_key"
+            },
+            "saved": {
+              "type": "boolean",
+              "const": true
+            }
+          },
+          "required": [
+            "setting",
+            "saved"
+          ]
+        },
+        "error": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    },
+    "config set-url": {
+      "outcomes": {
+        "ok": {
+          "type": "object",
+          "properties": {
+            "setting": {
+              "type": "string",
+              "const": "base_url"
+            },
+            "saved": {
+              "type": "boolean",
+              "const": true
+            }
+          },
+          "required": [
+            "setting",
+            "saved"
+          ]
+        },
+        "error": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    },
+    "config show": {
+      "outcomes": {
+        "ok": {
+          "type": "object",
+          "properties": {
+            "home": {
+              "shared": "path"
+            },
+            "ai4ts_home": {
+              "shared": "path"
+            },
+            "api_key_configured": {
+              "type": "boolean"
+            },
+            "default_service_url": {
+              "type": "boolean"
+            },
+            "default_account_url": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "home",
+            "ai4ts_home",
+            "api_key_configured",
+            "default_service_url",
+            "default_account_url"
+          ]
+        },
+        "error": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    },
+    "login": {
+      "outcomes": {
+        "ok": {
+          "type": "object",
+          "properties": {
+            "signed_in": {
+              "type": "boolean",
+              "const": true
+            }
+          },
+          "required": [
+            "signed_in"
+          ]
+        },
+        "error": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    },
+    "logout": {
+      "outcomes": {
+        "ok": {
+          "type": "object",
+          "properties": {
+            "signed_out": {
+              "type": "boolean",
+              "const": true
+            },
+            "revocation": {
+              "type": "string",
+              "known": [
+                "not_attempted",
+                "acknowledged",
+                "unauthorized",
+                "unconfirmed"
+              ]
+            }
+          },
+          "required": [
+            "signed_out",
+            "revocation"
+          ]
+        },
+        "error": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    },
+    "whoami": {
+      "outcomes": {
+        "ok": {
+          "type": "object",
+          "properties": {
+            "mfa_enabled": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "mfa_enabled"
+          ]
+        },
+        "error": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    },
+    "version": {
+      "outcomes": {
+        "ok": {
+          "type": "object",
+          "properties": {
+            "version": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "version"
+          ]
+        },
+        "error": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    },
+    "service learn": {
+      "outcomes": {
+        "ok": {
+          "type": "object",
+          "properties": {
+            "operation": {
+              "type": "string",
+              "const": "learn"
+            },
+            "http_status": {
+              "type": "integer",
+              "minimum": 200,
+              "maximum": 299
+            },
+            "artifacts": {
+              "shared": "artifacts"
+            }
+          },
+          "required": [
+            "operation",
+            "http_status"
+          ]
+        },
+        "error": {
+          "type": "object",
+          "properties": {
+            "artifacts": {
+              "shared": "artifacts"
+            }
+          }
+        }
+      }
+    },
+    "service impute": {
+      "outcomes": {
+        "ok": {
+          "type": "object",
+          "properties": {
+            "operation": {
+              "type": "string",
+              "const": "impute"
+            },
+            "result_kind": {
+              "type": "string",
+              "known": [
+                "object",
+                "array",
+                "table",
+                "scalar"
+              ]
+            },
+            "artifacts": {
+              "shared": "artifacts"
+            }
+          },
+          "required": [
+            "operation",
+            "result_kind"
+          ]
+        },
+        "error": {
+          "type": "object",
+          "properties": {
+            "artifacts": {
+              "shared": "artifacts"
+            }
+          }
+        }
+      }
+    },
+    "service forecast": {
+      "outcomes": {
+        "ok": {
+          "type": "object",
+          "properties": {
+            "operation": {
+              "type": "string",
+              "const": "forecast"
+            },
+            "result_kind": {
+              "type": "string",
+              "known": [
+                "object",
+                "array",
+                "table",
+                "scalar"
+              ]
+            },
+            "artifacts": {
+              "shared": "artifacts"
+            }
+          },
+          "required": [
+            "operation",
+            "result_kind"
+          ]
+        },
+        "error": {
+          "type": "object",
+          "properties": {
+            "artifacts": {
+              "shared": "artifacts"
+            }
+          }
+        }
+      }
+    },
+    "service classify": {
+      "outcomes": {
+        "ok": {
+          "type": "object",
+          "properties": {
+            "operation": {
+              "type": "string",
+              "const": "classify"
+            },
+            "result_kind": {
+              "type": "string",
+              "known": [
+                "object",
+                "array",
+                "table",
+                "scalar"
+              ]
+            },
+            "artifacts": {
+              "shared": "artifacts"
+            }
+          },
+          "required": [
+            "operation",
+            "result_kind"
+          ]
+        },
+        "error": {
+          "type": "object",
+          "properties": {
+            "artifacts": {
+              "shared": "artifacts"
+            }
+          }
+        }
+      }
+    },
+    "service detect": {
+      "outcomes": {
+        "ok": {
+          "type": "object",
+          "properties": {
+            "operation": {
+              "type": "string",
+              "const": "detect"
+            },
+            "result_kind": {
+              "type": "string",
+              "known": [
+                "object",
+                "array",
+                "table",
+                "scalar"
+              ]
+            },
+            "artifacts": {
+              "shared": "artifacts"
+            }
+          },
+          "required": [
+            "operation",
+            "result_kind"
+          ]
+        },
+        "error": {
+          "type": "object",
+          "properties": {
+            "artifacts": {
+              "shared": "artifacts"
+            }
+          }
+        }
+      }
+    },
+    "service cluster": {
+      "outcomes": {
+        "ok": {
+          "type": "object",
+          "properties": {
+            "operation": {
+              "type": "string",
+              "const": "cluster"
+            },
+            "result_kind": {
+              "type": "string",
+              "known": [
+                "object",
+                "array",
+                "table",
+                "scalar"
+              ]
+            },
+            "artifacts": {
+              "shared": "artifacts"
+            }
+          },
+          "required": [
+            "operation",
+            "result_kind"
+          ]
+        },
+        "error": {
+          "type": "object",
+          "properties": {
+            "artifacts": {
+              "shared": "artifacts"
+            }
+          }
+        }
+      }
+    },
+    "service clean": {
+      "outcomes": {
+        "ok": {
+          "type": "object",
+          "properties": {
+            "operation": {
+              "type": "string",
+              "const": "clean"
+            },
+            "result_kind": {
+              "type": "string",
+              "known": [
+                "object",
+                "array",
+                "table",
+                "scalar"
+              ]
+            },
+            "artifacts": {
+              "shared": "artifacts"
+            }
+          },
+          "required": [
+            "operation",
+            "result_kind"
+          ]
+        },
+        "error": {
+          "type": "object",
+          "properties": {
+            "artifacts": {
+              "shared": "artifacts"
+            }
+          }
+        }
+      }
+    },
+    "service persist": {
+      "outcomes": {
+        "ok": {
+          "type": "object",
+          "properties": {
+            "operation": {
+              "type": "string",
+              "const": "persist"
+            },
+            "http_status": {
+              "type": "integer",
+              "minimum": 200,
+              "maximum": 299
+            },
+            "artifacts": {
+              "shared": "artifacts"
+            }
+          },
+          "required": [
+            "operation",
+            "http_status"
+          ]
+        },
+        "error": {
+          "type": "object",
+          "properties": {
+            "artifacts": {
+              "shared": "artifacts"
+            }
+          }
+        }
+      }
+    },
+    "service restore": {
+      "outcomes": {
+        "ok": {
+          "type": "object",
+          "properties": {
+            "operation": {
+              "type": "string",
+              "const": "restore"
+            },
+            "http_status": {
+              "type": "integer",
+              "minimum": 200,
+              "maximum": 299
+            },
+            "artifacts": {
+              "shared": "artifacts"
+            }
+          },
+          "required": [
+            "operation",
+            "http_status"
+          ]
+        },
+        "error": {
+          "type": "object",
+          "properties": {
+            "artifacts": {
+              "shared": "artifacts"
+            }
+          }
+        }
+      }
     }
   }
 }

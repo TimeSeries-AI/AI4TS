@@ -1,0 +1,32 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "service learn",
+  "status": "error",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "artifacts": [
+      {
+        "role": "worker_log",
+        "access": "left",
+        "path": {
+          "path": "out/training.log",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": false
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "severity": "error",
+      "origin": "ai4ts-cli",
+      "category": "INPUT",
+      "message": "Service returned HTTP 415. Check that the uploaded FILE is a readable CSV with ai4ts-cli data validate FILE."
+    }
+  ],
+  "questions": [],
+  "next_steps": []
+}

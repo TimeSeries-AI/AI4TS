@@ -12,8 +12,9 @@ from tempfile import mkdtemp
 import click
 
 from ..refusals import classified, shown
-from .agent_contract import publish
+from .agent_contract import CommandError, machine_requested, publish
 from .json_output import cli_diagnostics
+from .service_payloads import PROGRESS_EVENT, remember_log, result_kind, vetted
 
 
 @click.group()
@@ -30,8 +31,8 @@ def _get_client(*, require_session=False):
     ctx = click.get_current_context()
     session_id = ctx.parent.params["session_id"] if require_session else None
     if require_session and not (session_id and session_id.strip()):
-        raise click.UsageError(
-            "Supply --session-id before the task, using the ID from service learn or service restore."
+        raise vetted(
+            click.UsageError("Supply --session-id before the task, using the ID from service learn or service restore.")
         )
 
     from ..client import TimeSeriesAI
@@ -39,6 +40,11 @@ def _get_client(*, require_session=False):
     try:
         client = TimeSeriesAI()
     except (OSError, ValueError, RuntimeError) as error:
+        if machine_requested():  # the settings' own text can name files or values
+            category = getattr(error, "category", None) or ("ENVIRONMENT" if isinstance(error, OSError) else "INPUT")
+            message = "No usable API key or service URL is configured."
+            fix = "Set them with ai4ts-cli config set-key and config set-url, then check ai4ts-cli config show."
+            raise vetted(CommandError(message, category=category, fix=fix)) from error
         if isinstance(error, OSError):
             raise classified(click.ClickException(str(error)), "ENVIRONMENT") from error
         raise click.ClickException(str(error)) from error
@@ -51,8 +57,9 @@ def _get_client(*, require_session=False):
         if log is None:
             path = Path(mkdtemp(prefix="ai4ts-service-")) / "service.log"
             log = ctx.with_resource(path.open("x", encoding="utf-8", buffering=1))
+            remember_log(path, log)
             click.echo(f"Service log: {path}", err=True)
-        log.write(message + "\n")
+        log.write((PROGRESS_EVENT if machine_requested() else message) + "\n")
 
     client._response_progress = record_progress
     return client
@@ -74,8 +81,13 @@ def _call(method, **kwargs):
             remedy = (
                 "Inspect the configured endpoint with ai4ts-cli config show and the service's session or outage status."
             )
-        raise click.ClickException(f"Service returned HTTP {status}. {remedy}") from error
+        raise vetted(click.ClickException(f"Service returned HTTP {status}. {remedy}")) from error
     except (OSError, RuntimeError, ValueError) as error:
+        if machine_requested() and not getattr(error, "reason", None):  # a registered refusal keeps its own facts
+            category = getattr(error, "category", None) or ("ENVIRONMENT" if isinstance(error, OSError) else "INPUT")
+            message = "The service request failed or returned an unusable reply."
+            fix = "Check the endpoint with ai4ts-cli config show and the service status; nothing was retried."
+            raise vetted(CommandError(message, category=category, fix=fix)) from error
         raise click.ClickException(shown(error)) from error
 
 
@@ -102,10 +114,14 @@ def _run_task(operation, label, file, **kwargs):
     client = _get_client(require_session=True)
     result = _call(getattr(client, operation), data=file, **kwargs)
     if result is None:
-        raise click.ClickException(
-            f"The service returned no {label.lower()} result. Inspect the supplied --session-id and the service status."
+        raise vetted(
+            click.ClickException(
+                f"The service returned no {label.lower()} result. "
+                "Inspect the supplied --session-id and the service status."
+            )
         )
-    if not publish({"operation": operation, "preview": short_repr(result)}):
+    # The representation received, never its content (Gate A decision 2).
+    if not publish({"operation": operation, "result_kind": result_kind(result)}):
         _display_result(result, label)
 
 
@@ -120,14 +136,18 @@ def learn(file, output):
         root.mkdir(parents=True, exist_ok=True)
         log = root / "training.log"
         with log.open("x", encoding="utf-8", buffering=1) as stream:
-            client._response_progress = lambda message: stream.write(message + "\n")
+            remember_log(log, stream)
+            machine = machine_requested()
+            client._response_progress = lambda message: stream.write((PROGRESS_EVENT if machine else message) + "\n")
             click.echo(f"Training log: {log}", err=True)
             result = _call(client.learn, data=file)
     except OSError as error:
-        raise click.ClickException(
-            f"Could not write the training log. Choose a writable --output without training.log. {error}"
-        ) from error
-    if publish({"session_id": client.chat_session_id, "training_log": str(log)}):
+        message = "Could not write the training log. Choose a writable --output without training.log."
+        if machine_requested():
+            raise vetted(click.ClickException(message)) from error
+        raise click.ClickException(f"{message} {error}") from error
+    # The session ID is withheld from machine output (Gate A decision 1); the human output prints it.
+    if publish({"operation": "learn", "http_status": client.last_status}):
         return
     if result is not None:
         _display_result(result, "Learning result")
@@ -186,7 +206,8 @@ def persist(alias):
     """Persist a service session for later restoration."""
     client = _get_client(require_session=True)
     _call(client.persist, alias=alias)
-    if not publish({"session_id": client.chat_session_id, "persisted": True}):
+    # The transport accepted the request; that is not proof the server saved it (Gate A decision 3).
+    if not publish({"operation": "persist", "http_status": client.last_status}):
         click.echo(f"Session persisted: {client.chat_session_id}")
 
 
@@ -195,6 +216,16 @@ def persist(alias):
 def restore(session_id):
     """Restore a persisted service session and print its session ID."""
     client = _get_client()
-    _call(client.restore, session_id=session_id)
-    if not publish({"session_id": client.chat_session_id}):
+    if machine_requested():
+        from ..utils.logging import logger
+
+        level = logger.level
+        logger.setLevel("WARNING")  # its session switch notice names the session
+        try:
+            _call(client.restore, session_id=session_id)
+        finally:
+            logger.setLevel(level)
+    else:
+        _call(client.restore, session_id=session_id)
+    if not publish({"operation": "restore", "http_status": client.last_status}):
         click.echo(f"Session ID: {client.chat_session_id}")

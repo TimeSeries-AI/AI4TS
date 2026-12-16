@@ -1048,6 +1048,380 @@
       "in-process": "tests/test_analyze_payloads.py::test_analyze_payload[inspect-changed-in-process]",
       "subprocess": "tests/test_analyze_payloads.py::test_analyze_payload[inspect-changed-subprocess]",
       "compact": "tests/test_analyze_payloads.py::test_analyze_payload[inspect-changed-compact]"
+    },
+    {
+      "command": "service learn",
+      "variant": "learn",
+      "outcome": "ok",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[learn-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[learn-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[learn-compact]"
+    },
+    {
+      "command": "service learn",
+      "variant": "learn-temporary",
+      "outcome": "ok",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[learn-temporary-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[learn-temporary-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[learn-temporary-compact]"
+    },
+    {
+      "command": "service learn",
+      "variant": "learn-parent",
+      "outcome": "ok",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[learn-parent-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[learn-parent-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[learn-parent-compact]"
+    },
+    {
+      "command": "service learn",
+      "variant": "learn-replaced",
+      "outcome": "ok",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[learn-replaced-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[learn-replaced-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[learn-replaced-compact]"
+    },
+    {
+      "command": "service learn",
+      "variant": "learn-existing",
+      "outcome": "error",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[learn-existing-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[learn-existing-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[learn-existing-compact]"
+    },
+    {
+      "command": "service learn",
+      "variant": "learn-http-error",
+      "outcome": "error",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[learn-http-error-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[learn-http-error-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[learn-http-error-compact]"
+    },
+    {
+      "command": "service learn",
+      "variant": "learn-no-session",
+      "outcome": "error",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[learn-no-session-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[learn-no-session-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[learn-no-session-compact]"
+    },
+    {
+      "command": "service impute",
+      "variant": "impute",
+      "outcome": "ok",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[impute-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[impute-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[impute-compact]"
+    },
+    {
+      "command": "service impute",
+      "variant": "impute-no-result",
+      "outcome": "error",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[impute-no-result-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[impute-no-result-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[impute-no-result-compact]"
+    },
+    {
+      "command": "service forecast",
+      "variant": "forecast",
+      "outcome": "ok",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[forecast-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[forecast-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[forecast-compact]"
+    },
+    {
+      "command": "service forecast",
+      "variant": "forecast-http-error",
+      "outcome": "error",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[forecast-http-error-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[forecast-http-error-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[forecast-http-error-compact]"
+    },
+    {
+      "command": "service classify",
+      "variant": "classify",
+      "outcome": "ok",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[classify-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[classify-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[classify-compact]"
+    },
+    {
+      "command": "service classify",
+      "variant": "classify-http-error",
+      "outcome": "error",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[classify-http-error-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[classify-http-error-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[classify-http-error-compact]"
+    },
+    {
+      "command": "service detect",
+      "variant": "detect",
+      "outcome": "ok",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[detect-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[detect-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[detect-compact]"
+    },
+    {
+      "command": "service detect",
+      "variant": "detect-http-error",
+      "outcome": "error",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[detect-http-error-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[detect-http-error-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[detect-http-error-compact]"
+    },
+    {
+      "command": "service cluster",
+      "variant": "cluster",
+      "outcome": "ok",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[cluster-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[cluster-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[cluster-compact]"
+    },
+    {
+      "command": "service cluster",
+      "variant": "cluster-http-error",
+      "outcome": "error",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[cluster-http-error-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[cluster-http-error-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[cluster-http-error-compact]"
+    },
+    {
+      "command": "service clean",
+      "variant": "clean",
+      "outcome": "ok",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[clean-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[clean-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[clean-compact]"
+    },
+    {
+      "command": "service clean",
+      "variant": "clean-http-error",
+      "outcome": "error",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[clean-http-error-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[clean-http-error-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[clean-http-error-compact]"
+    },
+    {
+      "command": "service persist",
+      "variant": "persist",
+      "outcome": "ok",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[persist-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[persist-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[persist-compact]"
+    },
+    {
+      "command": "service persist",
+      "variant": "persist-accepted",
+      "outcome": "ok",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[persist-accepted-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[persist-accepted-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[persist-accepted-compact]"
+    },
+    {
+      "command": "service persist",
+      "variant": "persist-http-error",
+      "outcome": "error",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[persist-http-error-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[persist-http-error-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[persist-http-error-compact]"
+    },
+    {
+      "command": "service restore",
+      "variant": "restore",
+      "outcome": "ok",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[restore-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[restore-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[restore-compact]"
+    },
+    {
+      "command": "service restore",
+      "variant": "restore-http-error",
+      "outcome": "error",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[restore-http-error-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[restore-http-error-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[restore-http-error-compact]"
+    },
+    {
+      "command": "config set",
+      "variant": "config-set",
+      "outcome": "ok",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[config-set-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[config-set-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[config-set-compact]"
+    },
+    {
+      "command": "config set",
+      "variant": "config-set-invalid",
+      "outcome": "error",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[config-set-invalid-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[config-set-invalid-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[config-set-invalid-compact]"
+    },
+    {
+      "command": "config set-key",
+      "variant": "config-set-key",
+      "outcome": "ok",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[config-set-key-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[config-set-key-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[config-set-key-compact]"
+    },
+    {
+      "command": "config set-key",
+      "variant": "config-set-key-locked",
+      "outcome": "error",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[config-set-key-locked-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[config-set-key-locked-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[config-set-key-locked-compact]"
+    },
+    {
+      "command": "config set-url",
+      "variant": "config-set-url",
+      "outcome": "ok",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[config-set-url-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[config-set-url-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[config-set-url-compact]"
+    },
+    {
+      "command": "config set-url",
+      "variant": "config-set-url-locked",
+      "outcome": "error",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[config-set-url-locked-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[config-set-url-locked-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[config-set-url-locked-compact]"
+    },
+    {
+      "command": "config show",
+      "variant": "config-show",
+      "outcome": "ok",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[config-show-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[config-show-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[config-show-compact]"
+    },
+    {
+      "command": "config show",
+      "variant": "config-show-defaults",
+      "outcome": "ok",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[config-show-defaults-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[config-show-defaults-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[config-show-defaults-compact]"
+    },
+    {
+      "command": "config show",
+      "variant": "config-show-malformed",
+      "outcome": "error",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[config-show-malformed-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[config-show-malformed-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[config-show-malformed-compact]"
+    },
+    {
+      "command": "login",
+      "variant": "login",
+      "outcome": "ok",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[login-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[login-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[login-compact]"
+    },
+    {
+      "command": "login",
+      "variant": "login-no-terminal",
+      "outcome": "error",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[login-no-terminal-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[login-no-terminal-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[login-no-terminal-compact]"
+    },
+    {
+      "command": "login",
+      "variant": "login-rate-limited",
+      "outcome": "error",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[login-rate-limited-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[login-rate-limited-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[login-rate-limited-compact]"
+    },
+    {
+      "command": "logout",
+      "variant": "logout",
+      "outcome": "ok",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[logout-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[logout-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[logout-compact]"
+    },
+    {
+      "command": "logout",
+      "variant": "logout-unauthorized",
+      "outcome": "ok",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[logout-unauthorized-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[logout-unauthorized-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[logout-unauthorized-compact]"
+    },
+    {
+      "command": "logout",
+      "variant": "logout-unconfirmed",
+      "outcome": "ok",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[logout-unconfirmed-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[logout-unconfirmed-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[logout-unconfirmed-compact]"
+    },
+    {
+      "command": "logout",
+      "variant": "logout-signed-out",
+      "outcome": "ok",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[logout-signed-out-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[logout-signed-out-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[logout-signed-out-compact]"
+    },
+    {
+      "command": "logout",
+      "variant": "logout-malformed",
+      "outcome": "ok",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[logout-malformed-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[logout-malformed-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[logout-malformed-compact]"
+    },
+    {
+      "command": "logout",
+      "variant": "logout-locked",
+      "outcome": "error",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[logout-locked-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[logout-locked-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[logout-locked-compact]"
+    },
+    {
+      "command": "whoami",
+      "variant": "whoami",
+      "outcome": "ok",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[whoami-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[whoami-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[whoami-compact]"
+    },
+    {
+      "command": "whoami",
+      "variant": "whoami-bad-profile",
+      "outcome": "error",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[whoami-bad-profile-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[whoami-bad-profile-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[whoami-bad-profile-compact]"
+    },
+    {
+      "command": "version",
+      "variant": "version",
+      "outcome": "ok",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[version-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[version-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[version-compact]"
+    },
+    {
+      "command": "version",
+      "variant": "all",
+      "outcome": "error",
+      "in-process": {
+        "unreachable": "version_cmd.version publishes the package's version constant and has no failure path; its only refusal is a USAGE control (an unknown option), which is never projected."
+      },
+      "subprocess": {
+        "unreachable": "version_cmd.version publishes the package's version constant and has no failure path; its only refusal is a USAGE control (an unknown option), which is never projected."
+      },
+      "compact": {
+        "unreachable": "version_cmd.version publishes the package's version constant and has no failure path; its only refusal is a USAGE control (an unknown option), which is never projected."
+      }
     }
   ]
 }

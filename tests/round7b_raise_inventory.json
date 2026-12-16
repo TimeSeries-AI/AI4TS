@@ -58,8 +58,10 @@
   "analysis/worker.py": [],
   "cli/__init__.py": [],
   "cli/account.py": [
-    ["_account_errors", "CommandError", "none", 1],
-    ["login", "click.exceptions.Exit", "none", 1]
+    ["_account_errors", "<value failure>", "<dynamic>", 1],
+    ["_account_errors", "vetted", "none", 1],
+    ["login", "click.exceptions.Exit", "none", 1],
+    ["login", "vetted", "none", 1]
   ],
   "cli/agent_contract.py": [
     ["ContractContext.invoke", "CommandError", "<dynamic>", 1],
@@ -80,8 +82,11 @@
     ["_run", "Unresolved", "none", 4]
   ],
   "cli/config_cmd.py": [
+    ["_set_account_value", "_settings_error", "none", 1],
     ["_set_account_value", "click.ClickException", "none", 2],
-    ["config_show", "click.ClickException", "none", 2]
+    ["config_show", "_settings_error", "none", 1],
+    ["config_show", "click.ClickException", "none", 2],
+    ["config_show", "vetted", "none", 1]
   ],
   "cli/config_utils.py": [],
   "cli/data_cmd.py": [
@@ -149,12 +154,15 @@
     ["bound_raw", "_source_changed", "none", 2],
     ["collect_raw", "ValueError", "none", 1]
   ],
+  "cli/service_payloads.py": [],
   "cli/services.py": [
-    ["_call", "click.ClickException", "none", 2],
+    ["_call", "click.ClickException", "none", 1],
+    ["_call", "vetted", "none", 2],
     ["_get_client", "click.ClickException", "none", 2],
-    ["_get_client", "click.UsageError", "none", 1],
-    ["_run_task", "click.ClickException", "none", 1],
-    ["learn", "click.ClickException", "none", 1]
+    ["_get_client", "vetted", "none", 2],
+    ["_run_task", "vetted", "none", 1],
+    ["learn", "click.ClickException", "none", 1],
+    ["learn", "vetted", "none", 1]
   ],
   "cli/source_account.py": [],
   "cli/summaries.py": [],
@@ -183,9 +191,9 @@
     ["TimeSeriesAI._post_to_endpoint", "ValueError", "UPLOAD_LIMIT_EXCEEDED", 1],
     ["TimeSeriesAI._require_session", "ValueError", "none", 1],
     ["TimeSeriesAI.learn", "<value error>", "<dynamic>", 1],
-    ["_account_request", "ValueError", "none", 6],
-    ["get_account_profile", "ValueError", "none", 2],
-    ["login_account", "ValueError", "none", 6]
+    ["_account_request", "_fixed", "none", 6],
+    ["get_account_profile", "_fixed", "none", 2],
+    ["login_account", "_fixed", "none", 6]
   ],
   "config.py": [],
   "data_protocols/__init__.py": [],
@@ -848,7 +856,7 @@
     ["_read_setting", "ValueError", "none", 1],
     ["_read_toml", "ValueError", "none", 1],
     ["get_account_base_url", "<value error>", "<dynamic>", 1],
-    ["get_account_token", "ValueError", "none", 1],
+    ["get_account_token", "<value error>", "<dynamic>", 1],
     ["parse_web_url", "ValueError", "none", 3],
     ["remove_legacy_home", "ValueError", "none", 1]
   ],

@@ -67,10 +67,26 @@ def required_args(command, tmp_path):
 
 @pytest.mark.parametrize(("path", "command"), list(command_leaves(cli)))
 def test_usage_error(path, command):
+    from ai4ts.cli import service_payloads
+
     result = CliRunner().invoke(cli, [*path, "--json", "--unknown-option"])
     response = assert_response(result, path, "error", 2)
     assert response["diagnostics"][0]["category"] == "USAGE"
-    assert "--unknown-option" in response["diagnostics"][0]["message"]
+    if " ".join(path) in service_payloads.COMMANDS:
+        # These commands handle credentials: a usage message never repeats the command line.
+        assert response["diagnostics"][0]["message"] == service_payloads.GENERIC["USAGE"]
+    else:
+        assert "--unknown-option" in response["diagnostics"][0]["message"]
+
+
+def fixture_command(monkeypatch, callback):
+    """A test-only leaf without a payload declaration, to host an injected callback."""
+    from ai4ts.cli.agent_contract import add_json_options
+
+    command = click.Command("fixture", callback=callback)
+    add_json_options(command)
+    monkeypatch.setitem(cli.commands, "fixture", command)
+    return command
 
 
 @pytest.mark.parametrize(("path", "command"), list(command_leaves(cli)))
@@ -103,23 +119,14 @@ def test_invalid_plan_is_a_real_input_error(tmp_path):
 
 
 def test_group_successes(tmp_path, monkeypatch):
-    from types import SimpleNamespace
-
-    from ai4ts.cli import services
     from tests.test_merge import sources
 
     source = tmp_path / "source.csv"
     source.write_text("id,time,metric,value\na,2024-01-01T00:00:00Z,x,1\n", encoding="utf-8")
     declared = tmp_path / "sources.json"
     declared.write_text(json.dumps({"sources": sources(tmp_path)}), encoding="utf-8")
-    monkeypatch.setattr(
-        services,
-        "_get_client",
-        lambda: SimpleNamespace(chat_session_id="fixture", restore=lambda **kwargs: None),
-    )
     cases = (
         (("config", "show"), [], "api_key_configured"),
-        (("service", "restore"), ["fixture"], "session_id"),
         (("analyze", "capabilities"), [], "methods"),
         (("data", "profile"), ["--input", str(source)], "dataset_stats"),
         (
@@ -189,8 +196,8 @@ def test_cause_and_remedy_survive_at_exit(monkeypatch):
         except CommandError as error:
             raise CommandError("Plan did not verify.", target="--plan", fix="Check the saved plan.") from error
 
-    monkeypatch.setattr(cli.commands["version"], "callback", failed)
-    response = assert_response(CliRunner().invoke(cli, ["version", "--json"]), ("version",), "error", 1)
+    fixture_command(monkeypatch, failed)
+    response = assert_response(CliRunner().invoke(cli, ["fixture", "--json"]), ("fixture",), "error", 1)
     assert response["diagnostics"][0]["cause"] == {
         "severity": "error",
         "origin": "ai4ts-cli",
@@ -296,8 +303,8 @@ def test_recovery_is_producer_owned_not_extracted_from_prose(monkeypatch):
         def fail(entry=entry):
             publish({"next_steps": [guidance]}, stage="blocked", entries={"diagnostics": [entry]}, steps=[explicit])
 
-        monkeypatch.setattr(cli.commands["version"], "callback", fail)
-        response = assert_response(CliRunner().invoke(cli, ["version", "--json"]), ("version",), "error", 1)
+        fixture_command(monkeypatch, fail)
+        response = assert_response(CliRunner().invoke(cli, ["fixture", "--json"]), ("fixture",), "error", 1)
         assert response["diagnostics"] == [entry]
         assert response["next_steps"] == []
         assert {note["text"] for note in response["data"]["notes"]} == {guidance, explicit["command"]}
@@ -305,8 +312,8 @@ def test_recovery_is_producer_owned_not_extracted_from_prose(monkeypatch):
     def succeed():
         publish({"next_steps": [guidance]}, stage="ready", steps=[explicit])
 
-    monkeypatch.setattr(cli.commands["version"], "callback", succeed)
-    response = assert_response(CliRunner().invoke(cli, ["version", "--json"]), ("version",), "ok", 0)
+    fixture_command(monkeypatch, succeed)
+    response = assert_response(CliRunner().invoke(cli, ["fixture", "--json"]), ("fixture",), "ok", 0)
     assert response["next_steps"] == [explicit]
     assert response["data"]["notes"] == [{"text": guidance}]
 
@@ -413,6 +420,17 @@ def test_generation_one_data_queries():
         "analyze plan",
         "analyze run",
         "analyze inspect",
+        *(f"service {name}" for name in ("learn", "impute", "forecast", "classify", "detect", "cluster", "clean")),
+        "service persist",
+        "service restore",
+        "config set",
+        "config set-key",
+        "config set-url",
+        "config show",
+        "login",
+        "logout",
+        "whoami",
+        "version",
     }
 
 

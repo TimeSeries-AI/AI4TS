@@ -62,6 +62,7 @@ class Response:
     argv: list = field(default_factory=list)
     ran: bool = False  # a leaf command's callback was invoked
     broken: bool = False  # collecting the response failed
+    evidence: dict = field(default_factory=dict)  # facts this invocation proved, kept for an error too
 
 
 def machine_requested():
@@ -92,7 +93,18 @@ def diagnostic(error, *, severity="error"):
         if isinstance(target, (list, tuple)):
             target = ", ".join(target)
         target = target.strip("'") if target else None
-    return core.from_error(error, TOOL, message=message, target=target, category=category, severity=severity)
+    entry = core.from_error(error, TOOL, message=message, target=target, category=category, severity=severity)
+    if (getattr(error, "vetted", False) or getattr(error.__cause__, "vetted", False)) and (
+        response := _active.get()
+    ) is not None:
+        response.evidence.setdefault("vetted", set()).add(entry.get("message"))  # fixed text, safe to publish
+    return entry
+
+
+def warn(error):
+    """Report ERROR as a warning of this invocation, in machine mode."""
+    if (response := _active.get()) is not None:
+        response.diagnostics.append(diagnostic(error, severity="warning"))
 
 
 def _preparation(step=None):
@@ -219,6 +231,13 @@ def _finish(response):
     try:
         if response.broken:
             raise RuntimeError("the response could not be collected")
+        from . import service_payloads
+
+        if response.command in service_payloads.COMMANDS:
+            # Errors never reach publish: these commands are shaped here, for every outcome (round 8 §5.1).
+            if not _control(response):
+                service_payloads.present(response)
+            service_payloads.sanitize(response)
         _settle(response)
         document = core.finish(
             TOOL,

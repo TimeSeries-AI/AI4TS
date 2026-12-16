@@ -158,8 +158,8 @@ def test_login_pending_slow_down_and_whoami(account_api, clock, shared_home, mon
     assert result.exit_code == 0 and not result.stderr
     response = loads(result.stdout)
     assert response["schema"] == "tsa-cli/1" and response["status"] == "ok"
-    record = response["data"]
-    assert record["email"] == EMAIL and record["mfa_enabled"] is True
+    # The machine response carries the MFA state only: the email identifies the user (round 8b privacy).
+    assert response["data"] == {"mfa_enabled": True} and EMAIL not in result.stdout
     assert seen[-2:] == [("GET", "/v1/me", None, f"Bearer {TOKEN}")] * 2
 
     monkeypatch.setenv("TIMESERIESAI_ACCOUNT_BASE_URL", "http://localhost")

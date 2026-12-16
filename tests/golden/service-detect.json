@@ -1,0 +1,15 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "service detect",
+  "status": "ok",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "operation": "detect",
+    "result_kind": "table"
+  },
+  "diagnostics": [],
+  "questions": [],
+  "next_steps": []
+}
