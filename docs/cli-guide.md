@@ -56,7 +56,29 @@ saved record whose fields do not have the types its writer records is refused
 with `ANALYSIS_RECORD_INVALID`, naming the field, even when its digests match.
 `data inspect` of a raw CSV and `data export-tsfm` have no stage.
 
-For profile and time-basis, find the saved record in the `data.artifacts`
+The four `analyze` commands are generation 1 too. `analyze capabilities` lists
+each method once in `data.methods`, a list in catalogue order whose rows name
+their `method`. `analyze plan` reports the plan it wrote: `data.stage` is the
+saved plan's status (`ready`, `needs_clarification` or `blocked`), with
+`plan_sha256` (the plan's content digest), `kind`, `semantic_version`, and the
+`budget` once computed. Run a plan only when `status` is `ok` and `data.stage`
+is `ready`: a ready plan whose columns still ask is `needs_input`. `analyze run`
+and `analyze inspect` report the bundle by its saved outcome, `success` or
+`partial`, in `data.stage`, with `data.analysis` (the directory), `kind`, the
+`verification` facts, `production_supported` (always false) and one row per
+method in `records`. Method-specific values (statistics, p-values, forecasts)
+stay in the bundle's `results.json` and `report.md`. A partial run is an error,
+`ANALYSIS_METHODS_MISSING` naming the methods that produced no result, but its
+verified files are usable evidence: read them with `analyze inspect`, whose
+outcome is `ok` for a verified partial bundle. A run whose worker failed is an
+error whose `data.stage` is `failed`, or `running` when even the failure record
+could not be written; its files are `left` and unusable, and nothing is retried.
+An inspection may ask about the saved source's columns (`needs_input`) while the
+stage stays the saved outcome; an occupied `--output` keeps the stage too. A
+supplied confirmed plan, plan or bundle whose fields are malformed is refused
+with `ANALYSIS_RECORD_INVALID` naming the field, even when its digests match.
+
+For profile, time-basis and `analyze capabilities`, find the saved record in the `data.artifacts`
 list by `role` equal to `record`. Check `exists`, `bytes` and `sha256`.
 A blocked preview can be inspected even when `usable` is false. Each path
 has a `base` and a `path` string. Resolve `cwd` against the invocation's working
@@ -93,7 +115,8 @@ sample lengths, per-feature missing rates, and sampling summaries.
 
 When they describe a source, profile, time-basis, inspection, composition and
 the planning commands (`data plan`, `data temporal plan`, `data reshape plan`,
-`data merge plan` and `data plan-summary`) list every column in `data.columns` in CSV header order,
+`data merge plan` and `data plan-summary`), `analyze plan` and
+`analyze inspect` list every column in `data.columns` in CSV header order,
 including exclusions. Errors, blocked plans and questions asked before the
 source is read have no `columns`; a merge plan lists them once it is ready. Each
 row gives the literal `column`, zero-based `position`, `role`, `origin`,
@@ -265,8 +288,8 @@ for inspection. Recompose into a new directory with the confirmed option.
 Numbers are not always written as plain numbers. A column can hide a missing-value
 code (`-999`, `-`), use thousands separators (`1,234`) or a decimal comma (`20,5`),
 or write booleans as text (`yes`/`no`). AI4TS never applies a dtype default to such
-a column. In generation 1 responses (profile, time-basis, the planning and the
-result commands), read the live `questions` and their choices on `needs_input`. For
+a column. In generation 1 responses (profile, time-basis, the planning, result and
+analysis commands), read the live `questions` and their choices on `needs_input`. For
 example, `1,234` can mean one thousand two hundred thirty-four or 1.234. The
 question names both; a question that `data plan-summary` shows under
 `data.recorded` was asked when the plan was saved, and is answered by planning
@@ -316,7 +339,7 @@ Without a reading, a cell is a plain number or one of the standard missing spell
 
 `inf`, `-inf`, `Infinity` and numbers too large for a float, such as `1e309`, are numbers by
 convention and are never asked about. In generation 1 responses (profile, time-basis, the
-planning and the result commands), read positive counts in `data.columns[].non_finite` by literal column name
+planning, result and analysis commands), read positive counts in `data.columns[].non_finite` by literal column name
 when the response has `columns`. A blocked response, such as a `data time-basis` refused for a
 non-finite feature, has no `columns`: read its diagnostic and the saved record. The saved record
 and an ingestion plan's column record always keep the `column_account.non_finite` map. Compose knows no roles, so a class label spelled
@@ -358,7 +381,7 @@ declared clock's own reading is still asked about.
 AI4TS never guesses how to read a timestamp. A guess can swap day and month
 within one column (`03/04/2026` and `13/04/2026` read as March and April), and
 can read Unix seconds as nanoseconds after 1970. In generation 1 responses
-(profile, time-basis, the planning and the result commands), read the current `questions`
+(profile, time-basis, the planning, result and analysis commands), read the current `questions`
 and their choices on `needs_input`. The saved record (role `record` in
 `data.artifacts`), or an ingestion plan's column record (role `evidence`), keeps
 `column_account.timestamp_rules`, with every compatible reading of a non-ISO
