@@ -170,12 +170,17 @@ def create_temporal_plan(
             from ...derived_sources import result_receipt
 
             parent = Path(temporal_result["path"] if isinstance(temporal_result, dict) else temporal_result).absolute()
-            if (result_receipt(parent) or {}).get("schema") == RESULT_SCHEMA:
+            parent_schema = (result_receipt(parent) or {}).get("schema")
+            if parent_schema in (RESULT_SCHEMA, "timeseries-entity-selection-v1"):
                 raise refusal(
-                    ValueError("A temporal run result cannot be the parent of a temporal plan"),
+                    ValueError(
+                        "A temporal run result cannot be the parent of a temporal plan"
+                        if parent_schema == RESULT_SCHEMA
+                        else "Select from the prepared full parent instead."
+                    ),
                     "RESULT_INPUT_UNSUPPORTED",
                     variant="temporal_parent",
-                    details={"path": str(parent), "schema": RESULT_SCHEMA},
+                    details={"path": str(parent), "schema": parent_schema},
                 )
         if chosen:
             from .time_basis import _derived

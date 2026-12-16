@@ -586,6 +586,43 @@
       1
     ]
   ],
+  "data_protocols/temporal/entity_selection.py": [
+    [
+      "_population",
+      "enforce_limit",
+      "RESOURCE_LIMIT_EXCEEDED",
+      "0c6186ddd242cc6bde4c",
+      1
+    ],
+    [
+      "_prepare",
+      "enforce_limit",
+      "RESOURCE_LIMIT_EXCEEDED",
+      "553fdaec99d2933b274c",
+      1
+    ],
+    [
+      "_snapshot",
+      "enforce_limit",
+      "RESOURCE_LIMIT_EXCEEDED",
+      "a14992aa3215f38c7dff",
+      1
+    ],
+    [
+      "select_entities",
+      "enforce_limit",
+      "RESOURCE_LIMIT_EXCEEDED",
+      "b586609362321e071213",
+      1
+    ],
+    [
+      "selection_history",
+      "enforce_limit",
+      "RESOURCE_LIMIT_EXCEEDED",
+      "1e209776661432943e0d",
+      1
+    ]
+  ],
   "data_protocols/temporal/plans.py": [
     [
       "create_temporal_plan",

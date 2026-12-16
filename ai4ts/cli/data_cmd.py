@@ -35,6 +35,41 @@ def data():
     """Inspect, plan, and prepare time-series data."""
 
 
+@data.command("select-entities", cls=JsonCommand)
+@json_option
+@click.option("--input", "input_path", type=click.Path(exists=True, dir_okay=False))
+@click.option(
+    "--result", type=click.Path(exists=True, file_okay=False), help="Use a verified parent instead of --input."
+)
+@click.option("--sample-id", required=True, help="Confirmed entity column")
+@click.option("--timestamp", required=True, help="Confirmed timestamp column")
+@click.option("--max-entities", required=True, type=int, help="Positive whole-series cap")
+@click.option("--seed", required=True, type=int, help="Unsigned 64-bit ranking seed")
+@click.option("--output", required=True, type=click.Path(), help="New result directory, only when selection is needed")
+def select_entities(input_path, result, sample_id, timestamp, max_entities, seed, output):
+    """Select whole series in source order, preserving verified readings and lineage."""
+    from .result_payloads import collect_selection
+
+    def action():
+        from ..data_protocols.temporal.entity_selection import select_entities as select
+        from .derived_input import resolve_input
+
+        if (input_path is None) == (result is None):
+            raise click.UsageError("Supply exactly one of --input and --result.")
+        refs = {}
+        if result is not None:
+            key = explicit_result_kind(result, click.UsageError("Supply a supported parent result."))
+            refs[key] = result
+        path = resolve_input(input_path, **refs)
+        claim(output)
+        value = select(
+            path, output, sample_id_col=sample_id, timestamp_col=timestamp, max_entities=max_entities, seed=seed, **refs
+        )
+        return collect_selection(value, path)
+
+    emit_json_result(action)
+
+
 def _verify_result(result, seconds):
     from ai4ts.data_protocols.tabular.merge import _inspect_merge_receipt
     from ai4ts.data_protocols.tabular.reshape_results import inspect_reshape_result
@@ -43,7 +78,7 @@ def _verify_result(result, seconds):
     kind = explicit_result_kind(
         Path(result).absolute(),
         click.UsageError(
-            f"{result} does not provide a readable, supported result.json from data compose, temporal run, reshape or merge."
+            f"{result} does not provide a readable, supported result.json from data compose, select-entities, temporal run, reshape or merge."
         ),
     )
     verify = {
@@ -60,7 +95,9 @@ def _verify_result(result, seconds):
 @data.command()
 @click.argument("file", required=False, type=click.Path(exists=True, dir_okay=False))
 @click.option(
-    "--result", type=click.Path(file_okay=False), help="Verify a compose, temporal, reshape or merge result instead."
+    "--result",
+    type=click.Path(file_okay=False),
+    help="Verify a composition, selection, temporal, reshape or merge result instead.",
 )
 @click.option("--seconds", default=30.0, type=float, show_default=True, help="Time limit for verifying --result.")
 @click.option("--all-columns", is_flag=True, help="Show every column instead of a preview.")

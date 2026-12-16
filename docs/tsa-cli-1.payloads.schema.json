@@ -2542,13 +2542,24 @@
               "compose",
               "temporal",
               "reshape",
-              "merge"
+              "merge",
+              "selection"
             ]
+          },
+          "max_entities": {
+            "minimum": 1,
+            "type": "integer",
+            "x-unit": "entities"
           },
           "missing_cells": {
             "minimum": 0,
             "type": "integer",
             "x-unit": "cells"
+          },
+          "n_entities": {
+            "minimum": 1,
+            "type": "integer",
+            "x-unit": "entities"
           },
           "output_missing": {
             "minimum": 0,
@@ -2558,6 +2569,11 @@
           "plan_sha256": {
             "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
             "type": "string"
+          },
+          "population": {
+            "minimum": 1,
+            "type": "integer",
+            "x-unit": "entities"
           },
           "rows": {
             "minimum": 0,
@@ -2569,6 +2585,17 @@
               "string",
               "null"
             ]
+          },
+          "seed": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "selected": {
+            "type": "boolean"
+          },
+          "source_sha256": {
+            "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+            "type": "string"
           },
           "split_status": {
             "type": "string",
@@ -2705,13 +2732,24 @@
               "compose",
               "temporal",
               "reshape",
-              "merge"
+              "merge",
+              "selection"
             ]
+          },
+          "max_entities": {
+            "minimum": 1,
+            "type": "integer",
+            "x-unit": "entities"
           },
           "missing_cells": {
             "minimum": 0,
             "type": "integer",
             "x-unit": "cells"
+          },
+          "n_entities": {
+            "minimum": 1,
+            "type": "integer",
+            "x-unit": "entities"
           },
           "output_missing": {
             "minimum": 0,
@@ -2721,6 +2759,11 @@
           "plan_sha256": {
             "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
             "type": "string"
+          },
+          "population": {
+            "minimum": 1,
+            "type": "integer",
+            "x-unit": "entities"
           },
           "rows": {
             "minimum": 0,
@@ -2732,6 +2775,17 @@
               "string",
               "null"
             ]
+          },
+          "seed": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "selected": {
+            "type": "boolean"
+          },
+          "source_sha256": {
+            "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+            "type": "string"
           },
           "split_status": {
             "type": "string",
@@ -4555,6 +4609,103 @@
           "plan_sha256",
           "split_status",
           "output_missing"
+        ],
+        "type": "object"
+      }
+    },
+    "data select-entities": {
+      "error": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "stage": {
+            "type": "string",
+            "x-known": [
+              "success"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "ok": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "derived_result": {
+            "properties": {
+              "derived_sha256": {
+                "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+                "type": "string"
+              },
+              "path": {
+                "$ref": "#/$defs/path"
+              },
+              "result_sha256": {
+                "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+                "type": "string"
+              },
+              "source_sha256": {
+                "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+                "type": "string"
+              }
+            },
+            "required": [
+              "path",
+              "result_sha256",
+              "derived_sha256"
+            ],
+            "type": "object"
+          },
+          "max_entities": {
+            "minimum": 1,
+            "type": "integer",
+            "x-unit": "entities"
+          },
+          "n_entities": {
+            "minimum": 1,
+            "type": "integer",
+            "x-unit": "entities"
+          },
+          "population": {
+            "minimum": 1,
+            "type": "integer",
+            "x-unit": "entities"
+          },
+          "sample_id_col": {
+            "type": "string"
+          },
+          "seed": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "selected": {
+            "type": "boolean"
+          },
+          "source_sha256": {
+            "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+            "type": "string"
+          },
+          "stage": {
+            "type": "string",
+            "x-known": [
+              "success"
+            ]
+          },
+          "timestamp_col": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "selected",
+          "population",
+          "n_entities",
+          "max_entities",
+          "seed",
+          "sample_id_col",
+          "timestamp_col",
+          "source_sha256"
         ],
         "type": "object"
       }

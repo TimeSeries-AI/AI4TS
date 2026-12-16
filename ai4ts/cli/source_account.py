@@ -38,5 +38,17 @@ def describe_result(value, roles=None, observed=None):
         return value
     path = value.get("data") or Path(value["result"]) / "data.csv"
     composition = value if value.get("schema") == SCHEMA else None
+    if value.get("schema") == "timeseries-entity-selection-v1":
+        from ..refusals import refusal
+
+        for key in ("sample_id_col", "timestamp_col"):
+            if (roles or {}).get(key) not in (None, value[key]):
+                raise refusal(
+                    ValueError("Role conflicts with selected history."),
+                    "PLAN_OVERRIDE_MISMATCH",
+                    variant="inherit",
+                    details={"field": key, "check": "roles"},
+                )
+        composition = value
     roles = {**(value.get("roles") or {}), **(roles or {})} or None
     return describe_csv(value, path, roles, composition, result=True, observed=observed)

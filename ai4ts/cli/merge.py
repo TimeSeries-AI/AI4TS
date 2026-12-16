@@ -26,7 +26,7 @@ def _bind_parents(sources):
             continue
         root, saved = found
         kind = result_option(saved)
-        if kind == "merge_result" or saved["schema"] == COMPOSITION:
+        if kind == "merge_result" or saved["schema"] in (COMPOSITION, "timeseries-entity-selection-v1"):
             refuse_saved_result(item["path"], "merge_parent")
         item[kind] = str(root)
         notices.append(f"Declared {kind} {root} for source {item.get('source_id')}: its path holds that result's data.")

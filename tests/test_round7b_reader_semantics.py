@@ -271,6 +271,8 @@ def test_reader_producing_coverage():
         ("RESULT_INPUT_UNSUPPORTED", "prepare_plan"),
         ("RESULT_INPUT_UNSUPPORTED", "temporal_parent"),
         ("RESULT_INPUT_UNSUPPORTED", "result_copy"),
+        # test_entity_payloads: attempting to stack two entity selections
+        ("RESULT_INPUT_UNSUPPORTED", "full_parent"),
         # test_merge.py: test_invalid_source_readings_are_refused, test_a_source_cell_its_reading_does_not_fit_names_the_source;
         # test_result_readings.py: test_a_merge_parent_keeps_the_readings_its_result_recorded;
         # test_reshape.py: test_an_unreadable_declared_clock_names_its_column_and_the_reshape_fix

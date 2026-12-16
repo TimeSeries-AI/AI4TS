@@ -12,6 +12,7 @@ needing to load the actual data into their context window.
 from __future__ import annotations
 
 import csv
+import io
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -99,14 +100,25 @@ class DataProfile:
         )
 
 
+class _ObservedCSV(bytes):
+    """A bound input snapshot that the usual readers can open repeatedly without reopening a mutable path."""
+
+
+def _fresh(csv_path):
+    return io.BytesIO(csv_path) if isinstance(csv_path, _ObservedCSV) else csv_path
+
+
+def _literal_columns(csv_path, columns, *, engine="c"):
+    """Read declared roles and categorical values without numeric or missing-token inference."""
+    return pd.read_csv(_fresh(csv_path), usecols=columns, dtype=str, keep_default_na=False, engine=engine)[columns]
+
+
 def _parse_feature_values(df, csv_path, roles, features, categorical):
     """Preserve literal IDs and labels while retaining the numeric CSV defaults."""
     columns = [column for column in features if column in categorical]
     strings = roles + columns
     if strings:
-        df[strings] = pd.read_csv(
-            csv_path, usecols=strings, dtype=str, keep_default_na=False, engine="python" if columns else "c"
-        )[strings]
+        df[strings] = _literal_columns(csv_path, strings, engine="python" if columns else "c")
     if columns:
         df[columns] = df[columns].replace("", np.nan)
     numeric = [column for column in features if column not in categorical]
@@ -204,7 +216,11 @@ def analyze_dataset(
         schema_mapping = context["roles"]
 
     # Check raw names before pandas silently renames duplicate or empty headers.
-    with open(csv_path, encoding="utf-8-sig", newline="") as source:
+    with (
+        io.TextIOWrapper(_fresh(csv_path), encoding="utf-8-sig", newline="")
+        if isinstance(csv_path, _ObservedCSV)
+        else open(csv_path, encoding="utf-8-sig", newline="")
+    ) as source:
         columns = next(csv.reader(source), [])
     if not columns or len(set(columns)) != len(columns) or any(not name.strip() for name in columns):
         raise refusal(
@@ -214,7 +230,7 @@ def analyze_dataset(
             details={"check": "header"},
             message="The source header has missing or repeated names.",
         )
-    df = pd.read_csv(csv_path)
+    df = pd.read_csv(_fresh(csv_path))
     if df.empty:
         raise refusal(
             ValueError("CSV must contain data"),

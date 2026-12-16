@@ -126,6 +126,8 @@ def _result_rules(csv_path, roles, composition):
     if found is None:
         return {}
     saved = found[1]
+    if saved.get("schema") == "timeseries-entity-selection-v1" and not saved.get("roles"):
+        return value_readings.result_readings(roles.get("feature_cols"), composition or saved)
     if saved.get("schema") == SCHEMA:
         return value_readings.result_readings(roles.get("feature_cols"), composition or saved)
     features = roles.get("feature_cols") or (saved.get("roles") or {}).get("feature_cols")

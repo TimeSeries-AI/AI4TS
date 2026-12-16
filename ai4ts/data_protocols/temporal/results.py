@@ -122,7 +122,28 @@ def temporal_context(result, csv_path, roles=None):
             details={"field": "temporal", "check": "read"},
         )
     reference = {"path": str(root), "result_sha256": digest, "derived_sha256": verified["derived_sha256"]}
-    if verified.get("schema") == DATE_PARTS_SCHEMA:
+    from .entity_selection import SCHEMA as SELECTION_SCHEMA
+
+    selection = verified.get("schema") == SELECTION_SCHEMA
+    if selection:
+        if Path(csv_path).absolute() != root / "data.csv" or Path(csv_path).is_symlink():
+            raise refusal(
+                ValueError("Use the original selection directory."),
+                "RESULT_INPUT_UNSUPPORTED",
+                variant="result_copy",
+                details={"path": str(root), "schema": SELECTION_SCHEMA},
+            )
+        if roles is not None:
+            for field in ("timestamp_col", "sample_id_col"):
+                if roles.get(field) not in (None, verified[field]):
+                    raise refusal(
+                        ValueError("Roles differ from the entity selection."),
+                        "PLAN_OVERRIDE_MISMATCH",
+                        variant="inherit",
+                        details={"field": field, "check": "roles"},
+                    )
+            roles = dict(roles, sample_id_col=verified["sample_id_col"], timestamp_col=verified["timestamp_col"])
+    if verified.get("schema") == DATE_PARTS_SCHEMA or (selection and not verified.get("roles")):
         if roles is not None:
             if set(roles) - set(ROLES):
                 raise refusal(

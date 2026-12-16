@@ -30,8 +30,12 @@ def _verify_data(root):
         )
     from ..preparation.composition import SCHEMA as DATE_PARTS_SCHEMA
     from ..preparation.composition import verify_composition
+    from .entity_selection import SCHEMA as SELECTION_SCHEMA
+    from .entity_selection import verify_selection
 
     saved = _json(root, "result.json")
+    if saved.get("schema") == SELECTION_SCHEMA:
+        return verify_selection(root, saved)
     if saved.get("schema") == DATE_PARTS_SCHEMA:
         return verify_composition(root, _read(root, "data.csv"), saved)
     _require(

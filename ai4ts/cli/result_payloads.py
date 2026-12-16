@@ -19,6 +19,7 @@ from .query_payloads import _columns, _path
 
 COMMANDS = (
     "data compose",
+    "data select-entities",
     "data temporal run",
     "data reshape run",
     "data merge run",
@@ -27,6 +28,7 @@ COMMANDS = (
 )
 RUNS = {"data temporal run": "temporal", "data reshape run": "reshape", "data merge run": "merge"}
 SCHEMAS = {
+    "timeseries-entity-selection-v1": "selection",
     "timeseries-date-part-composition-v1": "compose",
     "timeseries-temporal-result-v1": "temporal",
     "timeseries-reshape-result-v1": "reshape",
@@ -329,6 +331,63 @@ def _bound(describe, path, digest):
     return None if changed() or not observed else value
 
 
+def _selection_facts(value):
+    keys = (
+        "selected",
+        "population",
+        "n_entities",
+        "max_entities",
+        "seed",
+        "sample_id_col",
+        "timestamp_col",
+        "source_sha256",
+    )
+    return {key: value[key] for key in keys}
+
+
+def collect_selection(value, source):
+    """Report a created and verified child or the unchanged parent, never the full ID list on stdout."""
+    from .agent_contract import machine_requested
+
+    facts = _selection_facts(value)
+    if not machine_requested():
+        output = click.get_current_context().params["output"]
+        return dict(facts, status="success", **({"result": output} if value["selected"] else {}))
+    meta = _meta()
+    meta["selection_source"] = (Path(source), value["source_sha256"])
+    if value["selected"]:
+        output, root = _owned()
+        if root is None:
+            _fail(_source_changed())
+            return {"status": "failed"}
+        content = (root / "result.json").read_bytes()
+        if not same(json.loads(content), value):
+            _fail(_source_changed())
+            return {"status": "failed"}
+        result = _file("result", root / "result.json", content=content)
+        data = _file("data", root / "data.csv")
+        meta["run_binding"] = (output, {"result.json": result["sha256"], "data.csv": value["derived_sha256"]})
+        if data.get("sha256") != value["derived_sha256"] or not run_still_bound():
+            _fail(_source_changed())
+            return {"status": "failed"}
+        facts.update(
+            stage="success",
+            artifacts=[result, data],
+            derived_result={
+                "path": _path(output),
+                "result_sha256": result["sha256"],
+                "derived_sha256": data["sha256"],
+            },
+        )
+        offer_step(
+            ["ai4ts-cli", "data", "inspect", *option_value("--result", output), "--json"],
+            why="Verify the newly written entity selection and its full parent.",
+            requires_approval=False,
+        )
+    meta["result_evidence"] = facts
+    return {"status": "success"}
+
+
 def collect_compose(value):
     """Machine mode: a composition this invocation published, checked against the record it wrote."""
     from .agent_contract import machine_requested
@@ -497,7 +556,7 @@ def inspect_result(result, verify, roles, shown=None):
 
 def _agrees(record, verified, kind):
     """Whether the record read now states what the verifier accepted, wherever the verifier returns it."""
-    if kind == "compose":  # the verifier returns the whole record, beside its paths and timing
+    if kind in ("compose", "selection"):  # the verifier returns the whole record, beside its paths and timing
         return (
             isinstance(record, dict) and set(record) <= set(verified) and same(record, {k: verified[k] for k in record})
         )
@@ -511,6 +570,9 @@ def _agrees(record, verified, kind):
 
 def _record_facts(record, kind, evidence):
     """Copy the typed facts the matrix names from a verified RECORD; (field, check) when one is not as recorded."""
+    if kind == "selection":
+        evidence.update(_selection_facts(record), rows=record["rows"])
+        return None
     if kind == "compose":
         if not _count(record.get("rows")):
             return "rows", "type"
@@ -597,6 +659,13 @@ def collect_export(manifest):
 
 def result_data(command, data, ctx):
     """The declared data from the collected evidence; the legacy record and display facts beside it."""
+    if command == "data select-entities" and (source := ctx.meta.get("selection_source")):
+        from ai4ts.data_protocols.preparation.registry import file_sha256
+
+        path, digest = source
+        if path.is_symlink() or not path.is_file() or file_sha256(path) != digest or not run_still_bound():
+            _fail(_source_changed())
+            ctx.meta.pop("result_evidence", None)
     if command in RUNS and not run_still_bound(kind=RUNS[command]):
         _fail(_source_changed())
         return {}

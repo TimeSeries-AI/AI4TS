@@ -1,0 +1,70 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "data select-entities",
+  "status": "ok",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "stage": "success",
+    "selected": true,
+    "population": 3,
+    "n_entities": 2,
+    "max_entities": 2,
+    "seed": 1,
+    "sample_id_col": "id",
+    "timestamp_col": "t",
+    "source_sha256": "9049bd66abc0edce0d8c9ee75595da0e7a7ddb7c50ac38c536216ab5a9c434c7",
+    "artifacts": [
+      {
+        "role": "result",
+        "access": "written",
+        "path": {
+          "path": "out/result.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      },
+      {
+        "role": "data",
+        "access": "written",
+        "path": {
+          "path": "out/data.csv",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "f36f1166e042c0def176a54a63256e42f8fbfdec5457319659bbb978ac5cd456",
+        "bytes": 167
+      }
+    ],
+    "derived_result": {
+      "path": {
+        "path": "out",
+        "base": "cwd"
+      },
+      "result_sha256": "<verified>",
+      "derived_sha256": "f36f1166e042c0def176a54a63256e42f8fbfdec5457319659bbb978ac5cd456"
+    }
+  },
+  "diagnostics": [],
+  "questions": [],
+  "next_steps": [
+    {
+      "command": "ai4ts-cli data inspect --result out --json",
+      "argv": [
+        "ai4ts-cli",
+        "data",
+        "inspect",
+        "--result",
+        "out",
+        "--json"
+      ],
+      "requires_approval": false,
+      "why": "Verify the newly written entity selection and its full parent."
+    }
+  ]
+}

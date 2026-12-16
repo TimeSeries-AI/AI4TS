@@ -18,7 +18,7 @@ from . import values as value_readings
 
 def read_source(csv_path, task, schema_mapping, allow_irregular, categorical_columns=()):
     """Read and validate source roles and ordering without windowing."""
-    from ..profiling.dataset import _parse_feature_values
+    from ..profiling.dataset import _fresh, _parse_feature_values
 
     profile = analyze_dataset(
         csv_path, task_type=task, schema_mapping=schema_mapping, categorical_columns=tuple(categorical_columns)
@@ -29,13 +29,13 @@ def read_source(csv_path, task, schema_mapping, allow_irregular, categorical_col
     label_col = schema.label_col
     feature_cols = schema.feature_cols
     roles = [c for c in (sample_id_col, schema.timestamp_col, label_col) if c]
-    df = pd.read_csv(csv_path)
+    df = pd.read_csv(_fresh(csv_path))
     numeric = _parse_feature_values(df, csv_path, roles, feature_cols, categorical_columns)
     infinite = np.isinf(df[numeric].to_numpy(dtype=float))
     if infinite.any():
         index = int(np.flatnonzero(infinite.any(axis=0))[0])
         column = list(numeric)[index]
-        raw = pd.read_csv(csv_path, dtype=str, keep_default_na=False, encoding="utf-8-sig", usecols=[column])
+        raw = pd.read_csv(_fresh(csv_path), dtype=str, keep_default_na=False, encoding="utf-8-sig", usecols=[column])
         value_readings.refuse_non_finite(column, raw[column][infinite[:, index]])
     if sample_id_col and (df[sample_id_col].isna().any() or df[sample_id_col].eq("").any()):
         raise refusal(

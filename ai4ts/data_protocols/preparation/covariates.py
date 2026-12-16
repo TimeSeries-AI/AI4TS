@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import io
 import re
 import shutil
 import warnings
@@ -20,7 +22,7 @@ from pandas.tseries.offsets import Tick
 from ai4ts import decisions
 from ai4ts.refusals import refusal
 
-from ..contracts.limits import MAX_SOURCE_CELLS, enforce_limit
+from ..contracts.limits import MAX_CSV_BYTES, MAX_SOURCE_CELLS, enforce_limit
 from ..metadata.feature_semantics import resolve_covariates
 from ..temporal import formats
 from ..temporal.artifacts import write_json
@@ -605,8 +607,9 @@ def _read_csv(path, roles=None, context=None, readings=None):
         _result=context is not None,
         _readings=readings,
     )
-    frame = pd.read_csv(path, dtype=str, keep_default_na=False, encoding="utf-8-sig", engine="python")
-    if file_sha256(path) != facts["sha256"]:
+    with Path(path).open("rb") as stream:
+        raw = stream.read(MAX_CSV_BYTES + 1)
+    if hashlib.sha256(raw).hexdigest() != facts["sha256"] or file_sha256(path) != facts["sha256"]:
         raise refusal(
             ValueError("Source changed while reading forecasting frames"),
             "SOURCE_CHANGED",
@@ -614,6 +617,7 @@ def _read_csv(path, roles=None, context=None, readings=None):
             message="The source changed before the local read completed.",
             details={"check": "during_read", "stage": "forecast_frames"},
         )
+    frame = pd.read_csv(io.BytesIO(raw), dtype=str, keep_default_na=False, encoding="utf-8-sig", engine="python")
     return frame, facts["sha256"], facts["column_account"]
 
 
@@ -649,13 +653,18 @@ def _planned_composition(history_csv, reference):
     from ...derived_sources import _bound_receipt, input_result
     from .composition import SCHEMA
 
+    def recorded(saved):
+        return saved.get("schema") == SCHEMA or (
+            saved.get("schema") == "timeseries-entity-selection-v1" and "sources" in saved
+        )
+
     if reference is None:
         found = input_result(history_csv)
-        if found is None or found[1].get("schema") != SCHEMA:
+        if found is None or not recorded(found[1]):
             return None
         return _handed_over(history_csv, None)["composition"]
     saved = _bound_receipt(history_csv, reference)
-    return saved if saved.get("schema") == SCHEMA else None
+    return saved if recorded(saved) else None
 
 
 def _inherited_readings(history_clock, known, composition):

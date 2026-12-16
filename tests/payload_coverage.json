@@ -1710,12 +1710,98 @@
       }
     },
     {
+      "command": "data select-entities",
+      "variant": "select-raw",
+      "outcome": "ok",
+      "in-process": "tests/test_entity_payloads.py::test_entity_payload[select-raw-in-process]",
+      "subprocess": "tests/test_entity_payloads.py::test_entity_payload[select-raw-subprocess]",
+      "compact": "tests/test_entity_payloads.py::test_entity_payload[select-raw-compact]"
+    },
+    {
+      "command": "data select-entities",
+      "variant": "select-result",
+      "outcome": "ok",
+      "in-process": "tests/test_entity_payloads.py::test_entity_payload[select-result-in-process]",
+      "subprocess": "tests/test_entity_payloads.py::test_entity_payload[select-result-subprocess]",
+      "compact": "tests/test_entity_payloads.py::test_entity_payload[select-result-compact]"
+    },
+    {
+      "command": "data select-entities",
+      "variant": "select-small",
+      "outcome": "ok",
+      "in-process": "tests/test_entity_payloads.py::test_entity_payload[select-small-in-process]",
+      "subprocess": "tests/test_entity_payloads.py::test_entity_payload[select-small-subprocess]",
+      "compact": "tests/test_entity_payloads.py::test_entity_payload[select-small-compact]"
+    },
+    {
+      "command": "data select-entities",
+      "variant": "select-small-result",
+      "outcome": "ok",
+      "in-process": "tests/test_entity_payloads.py::test_entity_payload[select-small-result-in-process]",
+      "subprocess": "tests/test_entity_payloads.py::test_entity_payload[select-small-result-subprocess]",
+      "compact": "tests/test_entity_payloads.py::test_entity_payload[select-small-result-compact]"
+    },
+    {
+      "command": "data select-entities",
+      "variant": "select-occupied",
+      "outcome": "error",
+      "in-process": "tests/test_entity_payloads.py::test_entity_payload[select-occupied-in-process]",
+      "subprocess": "tests/test_entity_payloads.py::test_entity_payload[select-occupied-subprocess]",
+      "compact": "tests/test_entity_payloads.py::test_entity_payload[select-occupied-compact]"
+    },
+    {
+      "command": "data select-entities",
+      "variant": "select-partial",
+      "outcome": "error",
+      "in-process": "tests/test_entity_payloads.py::test_entity_payload[select-partial-in-process]",
+      "subprocess": "tests/test_entity_payloads.py::test_entity_payload[select-partial-subprocess]",
+      "compact": "tests/test_entity_payloads.py::test_entity_payload[select-partial-compact]"
+    },
+    {
+      "command": "data select-entities",
+      "variant": "select-stacked",
+      "outcome": "error",
+      "in-process": "tests/test_entity_payloads.py::test_entity_payload[select-stacked-in-process]",
+      "subprocess": "tests/test_entity_payloads.py::test_entity_payload[select-stacked-subprocess]",
+      "compact": "tests/test_entity_payloads.py::test_entity_payload[select-stacked-compact]"
+    },
+    {
+      "command": "data inspect",
+      "variant": "inspect-selection",
+      "outcome": "ok",
+      "in-process": "tests/test_entity_payloads.py::test_entity_payload[inspect-selection-in-process]",
+      "subprocess": "tests/test_entity_payloads.py::test_entity_payload[inspect-selection-subprocess]",
+      "compact": "tests/test_entity_payloads.py::test_entity_payload[inspect-selection-compact]"
+    },
+    {
+      "command": "data inspect",
+      "variant": "inspect-selection-open",
+      "outcome": "needs_input",
+      "in-process": "tests/test_entity_payloads.py::test_entity_payload[inspect-selection-open-in-process]",
+      "subprocess": "tests/test_entity_payloads.py::test_entity_payload[inspect-selection-open-subprocess]",
+      "compact": "tests/test_entity_payloads.py::test_entity_payload[inspect-selection-open-compact]"
+    },
+    {
       "command": "service learn",
       "variant": "learn-init-media-error",
       "outcome": "error",
       "in-process": "tests/test_service_payloads.py::test_service_payload[learn-init-media-error-in-process]",
       "subprocess": "tests/test_service_payloads.py::test_service_payload[learn-init-media-error-subprocess]",
       "compact": "tests/test_service_payloads.py::test_service_payload[learn-init-media-error-compact]"
+    },
+    {
+      "command": "data select-entities",
+      "variant": "all",
+      "outcome": "needs_input",
+      "in-process": {
+        "unreachable": "The producer selects rows only; measurement questions belong to inspect, preview or plan."
+      },
+      "subprocess": {
+        "unreachable": "The producer selects rows only; measurement questions belong to inspect, preview or plan."
+      },
+      "compact": {
+        "unreachable": "The producer selects rows only; measurement questions belong to inspect, preview or plan."
+      }
     }
   ]
 }

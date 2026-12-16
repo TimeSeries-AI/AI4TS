@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 
 RESULT_OPTIONS = {
+    "timeseries-entity-selection-v1": "temporal_result",
     "timeseries-date-part-composition-v1": "temporal_result",
     "timeseries-temporal-result-v1": "temporal_result",
     "timeseries-reshape-result-v1": "reshape_result",
@@ -130,7 +131,7 @@ def recorded_timezone(input_path, timestamp_col, *, plan=None):
     from .data_protocols.preparation.registry import file_sha256
 
     if (
-        saved.get("schema") != SCHEMA
+        saved.get("schema") not in (SCHEMA, "timeseries-entity-selection-v1")
         or saved.get("status") != "success"
         or saved.get("timestamp_col") != timestamp_col
         or saved.get("derived_sha256") != file_sha256(input_path)

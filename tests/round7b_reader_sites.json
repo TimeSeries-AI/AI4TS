@@ -1802,6 +1802,13 @@
       1
     ],
     [
+      "_parents",
+      "refusal",
+      "RESULT_INPUT_UNSUPPORTED",
+      "bdb3cecdbe90eb959bee",
+      1
+    ],
+    [
       "safe_path",
       "refusal",
       "SOURCE_PATH_UNSAFE",
@@ -1950,6 +1957,57 @@
       1
     ]
   ],
+  "data_protocols/temporal/entity_selection.py": [
+    [
+      "_declaration",
+      "refusal",
+      "DECLARATION_INVALID",
+      "06bc8e2900abc09e2140",
+      1
+    ],
+    [
+      "_parent",
+      "refusal",
+      "RESULT_INPUT_UNSUPPORTED",
+      "28f900036bd7596edeae",
+      1
+    ],
+    [
+      "_population",
+      "refusal",
+      "CSV_ROWS_MISSING",
+      "ad2a415db477175762ef",
+      1
+    ],
+    [
+      "_population",
+      "refusal",
+      "CSV_UNREADABLE",
+      "9a23791c5e992e6447f8",
+      1
+    ],
+    [
+      "_population",
+      "refusal",
+      "ENTITY_VALUE_MISSING",
+      "d3c2bbf6cf6e8e20ec13",
+      1
+    ],
+    [
+      "_snapshot",
+      "refusal",
+      "SOURCE_PATH_UNSAFE",
+      "358fe7c7cb5112979382",
+      1
+    ],
+    [
+      "selection_history",
+      "refusal",
+      "DECLARATION_INVALID",
+      "768c153f6f64a4e96fd9",
+      1
+    ]
+  ],
   "data_protocols/temporal/formats.py": [
     [
       "date_parts_instant",
@@ -2041,7 +2099,7 @@
       "create_temporal_plan",
       "refusal",
       "RESULT_INPUT_UNSUPPORTED",
-      "6a9f99444c29201d16e4",
+      "b3fb8b5777ca89237e87",
       1
     ],
     [
@@ -2064,7 +2122,14 @@
       "temporal_context",
       "refusal",
       "COLUMN_ROLES_INVALID",
-      "eaf9c43d69f8c4f1e51e",
+      "ad0272b45575ed45e93d",
+      1
+    ],
+    [
+      "temporal_context",
+      "refusal",
+      "RESULT_INPUT_UNSUPPORTED",
+      "9cf33b45ae562080bf92",
       1
     ],
     [

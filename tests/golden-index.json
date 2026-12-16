@@ -303,6 +303,17 @@
       "substitutions": [],
       "sha256": "48f70897019488da2724296e73556f6a193549544af5f37f7ca8a4ed0f1f5c1c"
     },
+    "result-inspect-selection.json": {
+      "family": "result",
+      "producer": "test_entity_payloads.py::test_entity_payload",
+      "command": "data inspect",
+      "outcome": "ok",
+      "substitutions": [
+        "<environment>",
+        "<verified>"
+      ],
+      "sha256": "9d01d4e2c458b1ac47f0f7863794c98e4ce8d7a9f2d7d5f77377c2fcb38cb9ec"
+    },
     "result-inspect-temporal.json": {
       "family": "result",
       "producer": "test_result_payloads.py::test_result_payload",
@@ -335,6 +346,32 @@
         "<verified>"
       ],
       "sha256": "5282eaf2875698b52272832b1907fb9d33b0d0875de970b64420b22393e40ef0"
+    },
+    "result-select-occupied.json": {
+      "family": "result",
+      "producer": "test_entity_payloads.py::test_entity_payload",
+      "command": "data select-entities",
+      "outcome": "error",
+      "substitutions": [],
+      "sha256": "3ee7278f16499026659f81988803d7ad4a2c2b8f2145a3f1af803bd9b7c764d7"
+    },
+    "result-select-raw.json": {
+      "family": "result",
+      "producer": "test_entity_payloads.py::test_entity_payload",
+      "command": "data select-entities",
+      "outcome": "ok",
+      "substitutions": [
+        "<verified>"
+      ],
+      "sha256": "871c76a77dae63bd4863f69896451b4a38a27dc9d1b542367c2c941827b23bef"
+    },
+    "result-select-small.json": {
+      "family": "result",
+      "producer": "test_entity_payloads.py::test_entity_payload",
+      "command": "data select-entities",
+      "outcome": "ok",
+      "substitutions": [],
+      "sha256": "db281e7ce4125e8a009c1e9247e5684d9d9b2564a9bd23e857f90e08a2939c38"
     },
     "result-temporal-ok.json": {
       "family": "result",

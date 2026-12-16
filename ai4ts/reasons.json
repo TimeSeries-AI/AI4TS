@@ -4867,6 +4867,11 @@
           "when": "a renamed copy of a saved result's data beside its receipt",
           "requires_approval": true,
           "fix": "Give the saved result in details.path by its own data.csv, or by that directory with --result where the command has it. To read the file as raw data instead, copy it to a directory without result.json."
+        },
+        "full_parent": {
+          "when": "an entity selection would be stacked on another selected cohort",
+          "requires_approval": true,
+          "fix": "Use the original full source or its verified parent result to make a new entity selection, never a selected cohort."
         }
       },
       "retired": false

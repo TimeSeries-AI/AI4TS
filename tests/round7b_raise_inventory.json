@@ -101,7 +101,8 @@
     ["inspect", "ValueError", "none", 1],
     ["inspect", "as_click", "none", 1],
     ["inspect", "click.ClickException", "none", 1],
-    ["inspect", "click.UsageError", "none", 2]
+    ["inspect", "click.UsageError", "none", 2],
+    ["select_entities.action", "click.UsageError", "none", 1]
   ],
   "cli/derived_input.py": [
     ["explicit_result_kind", "<value problem>", "DECLARATION_INVALID", 1],
@@ -179,7 +180,9 @@
     ["learn", "click.ClickException", "none", 1],
     ["learn", "vetted", "none", 1]
   ],
-  "cli/source_account.py": [],
+  "cli/source_account.py": [
+    ["describe_result", "ValueError", "PLAN_OVERRIDE_MISMATCH", 1]
+  ],
   "cli/summaries.py": [],
   "cli/temporal.py": [
     ["_read_readings", "<value error>", "VALUE_READING_INVALID", 1],
@@ -537,6 +540,7 @@
     ["_inputs", "ValueError", "DECLARATION_INVALID", 2],
     ["_inputs", "ValueError", "SOURCE_TIMESTAMP_MISMATCH", 1],
     ["_inputs", "ValueError", "none", 2],
+    ["_parents", "ValueError", "RESULT_INPUT_UNSUPPORTED", 1],
     ["_parents", "ValueError", "none", 7],
     ["safe_path", "ValueError", "SOURCE_PATH_UNSAFE", 1]
   ],
@@ -607,6 +611,21 @@
     ["supervise", "ValueError", "RESOURCE_DECLARATION_INVALID", 1],
     ["supervise", "ValueError", "none", 2]
   ],
+  "data_protocols/temporal/entity_selection.py": [
+    ["_bound", "ValueError", "RESULT_BINDING_MISMATCH", 1],
+    ["_check", "ValueError", "SOURCE_CHANGED", 1],
+    ["_declaration", "ValueError", "DECLARATION_INVALID", 1],
+    ["_parent", "ValueError", "PLAN_OVERRIDE_MISMATCH", 1],
+    ["_parent", "ValueError", "RESULT_INPUT_UNSUPPORTED", 1],
+    ["_population", "ValueError", "CSV_ROWS_MISSING", 1],
+    ["_population", "ValueError", "CSV_UNREADABLE", 1],
+    ["_population", "ValueError", "ENTITY_VALUE_MISSING", 1],
+    ["_snapshot", "ValueError", "SOURCE_PATH_UNSAFE", 1],
+    ["select_entities", "FileExistsError", "OUTPUT_OCCUPIED", 1],
+    ["selection_history", "Clarification", "none", 1],
+    ["selection_history", "ValueError", "DECLARATION_INVALID", 1],
+    ["selection_parent", "ValueError", "<dynamic>", 1]
+  ],
   "data_protocols/temporal/formats.py": [
     ["date_parts_instant", "ValueError", "LOCAL_TIME_INVALID", 2],
     ["date_parts_instant", "ValueError", "TIMESTAMP_UNREADABLE", 2],
@@ -641,8 +660,9 @@
   "data_protocols/temporal/results.py": [
     ["temporal_context", "ValueError", "<dynamic>", 3],
     ["temporal_context", "ValueError", "COLUMN_ROLES_INVALID", 2],
-    ["temporal_context", "ValueError", "PLAN_OVERRIDE_MISMATCH", 2],
-    ["temporal_context", "ValueError", "RESULT_BINDING_MISMATCH", 3]
+    ["temporal_context", "ValueError", "PLAN_OVERRIDE_MISMATCH", 3],
+    ["temporal_context", "ValueError", "RESULT_BINDING_MISMATCH", 3],
+    ["temporal_context", "ValueError", "RESULT_INPUT_UNSUPPORTED", 1]
   ],
   "data_protocols/temporal/selection.py": [
     ["_selection", "Clarification", "GRID_FREQUENCY_UNDECLARED", 1],

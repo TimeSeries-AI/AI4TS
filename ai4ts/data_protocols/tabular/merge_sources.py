@@ -90,6 +90,15 @@ def _parents(sources):
         if str(root) in seen:
             raise ValueError("Duplicate/cyclic parent directory")
         seen.add(str(root))
+        from ...derived_sources import result_receipt
+
+        if (result_receipt(root) or {}).get("schema") == "timeseries-entity-selection-v1":
+            raise refusal(
+                ValueError("A selection cannot be a merge parent."),
+                "RESULT_INPUT_UNSUPPORTED",
+                variant="merge_parent",
+                details={"path": str(root), "schema": "timeseries-entity-selection-v1"},
+            )
         plan = _json(root, "plan.json")
         if plan.get("merge_result") or plan.get("request", {}).get("merge_result"):
             raise ValueError("Nested merge parents are unsupported")

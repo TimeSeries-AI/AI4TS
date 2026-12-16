@@ -1,0 +1,26 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "data select-entities",
+  "status": "error",
+  "complete": true,
+  "payloads": 1,
+  "data": {},
+  "diagnostics": [
+    {
+      "severity": "error",
+      "origin": "ai4ts-cli",
+      "category": "STATE",
+      "message": "Output exists; choose a new directory",
+      "reason": "OUTPUT_OCCUPIED",
+      "protects": "Existing artifacts are not overwritten by a new output.",
+      "fix": "Use an unused --output outside the existing result for the same local step.",
+      "requires_approval": false,
+      "details": {
+        "output_kind": "preparation"
+      }
+    }
+  ],
+  "questions": [],
+  "next_steps": []
+}
