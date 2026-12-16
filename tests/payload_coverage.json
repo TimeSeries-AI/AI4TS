@@ -600,6 +600,238 @@
       "compact": {
         "unreachable": "data_plan_summary publishes with observe: a saved plan's questions are recorded observations, never asked."
       }
+    },
+    {
+      "command": "data compose",
+      "variant": "compose-ok",
+      "outcome": "ok",
+      "in-process": "tests/test_result_payloads.py::test_result_payload[compose-ok-in-process]",
+      "subprocess": "tests/test_result_payloads.py::test_result_payload[compose-ok-subprocess]",
+      "compact": "tests/test_result_payloads.py::test_result_payload[compose-ok-compact]"
+    },
+    {
+      "command": "data compose",
+      "variant": "compose-ask",
+      "outcome": "needs_input",
+      "in-process": "tests/test_result_payloads.py::test_result_payload[compose-ask-in-process]",
+      "subprocess": "tests/test_result_payloads.py::test_result_payload[compose-ask-subprocess]",
+      "compact": "tests/test_result_payloads.py::test_result_payload[compose-ask-compact]"
+    },
+    {
+      "command": "data compose",
+      "variant": "compose-timezone",
+      "outcome": "needs_input",
+      "in-process": "tests/test_result_payloads.py::test_result_payload[compose-timezone-in-process]",
+      "subprocess": "tests/test_result_payloads.py::test_result_payload[compose-timezone-subprocess]",
+      "compact": "tests/test_result_payloads.py::test_result_payload[compose-timezone-compact]"
+    },
+    {
+      "command": "data compose",
+      "variant": "compose-occupied",
+      "outcome": "error",
+      "in-process": "tests/test_result_payloads.py::test_result_payload[compose-occupied-in-process]",
+      "subprocess": "tests/test_result_payloads.py::test_result_payload[compose-occupied-subprocess]",
+      "compact": "tests/test_result_payloads.py::test_result_payload[compose-occupied-compact]"
+    },
+    {
+      "command": "data compose",
+      "variant": "compose-changed",
+      "outcome": "error",
+      "in-process": "tests/test_result_payloads.py::test_result_payload[compose-changed-in-process]",
+      "subprocess": "tests/test_result_payloads.py::test_result_payload[compose-changed-subprocess]",
+      "compact": "tests/test_result_payloads.py::test_result_payload[compose-changed-compact]"
+    },
+    {
+      "command": "data temporal run",
+      "variant": "temporal-ok",
+      "outcome": "ok",
+      "in-process": "tests/test_result_payloads.py::test_result_payload[temporal-ok-in-process]",
+      "subprocess": "tests/test_result_payloads.py::test_result_payload[temporal-ok-subprocess]",
+      "compact": "tests/test_result_payloads.py::test_result_payload[temporal-ok-compact]"
+    },
+    {
+      "command": "data temporal run",
+      "variant": "temporal-timeout",
+      "outcome": "error",
+      "in-process": "tests/test_result_payloads.py::test_result_payload[temporal-timeout-in-process]",
+      "subprocess": "tests/test_result_payloads.py::test_result_payload[temporal-timeout-subprocess]",
+      "compact": "tests/test_result_payloads.py::test_result_payload[temporal-timeout-compact]"
+    },
+    {
+      "command": "data temporal run",
+      "variant": "temporal-unrecorded",
+      "outcome": "error",
+      "in-process": "tests/test_result_payloads.py::test_result_payload[temporal-unrecorded-in-process]",
+      "subprocess": "tests/test_result_payloads.py::test_result_payload[temporal-unrecorded-subprocess]",
+      "compact": "tests/test_result_payloads.py::test_result_payload[temporal-unrecorded-compact]"
+    },
+    {
+      "command": "data temporal run",
+      "variant": "temporal-tampered",
+      "outcome": "error",
+      "in-process": "tests/test_result_payloads.py::test_result_payload[temporal-tampered-in-process]",
+      "subprocess": "tests/test_result_payloads.py::test_result_payload[temporal-tampered-subprocess]",
+      "compact": "tests/test_result_payloads.py::test_result_payload[temporal-tampered-compact]"
+    },
+    {
+      "command": "data temporal run",
+      "variant": "temporal-occupied",
+      "outcome": "error",
+      "in-process": "tests/test_result_payloads.py::test_result_payload[temporal-occupied-in-process]",
+      "subprocess": "tests/test_result_payloads.py::test_result_payload[temporal-occupied-subprocess]",
+      "compact": "tests/test_result_payloads.py::test_result_payload[temporal-occupied-compact]"
+    },
+    {
+      "command": "data reshape run",
+      "variant": "reshape-ok",
+      "outcome": "ok",
+      "in-process": "tests/test_result_payloads.py::test_result_payload[reshape-ok-in-process]",
+      "subprocess": "tests/test_result_payloads.py::test_result_payload[reshape-ok-subprocess]",
+      "compact": "tests/test_result_payloads.py::test_result_payload[reshape-ok-compact]"
+    },
+    {
+      "command": "data reshape run",
+      "variant": "reshape-occupied",
+      "outcome": "error",
+      "in-process": "tests/test_result_payloads.py::test_result_payload[reshape-occupied-in-process]",
+      "subprocess": "tests/test_result_payloads.py::test_result_payload[reshape-occupied-subprocess]",
+      "compact": "tests/test_result_payloads.py::test_result_payload[reshape-occupied-compact]"
+    },
+    {
+      "command": "data merge run",
+      "variant": "merge-ok",
+      "outcome": "ok",
+      "in-process": "tests/test_result_payloads.py::test_result_payload[merge-ok-in-process]",
+      "subprocess": "tests/test_result_payloads.py::test_result_payload[merge-ok-subprocess]",
+      "compact": "tests/test_result_payloads.py::test_result_payload[merge-ok-compact]"
+    },
+    {
+      "command": "data merge run",
+      "variant": "merge-occupied",
+      "outcome": "error",
+      "in-process": "tests/test_result_payloads.py::test_result_payload[merge-occupied-in-process]",
+      "subprocess": "tests/test_result_payloads.py::test_result_payload[merge-occupied-subprocess]",
+      "compact": "tests/test_result_payloads.py::test_result_payload[merge-occupied-compact]"
+    },
+    {
+      "command": "data inspect",
+      "variant": "inspect-raw",
+      "outcome": "ok",
+      "in-process": "tests/test_result_payloads.py::test_result_payload[inspect-raw-in-process]",
+      "subprocess": "tests/test_result_payloads.py::test_result_payload[inspect-raw-subprocess]",
+      "compact": "tests/test_result_payloads.py::test_result_payload[inspect-raw-compact]"
+    },
+    {
+      "command": "data inspect",
+      "variant": "inspect-raw-ask",
+      "outcome": "needs_input",
+      "in-process": "tests/test_result_payloads.py::test_result_payload[inspect-raw-ask-in-process]",
+      "subprocess": "tests/test_result_payloads.py::test_result_payload[inspect-raw-ask-subprocess]",
+      "compact": "tests/test_result_payloads.py::test_result_payload[inspect-raw-ask-compact]"
+    },
+    {
+      "command": "data inspect",
+      "variant": "inspect-raw-changed",
+      "outcome": "error",
+      "in-process": "tests/test_result_payloads.py::test_result_payload[inspect-raw-changed-in-process]",
+      "subprocess": "tests/test_result_payloads.py::test_result_payload[inspect-raw-changed-subprocess]",
+      "compact": "tests/test_result_payloads.py::test_result_payload[inspect-raw-changed-compact]"
+    },
+    {
+      "command": "data inspect",
+      "variant": "inspect-compose",
+      "outcome": "ok",
+      "in-process": "tests/test_result_payloads.py::test_result_payload[inspect-compose-in-process]",
+      "subprocess": "tests/test_result_payloads.py::test_result_payload[inspect-compose-subprocess]",
+      "compact": "tests/test_result_payloads.py::test_result_payload[inspect-compose-compact]"
+    },
+    {
+      "command": "data inspect",
+      "variant": "inspect-temporal",
+      "outcome": "ok",
+      "in-process": "tests/test_result_payloads.py::test_result_payload[inspect-temporal-in-process]",
+      "subprocess": "tests/test_result_payloads.py::test_result_payload[inspect-temporal-subprocess]",
+      "compact": "tests/test_result_payloads.py::test_result_payload[inspect-temporal-compact]"
+    },
+    {
+      "command": "data inspect",
+      "variant": "inspect-reshape",
+      "outcome": "ok",
+      "in-process": "tests/test_result_payloads.py::test_result_payload[inspect-reshape-in-process]",
+      "subprocess": "tests/test_result_payloads.py::test_result_payload[inspect-reshape-subprocess]",
+      "compact": "tests/test_result_payloads.py::test_result_payload[inspect-reshape-compact]"
+    },
+    {
+      "command": "data inspect",
+      "variant": "inspect-merge",
+      "outcome": "ok",
+      "in-process": "tests/test_result_payloads.py::test_result_payload[inspect-merge-in-process]",
+      "subprocess": "tests/test_result_payloads.py::test_result_payload[inspect-merge-subprocess]",
+      "compact": "tests/test_result_payloads.py::test_result_payload[inspect-merge-compact]"
+    },
+    {
+      "command": "data inspect",
+      "variant": "inspect-result-ask",
+      "outcome": "needs_input",
+      "in-process": "tests/test_result_payloads.py::test_result_payload[inspect-result-ask-in-process]",
+      "subprocess": "tests/test_result_payloads.py::test_result_payload[inspect-result-ask-subprocess]",
+      "compact": "tests/test_result_payloads.py::test_result_payload[inspect-result-ask-compact]"
+    },
+    {
+      "command": "data inspect",
+      "variant": "inspect-handoff",
+      "outcome": "ok",
+      "in-process": "tests/test_result_payloads.py::test_result_payload[inspect-handoff-in-process]",
+      "subprocess": "tests/test_result_payloads.py::test_result_payload[inspect-handoff-subprocess]",
+      "compact": "tests/test_result_payloads.py::test_result_payload[inspect-handoff-compact]"
+    },
+    {
+      "command": "data inspect",
+      "variant": "inspect-malformed",
+      "outcome": "error",
+      "in-process": "tests/test_result_payloads.py::test_result_payload[inspect-malformed-in-process]",
+      "subprocess": "tests/test_result_payloads.py::test_result_payload[inspect-malformed-subprocess]",
+      "compact": "tests/test_result_payloads.py::test_result_payload[inspect-malformed-compact]"
+    },
+    {
+      "command": "data inspect",
+      "variant": "inspect-result-changed",
+      "outcome": "error",
+      "in-process": "tests/test_result_payloads.py::test_result_payload[inspect-result-changed-in-process]",
+      "subprocess": "tests/test_result_payloads.py::test_result_payload[inspect-result-changed-subprocess]",
+      "compact": "tests/test_result_payloads.py::test_result_payload[inspect-result-changed-compact]"
+    },
+    {
+      "command": "data export-tsfm",
+      "variant": "export-ok",
+      "outcome": "ok",
+      "in-process": "tests/test_result_payloads.py::test_result_payload[export-ok-in-process]",
+      "subprocess": "tests/test_result_payloads.py::test_result_payload[export-ok-subprocess]",
+      "compact": "tests/test_result_payloads.py::test_result_payload[export-ok-compact]"
+    },
+    {
+      "command": "data export-tsfm",
+      "variant": "export-ask",
+      "outcome": "needs_input",
+      "in-process": "tests/test_result_payloads.py::test_result_payload[export-ask-in-process]",
+      "subprocess": "tests/test_result_payloads.py::test_result_payload[export-ask-subprocess]",
+      "compact": "tests/test_result_payloads.py::test_result_payload[export-ask-compact]"
+    },
+    {
+      "command": "data export-tsfm",
+      "variant": "export-stale",
+      "outcome": "needs_input",
+      "in-process": "tests/test_result_payloads.py::test_result_payload[export-stale-in-process]",
+      "subprocess": "tests/test_result_payloads.py::test_result_payload[export-stale-subprocess]",
+      "compact": "tests/test_result_payloads.py::test_result_payload[export-stale-compact]"
+    },
+    {
+      "command": "data export-tsfm",
+      "variant": "export-error",
+      "outcome": "error",
+      "in-process": "tests/test_result_payloads.py::test_result_payload[export-error-in-process]",
+      "subprocess": "tests/test_result_payloads.py::test_result_payload[export-error-subprocess]",
+      "compact": "tests/test_result_payloads.py::test_result_payload[export-error-compact]"
     }
   ]
 }

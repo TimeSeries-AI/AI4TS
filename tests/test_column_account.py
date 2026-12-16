@@ -38,6 +38,15 @@ def assert_account(reply, header):
         assert [row["column"] for row in columns if row["entity_candidate"]] == account["entity_candidates"]
         if reply["command"] != "data plan-summary":  # an observed plan asks nothing
             assert bool(reply["questions"]) == bool(account["questions"])
+    elif reply.get("command") in ("data compose", "data inspect"):
+        columns = reply["data"]["columns"]
+        assert [(row["position"], row["column"]) for row in columns] == list(enumerate(header))
+        # The whole account stays beside the public columns, as display.
+        account = reply["data"]["unstable"]["column_account"]
+        for row in columns:
+            expected = account["columns"][row["column"]]
+            assert all(row[key] == expected[key] for key in ("role", "origin", "reason", "evidence"))
+        assert [row["column"] for row in columns if row["entity_candidate"]] == account["entity_candidates"]
     else:
         account = reply["data"]["column_account"]
     assert account["header"] == header
@@ -206,7 +215,8 @@ def test_wide_account_remains_complete_in_detail(tmp_path):
     source.write_text(",".join(header) + "\n" + ",".join(["5"] * len(header)) + "\n")
     reply = invoke("inspect", source)
     # Machine data are whole (round 8): every column is in the response, and the legacy record is still written.
-    assert reply["data"]["truncated"] == []
     assert_account(reply, header)
-    detail = json.loads(Path(reply["data"]["artifacts"]["detail"]["path"]).read_text())
+    assert [row["missing_cells"] for row in reply["data"]["columns"]] == [0] * len(header)
+    (record,) = [item for item in reply["data"]["artifacts"] if item["role"] == "record"]
+    detail = json.loads(Path(record["path"]["path"]).read_text())
     assert_account({"data": detail}, header)

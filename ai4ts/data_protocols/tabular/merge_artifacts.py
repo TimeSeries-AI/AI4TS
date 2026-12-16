@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from ...refusals import refusal, require_binding
+from ...refusals import digests, mapping, refusal, require_binding, require_record, require_typed, sequence, text
 from ..contracts.limits import REDUCE_TRANSFORM, enforce_limit
 from ..metadata.feature_semantics import prepare_feature_semantics
 from ..metadata.semantic_identity import producer_provenance, verified_result_identity
@@ -269,6 +269,8 @@ def _verify(root):
         variant="restore",
         details={"field": "schema", "check": "schema_status"},
     )
+    fields = {"files": digests, "derived_sha256": text, "plan_sha256": text, "sources": sequence, "roles": mapping}
+    require_record(saved, {**fields, "split_status": text})
     required = {
         "plan.json",
         "data.csv",
@@ -342,6 +344,8 @@ def _verify(root):
         "Merge result identity differs",
         "identity_roles",
     )
+    require_typed(saved["sources"], plan["sources"], "sources")
+    require_typed(saved["roles"], plan["roles"], "roles")
     disposition = {s["source_id"]: [] for s in items}
     destinations = {key: i for i, key in enumerate(keys)}
     for s in items:
@@ -354,10 +358,12 @@ def _verify(root):
             }
             for i in range(len(s["frame"]))
         ]
-    require_binding(
-        _json(root, "row-disposition.json") == disposition, "Source row disposition differs", "source_mapping"
-    )
-    require_binding(_json(root, "match-summary.json") == plan["preview"], "Match/support summary differs", "summary")
+    recorded = _json(root, "row-disposition.json")
+    require_binding(recorded == disposition, "Source row disposition differs", "source_mapping")
+    require_typed(recorded, disposition, "disposition", "row-disposition.json")
+    matched = _json(root, "match-summary.json")
+    require_binding(matched == plan["preview"], "Match/support summary differs", "summary")
+    require_typed(matched, plan["preview"], "summary", "match-summary.json")
     with _read(root, "lineage.jsonl").open(encoding="utf-8") as stream:
         for number, key in enumerate(keys):
             entity, time = key
@@ -368,6 +374,7 @@ def _verify(root):
                 "Lineage key differs",
                 "lineage_position_time",
             )
+            require_typed(trace["row"], number, "row", "lineage.jsonl")
             require_binding(
                 actual[plan["roles"]["timestamp_col"]] == iso(time),
                 "Output physical time differs",
@@ -427,24 +434,28 @@ def _verify(root):
                     if _missing_reason(evidence):
                         expected["status"] = "parent-" + _missing_reason(evidence)
                 require_binding(trace["cells"][feature] == expected, "Cell provenance differs", "source_mapping")
+                require_typed(trace["cells"][feature], expected, "cells", "lineage.jsonl")
         require_binding(next(stream, None) is None, "Extra lineage rows", "coverage")
     semantics = prepare_feature_semantics(None, plan["roles"]["feature_cols"], digest, plan["feature_semantics"])
-    require_binding(_json(root, "feature-semantics.json") == semantics, "Derived units differ", "unit_lineage")
+    units = _json(root, "feature-semantics.json")
+    require_binding(units == semantics, "Derived units differ", "unit_lineage")
+    require_typed(units, semantics, "units", "feature-semantics.json")
     execution = _json(root, "execution.json")
+    expected_execution = {
+        "status": "success",
+        "merge_runs": 1,
+        "model_fit": 0,
+        "model_predict": 0,
+        "statistical_estimation": 0,
+        "replay": 0,
+        "provider": 0,
+    }
     require_binding(
-        execution
-        == {
-            "status": "success",
-            "merge_runs": 1,
-            "model_fit": 0,
-            "model_predict": 0,
-            "statistical_estimation": 0,
-            "replay": 0,
-            "provider": 0,
-        },
+        execution == expected_execution,
         "Unexpected execution facts",
         "execution_accounting",
     )
+    require_typed(execution, expected_execution, "execution", "execution.json")
     return dict(
         status="success",
         derived_sha256=digest,

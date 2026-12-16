@@ -1,0 +1,79 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "data temporal run",
+  "status": "error",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "stage": "failed",
+    "artifacts": [
+      {
+        "role": "worker_log",
+        "access": "left",
+        "path": {
+          "path": "out/worker.stdout.log",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": false,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      },
+      {
+        "role": "worker_log",
+        "access": "left",
+        "path": {
+          "path": "out/worker.stderr.log",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": false,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      },
+      {
+        "role": "supervisor",
+        "access": "left",
+        "path": {
+          "path": "out/supervisor.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": false,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      },
+      {
+        "role": "failure",
+        "access": "left",
+        "path": {
+          "path": "out/failure.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": false,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "severity": "error",
+      "origin": "ai4ts-cli",
+      "category": "INPUT",
+      "message": "The worker was stopped at its time limit; nothing was retried.",
+      "reason": "WORKER_TIME_LIMIT_EXCEEDED",
+      "protects": "A run stays within its declared time limit, and a stopped run is never retried automatically or read as a result.",
+      "fix": "Rerun into a new --output with a larger --seconds within the command's maximum, or reduce the input; nothing was retried.",
+      "requires_approval": true,
+      "details": {
+        "limit_seconds": 0.0001,
+        "seconds": "<elapsed>"
+      }
+    }
+  ],
+  "questions": [],
+  "next_steps": []
+}

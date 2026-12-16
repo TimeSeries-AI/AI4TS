@@ -147,13 +147,10 @@ def test_a_plan_refuses_an_infinite_feature_and_its_fix_composes_it_again(tmp_pa
     ]
     path = wide(tmp_path, AWARE, cells)
     composed = compose(path, tmp_path / "composed")
-    assert composed["data"]["column_account"]["non_finite"] == {"v": 8}, composed
+    assert composed["data"]["unstable"]["column_account"]["non_finite"] == {"v": 8}, composed
     for command in (("data", "inspect", path), ("data", "profile", "--input", path, "--task", "forecasting")):
         data = run(*command)["data"]
-        if command[1] == "profile":
-            assert {row["column"]: row["non_finite"] for row in data["columns"] if "non_finite" in row} == {"v": 8}
-        else:
-            assert data["column_account"]["non_finite"] == {"v": 8}
+        assert {row["column"]: row["non_finite"] for row in data["columns"] if "non_finite" in row} == {"v": 8}
     spellings = ["-Infinity", "1e309", "inf"]
     details = {"check": "finite", "column": "v", "count": 8, "spellings": spellings, "spellings_total": 3}
     for plan in (data_plan, analyze_plan):
@@ -162,7 +159,7 @@ def test_a_plan_refuses_an_infinite_feature_and_its_fix_composes_it_again(tmp_pa
             assert_produced(refused, REGISTRY, "ARRAY_VALUES_INVALID", "non_finite", details=details)
     # The fix, followed: compose with the spellings declared missing, then plan the composition.
     declared = compose(path, tmp_path / "declared", "--reading", "v", json.dumps({"missing": spellings}))
-    assert "non_finite" not in declared["data"]["column_account"]
+    assert not any("non_finite" in row for row in declared["data"]["columns"])
     for plan in (data_plan, analyze_plan):
         assert plan(tmp_path / "declared" / "data.csv", tmp_path / f"{plan.__name__}-ready")["status"] == "ok"
 
@@ -194,7 +191,7 @@ def test_a_class_label_spelled_inf_is_not_a_measurement(tmp_path):
     path.write_text("id,time,v,label\n" + "".join(rows))
     composed = run("data", "compose", "--input", path, "--timestamp-column", "time", "--sample-id", "id", "--output",
                    tmp_path / "composed")  # fmt: skip
-    assert composed["data"]["column_account"]["non_finite"] == {"label": 120}
+    assert composed["data"]["unstable"]["column_account"]["non_finite"] == {"label": 120}
     planned = run("data", "plan", "--input", tmp_path / "composed" / "data.csv", "--task", "classification",
                   "--sample_id", "id", "--timestamp", "time", "--features", "v", "--label", "label",
                   "--split_policy", "entity", "--window_size", "12", "--output", tmp_path / "plan")  # fmt: skip
@@ -209,7 +206,7 @@ def test_text_that_spells_infinity_is_not_a_measurement(tmp_path):
     composed = run("data", "compose", "--input", path, "--timestamp-column", "time", "--single-series", "--output",
                    tmp_path / "out")  # fmt: skip
     assert composed["status"] == "ok", composed
-    assert "non_finite" not in composed["data"]["column_account"]
+    assert "non_finite" not in composed["data"]["unstable"]["column_account"]
 
 
 @pytest.mark.parametrize("plan", [data_plan, analyze_plan])

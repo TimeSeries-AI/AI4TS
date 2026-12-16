@@ -8,6 +8,7 @@ Provides validation, inspection, and conversion of time-series data files.
 # SPDX-License-Identifier: Apache-2.0
 
 import csv
+from functools import partial
 from itertools import islice
 from pathlib import Path
 from shlex import quote
@@ -22,7 +23,8 @@ from .merge import merge
 from .plan import data_plan, data_plan_summary
 from .profile import data_profile
 from .reshape import reshape
-from .source_account import describe, describe_result
+from .result_payloads import bound_raw, claim, collect_export, collect_raw, inspect_result
+from .source_account import describe
 from .summaries import MAX_ITEMS
 from .temporal import compose, temporal
 from .time_basis import time_basis
@@ -88,7 +90,7 @@ def inspect(file, result, seconds, all_columns, sample_id, timestamp):
     if result is not None:
         if file is not None:
             raise click.UsageError("Inspect either a CSV FILE or a --result directory, not both.")
-        return emit_json_result(lambda: describe_result(_verify_result(result, seconds), roles))
+        return emit_json_result(lambda: inspect_result(result, lambda: _verify_result(result, seconds), roles))
     if file is None:
         raise click.UsageError("Supply a CSV FILE, or --result DIR to verify a derived result.")
     reference = {"temporal_result": None, "reshape_result": None, "merge_result": None}
@@ -98,7 +100,9 @@ def inspect(file, result, seconds, all_columns, sample_id, timestamp):
         raise as_click(error) from error
     if chosen := next((path for path in reference.values() if path is not None), None):
         # A saved result's data.csv is inspected exactly as --result DIR, with the notice.
-        return emit_json_result(lambda: dict(describe_result(_verify_result(chosen, seconds), roles), **handoff))
+        verify = partial(_verify_result, chosen, seconds)
+        discovered = Path(chosen).absolute()  # a discovered result, not a path the caller gave
+        return emit_json_result(lambda: dict(inspect_result(chosen, verify, roles, discovered), **handoff))
     from ai4ts.data_protocols.contracts.constants import CLAF_TARGET_SYMBOL, COL_NAME_SAMPLE_ID, COL_NAME_TIMESTAMP
     from ai4ts.data_protocols.preparation.ingestion_plans import _inspect_csv
 
@@ -109,7 +113,7 @@ def inspect(file, result, seconds, all_columns, sample_id, timestamp):
                 ValueError(f"Unsupported file extension: {suffix}"), "Pass a .csv file.", requires_approval=False
             )
         with cli_diagnostics():
-            facts, frame = _inspect_csv(file, roles=roles)
+            facts, frame = bound_raw(file, partial(_inspect_csv, file, roles=roles))
     except (OSError, UnicodeError, ValueError, csv.Error) as error:
         raise click.ClickException(f"Inspection failed: {shown(error)}") from error
 
@@ -133,7 +137,7 @@ def inspect(file, result, seconds, all_columns, sample_id, timestamp):
                 )
             ],
         }
-        return emit_json_result(lambda: describe(value, facts["column_account"]))
+        return emit_json_result(lambda: collect_raw(describe(value, facts["column_account"]), file, facts, frame))
     click.echo(f"Dataset: {file}")
     click.echo(f"  Rows          : {rows}")
     click.echo(f"  Columns       : {columns}")
@@ -271,6 +275,7 @@ def export_tsfm(
                 variant="rerun",
                 details={"option": "--n-pred-steps", "actual": n_pred_steps, "minimum": 1},
             )
+        claim(output)
         try:
             manifest = export_tsfm_frames(
                 input_path,
@@ -285,7 +290,9 @@ def export_tsfm(
                 frequency=frequency,
             )
         except Clarification as error:
+            collect_export({"status": "needs_clarification"})
             return {"status": "needs_clarification", "unresolved": [str(error)], **asked(error), "notices": notices}
+        manifest = collect_export(manifest)
         return {**manifest, "notices": notices} if notices else manifest
 
     root = Path(output)

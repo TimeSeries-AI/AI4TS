@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from ...refusals import refusal, require_binding
+from ...refusals import digests, mapping, refusal, require_binding, require_record, require_typed, text
 from ..metadata.feature_semantics import prepare_feature_semantics
 from ..metadata.semantic_identity import producer_provenance, verified_result_identity
 from ..preparation.ingestion_plans import inspect_csv
@@ -155,6 +155,8 @@ def _verify_data(root):
         variant="restore",
         details={"field": "schema", "check": "schema_status"},
     )
+    fields = {"files": digests, "source_sha256": text, "derived_sha256": text, "plan_sha256": text}
+    require_record(saved, {**fields, "roles": mapping, "summary": mapping, "split_status": text})
     required = {
         "source.csv",
         "plan.json",
@@ -204,6 +206,7 @@ def _verify_data(root):
         "Source/roles/plan identity differs",
         "identity_roles",
     )
+    require_typed(saved["roles"], plan["wide_roles"], "roles")
     require_binding(
         saved["split_status"] == "unsplit" and not (root / "split.json").exists(),
         "Unexpected evaluation split",
@@ -216,21 +219,19 @@ def _verify_data(root):
         variant="restore",
         details={"path": "supervisor.json", "field": "status", "check": "supervisor_status"},
     )
-    require_binding(
-        _json(root, "execution.json")
-        == {
-            "status": "success",
-            "reshape_runs": 1,
-            "model_fit": 0,
-            "model_predict": 0,
-            "statistical_estimation": 0,
-            "scaler_fit": 0,
-            "replay": 0,
-            "provider": 0,
-        },
-        "Execution accounting differs",
-        "execution_accounting",
-    )
+    execution = _json(root, "execution.json")
+    expected_execution = {
+        "status": "success",
+        "reshape_runs": 1,
+        "model_fit": 0,
+        "model_predict": 0,
+        "statistical_estimation": 0,
+        "scaler_fit": 0,
+        "replay": 0,
+        "provider": 0,
+    }
+    require_binding(execution == expected_execution, "Execution accounting differs", "execution_accounting")
+    require_typed(execution, expected_execution, "execution", "execution.json")
     variables, members, entities, excluded = plan["request"]["variables"], {}, {}, []
     chosen_names = set(variables)
     for index in source.index:
@@ -256,6 +257,7 @@ def _verify_data(root):
                 "Lineage key/order differs",
                 "lineage_position_time",
             )
+            require_typed(item["row"], index, "row", "lineage.jsonl")
             require_binding(
                 data.at[index, roles["timestamp_col"]] == iso(instant),
                 "Derived physical time differs",
@@ -284,17 +286,16 @@ def _verify_data(root):
                 )
                 known = math.isfinite(expected)
                 reason = None if known else "recorded-missing" if indexes else "absent-measurement"
+                expected_cell = {
+                    "source_rows": indexes,
+                    "selected_row": chosen,
+                    "finite_count": int(known),
+                    "unknown_reason": reason,
+                }
                 require_binding(
-                    item["cells"][variable]
-                    == {
-                        "source_rows": indexes,
-                        "selected_row": chosen,
-                        "finite_count": int(known),
-                        "unknown_reason": reason,
-                    },
-                    "Measurement source/support differs",
-                    "source_mapping",
+                    item["cells"][variable] == expected_cell, "Measurement source/support differs", "source_mapping"
                 )
+                require_typed(item["cells"][variable], expected_cell, "cells", "lineage.jsonl")
                 absent += int(not indexes)
                 missing += int(bool(indexes) and not known)
                 finite += int(known)
@@ -322,6 +323,14 @@ def _verify_data(root):
         "Original row dispositions differ",
         "source_mapping",
     )
+    require_typed(disposition["retained"], expected_disposition["retained"], "retained", "row-disposition.json")
+    require_typed(disposition["excluded"], excluded, "excluded", "row-disposition.json")
+    require_typed(
+        sorted(disposition["discarded"], key=lambda x: x["row"]),
+        sorted(discarded, key=lambda x: x["row"]),
+        "discarded",
+        "row-disposition.json",
+    )
     summary = dict(
         plan["preview"],
         absent_measurements=absent,
@@ -332,13 +341,14 @@ def _verify_data(root):
         output_missing=absent + missing,
     )
     require_binding(saved["summary"] == summary, "Missingness/support summary differs", "summary")
+    require_typed(saved["summary"], summary, "summary")
     semantics = prepare_feature_semantics(
         None, variables, saved["derived_sha256"], unit_state=plan["feature_semantics"]
     )
     if semantics:
-        require_binding(
-            _json(root, "feature-semantics.json") == semantics, "Derived unit lineage differs", "unit_lineage"
-        )
+        units = _json(root, "feature-semantics.json")
+        require_binding(units == semantics, "Derived unit lineage differs", "unit_lineage")
+        require_typed(units, semantics, "units", "feature-semantics.json")
     else:
         require_binding(not (root / "feature-semantics.json").exists(), "Unexpected unit claim", "unit_lineage")
     return dict(

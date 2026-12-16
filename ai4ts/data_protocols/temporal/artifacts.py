@@ -282,6 +282,20 @@ def valid_timeout(timeout, operation):
     return math.isfinite(timeout) and 0 < timeout <= maximum
 
 
+def timeout_refusal(message, seconds, limit):
+    """A worker stopped at its time limit (LIMIT seconds) after SECONDS: never retried, never a result."""
+    details = {"limit_seconds": float(limit)}
+    if isinstance(seconds, float) and math.isfinite(seconds):
+        details["seconds"] = seconds
+    return refusal(
+        TimeoutError(message),
+        "WORKER_TIME_LIMIT_EXCEEDED",
+        variant="rerun",
+        message="The worker was stopped at its time limit; nothing was retried.",
+        details=details,
+    )
+
+
 def supervise(operation, source, plan, output, timeout, *, kind="temporal"):
     """Run one owned worker; read-only verification creates no result files."""
     maximum = 60 if operation == "run" else 30
@@ -371,9 +385,11 @@ def supervise(operation, source, plan, output, timeout, *, kind="temporal"):
         }
     except Exception as error:  # noqa: BLE001 - report worker and publication failures as a failed result
         result = {"status": "failed", "error": f"{type(error).__name__}: {error}"}
+    elapsed = time.monotonic() - start
     if operation == "inspect" and result["status"] == "failed" and not result.get("diagnostics"):
-        result.update(verifier_entry(RuntimeError(result["error"])))
-    result["worker_seconds"] = time.monotonic() - start
+        failure = timeout_refusal(result["error"], elapsed, timeout) if result.get("timed_out") else None
+        result.update(verifier_entry(failure or RuntimeError(result["error"])))
+    result["worker_seconds"] = elapsed
     if root:
         try:
             with (root / "worker.stdout.log").open("x", encoding="utf-8") as stream:

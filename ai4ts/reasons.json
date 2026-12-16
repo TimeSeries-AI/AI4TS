@@ -4865,6 +4865,42 @@
         }
       },
       "retired": false
+    },
+    "WORKER_TIME_LIMIT_EXCEEDED": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "A supervised worker did not finish within its --seconds time limit and was stopped.",
+      "protects": "A run stays within its declared time limit, and a stopped run is never retried automatically or read as a result.",
+      "groups": [
+        "resource_bounds"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "limit_seconds": {
+            "type": "number",
+            "minimum": 0
+          },
+          "seconds": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "limit_seconds"
+        ]
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/data_protocols/temporal/artifacts.py",
+      "fix_variants": {
+        "rerun": {
+          "when": "the worker reached its time limit",
+          "requires_approval": true,
+          "fix": "Rerun into a new --output with a larger --seconds within the command's maximum, or reduce the input; nothing was retried."
+        }
+      }
     }
   }
 }

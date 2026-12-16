@@ -28,7 +28,7 @@ def describe_csv(value, path, roles=None, composition=None, run="compose", readi
     return describe(value, facts["column_account"])
 
 
-def describe_result(value, roles=None):
+def describe_result(value, roles=None, observed=None):
     """Account for a verified result's columns; ROLES confirmed by the caller refine the recorded ones."""
     from pathlib import Path
 
@@ -39,4 +39,4 @@ def describe_result(value, roles=None):
     path = value.get("data") or Path(value["result"]) / "data.csv"
     composition = value if value.get("schema") == SCHEMA else None
     roles = {**(value.get("roles") or {}), **(roles or {})} or None
-    return describe_csv(value, path, roles, composition, result=True)
+    return describe_csv(value, path, roles, composition, result=True, observed=observed)

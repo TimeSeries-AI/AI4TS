@@ -8,7 +8,7 @@ import click
 from ..refusals import refusal, stated
 from .derived_input import derived_result_option, resolve_handoff, resolve_input
 from .json_output import JsonCommandGroup, emit_json_result, json_option, record_option
-from .source_account import describe_csv, describe_result
+from .source_account import describe_csv
 
 
 def _read_readings(path, pairs=()):
@@ -150,6 +150,9 @@ def compose(
                         details={"check": check},
                     ) from error
                 raise
+            from .result_payloads import claim, collect_compose
+
+            claim(output)
             value = compose_sources(
                 sources,
                 parts,
@@ -166,7 +169,7 @@ def compose(
         except Clarification as error:
             # No result is published (a missing parent of --output may exist, as after any refusal); it is asked.
             return {"status": "needs_clarification", "unresolved": [str(error)], "errors": [], **asked(error)}
-        return describe_result(value)
+        return collect_compose(value)
 
     emit_json_result(action)
 
@@ -279,6 +282,12 @@ def run(input_path, plan_path, output, seconds):
         from ai4ts.data_protocols.temporal.results import run_temporal_preprocessing
         from ai4ts.data_protocols.temporal.sources import declaration
 
-        return run_temporal_preprocessing(input_path, declaration(plan_path), output, timeout=seconds)
+        from .result_payloads import claim, collect_run
+
+        plan = declaration(plan_path)
+        claim(output)
+        return collect_run(
+            run_temporal_preprocessing(input_path, plan, output, timeout=seconds), "temporal", plan, seconds
+        )
 
     emit_json_result(action)

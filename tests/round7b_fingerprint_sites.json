@@ -65,6 +65,15 @@
       1
     ]
   ],
+  "cli/result_payloads.py": [
+    [
+      "_source_changed",
+      "refusal",
+      "SOURCE_CHANGED",
+      "4f53cda18c2baa0c0354",
+      1
+    ]
+  ],
   "cli/time_basis.py": [
     [
       "action",

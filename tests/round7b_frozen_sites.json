@@ -87,6 +87,15 @@
       1
     ]
   ],
+  "cli/result_payloads.py": [
+    [
+      "_invalid",
+      "refusal",
+      "ANALYSIS_RECORD_INVALID",
+      "4f53cda18c2baa0c0354",
+      1
+    ]
+  ],
   "data_protocols/temporal/artifact_files.py": [
     [
       "_json",
@@ -327,6 +336,22 @@
       "refusal",
       "SELECTION_CHANGED",
       "998b643fed0c61519b0e",
+      1
+    ]
+  ],
+  "refusals.py": [
+    [
+      "require_record",
+      "refusal",
+      "ANALYSIS_RECORD_INVALID",
+      "4f5ce922b7d1aa419b8f",
+      1
+    ],
+    [
+      "require_typed",
+      "refusal",
+      "ANALYSIS_RECORD_INVALID",
+      "d106bc92a9612b03c71c",
       1
     ]
   ]

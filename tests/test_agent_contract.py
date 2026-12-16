@@ -403,6 +403,12 @@ def test_generation_one_data_queries():
         "data reshape plan",
         "data merge plan",
         "data plan-summary",
+        "data compose",
+        "data temporal run",
+        "data reshape run",
+        "data merge run",
+        "data inspect",
+        "data export-tsfm",
     }
 
 

@@ -31,6 +31,11 @@ def run(*args, code=0):
     return load_child(reply.stdout)
 
 
+def notices(reply):
+    """The handoff notices: informational diagnostics of the response."""
+    return [item["message"] for item in reply["diagnostics"] if item["severity"] == "info"]
+
+
 def saved_plan(folder):
     return json.loads((Path(folder) / "plan.json").read_text())
 
@@ -534,12 +539,12 @@ def test_a_changed_result_is_refused_the_same_way_in_both_forms(results, tmp_pat
 @pytest.mark.parametrize("kind", KINDS)
 def test_inspecting_a_result_file_is_inspecting_the_result(results, kind):
     root = results / kind
-    handed = run("data", "inspect", root / "data.csv")["data"]
-    explicit = run("data", "inspect", "--result", root)["data"]
-    assert any("Resolved --result" in notice for notice in handed.pop("notices"))
-    explicit.pop("notices", None)
+    handed = run("data", "inspect", root / "data.csv")
+    explicit = run("data", "inspect", "--result", root)
+    assert any("Resolved --result" in notice for notice in notices(handed))
+    handed, explicit = handed["data"], explicit["data"]
     for reply in (handed, explicit):
-        reply.pop("worker_seconds", None)  # elapsed time of the verification worker
+        reply["unstable"].pop("worker_seconds", None)  # elapsed time of the verification worker
     assert handed == explicit
     if kind in ("temporal", "reshape"):
         assert "kPa" in json.dumps(handed)
@@ -565,7 +570,7 @@ def test_a_saved_composition_supplies_the_future_covariates(results, tmp_path):
     reply = run("data", "export-tsfm", "--input", history, "--future", tmp_path / "future-result" / "data.csv",
                 "--sample-id", "id", "--timestamp", "time", "--features", "x,y", "--targets", "x",
                 "--covariates", covariates, "--n-pred-steps", "1", "--output", tmp_path / "export")  # fmt: skip
-    assert reply["data"]["notices"] == [
+    assert notices(reply) == [
         f"Read --future as the saved result in {tmp_path / 'future-result'}, verified, with its recorded readings."
     ], reply
     assert (tmp_path / "export" / "future.csv").read_text().splitlines()[1].endswith(",4")
@@ -611,7 +616,7 @@ def export(data, out, *, future=None, code=0):
 def test_export_tsfm_reads_a_saved_result_as_it_recorded_its_values(results, tmp_path, kind):
     root = results / kind
     reply = export(root / "data.csv", tmp_path / "frames")
-    assert reply["status"] == "ok" and reply["data"]["notices"] == [
+    assert reply["status"] == "ok" and notices(reply) == [
         f"Read --input as the saved result in {root}, verified, with its recorded readings."
     ], reply
     assert (tmp_path / "frames" / "manifest.json").is_file()
@@ -765,9 +770,7 @@ def test_every_saved_result_kind_supplies_the_future(results, tmp_path, kind):
     reply = run("data", "export-tsfm", "--input", history, "--future", root / "data.csv", "--sample-id", "id",
                 "--timestamp", "time", "--features", "t,x,y", "--targets", "t", "--covariates", covariates,
                 "--n-pred-steps", "24", "--output", tmp_path / "x")  # fmt: skip
-    assert reply["data"]["notices"] == [
-        f"Read --future as the saved result in {root}, verified, with its recorded readings."
-    ]
+    assert notices(reply) == [f"Read --future as the saved result in {root}, verified, with its recorded readings."]
     assert len((tmp_path / "x" / "future.csv").read_text().splitlines()) == 49
 
 

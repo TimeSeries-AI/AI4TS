@@ -54,3 +54,73 @@ def require_binding(condition, message, check):
     """Refuse a recorded replay mismatch without changing the underlying exception."""
     if not condition:
         raise refusal(ValueError(message), "ANALYSIS_BINDING_MISMATCH", variant="restore", details={"check": check})
+
+
+def _difference(saved, expected, field):
+    """The first FIELD path where values equal under == differ in JSON type (false and 0, 1.0 and 1), else None.
+
+    A walk, not a serialization: verifiers call it for every lineage cell.
+    """
+    saved, expected = (
+        item.item() if hasattr(item, "item") and not isinstance(item, (dict, list, str)) else item
+        for item in (saved, expected)
+    )  # a numpy scalar is the Python value it holds
+    if isinstance(saved, dict) and isinstance(expected, dict):
+        for key in saved:
+            if key in expected and (found := _difference(saved[key], expected[key], f"{field}.{key}")):
+                return found
+        return None
+    if isinstance(saved, list) and isinstance(expected, (list, tuple)):
+        for index, (left, right) in enumerate(zip(saved, expected)):
+            if found := _difference(left, right, f"{field}[{index}]"):
+                return found
+        return None
+    if isinstance(saved, (bool, int, float)) or isinstance(expected, (bool, int, float)):
+        return None if type(saved) is type(expected) else field
+    return None
+
+
+def require_typed(saved, expected, field, path="result.json"):
+    """Refuse a saved value equal to EXPECTED only as a Python number (false == 0, 1.0 == 1): a malformed record.
+
+    Used beside require_binding, which compares with ==; the details name the first field that differs.
+    """
+    if saved == expected and (found := _difference(saved, expected, field)):
+        raise refusal(
+            ValueError(f"The recorded {field} has the wrong JSON type"),
+            "ANALYSIS_RECORD_INVALID",
+            variant="restore",
+            details={"path": path, "field": found[:128], "check": "type"},
+        )
+
+
+def text(value):
+    return isinstance(value, str)
+
+
+def mapping(value):
+    return isinstance(value, dict)
+
+
+def sequence(value):
+    return isinstance(value, list)
+
+
+def count(value):
+    return type(value) is int and value >= 0
+
+
+def digests(value):
+    return isinstance(value, dict) and all(isinstance(k, str) and isinstance(v, str) for k, v in value.items())
+
+
+def require_record(record, fields, path="result.json"):
+    """Refuse a saved record whose FIELDS (name: predicate) are missing or not of their recorded JSON type."""
+    for field, valid in fields.items():
+        if field not in record or not valid(record[field]):
+            raise refusal(
+                ValueError(f"The recorded {field} is missing or has the wrong type"),
+                "ANALYSIS_RECORD_INVALID",
+                variant="restore",
+                details={"path": path, "field": field, "check": "type"},
+            )

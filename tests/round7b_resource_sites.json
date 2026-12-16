@@ -246,6 +246,15 @@
       1
     ]
   ],
+  "cli/result_payloads.py": [
+    [
+      "_invalid",
+      "refusal",
+      "ANALYSIS_RECORD_INVALID",
+      "4f53cda18c2baa0c0354",
+      1
+    ]
+  ],
   "client.py": [
     [
       "_post_to_endpoint",
@@ -575,6 +584,13 @@
       "RESOURCE_DECLARATION_INVALID",
       "d7e45f3757d497541b78",
       1
+    ],
+    [
+      "timeout_refusal",
+      "refusal",
+      "WORKER_TIME_LIMIT_EXCEEDED",
+      "4f53cda18c2baa0c0354",
+      1
     ]
   ],
   "data_protocols/temporal/plans.py": [
@@ -689,6 +705,22 @@
       "refusal",
       "ANALYSIS_RECORD_INVALID",
       "49e1ee2703e8171fee47",
+      1
+    ]
+  ],
+  "refusals.py": [
+    [
+      "require_record",
+      "refusal",
+      "ANALYSIS_RECORD_INVALID",
+      "4f5ce922b7d1aa419b8f",
+      1
+    ],
+    [
+      "require_typed",
+      "refusal",
+      "ANALYSIS_RECORD_INVALID",
+      "d106bc92a9612b03c71c",
       1
     ]
   ]

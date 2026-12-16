@@ -3,6 +3,9 @@
 # Created by Wenjie Du <wdu@time-series.ai>
 # SPDX-License-Identifier: Apache-2.0
 
+import json
+from pathlib import Path
+
 import pandas as pd
 import pytest
 from click.testing import CliRunner
@@ -72,7 +75,8 @@ def test_compose_records_and_replays_the_declared_reading(tmp_path):
         "--output",
         tmp_path / "local",
     )
-    assert local["status"] == "ok" and local["data"]["timestamp_rule"] == {"format": "%Y/%m/%d %H:%M:%S"}
+    recorded = json.loads((Path(local["data"]["derived_result"]["path"]["path"]) / "result.json").read_text())
+    assert local["status"] == "ok" and recorded["timestamp_rule"] == {"format": "%Y/%m/%d %H:%M:%S"}
     assert "2026-12-30T08:00:00Z" in (tmp_path / "local" / "data.csv").read_text()
     unix = _run(*compose, "--input", epoch, "--epoch-unit", "s", "--output", tmp_path / "unix")
     assert unix["status"] == "ok" and "2023-12-30T17:00:00Z" in (tmp_path / "unix" / "data.csv").read_text()

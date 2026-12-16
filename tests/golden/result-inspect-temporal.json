@@ -1,0 +1,205 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "data inspect",
+  "status": "ok",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "stage": "success",
+    "kind": "temporal",
+    "artifacts": [
+      {
+        "role": "result",
+        "access": "read",
+        "path": {
+          "path": "t/result.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      },
+      {
+        "role": "data",
+        "access": "read",
+        "path": {
+          "path": "t/data.csv",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "cd0872f046584551096bb88b84ec806dbdf8e6671573a8ece912b06394d1fa9e",
+        "bytes": 176
+      },
+      {
+        "role": "report",
+        "access": "read",
+        "path": {
+          "path": "t/report.md",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      }
+    ],
+    "derived_result": {
+      "path": {
+        "path": "t",
+        "base": "cwd"
+      },
+      "result_sha256": "<verified>",
+      "derived_sha256": "cd0872f046584551096bb88b84ec806dbdf8e6671573a8ece912b06394d1fa9e"
+    },
+    "columns": [
+      {
+        "role": "timestamp_col",
+        "reason": "Role supplied by the caller or verified result.",
+        "origin": "declared",
+        "evidence": {
+          "dtype": "str",
+          "distinct_values": 6,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "time",
+        "position": 0,
+        "entity_candidate": false,
+        "timestamp_candidate": true
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Role supplied by the caller or verified result.",
+        "origin": "declared",
+        "evidence": {
+          "dtype": "float64",
+          "distinct_values": 6,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "y",
+        "position": 1,
+        "entity_candidate": false,
+        "timestamp_candidate": false
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Role supplied by the caller or verified result.",
+        "origin": "declared",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 3,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "x",
+        "position": 2,
+        "entity_candidate": false,
+        "timestamp_candidate": false
+      }
+    ],
+    "plan_sha256": "<verified>",
+    "split_status": "unsplit",
+    "output_missing": 0,
+    "unstable": {
+      "semantic_version": "<environment>",
+      "producer": "<environment>",
+      "verification": "source_semantics_and_direct_arithmetic",
+      "limitations": [
+        "Time preparation does not impute measurements, certify IID or establish model applicability.",
+        "Aggregates are irreversible derived values, not original observations or anti-aliased signal reconstruction.",
+        "Bucket end labels do not certify real-time data availability or complete sampling.",
+        "No original fitted scaler, model, threshold or training state is inherited."
+      ],
+      "worker_seconds": "<environment>",
+      "feature_semantics": null,
+      "column_account": {
+        "header": [
+          "time",
+          "y",
+          "x"
+        ],
+        "columns": {
+          "time": {
+            "role": "timestamp_col",
+            "reason": "Role supplied by the caller or verified result.",
+            "origin": "declared",
+            "evidence": {
+              "dtype": "str",
+              "distinct_values": 6,
+              "empty_cells": 0,
+              "unique_with_timestamp": false,
+              "constant_and_distinct_by_source": false,
+              "shared_across_nonoverlapping_sources": false
+            }
+          },
+          "y": {
+            "role": "feature_cols",
+            "reason": "Role supplied by the caller or verified result.",
+            "origin": "declared",
+            "evidence": {
+              "dtype": "float64",
+              "distinct_values": 6,
+              "empty_cells": 0,
+              "unique_with_timestamp": false,
+              "constant_and_distinct_by_source": false,
+              "shared_across_nonoverlapping_sources": false
+            }
+          },
+          "x": {
+            "role": "feature_cols",
+            "reason": "Role supplied by the caller or verified result.",
+            "origin": "declared",
+            "evidence": {
+              "dtype": "int64",
+              "distinct_values": 3,
+              "empty_cells": 0,
+              "unique_with_timestamp": false,
+              "constant_and_distinct_by_source": false,
+              "shared_across_nonoverlapping_sources": false
+            }
+          }
+        },
+        "sample_rows": [
+          [
+            "2024-01-01T02:00:00Z",
+            "0.5",
+            "1"
+          ],
+          [
+            "2024-01-01T04:00:00Z",
+            "2.5",
+            "2"
+          ],
+          [
+            "2024-01-01T06:00:00Z",
+            "4.5",
+            "3"
+          ]
+        ],
+        "timestamp_candidates": [
+          "time"
+        ],
+        "timestamp_rules": {},
+        "value_rules": {},
+        "entity_candidates": [],
+        "source_identity_candidate": false,
+        "nonoverlapping_source_ranges": false,
+        "long_layouts": [],
+        "questions": []
+      }
+    }
+  },
+  "diagnostics": [],
+  "questions": [],
+  "next_steps": []
+}

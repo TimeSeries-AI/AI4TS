@@ -147,6 +147,9 @@ def publish(data, *, stage=None, error=None, entries=None, observe=False, steps=
     if error is None and "plan_source_error" in ctx.meta:
         # The plan's source changed before its columns were read: their questions no longer apply.
         error, asked = ctx.meta["plan_source_error"], ()
+    # What the command found while collecting a result's evidence; the result's own questions no longer apply.
+    if found := ctx.meta.get("result_errors", ()):
+        asked = ()
     if error is not None:
         response.diagnostics.append(diagnostic(error))
     if observe:
@@ -157,6 +160,7 @@ def publish(data, *, stage=None, error=None, entries=None, observe=False, steps=
         return True
     if error is None and stored:
         response.diagnostics.extend(stored)
+    response.diagnostics.extend(diagnostic(item) for item in found)
     if stage == "needs_preparation":
         response.diagnostics.append(_preparation(preparation))
     failed = error is not None or bool(full.get("errors")) or stage in {"blocked", "failed", "partial", "error"}
@@ -176,12 +180,14 @@ def publish(data, *, stage=None, error=None, entries=None, observe=False, steps=
 
 def _present(response, ctx):
     """Shape an active family's data before projection (round 8 §4.4)."""
-    from . import plan_payloads, query_payloads
+    from . import plan_payloads, query_payloads, result_payloads
 
     if response.command in ("data profile", "data time-basis", "data convert"):
         present = query_payloads.query_data
     elif response.command in plan_payloads.COMMANDS:
         present = plan_payloads.plan_data
+    elif response.command in result_payloads.COMMANDS:
+        present = result_payloads.result_data
     else:
         return
     if _control(response):

@@ -129,6 +129,10 @@ def run(plan_path, output, seconds):
         from ai4ts.data_protocols.tabular.merge import run_merge
         from ai4ts.data_protocols.temporal.sources import declaration
 
-        return run_merge(declaration(plan_path), output, timeout=seconds)
+        from .result_payloads import claim, collect_run
+
+        plan = declaration(plan_path)
+        claim(output)
+        return collect_run(run_merge(plan, output, timeout=seconds), "merge", plan, seconds)
 
     emit_json_result(action)

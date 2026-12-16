@@ -1,0 +1,28 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "data inspect",
+  "status": "error",
+  "complete": true,
+  "payloads": 1,
+  "data": {},
+  "diagnostics": [
+    {
+      "severity": "error",
+      "origin": "ai4ts-cli",
+      "category": "STATE",
+      "message": "The recorded result has the wrong JSON type",
+      "reason": "ANALYSIS_RECORD_INVALID",
+      "protects": "Verification interprets only supported finite, well-formed producer records.",
+      "fix": "Restore a valid original record; if its version is unsupported, ask for a supported environment. Never normalize the old record.",
+      "requires_approval": true,
+      "details": {
+        "path": "result.json",
+        "field": "result.sources[0].output_start",
+        "check": "type"
+      }
+    }
+  ],
+  "questions": [],
+  "next_steps": []
+}

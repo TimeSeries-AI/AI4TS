@@ -600,6 +600,22 @@
       1
     ]
   ],
+  "cli/result_payloads.py": [
+    [
+      "_invalid",
+      "refusal",
+      "ANALYSIS_RECORD_INVALID",
+      "4f53cda18c2baa0c0354",
+      1
+    ],
+    [
+      "collect_run",
+      "refusal",
+      "ANALYSIS_ARTIFACT_MISSING",
+      "66fa148eac316c0ccc57",
+      1
+    ]
+  ],
   "data_protocols/tabular/merge_artifacts.py": [
     [
       "_parent_rows",
@@ -647,7 +663,28 @@
       "_verify",
       "require_binding",
       "ANALYSIS_BINDING_MISMATCH",
+      "072138f6e86eed1a87ec",
+      1
+    ],
+    [
+      "_verify",
+      "require_binding",
+      "ANALYSIS_BINDING_MISMATCH",
       "099b37e0a4050e8a8702",
+      1
+    ],
+    [
+      "_verify",
+      "require_binding",
+      "ANALYSIS_BINDING_MISMATCH",
+      "1728a2a7962ac147e7b5",
+      1
+    ],
+    [
+      "_verify",
+      "require_binding",
+      "ANALYSIS_BINDING_MISMATCH",
+      "1d903ab4746487b890e7",
       1
     ],
     [
@@ -661,14 +698,7 @@
       "_verify",
       "require_binding",
       "ANALYSIS_BINDING_MISMATCH",
-      "6073d2213f5d9cb0a31a",
-      1
-    ],
-    [
-      "_verify",
-      "require_binding",
-      "ANALYSIS_BINDING_MISMATCH",
-      "8f5d6464fe466438dd40",
+      "7389e05ead71b2093a8c",
       1
     ],
     [
@@ -717,13 +747,6 @@
       "_verify",
       "require_binding",
       "ANALYSIS_BINDING_MISMATCH",
-      "d75dac9e99b531038b90",
-      1
-    ],
-    [
-      "_verify",
-      "require_binding",
-      "ANALYSIS_BINDING_MISMATCH",
       "d880f10a57742318bcdf",
       1
     ],
@@ -732,13 +755,6 @@
       "require_binding",
       "ANALYSIS_BINDING_MISMATCH",
       "e4ee7cebce363f942f08",
-      1
-    ],
-    [
-      "_verify",
-      "require_binding",
-      "ANALYSIS_BINDING_MISMATCH",
-      "f29da6a5eba3cc97e922",
       1
     ]
   ],
@@ -817,13 +833,6 @@
       "_verify_data",
       "require_binding",
       "ANALYSIS_BINDING_MISMATCH",
-      "21bc78f82924060012c4",
-      1
-    ],
-    [
-      "_verify_data",
-      "require_binding",
-      "ANALYSIS_BINDING_MISMATCH",
       "22044a2b1d710c085dae",
       1
     ],
@@ -838,13 +847,6 @@
       "_verify_data",
       "require_binding",
       "ANALYSIS_BINDING_MISMATCH",
-      "38b9de0e14c625dd8f15",
-      1
-    ],
-    [
-      "_verify_data",
-      "require_binding",
-      "ANALYSIS_BINDING_MISMATCH",
       "39e6d7f3a96bd4cb5fb1",
       1
     ],
@@ -852,7 +854,7 @@
       "_verify_data",
       "require_binding",
       "ANALYSIS_BINDING_MISMATCH",
-      "5823c9147290e57c6cda",
+      "5e4297adcc54d1ae5740",
       1
     ],
     [
@@ -880,6 +882,13 @@
       "_verify_data",
       "require_binding",
       "ANALYSIS_BINDING_MISMATCH",
+      "bf700a8e4cacbee2caf8",
+      1
+    ],
+    [
+      "_verify_data",
+      "require_binding",
+      "ANALYSIS_BINDING_MISMATCH",
       "dee7ea5c207a1b393a95",
       1
     ],
@@ -895,6 +904,13 @@
       "require_binding",
       "ANALYSIS_BINDING_MISMATCH",
       "fd5be61f659cb574ef19",
+      1
+    ],
+    [
+      "_verify_data",
+      "require_binding",
+      "ANALYSIS_BINDING_MISMATCH",
+      "ff7efee762c292f8e0a9",
       1
     ]
   ],
@@ -1049,13 +1065,6 @@
       "_verify_data",
       "require_binding",
       "ANALYSIS_BINDING_MISMATCH",
-      "5823c9147290e57c6cda",
-      1
-    ],
-    [
-      "_verify_data",
-      "require_binding",
-      "ANALYSIS_BINDING_MISMATCH",
       "5ccba3099efcaf1a747d",
       1
     ],
@@ -1176,6 +1185,13 @@
       "require_binding",
       "ANALYSIS_BINDING_MISMATCH",
       "f31ceaf79a2e403117b7",
+      1
+    ],
+    [
+      "_verify_data",
+      "require_binding",
+      "ANALYSIS_BINDING_MISMATCH",
+      "ff7efee762c292f8e0a9",
       1
     ]
   ],
@@ -1312,6 +1328,20 @@
       "refusal",
       "ANALYSIS_BINDING_MISMATCH",
       "06bc8e2900abc09e2140",
+      1
+    ],
+    [
+      "require_record",
+      "refusal",
+      "ANALYSIS_RECORD_INVALID",
+      "4f5ce922b7d1aa419b8f",
+      1
+    ],
+    [
+      "require_typed",
+      "refusal",
+      "ANALYSIS_RECORD_INVALID",
+      "d106bc92a9612b03c71c",
       1
     ]
   ]

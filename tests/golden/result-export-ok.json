@@ -1,0 +1,81 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "data export-tsfm",
+  "status": "ok",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "artifacts": [
+      {
+        "role": "data",
+        "access": "written",
+        "path": {
+          "path": "out/context.csv",
+          "base": "cwd"
+        },
+        "part": "context",
+        "exists": true,
+        "usable": true,
+        "sha256": "cf808c60a8dae6c8fcc8786473c01c50cfcf01c8ed4b1cf258ee56e58c5bb493",
+        "bytes": 401
+      },
+      {
+        "role": "data",
+        "access": "written",
+        "path": {
+          "path": "out/future.csv",
+          "base": "cwd"
+        },
+        "part": "future",
+        "exists": true,
+        "usable": true,
+        "sha256": "3866e80b72505408b79c3d055d624eebd1c61e0ff21dec52e17a6930fb6be3f9",
+        "bytes": 41
+      },
+      {
+        "role": "result",
+        "access": "written",
+        "path": {
+          "path": "out/manifest.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      }
+    ],
+    "covariate_roles": [
+      {
+        "column": "x",
+        "role": "past",
+        "kind": "numeric",
+        "evidence": {
+          "origin": "default"
+        }
+      }
+    ],
+    "unselected_context_columns": [],
+    "sample_id_col": "item_id",
+    "timestamp_col": "time",
+    "feature_columns": [
+      "y",
+      "x"
+    ],
+    "target_features": [
+      "y"
+    ],
+    "n_pred_steps": 1,
+    "frequency": "1h",
+    "time_basis": "regular_timestamp",
+    "timezone": "UTC",
+    "source_sha256": "1e0d13e255ad677f3569c7540244d0762f16bfce633aa435dce33eecee1e14e4",
+    "future_source_sha256": null,
+    "generated_future_rows": 1,
+    "generated_entity_id": "0"
+  },
+  "diagnostics": [],
+  "questions": [],
+  "next_steps": []
+}

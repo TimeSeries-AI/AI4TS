@@ -140,6 +140,12 @@
   "cli/resource_options.py": [
     ["validate_worker_seconds", "click.UsageError", "RESOURCE_OPTIONS_INVALID", 1]
   ],
+  "cli/result_payloads.py": [
+    ["_bound", "<bare>", "none", 1],
+    ["bound_raw", "<bare>", "none", 1],
+    ["bound_raw", "_source_changed", "none", 2],
+    ["collect_raw", "ValueError", "none", 1]
+  ],
   "cli/services.py": [
     ["_call", "click.ClickException", "none", 2],
     ["_get_client", "click.ClickException", "none", 2],
@@ -844,7 +850,9 @@
     ["remove_legacy_home", "ValueError", "none", 1]
   ],
   "refusals.py": [
-    ["require_binding", "ValueError", "ANALYSIS_BINDING_MISMATCH", 1]
+    ["require_binding", "ValueError", "ANALYSIS_BINDING_MISMATCH", 1],
+    ["require_record", "ValueError", "ANALYSIS_RECORD_INVALID", 1],
+    ["require_typed", "ValueError", "ANALYSIS_RECORD_INVALID", 1]
   ],
   "tsa_cli_core.py": [
     ["_finite", "ValueError", "none", 1],

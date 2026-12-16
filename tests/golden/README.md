@@ -37,3 +37,22 @@ step contains. Temporal, reshape and merge plans record the producer's code
 digest, so their plan file's size and SHA-256, and `unstable.producer`, are
 masked after that check; any code change would otherwise change them. Nothing
 else is masked.
+
+# Data result responses
+
+The `result-*` files are complete responses for the matching cases in
+`tests/test_result_payloads.py`: compositions, the three preparation runs,
+inspections and frame exports. Each case runs in a fresh working directory with
+relative paths; inspections read copies of results made once per module.
+
+Identity comes first: every listed artifact is the file at its presented path,
+with its size and SHA-256; a derived result's digests are those of its
+`result.json` and `data.csv`, and its plan digest, split status and missing
+cells are its record's; the stage is present only where a record of this
+invocation was verified. Only then is the response normalized and compared.
+Normalization replaces the working directory with `<cwd>`. Result and failure
+records, supervisor records, worker logs and reports hold the producer's code
+digest, timings or environment, so their size and SHA-256, the derived
+result's `result_sha256`, the plan digest, `unstable.producer`,
+`unstable.semantic_version`, `unstable.worker_seconds` and a timeout's elapsed
+seconds are masked after that check. Data files keep their digests.

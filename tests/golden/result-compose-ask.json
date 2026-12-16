@@ -1,0 +1,215 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "data compose",
+  "status": "needs_input",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "stage": "success",
+    "artifacts": [
+      {
+        "role": "result",
+        "access": "written",
+        "path": {
+          "path": "out/result.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      },
+      {
+        "role": "data",
+        "access": "written",
+        "path": {
+          "path": "out/data.csv",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "0650c680f50f5976b9f6d2a74b2807295de2ba412381f3de2f280131beb43d38",
+        "bytes": 152
+      }
+    ],
+    "derived_result": {
+      "path": {
+        "path": "out",
+        "base": "cwd"
+      },
+      "result_sha256": "<verified>",
+      "derived_sha256": "0650c680f50f5976b9f6d2a74b2807295de2ba412381f3de2f280131beb43d38"
+    },
+    "columns": [
+      {
+        "role": "timestamp_col",
+        "reason": "Role supplied by the caller or verified result.",
+        "origin": "declared",
+        "evidence": {
+          "dtype": "str",
+          "distinct_values": 6,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "time",
+        "position": 0,
+        "entity_candidate": false,
+        "timestamp_candidate": true
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Values need a declared reading (missing ['-']).",
+        "origin": "structural",
+        "evidence": {
+          "dtype": "str",
+          "distinct_values": 6,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "y",
+        "position": 1,
+        "entity_candidate": false,
+        "timestamp_candidate": false
+      }
+    ],
+    "rows": 6,
+    "timestamp_col": "time",
+    "sample_id_col": null,
+    "timezone": null,
+    "unstable": {
+      "column_account": {
+        "header": [
+          "time",
+          "y"
+        ],
+        "columns": {
+          "time": {
+            "role": "timestamp_col",
+            "reason": "Role supplied by the caller or verified result.",
+            "origin": "declared",
+            "evidence": {
+              "dtype": "str",
+              "distinct_values": 6,
+              "empty_cells": 0,
+              "unique_with_timestamp": false,
+              "constant_and_distinct_by_source": false,
+              "shared_across_nonoverlapping_sources": false
+            }
+          },
+          "y": {
+            "role": "feature_cols",
+            "reason": "Values need a declared reading (missing ['-']).",
+            "origin": "structural",
+            "evidence": {
+              "dtype": "str",
+              "distinct_values": 6,
+              "empty_cells": 0,
+              "unique_with_timestamp": false,
+              "constant_and_distinct_by_source": false,
+              "shared_across_nonoverlapping_sources": false
+            }
+          }
+        },
+        "sample_rows": [
+          [
+            "2024-01-01T00:00:00Z",
+            "0"
+          ],
+          [
+            "2024-01-01T01:00:00Z",
+            "1"
+          ],
+          [
+            "2024-01-01T02:00:00Z",
+            "2"
+          ]
+        ],
+        "timestamp_candidates": [
+          "time"
+        ],
+        "timestamp_rules": {},
+        "value_rules": {
+          "y": [
+            {
+              "missing": [
+                "-"
+              ]
+            }
+          ]
+        },
+        "entity_candidates": [],
+        "source_identity_candidate": false,
+        "nonoverlapping_source_ranges": false,
+        "long_layouts": [],
+        "questions": [
+          "Values in 'y' need a declared reading: missing ['-'] (1 cells become missing; values 0 to 5). Record it in a readings file (JSON: column to reading) for `ai4ts-cli data compose --readings FILE`."
+        ]
+      }
+    }
+  },
+  "diagnostics": [],
+  "questions": [
+    {
+      "id": "q1",
+      "origin": "ai4ts-cli",
+      "reason": "VALUE_READING_UNDECLARED",
+      "question": "How should measurement column y be read, including missing values?",
+      "why": "The reading defines which cells represent numbers or missing values.",
+      "target": "y",
+      "details": {
+        "column": "y"
+      },
+      "choices": [
+        {
+          "id": "c1",
+          "value": {
+            "missing": [
+              "-"
+            ]
+          },
+          "label": "missing ['-']",
+          "evidence": "1 cells become missing; values 0 to 5",
+          "argv": [
+            "ai4ts-cli",
+            "data",
+            "compose",
+            "--input",
+            "ambiguous.csv",
+            "--timestamp-column",
+            "time",
+            "--single-series",
+            "--output",
+            "out-2",
+            "--reading",
+            "y",
+            "{\"missing\": [\"-\"]}",
+            "--json"
+          ]
+        }
+      ],
+      "answer": {
+        "form": "choose",
+        "command": "ai4ts-cli data compose --input ambiguous.csv --timestamp-column time --single-series --output out-2 --json",
+        "argv": [
+          "ai4ts-cli",
+          "data",
+          "compose",
+          "--input",
+          "ambiguous.csv",
+          "--timestamp-column",
+          "time",
+          "--single-series",
+          "--output",
+          "out-2",
+          "--json"
+        ]
+      }
+    }
+  ],
+  "next_steps": []
+}

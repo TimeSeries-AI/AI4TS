@@ -531,7 +531,7 @@ def test_following_the_answer_reads_the_column_by_it_and_replays(tmp_path, name)
     validate_ingestion_plan(plan, root / "data.csv")
 
     exported = _export(tmp_path, root / "data.csv", column, tmp_path / "frames")
-    assert exported["status"] == "ok" and exported["data"]["notices"], exported
+    assert exported["status"] == "ok" and any(d["severity"] == "info" for d in exported["diagnostics"]), exported
 
 
 def _benign(tmp_path, name):

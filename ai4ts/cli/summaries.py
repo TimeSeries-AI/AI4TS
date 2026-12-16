@@ -70,8 +70,8 @@ def inspection_argv(result, command):
     args = None
     if command == ["data", "plan"] and result.get("plan"):
         args = ["data", "plan-summary", "--plan", result["plan"]]
-    elif result.get("result") and len(command) == 3 and command[-1] in ("compose", "run"):
-        args = [*command[:-1], "inspect", "--result", result["result"]]
+    elif result.get("result") and command[:1] == ["data"] and command[-1] == "run":
+        args = ["data", "inspect", "--result", result["result"]]  # one inspection verifies every result kind
     elif result.get("analysis") and command == ["analyze", "run"] and result["status"] != "failed":
         args = ["analyze", "inspect", "--analysis", result["analysis"]]
     return ["ai4ts-cli", *args, "--json"] if args else None

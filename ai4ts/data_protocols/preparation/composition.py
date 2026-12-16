@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from ...derived_sources import refuse_saved_result
-from ...refusals import classified, refusal, refusal_details
+from ...refusals import classified, count, refusal, refusal_details, require_record, require_typed, text
 from ...tsa_cli_core import from_error
 from ..contracts.csv_records import csv_header, csv_records
 from ..contracts.entries import forward_failure
@@ -532,6 +532,11 @@ def _response(result, root):
 
 def verify_composition(root, data, saved):
     """Recompute the timestamp and row map against the original CSV files."""
+
+    def bindings(value):
+        return isinstance(value, list) and all(isinstance(item, dict) and text(item.get("path")) for item in value)
+
+    require_record(saved, {"sources": bindings, "timestamp_col": text, "rows": count, "derived_sha256": text})
     enforce_limit(
         data.stat().st_size, MAX_CSV_BYTES, "Composed CSV", "bytes", REDUCE_SOURCE, budget="csv_bytes", bound=True
     )
@@ -588,4 +593,5 @@ def verify_composition(root, data, saved):
             message="The composition evidence differs from its bound mapping.",
             details={"field": "composition", "check": "mapping"},
         )
+    require_typed(saved, verified, "result")
     return _response(verified, root)

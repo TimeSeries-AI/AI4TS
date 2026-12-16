@@ -1,0 +1,88 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "data reshape run",
+  "status": "ok",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "stage": "success",
+    "artifacts": [
+      {
+        "role": "result",
+        "access": "written",
+        "path": {
+          "path": "out/result.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      },
+      {
+        "role": "data",
+        "access": "written",
+        "path": {
+          "path": "out/data.csv",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "f1ecc3234487f2a9840027b7de9a77247151680e21b019a3dec4660b7b264d6c",
+        "bytes": 166
+      },
+      {
+        "role": "report",
+        "access": "written",
+        "path": {
+          "path": "out/report.md",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      }
+    ],
+    "derived_result": {
+      "path": {
+        "path": "out",
+        "base": "cwd"
+      },
+      "result_sha256": "<verified>",
+      "derived_sha256": "f1ecc3234487f2a9840027b7de9a77247151680e21b019a3dec4660b7b264d6c",
+      "source_sha256": "e006a2a8ad80e71d05961d8bb8dd77cb52a0e1e2b7a5c32647f5ae7deaf4aa81"
+    },
+    "plan_sha256": "<verified>",
+    "split_status": "unsplit",
+    "output_missing": 0,
+    "unstable": {
+      "semantic_version": "<environment>",
+      "producer": "<environment>",
+      "worker_seconds": "<environment>",
+      "notes": [
+        {
+          "text": "ai4ts-cli data inspect --result <cwd>/out --json"
+        }
+      ]
+    }
+  },
+  "diagnostics": [],
+  "questions": [],
+  "next_steps": [
+    {
+      "command": "ai4ts-cli data inspect --result <cwd>/out --json",
+      "argv": [
+        "ai4ts-cli",
+        "data",
+        "inspect",
+        "--result",
+        "<cwd>/out",
+        "--json"
+      ],
+      "requires_approval": true,
+      "why": "Continue with the indicated operation."
+    }
+  ]
+}

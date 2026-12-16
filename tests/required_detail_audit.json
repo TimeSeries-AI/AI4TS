@@ -419,5 +419,13 @@
       "kind": "optional_echo",
       "schema_type": "string"
     }
+  },
+  "WORKER_TIME_LIMIT_EXCEEDED": {
+    "limit_seconds": {
+      "source": "the validated --seconds option of the stopped worker",
+      "max_value_bytes": 64,
+      "kind": "number",
+      "schema_type": "number"
+    }
   }
 }

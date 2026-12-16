@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import json
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -67,7 +68,8 @@ def test_compose_records_value_readings_and_replays_them(tmp_path):
         "--output",
         tmp_path / "out",
     )
-    assert composed["status"] == "ok" and composed["data"]["value_readings"]["load"]["decimal"] == ","
+    recorded = json.loads((Path(composed["data"]["derived_result"]["path"]["path"]) / "result.json").read_text())
+    assert composed["status"] == "ok" and recorded["value_readings"]["load"]["decimal"] == ","
     rows = (tmp_path / "out" / "data.csv").read_text().splitlines()
     assert rows[1].endswith(",") and rows[2].endswith(",1201.5")
     assert _run("data", "inspect", "--result", tmp_path / "out")["status"] == "ok"

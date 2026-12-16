@@ -231,7 +231,6 @@ def test_many_questions_survive_the_bounded_summary(tmp_path):
                             tmp_path / "out")  # fmt: skip
     assert code == 0 and response["status"] == "needs_input" and response["complete"] is True
     assert len(response["questions"]) == len(columns)
-    assert "questions" not in response["data"]["truncated"]
     assert {item["details"]["column"] for item in response["questions"]} == set(columns)
 
 
@@ -246,7 +245,7 @@ def test_answering_two_readings_in_turn_keeps_the_first(tmp_path):
         (first, *_) = [item for item in response["questions"] if item["reason"] == "VALUE_READING_UNDECLARED"]
         code, response = run(tmp_path, first["choices"][0]["argv"])
     assert code == 0 and response["status"] == "ok" and response["questions"] == []
-    recorded = json.loads((Path(response["data"]["result"]) / "result.json").read_text())
+    recorded = json.loads((Path(response["data"]["derived_result"]["path"]["path"]) / "result.json").read_text())
     assert set(recorded["value_readings"]) == {"load", "flow"}
 
 
@@ -333,7 +332,7 @@ def test_an_answer_in_another_command_keeps_the_declared_entity(tmp_path, monkey
     (zone,) = response["questions"]
     code, response = run(tmp_path, zone["answer"]["argv"], "--timezone", "UTC")
     assert code == 0 and response["status"] == "ok" and response["questions"] == []
-    receipt = json.loads((Path(response["data"]["result"]) / "result.json").read_text())
+    receipt = json.loads((Path(response["data"]["derived_result"]["path"]["path"]) / "result.json").read_text())
     assert receipt["sample_id_col"] == "id"
 
 
@@ -347,7 +346,7 @@ def test_recomposing_the_sources_of_a_composed_result_is_user_guided(tmp_path, m
     asked = next(item for item in composed["questions"] if item["reason"] == "SOURCE_SEGMENTS_AMBIGUOUS")
     separate = next(item for item in asked["choices"] if item["value"] == "separate")
     assert separate["argv"].count("--input") == 2  # compose itself reruns its own sources
-    data = Path(composed["data"]["result"]) / "data.csv"
+    data = Path(composed["data"]["derived_result"]["path"]["path"]) / "data.csv"
     for argv in (["data", "inspect", data], ["data", "profile", "--input", data],
                  ["data", "time-basis", "--input", data, "--features", "units"]):  # fmt: skip
         _, response = invoke(tmp_path, *argv, "--timestamp", "clock")
@@ -365,7 +364,7 @@ def test_a_choice_that_cannot_run_leaves_the_others_their_commands(tmp_path, mon
             f"2024-01-02T{6 * part + h:02}:00Z,{branch},{h}\n" for h in range(6)
         ))  # fmt: skip
     _, composed = invoke(tmp_path, "data", "compose", *sources, "--timestamp-column", "clock", "--output", "out")
-    data = Path(composed["data"]["result"]) / "data.csv"
+    data = Path(composed["data"]["derived_result"]["path"]["path"]) / "data.csv"
     _, response = invoke(tmp_path, "data", "inspect", data, "--timestamp", "clock")
     asked = next(item for item in response["questions"] if item["reason"] == "ENTITY_AMBIGUOUS")
     choices = {item["value"]: item for item in asked["choices"]}
@@ -394,7 +393,10 @@ def test_a_compose_answer_never_starts_from_a_reshaped_result(tmp_path, monkeypa
                          "--sample-id", "id")  # fmt: skip
     # The result's data.csv is inspected as the result; no answer composes it as if it were raw, which would drop
     # its parent and confirmed units.
-    assert any("Resolved --result" in notice for notice in response["data"]["notices"])
+    assert any(
+        "Resolved --result" in notice
+        for notice in (d["message"] for d in response["diagnostics"] if d["severity"] == "info")
+    )
     assert all("argv" not in item for asked in response["questions"] for item in asked.get("choices", ()))
     # A receipt that cannot be decoded, or that is a dangling link, is refused: the files may be a saved result.
     (tmp_path / "alias.csv").symlink_to(tmp_path / "wide" / "data.csv")

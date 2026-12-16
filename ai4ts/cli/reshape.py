@@ -156,6 +156,10 @@ def run(input_path, plan_path, output, seconds):
         from ai4ts.data_protocols import run_reshape
         from ai4ts.data_protocols.temporal.sources import declaration
 
-        return run_reshape(input_path, declaration(plan_path), output, timeout=seconds)
+        from .result_payloads import claim, collect_run
+
+        plan = declaration(plan_path)
+        claim(output)
+        return collect_run(run_reshape(input_path, plan, output, timeout=seconds), "reshape", plan, seconds)
 
     emit_json_result(action)

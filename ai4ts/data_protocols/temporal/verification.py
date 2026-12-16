@@ -10,7 +10,7 @@ import math
 
 import pandas as pd
 
-from ...refusals import refusal, require_binding
+from ...refusals import digests, mapping, refusal, require_binding, require_record, require_typed, text
 from ..metadata.feature_semantics import prepare_feature_semantics
 from ..metadata.semantic_identity import verified_result_identity
 from ..preparation.registry import file_sha256
@@ -41,6 +41,8 @@ def _verify_data(root):
         variant="restore",
         details={"field": "schema", "check": "schema_status"},
     )
+    fields = {"files": digests, "source_sha256": text, "derived_sha256": text, "plan_sha256": text}
+    require_record(saved, {**fields, "roles": mapping, "summary": mapping, "split_status": text})
     required = {"source.csv", "plan.json", "data.csv", "lineage.jsonl", "report.md", "execution.json"}
     _require(
         required.issubset(saved["files"]),
@@ -93,6 +95,7 @@ def _verify_data(root):
         "Result identity/roles differ",
         "identity_roles",
     )
+    require_typed(saved["roles"], roles, "roles")
     mode, step, origin = plan["request"]["mode"], plan["frequency_ns"], plan["origin_ns"]
     group_by_entity = {g["entity"]: g for g in plan["groups"]}
     expected_members = {}
@@ -132,8 +135,10 @@ def _verify_data(root):
                 "Lineage position/time differs",
                 "lineage_position_time",
             )
+            require_typed(item["row"], number, "row", "lineage.jsonl")
             rows = expected_members.get((entity, tick), [])
             require_binding(item["source_rows"] == rows, "Source membership differs", "source_membership")
+            require_typed(item["source_rows"], rows, "source_rows", "lineage.jsonl")
             if roles["sample_id_col"]:
                 require_binding(
                     data.at[number, roles["sample_id_col"]] == entity, "Entity string differs", "entity_string"
@@ -155,6 +160,12 @@ def _verify_data(root):
                     and item["extends_after_observations"] == (label > group["original_last"]),
                     "Edge scope differs",
                     "edge_scope",
+                )
+                require_typed(
+                    item["extends_before_observations"], tick < group["original_first"], "edge", "lineage.jsonl"
+                )
+                require_typed(
+                    item["extends_after_observations"], label > group["original_last"], "edge", "lineage.jsonl"
                 )
                 summary["empty_buckets"] += not bool(rows)
             elif mode == "regularize":
@@ -248,6 +259,7 @@ def _verify_data(root):
                     "Support/denominator/contributor differs",
                     "support_denominator_contributor",
                 )
+                require_typed(item["cells"][feature], expected_cell, "cells", "lineage.jsonl")
             role = _role(tick, group["boundary"]) if group["boundary"] else None
             require_binding(item["split"] == role, "Inherited role differs", "inherited_role")
             if role:
@@ -265,6 +277,7 @@ def _verify_data(root):
         "Output coverage/summary differs",
         "output_coverage_summary",
     )
+    require_typed(saved["summary"], summary, "summary")
     if plan["split"]:
         split = _json(root, "split.json")
         expected_split = {
@@ -278,15 +291,16 @@ def _verify_data(root):
         require_binding(
             split == expected_split and inherited == split["split"]["rows"], "Derived split differs", "derived_split"
         )
+        require_typed(split, expected_split, "split", "split.json")
     else:
         require_binding(not (root / "split.json").exists(), "Unexpected split on unsplit data", "unexpected_split")
     semantics = prepare_feature_semantics(
         None, roles["feature_cols"], saved["derived_sha256"], unit_state=plan["feature_semantics"]
     )
     if semantics:
-        require_binding(
-            _json(root, "feature-semantics.json") == semantics, "Derived unit lineage differs", "unit_lineage"
-        )
+        units = _json(root, "feature-semantics.json")
+        require_binding(units == semantics, "Derived unit lineage differs", "unit_lineage")
+        require_typed(units, semantics, "units", "feature-semantics.json")
     require_binding(
         saved["split_status"] == ("inherited" if plan["split"] else "unsplit"), "Split status differs", "split_status"
     )

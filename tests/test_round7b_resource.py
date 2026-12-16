@@ -15,6 +15,7 @@ from ai4ts.analysis.verify import _numeric_archive, verify_analysis
 from ai4ts.client import TimeSeriesAI
 from ai4ts.data_protocols.preparation import forecast_windows
 from ai4ts.data_protocols.profiling.analysis_plans import create_analysis_plan
+from ai4ts.data_protocols.temporal.plans import create_temporal_plan
 from ai4ts.data_protocols.temporal.results import inspect_temporal_result
 from ai4ts.tsa_cli_core import from_error
 from tests.test_analysis_execution import baseline, compute, publish_computed, reseal
@@ -197,6 +198,31 @@ def test_resource_producers(tmp_path, monkeypatch):
             {"option": "--seconds", "actual": "nan", "minimum": 0, "maximum": 60},
         )
         assert not (tmp_path / tool).exists()
+    # A worker stopped at its time limit: the run's failure and an inspection's verifier alike.
+    temporal_plan = tmp_path / "timeout-plan" / "plan.json"
+    temporal_plan.parent.mkdir()
+    temporal_plan.write_text(json.dumps(create_temporal_plan(source, roles=ROLES, mode="normalize", timezone="UTC")))
+    _cli(
+        [
+            "data",
+            "temporal",
+            "run",
+            "--input",
+            source,
+            "--plan",
+            temporal_plan,
+            "--output",
+            tmp_path / "late",
+            "--seconds",
+            "0.0001",
+        ],
+        "WORKER_TIME_LIMIT_EXCEEDED",
+        "rerun",
+        1,
+        None,  # the elapsed seconds vary; the limit is checked by the result family's tests
+        separate_output=True,
+    )
+    cases.add(("WORKER_TIME_LIMIT_EXCEEDED", "rerun"))
     client = TimeSeriesAI(api_key="synthetic-test-key")
     client.chat_session_id = "synthetic-session"
     client.max_file_size_in_mb = 0
