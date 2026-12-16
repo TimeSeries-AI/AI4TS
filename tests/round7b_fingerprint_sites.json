@@ -65,6 +65,15 @@
       1
     ]
   ],
+  "cli/plan_steps.py": [
+    [
+      "check_written_plan",
+      "refusal",
+      "PLAN_CHANGED",
+      "4f53cda18c2baa0c0354",
+      1
+    ]
+  ],
   "cli/result_payloads.py": [
     [
       "_source_changed",

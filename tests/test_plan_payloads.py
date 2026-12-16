@@ -69,6 +69,12 @@ CASES = {
     "plan-ask": ("plan", "needs_input", SERIES, "--input source.csv --task forecasting --output out"),
     "plan-blocked": ("plan", "error", SERIES, READY.replace("--window_size 2", "--window_size 20") + " --output out"),
     "plan-preparation": ("plan", "error", SERIES, f"{READY} {GRID} --output out"),
+    "plan-preparation-manual": (
+        "plan",
+        "error",
+        SERIES.replace("time,y,x", 'time,y,"maintenance,code"'),
+        "--input source.csv --task imputation --timestamp time --features y --time-selection choice.json --output out",
+    ),
     "plan-selection-error": ("plan", "error", SERIES, READY + " --time-selection bad.json --output out"),
     "temporal-ready": ("temporal", "ok", SERIES, TEMPORAL + " --mode aggregate --frequency 2h --reducers y=mean,x=sum"),
     "temporal-ask": ("temporal", "needs_input", SERIES, TEMPORAL + " --mode aggregate --frequency 2h"),
@@ -168,6 +174,22 @@ def _setup(case):
     Path("b.csv").write_text(B_CSV)
     Path("sources.json").write_text(json.dumps(SOURCES))
     Path("bad.json").write_text(json.dumps({"sources": [], "extra": 1}))
+    if case == "plan-preparation-manual":
+        Path("choice.json").write_text(
+            json.dumps(
+                {
+                    "kind": "regular_grid",
+                    "reason": "Confirmed two-hour averages",
+                    "impact_acknowledged": True,
+                    "grid": {
+                        "frequency": "2h",
+                        "mode": "aggregate",
+                        "reducers": {"y": "mean"},
+                        "drop_columns": ["maintenance,code"],
+                    },
+                }
+            )
+        )
     if case in SAVED:
         saved = CliRunner().invoke(cli, ["data", "plan", *SAVED[case].split(), "--output", "saved"])
         assert Path("saved/plan.json").is_file(), saved.output
@@ -272,6 +294,24 @@ def _verify(case, response):
         assert impact["sources"][1]["excluded_rows"] == [1]
     if case in ("plan-ready", "summary-ready"):
         assert data["windows"] and data["parameters"]["window_size"] == 2
+    if case == "plan-ready":
+        (step,) = response["next_steps"]
+        assert step["argv"] == [
+            "ai4ts-cli",
+            "data",
+            "plan-summary",
+            "--plan",
+            str(Path("out/plan.json").absolute()),
+            "--json",
+        ]
+        assert step["requires_approval"] is False and step["why"]
+    else:
+        assert not response["next_steps"]
+    if case == "plan-preparation-manual":
+        (entry,) = response["diagnostics"]
+        assert entry["reason"] == "TIME_GRID_PREPARATION_REQUIRED" and entry["requires_approval"] is True
+        assert "fix_commands" not in entry and not response["questions"]
+        assert data["stage"] == "needs_preparation"
     if case == "plan-preparation":
         (step,) = response["diagnostics"][0]["fix_commands"]
         assert response["diagnostics"][0]["reason"] == "TIME_GRID_PREPARATION_REQUIRED"

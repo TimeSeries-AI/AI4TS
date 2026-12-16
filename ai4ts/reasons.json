@@ -12,14 +12,19 @@
         "properties": {}
       },
       "since": "unreleased",
-      "module": "ai4ts/cli/agent_contract.py",
+      "module": "ai4ts/cli/plan_steps.py",
       "origin": "ai4ts-cli",
       "groups": [
         "reader_refusals"
       ],
       "fix_variants": {
+        "manual": {
+          "when": "the verified parent or recorded choice cannot be handed to a fresh temporal plan unchanged",
+          "requires_approval": true,
+          "fix": "Review the original source or verified composition, reshape or merge result and confirm representable roles and grid settings before drafting a fresh temporal plan. Do not chain temporal runs."
+        },
         "prepare": {
-          "when": "this recorded condition",
+          "when": "the verified source and recorded choice can be handed to a fresh temporal plan unchanged",
           "requires_approval": false,
           "fix": "prepare the time grid using the emitted data temporal plan step, run it into fresh output, inspect and pass --result and saved --time-selection to data plan; no changed declarations."
         }

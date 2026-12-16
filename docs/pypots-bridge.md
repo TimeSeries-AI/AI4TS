@@ -13,6 +13,9 @@ input. See the [CLI plan example](cli-guide.md#prepare-a-model-input-plan),
 Without an `ingestion_plan`, it refuses a saved result's `data.csv`
 (`RESULT_INPUT_UNSUPPORTED`): create the plan with `ai4ts-cli data plan --result`
 so that the arrays keep the result's lineage and units.
+A ready plan's [suggested inspection](agent-contract.md#following-a-suggested-step)
+uses `next_steps[].argv` with `requires_approval: false`. It only reads the
+saved plan. Packaging in PyPOTS is a separate decision, not an AI4TS step.
 Identifiers and timestamps retain their source strings; only the selected
 features are converted to numbers. Imputation treats labels and notes as
 passthrough columns, without classification encoding.

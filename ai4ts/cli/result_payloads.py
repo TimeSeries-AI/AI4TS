@@ -14,6 +14,7 @@ from pathlib import Path
 
 import click
 
+from .next_steps import offer_step, option_value
 from .query_payloads import _columns, _path
 
 COMMANDS = (
@@ -148,12 +149,27 @@ def _run_record(root, kind, plan):
         return _invalid("derived_sha256", "binding"), None
     if not _sha(record.get("plan_sha256")) or record["plan_sha256"] != plan.get("sha256"):
         return _invalid("plan_sha256", "binding"), None
-    if kind == "reshape" and (
-        not _sha(record.get("source_sha256")) or record["source_sha256"] != files.get("source.csv")
+    if "plan.json" not in files or not same(json.loads((root / "plan.json").read_bytes()), plan):
+        return _invalid("plan_sha256", "binding"), None
+    if kind == "merge":
+        if not same(record.get("sources"), plan["sources"]) or any(
+            files.get(f"sources/{source['source_id']}/source.csv") != source["source"]["sha256"]
+            for source in plan["sources"]
+        ):
+            return _invalid("sources", "binding"), None
+    elif (
+        not _sha(record.get("source_sha256"))
+        or record["source_sha256"] != files.get("source.csv")
+        or record["source_sha256"] != plan["source"]["sha256"]
     ):
         return _invalid("source_sha256", "binding"), None
-    if record.get("split_status") not in (("unsplit", "inherited") if kind == "temporal" else ("unsplit",)):
+    inherited = kind == "temporal" and bool(plan.get("split"))
+    if record.get("split_status") != ("inherited" if inherited else "unsplit"):
         return _invalid("split_status", "value"), None
+    if kind in {"temporal", "reshape"} and (
+        ("split.json" in files) != inherited or os.path.lexists(root / "split.json") != inherited
+    ):
+        return _invalid("split.json", "binding"), None
     if kind != "merge":
         summary = record.get("summary")
         if not isinstance(summary, dict) or not _count(summary.get("output_missing")):
@@ -162,6 +178,37 @@ def _run_record(root, kind, plan):
     if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
         return _invalid("result", "read"), None
     return record, digest
+
+
+def run_still_bound(*, kind=None):
+    """Before publishing a continuation, recheck the claimed output against the producer's verified digests."""
+    from ai4ts.data_protocols.preparation.registry import file_sha256
+
+    if not (binding := _meta().get("run_binding")):
+        return True
+    output, expected = binding
+    claimed, root = _owned()
+    if output != claimed or root is None:
+        return False
+    # The verifiers also require the split path to be absent for an unsplit result. An unexpected
+    # directory or dangling link is not in the digest inventory, but still invalidates the continuation.
+    if kind in {"temporal", "reshape"} and os.path.lexists(root / "split.json") != ("split.json" in expected):
+        return False
+    try:
+        for name, digest in expected.items():
+            relative = Path(name)
+            if relative.is_absolute() or ".." in relative.parts or not _sha(digest):
+                return False
+            path = root
+            for part in relative.parts:
+                path = path / part
+                if path.is_symlink():
+                    return False
+            if not path.is_file() or file_sha256(path) != digest:
+                return False
+    except OSError:
+        return False
+    return True
 
 
 def collect_run(value, kind, plan, seconds):
@@ -194,7 +241,25 @@ def collect_run(value, kind, plan, seconds):
             }
             if kind != "merge":
                 evidence["output_missing"] = record["summary"]["output_missing"]
+            expected = {**record["files"], "result.json": digest}
+            if (
+                value.get("result") != str(root.absolute())
+                or value.get("timed_out")
+                or any(
+                    not row["usable"] or row["sha256"] != expected.get(Path(row["path"]["path"]).name) for row in files
+                )
+            ):
+                _fail(_source_changed())
+                meta["result_evidence"] = {"artifacts": _leftovers(root, output)}
+                return value
             meta["result_evidence"] = evidence
+            if kind in RUNS.values():
+                meta["run_binding"] = (output, expected)
+                offer_step(
+                    ["ai4ts-cli", "data", "inspect", *option_value("--result", output), "--json"],
+                    why=f"Verify the newly written {kind} result and its source bindings.",
+                    requires_approval=False,
+                )
             return value
         _fail(record)
         meta["result_evidence"] = {"artifacts": _leftovers(root, output)}
@@ -532,6 +597,9 @@ def collect_export(manifest):
 
 def result_data(command, data, ctx):
     """The declared data from the collected evidence; the legacy record and display facts beside it."""
+    if command in RUNS and not run_still_bound(kind=RUNS[command]):
+        _fail(_source_changed())
+        return {}
     evidence = ctx.meta.get("result_evidence")
     if evidence is None:
         output, root = _owned()

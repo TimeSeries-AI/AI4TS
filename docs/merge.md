@@ -48,6 +48,11 @@ ai4ts-cli data merge run --plan merge-plan/plan.json --output merged
 ai4ts-cli data inspect --result merged
 ```
 
+These are manual steps. With `--json`, a successful `data merge run` can
+offer a read-only inspection of its verified output. Check `requires_approval`
+and use [`next_steps[].argv`](agent-contract.md#following-a-suggested-step)
+directly, not the display `command`. The inspection does not choose a new join.
+
 For `data inspect --result`, an absent or unsupported `result.json` is
 `DECLARATION_INVALID` (`INPUT`, exit 1). One that cannot be decoded is
 `RESULT_RECEIPT_INVALID` (`STATE`, exit 1), and an unreadable file is

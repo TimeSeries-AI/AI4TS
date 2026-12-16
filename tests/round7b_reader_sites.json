@@ -1,13 +1,4 @@
 {
-  "cli/agent_contract.py": [
-    [
-      "_preparation",
-      "reason_fields",
-      "TIME_GRID_PREPARATION_REQUIRED",
-      "4f53cda18c2baa0c0354",
-      1
-    ]
-  ],
   "cli/analyze.py": [
     [
       "_units_file",
@@ -53,6 +44,15 @@
       "refusal",
       "DECLARATION_INVALID",
       "ef9e0533d1416b426ef3",
+      1
+    ]
+  ],
+  "cli/plan_steps.py": [
+    [
+      "_preparation",
+      "reason_fields",
+      "TIME_GRID_PREPARATION_REQUIRED",
+      "4f53cda18c2baa0c0354",
       1
     ]
   ],

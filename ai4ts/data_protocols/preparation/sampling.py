@@ -38,7 +38,13 @@ def _sampling(source, roles):
     return result
 
 
-def _steps(value, sampling, allow_irregular):
+class _PlanDescription(dict):
+    """Keep live decision signals off the mapping saved as the column account."""
+
+    cadence_choice = False
+
+
+def _steps(value, sampling, allow_irregular, *, _description=None):
     if type(value) is int and value > 0:
         return value
     if isinstance(value, str) and value.isdecimal() and int(value) > 0:
@@ -58,6 +64,8 @@ def _steps(value, sampling, allow_irregular):
         )
     frequencies = {item["regular_step_seconds"] for item in sampling}
     if allow_irregular or None in frequencies or len(frequencies) != 1:
+        if isinstance(_description, _PlanDescription):
+            _description.cadence_choice = True
         raise stated(
             ValueError(
                 "Duration requires one confirmed regular frequency; use explicit observation steps or preprocess"

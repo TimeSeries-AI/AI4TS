@@ -86,6 +86,7 @@ class _PreviewScan:
 
     sha256: str | None = None
     verified: bool = False
+    grid_limit: dict | None = None
 
 
 def preview_time_basis(
@@ -270,6 +271,14 @@ def preview_time_basis(
             if grid_plan["status"] == "needs_clarification":
                 raise Clarification("; ".join(grid_plan["unresolved"]), questions=grid_plan.get("questions", []))
             if grid_plan["status"] != "ready":
+                # PlanBlocked forwards the first refusal only. Do not lose a competing blocker.
+                if _scan is not None and (
+                    len(grid_plan.get("diagnostics", ())) != 1
+                    or len(grid_plan["errors"]) != 1
+                    or grid_plan.get("questions")
+                    or grid_plan.get("unresolved")
+                ):
+                    _scan.grid_limit = None
                 raise PlanBlocked(grid_plan)
             value["grid"] = _grid_support(source, grid_plan)
         elif reducers or drop_columns or mode != "regularize":

@@ -12,6 +12,7 @@ from ..refusals import refusal, stated
 from .agent_contract import machine_requested
 from .derived_input import derived_result_option, resolve_handoff, resolve_input
 from .json_output import JsonCommand, emit_json_result, json_option, record_option, summary_requested
+from .next_steps import option_value
 
 
 def selection_from_options(
@@ -169,13 +170,19 @@ def reducers_from_option(value):
 def time_basis(**args):
     """Show time structure and coverage for a candidate grid."""
 
-    response_diagnostics = []
+    from ai4ts.data_protocols.temporal.time_basis import _PreviewScan, preview_time_basis
+
+    scan = _PreviewScan() if machine_requested() else None
+    results = {key: args[key] for key in ("temporal_result", "reshape_result", "merge_result")}
+    supplied = [
+        ("--" + flag.replace("_", "-"), args[flag])
+        for flag in ("sample_id", "timestamp", "features", "label", "timezone")
+        if args[flag] is not None
+    ]
 
     def action():
         from ai4ts.data_protocols.contracts.fingerprints import content_sha256
-        from ai4ts.data_protocols.temporal.time_basis import _PreviewScan, preview_time_basis
 
-        results = {key: args[key] for key in ("temporal_result", "reshape_result", "merge_result")}
         notices = resolve_handoff(args["input_path"], results)
         input_path = resolve_input(args["input_path"], **results)
 
@@ -187,7 +194,6 @@ def time_basis(**args):
         ):
             if args[flag] is not None:
                 roles = dict(roles or {}, **{key: args[flag]})
-        scan = _PreviewScan() if machine_requested() else None
         value = preview_time_basis(
             input_path,
             roles,
@@ -229,25 +235,67 @@ def time_basis(**args):
         )
         if summary_requested() and results["temporal_result"] and args["frequency"] and budget_blocked:
             retry = ["ai4ts-cli", "data", "time-basis", "--result", results["temporal_result"]]
-            for flag in ("sample_id", "timestamp", "features", "label", "timezone"):
-                if args[flag] is not None:
-                    retry.extend(["--" + flag.replace("_", "-"), args[flag]])
-            # The retry previews the existing clock without requesting another grid.
+            for name, operand in supplied:
+                retry.extend([name, operand])
+            # Preserve the historical display string and signature even when no live fix is safe.
             value.pop("sha256")
             retry.append("--json")
             value["next_steps"] = [join(retry)]
             value["sha256"] = content_sha256(value)
-            # Supply executable recovery only at this actual preview boundary.
-            # Keep the signed legacy preview and its saved diagnostic unchanged.
-            from ..tsa_cli_core import step
-
-            for entry in value.get("diagnostics", ()):
-                if entry.get("reason") == "RESOURCE_LIMIT_EXCEEDED" and "limit" in entry.get("details", {}):
-                    entry = dict(entry, fix_commands=[step(retry, requires_approval=entry["requires_approval"])])
-                response_diagnostics.append(entry)
         return value
 
+    def response_diagnostics(value):
+        """Only the live response can offer a retry, after the record has been written."""
+        from ..tsa_cli_core import step
+
+        entries = value.get("diagnostics", [])
+        parent = results["temporal_result"]
+        if not parent or not args["frequency"] or not _retryable_grid(value, scan, parent):
+            return entries
+        argv = ["ai4ts-cli", "data", "time-basis", *option_value("--result", parent)]
+        for name, operand in supplied:
+            if not operand:
+                return entries
+            argv.extend(option_value(name, operand))
+        # The scope-limit refusal requires approval even for this narrower preview.
+        retry = step([*argv, "--json"], requires_approval=True)
+        return [dict(entries[0], fix_commands=[retry])]
+
     emit_json_result(action, project=_time_summary, response_diagnostics=response_diagnostics)
+
+
+def _retryable_grid(value, scan, parent):
+    """Match the exact projection refusal and recheck the verified handoff, not its saved prose."""
+    if (
+        scan is None
+        or not scan.verified
+        or not scan.grid_limit
+        or value["status"] != "blocked"
+        or value.get("questions")
+        or value.get("unresolved")
+        or len(value["errors"]) != 1
+        or len(value.get("diagnostics", ())) != 1
+    ):
+        return False
+    entry = value["diagnostics"][0]
+    reference = value.get("derived_reference", {})
+    if (
+        entry.get("reason") != "RESOURCE_LIMIT_EXCEEDED"
+        or entry.get("details") != scan.grid_limit
+        or entry.get("severity") != "error"
+        or entry.get("origin") != "ai4ts-cli"
+        or scan.sha256 != value.get("source", {}).get("sha256")
+        or scan.sha256 != reference.get("derived_sha256")
+        or str(Path(parent).absolute()) != reference.get("path")
+    ):
+        return False
+    from ai4ts.data_protocols.temporal.results import temporal_context
+
+    try:
+        temporal_context(reference, Path(parent) / "data.csv")
+    except (OSError, ValueError, TypeError, KeyError, OverflowError):
+        return False
+    return True
 
 
 def _support_summary(features):

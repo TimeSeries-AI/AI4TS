@@ -286,6 +286,17 @@ def assert_produced(document, registry, reason, variant, *, details=None, wrappe
     assert_detail_bounds(values)
     if entry["form"] == "diagnostic":
         expected = core.reason_fields(registry, reason, variant=variant, details=values)
+        # Gate A upgrades live study choices, not the registry fields written into saved records.
+        alternatives = {
+            "ARRAY_SHAPE_INVALID",
+            "COMPOSITION_OPTIONS_INVALID",
+            "SOURCE_COLUMNS_MISSING",
+            "SOURCE_FORMAT_UNSUPPORTED",
+            "TABLE_ROLE_COLUMNS_UNSUPPORTED",
+        }
+        is_alternative = reason in alternatives or reason == "RESOURCE_LIMIT_EXCEEDED" and variant == "stride_found"
+        if not wrapped and document.get("tool") == "ai4ts-cli" and is_alternative and "fix" in expected:
+            expected["requires_approval"] = True
         for key in ("origin", "reason", "category", "protects", "fix", "requires_approval", "fix_commands"):
             assert actual.get(key) == expected.get(key), (key, actual, expected)
         assert "variant" not in actual and "variant" not in values

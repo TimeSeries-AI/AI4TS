@@ -137,11 +137,6 @@
         "inherited_fitted_state": "none",
         "sha256": "dee63123105b680aa66714bf1f096f84b1e361e7c33983a99dfa314cb13b55ec"
       },
-      "notes": [
-        {
-          "text": "{'operation': 'temporal', 'mode': 'aggregate', 'timezone': 'UTC', 'grid': {'mode': 'aggregate', 'frequency': '2h', 'origin': 'epoch', 'reducers': {'y': 'mean', 'x': 'mean'}, 'drop_columns': None}, 'reason': 'Use the existing plan/run/inspect, then pass the verified derived source; do not repeat the time choice.'}"
-        }
-      ],
       "sample_rows": [
         [
           "2024-01-01T00:00:00Z",

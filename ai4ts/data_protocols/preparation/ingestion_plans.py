@@ -524,11 +524,11 @@ def create_ingestion_plan(
             raise ValueError("Training features must contain observed values")
         lengths = [len(g) for _, g in _groups(training, roles)]
         length = (
-            _steps(window_size, sampling, allow_irregular)
+            _steps(window_size, sampling, allow_irregular, _description=_description)
             if window_size is not None
             else (max(lengths) if task in INDEPENDENT else _determine_strategy(lengths, False, None)[1])
         )
-        steps = _steps(horizon, sampling, allow_irregular) if task == "forecasting" else None
+        steps = _steps(horizon, sampling, allow_irregular, _description=_description) if task == "forecasting" else None
         if task in INDEPENDENT and roles["label_col"]:
             from .task_state import _labels
 

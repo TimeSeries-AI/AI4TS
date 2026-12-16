@@ -357,6 +357,14 @@
     },
     {
       "command": "data plan",
+      "variant": "plan-preparation-manual",
+      "outcome": "error",
+      "in-process": "tests/test_plan_payloads.py::test_plan_payload[plan-preparation-manual-in-process]",
+      "subprocess": "tests/test_plan_payloads.py::test_plan_payload[plan-preparation-manual-subprocess]",
+      "compact": "tests/test_plan_payloads.py::test_plan_payload[plan-preparation-manual-compact]"
+    },
+    {
+      "command": "data plan",
       "variant": "plan-selection-error",
       "outcome": "error",
       "in-process": "tests/test_plan_payloads.py::test_plan_payload[plan-selection-error-in-process]",

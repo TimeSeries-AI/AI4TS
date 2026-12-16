@@ -13,7 +13,8 @@ import click
 
 from .. import decisions
 from .. import tsa_cli_core as core
-from . import answers
+from . import answers, next_steps
+from .argv import option_spans
 from .summaries import MAX_STDOUT_BYTES
 
 TOOL = "ai4ts-cli"
@@ -21,6 +22,16 @@ TOOL = "ai4ts-cli"
 SUMMARY_KEYS = ("summary_schema", "stage", "status", "artifacts", "truncated")
 PAYLOADS = Path(core.__file__).with_name("payloads.json")
 _active = ContextVar("ai4ts_cli_response", default=None)
+# These refusals offer different sources, modes, layouts or readings. The choice is not a syntax repair.
+_LIVE_ALTERNATIVES = frozenset(
+    {
+        "ARRAY_SHAPE_INVALID",
+        "COMPOSITION_OPTIONS_INVALID",
+        "SOURCE_COLUMNS_MISSING",
+        "SOURCE_FORMAT_UNSUPPORTED",
+        "TABLE_ROLE_COLUMNS_UNSUPPORTED",
+    }
+)
 
 
 class CommandError(click.ClickException):
@@ -58,15 +69,26 @@ class Response:
     diagnostics: list = field(default_factory=list)
     questions: list = field(default_factory=list)
     next_steps: list = field(default_factory=list)
+    producer_diagnostics: list = field(default_factory=list)
+    leaf_context: click.Context | None = None
     detail_output: str = None
     argv: list = field(default_factory=list)
     ran: bool = False  # a leaf command's callback was invoked
     broken: bool = False  # collecting the response failed
     evidence: dict = field(default_factory=dict)  # facts this invocation proved, kept for an error too
 
+    def collect_step(self, ctx, argv, why, requires_approval):
+        if ctx is not None and ctx is self.leaf_context:
+            self.next_steps.append((argv, why, requires_approval))
+
 
 def machine_requested():
     return _active.get() is not None
+
+
+def detail_destination():
+    """Return the destination reserved by this machine invocation, if any."""
+    return response.detail_output if (response := _active.get()) is not None else None
 
 
 def note_command(ctx):
@@ -105,22 +127,15 @@ def warn(error):
         response.diagnostics.append(diagnostic(error, severity="warning"))
 
 
-def _preparation(step=None):
-    """The refusal of a plan that waits for a time grid; its recovery is the temporal plan command, into a fresh output."""
-    commands = [{"command": step["command"], "argv": step["argv"], "requires_approval": False}] if step else None
-    fields = core.reason_fields(
-        core.load_registry(Path(__file__).resolve().parents[1] / "reasons.json"),
-        "TIME_GRID_PREPARATION_REQUIRED",
-        variant="prepare",
-    )
-    return core.diagnostic(
-        message="This plan needs the source on an explicit time grid first.",
-        fix_commands=commands,
-        **fields,
-    )
+def report(entry):
+    """Stage an explicit diagnostic from the outer producer, separate from saved result entries."""
+    if (response := _active.get()) is not None:
+        ctx = click.get_current_context(silent=True)
+        if ctx is not None and ctx is response.leaf_context:
+            response.producer_diagnostics.append(entry)
 
 
-def publish(data, *, stage=None, error=None, entries=None, observe=False, steps=(), preparation=None):
+def publish(data, *, stage=None, error=None, entries=None, observe=False):
     """Collect data from a command without writing to stdout here.
 
     ENTRIES is the full result whose diagnostics and questions are reported; DATA may be a bounded summary of it.
@@ -134,12 +149,12 @@ def publish(data, *, stage=None, error=None, entries=None, observe=False, steps=
     # data.stage: the command's own lifecycle position (an open enum), independent of the response status.
     if isinstance(stage, str):
         response.data.setdefault("stage", stage)
-    # Legacy presentation hints are notes, never executable steps. Only callers
-    # supplying explicitly structured steps can populate the contract's argv.
-    response.next_steps.extend(steps)
-    hints = response.data.pop("next_steps", ())
-    if hints:
-        response.data["notes"] = [{"text": str(text)} for text in hints]
+    # Legacy display or saved advice never becomes a machine action or a display note.
+    response.data.pop("next_steps", None)
+    if isinstance(response.data.get("next_step"), str):
+        # A structured saved preparation remains a fact; a display string does not.
+        response.data.pop("next_step")
+    pending, response.producer_diagnostics = response.producer_diagnostics, []
 
     # A plan or result that is not ready stores its structured entries; its texts are display only.
     full = entries if isinstance(entries, dict) else data
@@ -171,9 +186,13 @@ def publish(data, *, stage=None, error=None, entries=None, observe=False, steps=
     if error is None and stored:
         response.diagnostics.extend(stored)
     response.diagnostics.extend(diagnostic(item) for item in found)
-    if stage == "needs_preparation":
-        response.diagnostics.append(_preparation(preparation))
-    failed = error is not None or bool(full.get("errors")) or stage in {"blocked", "failed", "partial", "error"}
+    if error is None and not found:
+        response.diagnostics.extend(pending)
+    failed = (
+        error is not None
+        or bool(full.get("errors"))
+        or stage in {"blocked", "failed", "partial", "error", "needs_preparation"}
+    )
     if failed and not any(item["severity"] == "error" for item in response.diagnostics):
         response.diagnostics.append(
             diagnostic(CommandError(f"The operation ended with status {stage}.", category="INTERNAL"))
@@ -205,7 +224,23 @@ def _present(response, ctx):
     if _control(response):
         return
     try:
+        next_steps.check_notes(response.data)
+        known_errors = len(ctx.meta.get("result_errors", ()))
         response.data = present(response.command, response.data, ctx)
+        if response.command == "data plan":
+            from .plan_steps import check_written_plan
+
+            if refusal := check_written_plan(ctx):
+                response.diagnostics = [
+                    refusal,
+                    *(item for item in response.diagnostics if item.get("reason") != "TIME_GRID_PREPARATION_REQUIRED"),
+                ]
+                response.data = {}
+                response.questions.clear()
+                return
+        if late := ctx.meta.get("result_errors", ())[known_errors:]:
+            response.diagnostics.extend(diagnostic(item) for item in late)
+            response.questions.clear()
     except Exception:  # noqa: BLE001 - a presentation failure must never retry a completed write
         response.broken = True
 
@@ -216,15 +251,51 @@ def _observations(response):
     return True
 
 
-def _settle(response):
-    """Errors keep producer-owned recovery unchanged, including deliberate absence of a fix."""
-    if not response.next_steps or not any(item["severity"] == "error" for item in response.diagnostics):
-        return
-    response.data.setdefault("notes", []).extend({"text": step["command"]} for step in response.next_steps)
-    response.next_steps = []
+def _settle(response, tree):
+    """Only a primary local refusal owns an executable fix; only ok offers a continuation."""
+    primary = core.primary_error(response.diagnostics)
+    competing_time_basis = response.command == "data time-basis" and (
+        response.questions or sum(item["severity"] == "error" for item in response.diagnostics) > 1
+    )
+    diagnostics = []
+    for entry in response.diagnostics:
+        diagnostic = dict(entry)
+        alternative = (
+            diagnostic["origin"] == TOOL
+            and diagnostic["severity"] == "error"
+            and (
+                diagnostic.get("reason") in _LIVE_ALTERNATIVES
+                or diagnostic.get("reason") == "RESOURCE_LIMIT_EXCEEDED"
+                and (diagnostic.get("details") or {}).get("stride_search") == "found"
+            )
+            and diagnostic.get("fix")
+        )
+        if alternative:
+            diagnostic["requires_approval"] = True
+            diagnostic.pop("fix_commands", None)
+        elif "fix_commands" in diagnostic:
+            if entry is not primary or diagnostic["origin"] != TOOL or competing_time_basis:
+                diagnostic.pop("fix_commands")
+            else:
+                for fix in diagnostic["fix_commands"]:
+                    if type(fix.get("requires_approval")) is not bool:
+                        raise ValueError("A recovery requires explicit approval semantics.")
+                    next_steps.validate_route(tree, fix["argv"], require_json=True)
+        diagnostics.append(diagnostic)
+    response.diagnostics = diagnostics
+    if primary or response.questions or _control(response):
+        return []
+    if len(response.next_steps) > 1:
+        raise ValueError("A producer offered multiple continuations.")
+    steps = []
+    for argv, why, approval in response.next_steps:
+        step = next_steps.step_vector(argv, why, approval)
+        next_steps.validate_route(tree, step["argv"], require_json=True)
+        steps.append(step)
+    return steps
 
 
-def _finish(response):
+def _finish(response, tree=None):
     """Settle the response and finish it in the core (round 8 §2): any failure after collection is the fallback."""
     try:
         if response.broken:
@@ -236,7 +307,8 @@ def _finish(response):
             service_payloads.present(response)
         if response.command in (*service_payloads.COMMANDS, "service", "config"):
             service_payloads.sanitize(response)  # a group's usage error can echo a key or session ID
-        _settle(response)
+        steps = _settle(response, tree)
+        next_steps.check_notes(response.data)
         document = core.finish(
             TOOL,
             response.command,
@@ -244,7 +316,7 @@ def _finish(response):
             data=response.data,
             diagnostics=response.diagnostics,
             questions=response.questions,
-            next_steps=response.next_steps,
+            next_steps=steps,
             control=_control(response),
         )
     except Exception:  # noqa: BLE001 - one valid document whatever the failure
@@ -282,7 +354,8 @@ class ContractContext(click.Context):
     def invoke(self, callback, *args, **kwargs):
         response = _active.get()
         leaf = callback is getattr(self.command, "callback", None) and not isinstance(self.command, click.Group)
-        if response is not None and leaf:
+        if response is not None and leaf and not response.ran:
+            response.leaf_context = self
             response.ran = True  # the parsed command reached its leaf: not a control response
         if response is not None and response.detail_output and callback is getattr(self.command, "callback", None):
             outputs = [value for name, value in self.params.items() if "output" in name and isinstance(value, str)]
@@ -321,30 +394,33 @@ def add_json_options(command):
             add_json_options(child)
 
 
-def machine_options(options):
+def _transport(command, args):
+    """Find actual transport options without treating a flag-shaped operand as an option."""
+    values = {}
+    for param, words, operands in option_spans(command, args):
+        name = words[0].partition("=")[0]
+        if name in {"--json", "--detail-output", "--record-output"}:
+            # Explicit unsupported transport switches still get a machine usage error, but never open a path.
+            values[name] = operands[0] if param is not None and operands else None
+    return values
+
+
+def machine_options(command, args):
     """Options that request the machine contract; a record or detail file implies JSON."""
-    return any(arg.split("=", 1)[0] in ("--json", "--detail-output", "--record-output") for arg in options)
-
-
-def _detail_requested(options):
-    for index, arg in enumerate(options):
-        if arg == "--detail-output" and index + 1 < len(options):
-            return options[index + 1]
-        if arg.startswith("--detail-output="):
-            return arg.split("=", 1)[1]
-    return None
+    return bool(_transport(command, args))
 
 
 class ContractGroup(click.Group):
     def main(self, args=None, prog_name=None, complete_var=None, standalone_mode=True, **extra):
         args = list(sys.argv[1:] if args is None else args)
-        options = args[: args.index("--")] if "--" in args else args
-        detail_output = _detail_requested(options)
-        if not machine_options(options):
+        transport = _transport(self, args)
+        detail_output = transport.get("--detail-output")
+        if not transport:
             return super().main(args, prog_name, complete_var, standalone_mode, **extra)
 
         response = Response(detail_output=detail_output, argv=args)
         token = _active.set(response)
+        step_token = next_steps._collector.set(response.collect_step)
         try:
             try:
                 with redirect_stdout(sys.stderr), decisions.collecting():
@@ -360,7 +436,7 @@ class ContractGroup(click.Group):
                         response.diagnostics.append(diagnostic(error))
             except Exception:  # noqa: BLE001 - a failure while collecting is a construction failure (round 8 §2)
                 response.broken = True
-            document = _finish(response)
+            document = _finish(response, self)
             payload, exit_code = core.render(
                 document,
                 bound=MAX_STDOUT_BYTES,
@@ -369,6 +445,7 @@ class ContractGroup(click.Group):
                 prefix=f"{TOOL}-",
             )
         finally:
+            next_steps._collector.reset(step_token)
             _active.reset(token)
         # UTF-8 bytes whatever the console encoding, so the byte bound and the digest hold.
         click.echo(payload.encode("utf-8"))

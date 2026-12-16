@@ -189,6 +189,7 @@ def data_plan(
         source = resolve_input(input_path, **results)
         try:
             from ai4ts.data_protocols.preparation.ingestion_plans import create_ingestion_plan
+            from ai4ts.data_protocols.preparation.sampling import _PlanDescription
             from ai4ts.data_protocols.temporal.sources import declaration
         except ImportError as error:
             raise stated(
@@ -196,7 +197,7 @@ def data_plan(
                 "Use an installation providing the required AI4TS data plan capability; user approves installation or version change.",
                 requires_approval=True,
             ) from error
-        description = {}
+        description = _PlanDescription()
         plan = create_ingestion_plan(
             source,
             task,
@@ -221,7 +222,16 @@ def data_plan(
 
     def write_plan(selection=None):
         plan, description, notices = make_plan(selection)
-        return dict(save_plan(plan, output_path, description), **notices)
+        written = save_plan(plan, output_path, description)
+        if machine_requested():
+            from .plan_steps import after_plan
+
+            if description.cadence_choice:
+                # Only the live choice needs approval. Keep the original signed diagnostic intact.
+                (decision,) = written["diagnostics"]
+                written["diagnostics"] = [dict(decision, requires_approval=True)]
+            after_plan(plan, written["plan"], input_path, results, output_path)
+        return dict(written, **notices)
 
     if time_requested or merge_result is not None:
 

@@ -263,6 +263,8 @@ def test_reader_producing_coverage():
         ("COVARIATE_EVIDENCE_MISSING", "choice"),
         # test_cli_guidance.py: test_temporal_preparation_suggests_an_executable_plan_command
         ("TIME_GRID_PREPARATION_REQUIRED", "prepare"),
+        # test_plan_next_steps.py: test_verified_parent
+        ("TIME_GRID_PREPARATION_REQUIRED", "manual"),
         # test_a6_handoff.py and test_agent_ux.py: test_derived_bytes_under_another_name_are_identified_by_manifest
         ("RESULT_INPUT_UNSUPPORTED", "original_source"),
         ("RESULT_INPUT_UNSUPPORTED", "merge_parent"),

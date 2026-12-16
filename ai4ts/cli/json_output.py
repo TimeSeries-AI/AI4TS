@@ -12,10 +12,9 @@ from pathlib import Path
 import click
 
 from ..refusals import shown
-from ..tsa_cli_core import step
 from .agent_contract import machine_options, machine_requested, publish
-from .guidance import presentation, temporal_preparation_argv
-from .summaries import encode, inspection_argv, next_steps, summarize
+from .guidance import presentation
+from .summaries import encode, next_steps, summarize
 
 
 def _set_json(ctx, param, value):
@@ -143,26 +142,17 @@ def emit_json_result(action, *, project=None, files=None, observe=False, usage=F
             payload = render_legacy(presentation(result, ctx.params), human, command)
     if machine_requested():
         # Structured entries come from the full result: the bounded summary may truncate them.
-        entries = dict(result, diagnostics=response_diagnostics) if response_diagnostics and failure is None else result
-        preparation = None
-        steps = []
-        if result["status"] == "needs_preparation":
-            if argv := temporal_preparation_argv(result.get("next_step"), ctx.params):
-                preparation = step(argv, requires_approval=False)
-        elif (
-            result["status"] not in FAILED
-            and not result.get("next_steps")
-            and (argv := inspection_argv(result, command))
-        ):
-            steps.append(step(argv, requires_approval=True, why="Continue with the indicated operation."))
+        entries = (
+            dict(result, diagnostics=response_diagnostics(result))
+            if response_diagnostics and failure is None
+            else result
+        )
         publish(
             json.loads(payload),
             stage=result["status"],
             error=failure,
             entries=entries,
             observe=observe,
-            steps=steps,
-            preparation=preparation,
         )
         return
     click.echo(payload)
@@ -183,8 +173,7 @@ class JsonCommand(click.Command):
     """Keep option parsing and callback failures in the command's JSON contract."""
 
     def parse_args(self, ctx, args):
-        options = args[: args.index("--")] if "--" in args else args
-        if machine_options(options):
+        if machine_options(self, args):
             ctx.meta["json_summary"] = True
         try:
             return super().parse_args(ctx, args)

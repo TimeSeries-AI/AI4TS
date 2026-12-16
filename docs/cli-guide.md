@@ -27,9 +27,17 @@ has `status`, `diagnostics` and `next_steps`. Command stages, preview fields
 and artifact references are under `data`. Invalid explicit options exit 2; invalid supplied documents,
 recorded-state conflicts, and environment errors exit 1. A duplicated inline
 `--reading` is `USAGE`; a conflict between a supplied `--readings` document
-and an inline option reports `VALUE_READING_INVALID` (`INPUT`). Follow the
-producer's outermost diagnostic and approval flag; execute only structured
-recovery commands, not legacy display notes.
+and an inline option reports `VALUE_READING_INVALID` (`INPUT`). The examples below
+show manual choices, not a sequence for agents to run automatically.
+
+For [automated follow-up](agent-contract.md#following-a-suggested-step),
+verify the full response first. On `ok`, use `next_steps[].argv`; on `error`,
+use only the outer diagnostic's `fix_commands[].argv`, if present. Check
+`requires_approval` on each step and on the enclosing fix. Ask first if either
+applicable flag is true, missing or invalid. Pass the argument list directly
+without a shell. Never split `command`, notes or saved text. On `needs_input`,
+answer one current question instead. Read the new response after each action.
+
 For `data profile`, `data time-basis`, `data validate` and `data convert`,
 generation 1 responses have no stage. Follow the envelope outcome. A compact
 response has empty data. Verify and read its full detail before acting.
@@ -44,7 +52,10 @@ describes a result already written whose columns still ask; answer the question
 by composing again into a new directory. `data.derived_result` names the result
 directory (`path`), the SHA-256 of its `result.json` (`result_sha256`) and of its
 `data.csv` (`derived_sha256`), and for a reshape its source (`source_sha256`);
-pass the directory as `--result` to the next command. A run also reports
+pass the directory as `--result` when a command accepts that parent.
+A successful temporal, reshape or merge run can suggest `data inspect` for
+its own verified directory. Composition does not offer this continuation.
+A run also reports
 `plan_sha256` (the plan's content digest), `split_status` and, for temporal and
 reshape runs, `output_missing` (missing feature cells after the operation).
 The files are in `data.artifacts` by role: `result`, `data` and `report`,
@@ -151,7 +162,8 @@ the response's `status` is `ok` and `data.stage` is `ready`: a ready plan can
 still ask about its columns (`needs_input`), or be refused because its source
 changed after planning (`SOURCE_CHANGED`). `data plan-summary` only observes a
 saved plan: its `data.recorded` entries are the plan's own, for display, and are
-never answered or run.
+never answered or run. Only a newly written, ready `data plan` with a final
+`ok` can suggest this inspection. The inspection does not authorize execution.
 
 Use `data validate FILE` to check the AI4TS CSV protocol. With `--json`,
 success gives `data.valid` equal to true. On error read the diagnostics.
@@ -268,6 +280,10 @@ ai4ts-cli data plan --result clock --task forecasting \
   --sample_id sensor --features temperature,pressure --split_policy entity_chronological \
   --window_size 24h --n_pred_steps 6h --target_features temperature --output forecast-plan --json
 ```
+
+These are separate manual invocations. If the Python composition result
+includes a `command`, it describes the original operation, not a replay or a
+suggested inspection.
 
 For `data inspect --result`, an absent or unsupported `result.json` is
 `DECLARATION_INVALID` (`INPUT`, exit 1). One that cannot be decoded is
@@ -488,7 +504,9 @@ An early question can precede measurement. A later question or refused grid
 can retain measured support. The `timeseries-time-preview-v1` record preserves
 complete source columns and role candidates, entity row and timestamp arrays,
 duplicate and reversed row indices, any inherited split, and all feature
-coverage records.
+coverage records. A retry shown in a saved preview is not executable.
+See [time representation](time-basis.md) for the live no-grid recovery and
+the distinction between a saved decision and a preparation fix.
 
 `data plan --json` includes per-role window counts and the plan digest.
 To see those facts for an existing plan, run
@@ -650,8 +668,9 @@ reply: the service accepted the request, which is not proof that it finished or
 saved anything (HTTP 202 means accepted). The six tasks add `result_kind`
 (`object`, `array`, `table` or `scalar`), the representation received; the JSON
 response carries no result values and no preview, so read results in the human
-output or through the Python client. Session IDs are never in JSON output: chain
-commands with the ID the human output prints. A progress log this command
+output or through the Python client. Session IDs are never in JSON output.
+For manual use, supply the ID from the terminal. An agent must not scrape it
+or infer a remote retry from human output. A progress log this command
 created is listed in `data.artifacts` as a `worker_log`, written on success and
 left on an error, with one fixed line per progress event rather than the
 service's text; a log that was removed or replaced is not listed, with a warning.

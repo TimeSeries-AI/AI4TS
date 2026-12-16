@@ -59,7 +59,10 @@ ai4ts-cli analyze capabilities --json
 ```
 
 With `--json`, read the envelope's `status`, `diagnostics`, `questions` and `next_steps`. If `complete` is false,
-verify and read the detail file first. Generation 1 covers the data queries (`data profile`, `data time-basis`,
+verify and read the detail file first. For [suggested steps](docs/agent-contract.md#following-a-suggested-step),
+check `requires_approval` and pass `argv` directly, never the display `command`.
+
+Generation 1 covers the data queries (`data profile`, `data time-basis`,
 `data validate`, `data convert`), which have no lifecycle stage, the data plans, whose `data.stage` is the saved
 plan's status, and the data results (`data compose`, the temporal, reshape and merge runs, `data inspect` and
 `data export-tsfm`), whose `data.stage` is the verified result record's status, and the four `analyze` commands,

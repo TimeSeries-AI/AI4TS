@@ -5,7 +5,7 @@ from shlex import join, quote
 
 
 def temporal_preparation_argv(step, params):
-    """Build argv directly from the approved structured temporal preparation choice."""
+    """Display the historical terminal example only; live machine guidance comes from the plan producer."""
     if not isinstance(step, dict) or step.get("operation") != "temporal":
         return None
     # The temporal planner supports raw input, reshape and merge lineage.
@@ -17,7 +17,7 @@ def temporal_preparation_argv(step, params):
     args = ["ai4ts-cli", "data", "temporal", "plan", "--mode", step["mode"]]
     for key in ("reshape_result", "merge_result", "input_path"):
         if params.get(key):
-            args.extend(["--input" if key == "input_path" else "--" + key.replace("_", "-"), params[key]])
+            args.extend(["--input" if key == "input_path" else "--result", params[key]])
             break
     for key in ("sample_id", "timestamp", "label", "features"):
         if params.get(key):

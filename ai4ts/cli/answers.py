@@ -15,6 +15,7 @@ from pathlib import Path
 import click
 
 from .. import tsa_cli_core as core
+from .argv import option_spans
 
 TOOL = "ai4ts-cli"
 RUN = {"compose": ("data", "compose"), "reshape plan": ("data", "reshape", "plan")}
@@ -91,55 +92,39 @@ def _without(argv, command, names):
     repeatable options keep every occurrence, so declarations already made are carried forward.
     """
     keys = names if isinstance(names, dict) else dict.fromkeys(names)
-    widths, only = {}, {}
-    for param in command.params:
-        if param.name not in keys or not isinstance(param, click.Option):
-            continue
-        if param.multiple and param.nargs == 1:
-            continue
-        value = keys[param.name]
-        for opt in (*param.opts, *param.secondary_opts):
-            widths[opt] = 0 if param.is_flag else param.nargs
-            if param.multiple and isinstance(value, (list, tuple)) and value:
-                only[opt] = str(value[0])
-    kept, index = [], 0
-    while index < len(argv):
-        token = argv[index]
-        name, inline, first = token.partition("=")
-        if token == "--":
-            kept += argv[index:]
-            break
-        if name in widths:
-            # `--opt=A B` holds the first value inline and the others after it; `--opt A B` holds them all after it.
-            width = widths[name] if inline else 1 + widths[name]
-            values = [first, *argv[index + 1 : index + width]] if inline else argv[index + 1 : index + width]
-            if name not in only or values[:1] == [only[name]]:
-                index += max(width, 1)
+    kept = []
+    for param, words, values in option_spans(command, argv):
+        if param is not None and param.name in keys:
+            if not param.multiple:
                 continue
-        kept.append(token)
-        index += 1
+            replacement = keys[param.name]
+            if param.nargs > 1 and (
+                not isinstance(replacement, (list, tuple)) or not replacement or values[:1] == [str(replacement[0])]
+            ):
+                continue
+        kept.extend(words)
     return kept
 
 
-def _invocation(command, argv):
+def _invocation(command, argv, *, append=False):
     """The asking invocation with fresh outputs, without its detail file, and with --json."""
-    outputs = {opt for param in command.params if param.name in OUTPUTS for opt in param.opts}
-    kept, index = [TOOL], 0
-    while index < len(argv):
-        token = argv[index]
-        name, _, inline = token.partition("=")
-        width = 1 if inline else 2
-        if name == "--detail-output":
-            index += width
+    kept = [TOOL]
+    for param, words, values in option_spans(command, argv):
+        if param is None and words[0] == "--":
+            # Appending settings after a separator makes them positional. Omit a redundant separator,
+            # but never turn a protected operand into an option merely to offer an answer.
+            if any(word.startswith("-") and word != "-" for word in words[1:]):
+                if append:
+                    raise Unresolved("protected operand")
+                return [*kept, "--json", *words]
+            kept.extend(words[1:])
+        elif param is not None and param.name in {"json", "detail_output"}:
             continue
-        if name in outputs and (inline or index + 1 < len(argv)):
-            kept += [name, fresh(inline or argv[index + 1])]
-            index += width
-            continue
-        kept.append(token)
-        index += 1
-    # One terminal --json, so that answers add their arguments before it.
-    return [*(token for token in kept if token != "--json"), "--json"]
+        elif param is not None and param.name in OUTPUTS:
+            kept.extend((words[0].partition("=")[0], fresh(values[0])))
+        else:
+            kept.extend(words)
+    return [*kept, "--json"]
 
 
 def _run(ctx, argv, name, settings, source_param=None):
@@ -153,7 +138,7 @@ def _run(ctx, argv, name, settings, source_param=None):
             raise Unresolved(name)
         target = target.commands[part]
     if ctx.command is target:
-        return target, _without(_invocation(target, argv), target, settings)
+        return target, _without(_invocation(ctx.find_root().command, argv, append=True), target, settings)
     source = (
         ctx.params.get(source_param)
         if source_param
@@ -252,7 +237,8 @@ def resolve(question, full, ctx, argv):
             return question  # no choice runs anything: the user answers outside the tools
         spec = full.get("answer") or {}
         if choices:
-            answer = core.answer("choose", _without(_invocation(command, argv), command, settled))
+            base = _invocation(ctx.find_root().command, argv, append=bool(settled))
+            answer = core.answer("choose", _without(base, command, settled))
         elif "run" in spec:
             target, base = _run(
                 ctx, argv, spec["run"], {**spec.get("set", {}), spec["supply"]: None}, spec.get("input")
@@ -263,7 +249,7 @@ def resolve(question, full, ctx, argv):
                 **_supply(target, spec["supply"], spec["value_type"]),
             )
         elif "supply" in spec:
-            base = _without(_invocation(command, argv), command, [spec["supply"]])
+            base = _without(_invocation(ctx.find_root().command, argv, append=True), command, [spec["supply"]])
             answer = core.answer("supply", base, **_supply(command, spec["supply"], spec["value_type"]))
         else:
             return question
