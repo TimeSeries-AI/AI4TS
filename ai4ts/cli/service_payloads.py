@@ -122,6 +122,7 @@ def sanitize(response):
             item["message"] = GENERIC.get(item.get("category"), GENERIC["INTERNAL"])
             item.pop("fix", None)
             item.pop("fix_commands", None)
+            item.pop("details", None)
         if "target" in item and not (isinstance(item["target"], str) and _OPTION.fullmatch(item["target"])):
             item.pop("target")
         item.pop("cause", None)

@@ -7,6 +7,7 @@ this invocation wrote or verified; presentation only shapes them.
 # Created by Wenjie Du <wdu@time-series.ai>
 # SPDX-License-Identifier: Apache-2.0
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -184,12 +185,9 @@ def collect_run(value, plan):
         return value
     from .agent_contract import CommandError
 
-    # The worker's own failure text and guidance; nothing is retried.
-    _fail(
-        CommandError(
-            str(value.get("error") or "The analysis failed."), category="INTERNAL", fix=value.get("next_action")
-        )
-    )
+    # The worker's own failure text, which states its guidance; nothing is retried. An unexplained worker failure is
+    # INTERNAL, which carries no fix.
+    _fail(CommandError(str(value.get("error") or "The analysis failed."), category="INTERNAL"))
     evidence = {"analysis": _path(output), "artifacts": _left(root, shown, meta)}
     if bound and (
         meta.get("status") == "running" or (meta.get("status") == "failed" and meta.get("error") == value.get("error"))
@@ -220,29 +218,36 @@ def inspect_bound(analysis, output, inspect, describe):
     """Run INSPECT(export) and DESCRIBE(value, observed); in machine mode, collect the verified facts of ANALYSIS and
     its view exported to OUTPUT.
 
-    The bundle's files are checked against the manifest the verifier accepted, and the column account read is bound
-    to the source digest the analysis recorded. A destination refused after verification keeps the verified stage.
+    The manifest read back must be the one the verifier accepted (its digest), the bundle's files are checked against
+    it, and the column account read is bound to the source digest the analysis recorded. A destination refused after
+    verification keeps the verified stage.
     """
     if not _machine():
         return describe(inspect(True), None)
+    observed = {}
     try:
-        value = inspect(True)
+        value = inspect(True, observed)
     except Exception as error:
         if getattr(error, "reason", None) != "OUTPUT_OCCUPIED":
             raise
-        _collect_inspection(analysis, None, inspect(False), None)  # verified again without the occupied view
+        observed = {}
+        _collect_inspection(analysis, None, inspect(False, observed), None, observed)  # verified without the view
         raise
-    described = _collect_inspection(analysis, output, value, describe)
+    described = _collect_inspection(analysis, output, value, describe, observed)
     return described if described is not None else value
 
 
-def _collect_inspection(analysis, output, value, describe):
+def _collect_inspection(analysis, output, value, describe, observed):
     root, shown = Path(value["analysis"]), Path(analysis)
     try:
-        manifest = json.loads((root / "complete.json").read_bytes())
+        content = (root / "complete.json").read_bytes()
+        manifest = json.loads(content)
         meta = json.loads((root / "analysis.json").read_bytes())
     except (OSError, ValueError):
         _fail(_source_changed())
+        return None
+    if hashlib.sha256(content).hexdigest() != observed.get("complete.json"):
+        _fail(_source_changed())  # not the manifest the verifier accepted
         return None
     figures = [str(Path(path).relative_to(root)) for path in value.get("figures", ())]
     rows = _bundle(root, shown, "read", manifest, figures)
@@ -265,9 +270,13 @@ def _collect_inspection(analysis, output, value, describe):
         if ready != {"status": "ready", "source_analysis": str(root), "view": value["view"]}:
             _fail(_source_changed())  # the view this invocation exported was replaced before it was read back
             return None
+        names = (("evidence", "view.json"), ("report", "view.md"), ("evidence", "ready.json"))
+        exported = [_file(role, target / name, shown_target / name) for role, name in names]
+        if not all(row["exists"] for row in exported):
+            _fail(_source_changed())  # an export counts only with all of its files
+            return None
         evidence["export"] = _path(shown_target)
-        for role, name in (("evidence", "view.json"), ("report", "view.md"), ("evidence", "ready.json")):
-            evidence["artifacts"].append(_file(role, target / name, shown_target / name))
+        evidence["artifacts"].extend(exported)
     if describe is None:
         _meta()["result_evidence"] = evidence
         return None

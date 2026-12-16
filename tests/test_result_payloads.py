@@ -465,3 +465,107 @@ def test_records_and_human_output_are_unchanged(tmp_path, monkeypatch, saved):
         assert human.exit_code == machine.exit_code == 0
     assert _digest("human/result.json") == _digest("machine/result.json")
     assert _digest("human/data.csv") == _digest("machine/data.csv")
+
+
+# Review fixes: reads bound to the bytes they report, leftovers on every failure, malformed saved inputs typed.
+
+
+def _review(tmp_path, monkeypatch, saved, args, names=(), prepare=None):
+    monkeypatch.chdir(tmp_path)
+    _write(tmp_path)
+    for name in names:
+        shutil.copytree(saved / name, name)
+    if prepare:
+        prepare()
+    return load_child(CliRunner().invoke(cli, ["data", *args.split(), "--json"]).stdout_bytes)
+
+
+def _reseal(root, name, change):
+    """Rewrite ROOT/NAME through CHANGE and record its new digest in ROOT/result.json."""
+    file = Path(root, name)
+    file.write_text(json.dumps(change(json.loads(file.read_text()))))
+    record = json.loads(Path(root, "result.json").read_text())
+    record["files"][name] = _digest(file)
+    Path(root, "result.json").write_text(json.dumps(record))
+
+
+def _refused(doc, reason):
+    assert doc["status"] == "error" and "stage" not in doc["data"], doc
+    assert reason in [item.get("reason") for item in doc["diagnostics"]], doc["diagnostics"]
+
+
+def test_compose_record_removed_during_read_back(tmp_path, monkeypatch, saved):
+    from ai4ts.data_protocols.preparation import ingestion_plans
+
+    original = ingestion_plans.inspect_csv
+
+    def remove(path, *args, **kwargs):
+        if Path(path).resolve() == (tmp_path / "out" / "data.csv").resolve():
+            (tmp_path / "out" / "result.json").unlink()
+        return original(path, *args, **kwargs)
+
+    monkeypatch.setattr(ingestion_plans, "inspect_csv", remove)
+    doc = _review(tmp_path, monkeypatch, saved, f"compose --input source.csv {COMPOSE} --output out")
+    _refused(doc, "SOURCE_CHANGED")
+    assert not any(item["role"] == "result" for item in doc["data"].get("artifacts", []))
+
+
+def test_merge_record_replaced_after_verification(tmp_path, monkeypatch, saved):
+    from ai4ts.cli import data_cmd
+
+    original = data_cmd._verify_result
+
+    def forge(result, seconds):
+        value = original(result, seconds)
+        record = json.loads(Path("m/result.json").read_text())
+        Path("m/result.json").write_text(json.dumps(dict(record, plan_sha256="a" * 64)))
+        return value
+
+    monkeypatch.setattr(data_cmd, "_verify_result", forge)
+    _refused(_review(tmp_path, monkeypatch, saved, "inspect --result m", ["m"]), "SOURCE_CHANGED")
+
+
+def test_compose_failure_after_creating_the_output_reports_leftovers(tmp_path, monkeypatch, saved):
+    original = Path.rename
+
+    def refuse(self, target):
+        if Path(target).name == "result.json":
+            raise OSError("injected rename failure")
+        return original(self, target)
+
+    monkeypatch.setattr(Path, "rename", refuse)
+    doc = _review(tmp_path, monkeypatch, saved, f"compose --input source.csv {COMPOSE} --output out")
+    assert doc["status"] == "error" and "stage" not in doc["data"]
+    left = [(item["role"], item["access"], item["usable"], item["path"]["path"]) for item in doc["data"]["artifacts"]]
+    assert left == [("incomplete_result", "left", False, "out/data.csv")]
+
+
+def test_record_of_a_refused_inspection_is_not_usable(tmp_path, monkeypatch, saved):
+    def malform():
+        record = json.loads(Path("c/result.json").read_text())
+        record["sources"][0]["output_start"] = False
+        Path("c/result.json").write_text(json.dumps(record))
+
+    doc = _review(tmp_path, monkeypatch, saved, "inspect --result c --record-output rec.json", ["c"], malform)
+    assert doc["status"] == "error"
+    assert all(not item["usable"] for item in doc["data"].get("artifacts", []) if item["role"] == "record")
+
+
+@pytest.mark.parametrize("case", ["timezone", "disposition", "execution"])
+def test_malformed_saved_inputs_are_typed_refusals(tmp_path, monkeypatch, saved, case):
+    name, change = {
+        "timezone": (
+            "c",
+            lambda: Path("c/result.json").write_text(
+                json.dumps({k: v for k, v in json.loads(Path("c/result.json").read_text()).items() if k != "timezone"})
+            ),
+        ),
+        "disposition": ("r", lambda: _reseal("r", "row-disposition.json", lambda value: [])),
+        "execution": (
+            "t",
+            lambda: _reseal("t", "execution.json", lambda value: dict(value, temporal_runs=True, model_fit=False)),
+        ),
+    }[case]
+    _refused(
+        _review(tmp_path, monkeypatch, saved, f"inspect --result {name}", [name], change), "ANALYSIS_RECORD_INVALID"
+    )

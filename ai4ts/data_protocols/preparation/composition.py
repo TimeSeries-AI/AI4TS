@@ -536,7 +536,29 @@ def verify_composition(root, data, saved):
     def bindings(value):
         return isinstance(value, list) and all(isinstance(item, dict) and text(item.get("path")) for item in value)
 
-    require_record(saved, {"sources": bindings, "timestamp_col": text, "rows": count, "derived_sha256": text})
+    def optional(check):
+        return lambda value: value is None or check(value)
+
+    require_record(
+        saved,
+        {
+            "sources": bindings,
+            "timestamp_col": text,
+            "rows": count,
+            "derived_sha256": text,
+            "timezone": optional(text),
+        },
+    )
+    # The optional clock fields as the writer records them; the replay validates a timestamp rule itself.
+    for key, check in (
+        ("date_parts", lambda v: isinstance(v, list) and all(text(item) for item in v)),
+        ("timestamp_column", text),
+        ("sample_id_col", text),
+        ("source_entity", text),
+        ("single_series", lambda v: v is True),
+    ):
+        if saved.get(key) is not None:
+            require_record(saved, {key: check})
     enforce_limit(
         data.stat().st_size, MAX_CSV_BYTES, "Composed CSV", "bytes", REDUCE_SOURCE, budget="csv_bytes", bound=True
     )

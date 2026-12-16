@@ -14,11 +14,15 @@ from .artifacts import read_json, write_json
 
 
 def read_confirmed_plan(input_path, plan_path):
-    prior = read_json(plan_path) if plan_path else None
+    if not plan_path:
+        return None
+    prior = read_json(plan_path)
+    require_record({"plan": prior}, {"plan": mapping}, path="--confirmed-plan")
+    require_record(prior, {"source": mapping}, path="--confirmed-plan")
     if prior:
         declared = dict(prior)
         digest = declared.pop("sha256", None)
-        if content_sha256(declared) != digest or prior.get("source", {}).get("sha256") != file_sha256(input_path):
+        if content_sha256(declared) != digest or prior["source"].get("sha256") != file_sha256(input_path):
             raise stated(
                 ValueError("Confirmed fields do not match this source/plan"),
                 "Supply the original matching --confirmed-plan.",

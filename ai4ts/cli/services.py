@@ -66,8 +66,16 @@ def _get_client(*, require_session=False):
 
 
 def _call(method, **kwargs):
+    import logging
+
     from requests import HTTPError
 
+    from ..utils.logging import logger
+
+    level = logger.level
+    if machine_requested():
+        # The client logs remote text (a 2xx body, a session switch notice) to stderr; machine mode keeps none of it.
+        logger.setLevel(logging.CRITICAL + 1)
     try:
         with cli_diagnostics():
             return method(**kwargs)
@@ -89,6 +97,8 @@ def _call(method, **kwargs):
             fix = "Check the endpoint with ai4ts-cli config show and the service status; nothing was retried."
             raise vetted(CommandError(message, category=category, fix=fix)) from error
         raise click.ClickException(shown(error)) from error
+    finally:
+        logger.setLevel(level)
 
 
 def _display_result(result, label):
@@ -216,16 +226,6 @@ def persist(alias):
 def restore(session_id):
     """Restore a persisted service session and print its session ID."""
     client = _get_client()
-    if machine_requested():
-        from ..utils.logging import logger
-
-        level = logger.level
-        logger.setLevel("WARNING")  # its session switch notice names the session
-        try:
-            _call(client.restore, session_id=session_id)
-        finally:
-            logger.setLevel(level)
-    else:
-        _call(client.restore, session_id=session_id)
+    _call(client.restore, session_id=session_id)  # machine mode silences its session switch notice
     if not publish({"operation": "restore", "http_status": client.last_status}):
         click.echo(f"Session ID: {client.chat_session_id}")
