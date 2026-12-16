@@ -34,6 +34,28 @@ For `data profile`, `data time-basis`, `data validate` and `data convert`,
 generation 1 responses have no stage. Follow the envelope outcome. A compact
 response has empty data. Verify and read its full detail before acting.
 
+`data compose`, `data temporal run`, `data reshape run`, `data merge run` and
+`data inspect --result` report a result. Its `data.stage` is the result record's
+own status, present only when this invocation verified that record: `success`
+for a result it published or verified, and `failed` for a run whose failure
+record matches what the run wrote. A result is usable only when `status` is
+`ok` and `data.stage` is `success`. A `needs_input` response with a stage
+describes a result already written whose columns still ask; answer the question
+by composing again into a new directory. `data.derived_result` names the result
+directory (`path`), the SHA-256 of its `result.json` (`result_sha256`) and of its
+`data.csv` (`derived_sha256`), and for a reshape its source (`source_sha256`);
+pass the directory as `--result` to the next command. A run also reports
+`plan_sha256` (the plan's content digest), `split_status` and, for temporal and
+reshape runs, `output_missing` (missing feature cells after the operation).
+The files are in `data.artifacts` by role: `result`, `data` and `report`,
+`written` by the producing command and `read` by an inspection. A failed run
+lists its `worker_log`, `supervisor`, `failure` and `incomplete_result` files as
+`left` and unusable; none of them is a result. A worker stopped at its
+`--seconds` limit is `WORKER_TIME_LIMIT_EXCEEDED`, and nothing is retried. A
+saved record whose fields do not have the types its writer records is refused
+with `ANALYSIS_RECORD_INVALID`, naming the field, even when its digests match.
+`data inspect` of a raw CSV and `data export-tsfm` have no stage.
+
 For profile and time-basis, find the saved record in the `data.artifacts`
 list by `role` equal to `record`. Check `exists`, `bytes` and `sha256`.
 A blocked preview can be inspected even when `usable` is false. Each path
@@ -69,9 +91,9 @@ ai4ts-cli data time-basis --input source.csv --timestamp time --features tempera
 sample lengths, per-feature missing rates, and sampling summaries.
 `task_type_source` indicates whether the task was supplied or inferred.
 
-When they describe a source, profile, time-basis and the planning commands
-(`data plan`, `data temporal plan`, `data reshape plan`, `data merge plan` and
-`data plan-summary`) list every column in `data.columns` in CSV header order,
+When they describe a source, profile, time-basis, inspection, composition and
+the planning commands (`data plan`, `data temporal plan`, `data reshape plan`,
+`data merge plan` and `data plan-summary`) list every column in `data.columns` in CSV header order,
 including exclusions. Errors, blocked plans and questions asked before the
 source is read have no `columns`; a merge plan lists them once it is ready. Each
 row gives the literal `column`, zero-based `position`, `role`, `origin`,
@@ -80,7 +102,9 @@ its own header order, and each row names its `source`. Check
 `entity_candidate` and `timestamp_candidate` before assigning roles. Read
 the original CSV or verified `data.csv` for literal values. The saved account
 samples at most three rows and clips cells to 256 UTF-8 bytes.
-Inspection and composition still use `column_account`. Ingestion planning
+Inspecting a raw CSV adds each column's `missing_cells` (cells read as missing),
+all from one read of the whole table. Inspection and composition keep their whole
+account, for display only, under `data.unstable.column_account`. Ingestion planning
 stores the whole account next to the signed plan in `column-account.json`
 (role `evidence` in `data.artifacts`), so `data plan-summary` can display it
 without reopening the CSV. Temporal, reshape and merge plans save no account;
@@ -241,8 +265,8 @@ for inspection. Recompose into a new directory with the confirmed option.
 Numbers are not always written as plain numbers. A column can hide a missing-value
 code (`-999`, `-`), use thousands separators (`1,234`) or a decimal comma (`20,5`),
 or write booleans as text (`yes`/`no`). AI4TS never applies a dtype default to such
-a column. In generation 1 responses (profile, time-basis and the planning
-commands), read the live `questions` and their choices on `needs_input`. For
+a column. In generation 1 responses (profile, time-basis, the planning and the
+result commands), read the live `questions` and their choices on `needs_input`. For
 example, `1,234` can mean one thousand two hundred thirty-four or 1.234. The
 question names both; a question that `data plan-summary` shows under
 `data.recorded` was asked when the plan was saved, and is answered by planning
@@ -251,7 +275,7 @@ again. For the full map, open the saved record by role `record` in
 `column_account.value_rules` lists compatible readings, missing counts and
 value ranges. Temporal and reshape plans show the map, and merge plans each
 source's map, under `data.unstable` for display only; inspection and composition
-responses return it in `data.column_account`.
+responses show it under `data.unstable.column_account`.
 
 Record the readings once, in a JSON file that maps each column to its reading, and
 pass it to `data compose`:
@@ -291,12 +315,11 @@ Without a reading, a cell is a plain number or one of the standard missing spell
 `1_000`, are asked about or refused, never read by a library's wider grammar.
 
 `inf`, `-inf`, `Infinity` and numbers too large for a float, such as `1e309`, are numbers by
-convention and are never asked about. In generation 1 responses (profile, time-basis and the
-planning commands), read positive counts in `data.columns[].non_finite` by literal column name
+convention and are never asked about. In generation 1 responses (profile, time-basis, the
+planning and the result commands), read positive counts in `data.columns[].non_finite` by literal column name
 when the response has `columns`. A blocked response, such as a `data time-basis` refused for a
 non-finite feature, has no `columns`: read its diagnostic and the saved record. The saved record
-and an ingestion plan's column record always keep the `column_account.non_finite` map. For `data inspect` and `data compose`, read the map
-in the returned column account. Compose knows no roles, so a class label spelled
+and an ingestion plan's column record always keep the `column_account.non_finite` map. Compose knows no roles, so a class label spelled
 `inf` is kept. `data plan` and `analyze plan` refuse a feature that holds any
 (`ARRAY_VALUES_INVALID`, `check: finite`, with the column, the count and the spellings), because no
 model or metric reads them. Cells are found by their read value, after the column's declared reading.
@@ -335,13 +358,13 @@ declared clock's own reading is still asked about.
 AI4TS never guesses how to read a timestamp. A guess can swap day and month
 within one column (`03/04/2026` and `13/04/2026` read as March and April), and
 can read Unix seconds as nanoseconds after 1970. In generation 1 responses
-(profile, time-basis and the planning commands), read the current `questions`
+(profile, time-basis, the planning and the result commands), read the current `questions`
 and their choices on `needs_input`. The saved record (role `record` in
 `data.artifacts`), or an ingestion plan's column record (role `evidence`), keeps
 `column_account.timestamp_rules`, with every compatible reading of a non-ISO
 column and its time range. Temporal and reshape plans show the map, and merge
 plans each source's map, under `data.unstable` for display only; inspection and
-composition responses return it in `data.column_account`. Record the choice once with `data compose`:
+composition responses show it under `data.unstable.column_account`. Record the choice once with `data compose`:
 
 ```sh
 ai4ts-cli data compose --input sales.csv --timestamp-column clock \
@@ -406,7 +429,7 @@ A saved result's `data.csv` keeps its lineage and units wherever it is given:
 - `data plan`, `data time-basis`, `data profile`, `data inspect`, `analyze plan`
   and `data temporal plan` hand a result's `data.csv` given as `--input` (or as
   `FILE`) over exactly as `--result`, and report the resolved directory in a
-  notice. In profile and time-basis JSON this is an info diagnostic.
+  notice. In generation 1 JSON this is an info diagnostic.
   A verified parent appears as `data.derived_result` when available.
   `data inspect` then verifies and reports the result, as with
   `--result`; in both forms, `--sample-id` and `--timestamp` refine its column
@@ -498,6 +521,12 @@ recorded when `--sample-id` is omitted. The forecast grid accepts fixed and cale
 offsets such as `1h`, `MS`, and `W-MON`. Omit `--sample-id` to generate
 an entity ID for a single series. Generated grids use the 10 million cell limit.
 See the declaration format, grid rules, and command example in [forecasting covariate roles](covariate-roles.md).
+With `--json`, `data.artifacts` lists the two tables (role `data`, `part`
+`context` or `future`) and the manifest (role `result`), and the other fields
+repeat the manifest's: keys, ordered features and targets, `covariate_roles`
+(one row per covariate, with its evidence when resolved), the horizon, grid and
+source digests. A question about the input has no data at all, and no file of an
+earlier export is reported.
 
 ## Run a local analysis
 

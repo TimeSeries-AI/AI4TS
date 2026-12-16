@@ -236,5 +236,7 @@ ai4ts-cli data export-tsfm --input history.csv --future future.csv \
 `data.csv`. An open reading returns `needs_input` with the column named.
 `--sample-id` is optional for a single series without an entity column.
 `--covariates`, `--future`, and `--frequency` follow the declaration and
-cadence rules above. On success the command prints the manifest as JSON.
+cadence rules above. On success the command prints the manifest as JSON; with
+`--json`, the response lists the written files and repeats the manifest's facts
+(see the [CLI guide](cli-guide.md)).
 Validation failures produce a JSON error and a nonzero exit.

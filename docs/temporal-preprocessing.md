@@ -103,7 +103,9 @@ contribution references. The complete derived CSV must also fit the existing
 32MiB/10,000,000-cell intake limits; the preview includes a conservative byte
 upper bound covering retained metadata. Limits are checked before grid allocation.
 Run workers are bounded to60 seconds; inspect to30 seconds. A caller may lower
-these limits. There is no automatic retry, truncation, sampling or overwrite.
+these limits. There is no automatic retry, truncation, sampling or overwrite. With
+`--json`, a worker stopped at its limit is `WORKER_TIME_LIMIT_EXCEEDED`, with the
+limit and the elapsed seconds.
 
 Each new result directory contains:
 

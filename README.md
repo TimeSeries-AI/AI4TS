@@ -59,9 +59,12 @@ ai4ts-cli analyze capabilities --json
 ```
 
 With `--json`, read the envelope's `status`, `diagnostics`, `questions` and `next_steps`. If `complete` is false,
-verify and read the detail file first. Generation 1 covers `data profile`, `data time-basis`, `data validate` and
-`data convert`. These commands have no lifecycle stage. Compact responses retain `payloads: 1` and have empty
-`data`. Profile and time-basis expose ordered `data.columns` and list saved records in `data.artifacts`.
+verify and read the detail file first. Generation 1 covers the data queries (`data profile`, `data time-basis`,
+`data validate`, `data convert`), which have no lifecycle stage, the data plans, whose `data.stage` is the saved
+plan's status, and the data results (`data compose`, the temporal, reshape and merge runs, `data inspect` and
+`data export-tsfm`), whose `data.stage` is the verified result record's status. Compact responses retain
+`payloads: 1` and keep at most `data.stage`. These commands expose ordered `data.columns` and list their files in
+`data.artifacts`.
 See the [CLI guide](docs/cli-guide.md) for fields by command.
 
 ## Documentation
