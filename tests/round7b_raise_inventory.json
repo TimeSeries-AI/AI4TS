@@ -121,9 +121,7 @@
     ["JsonCommandGroup.invoke", "<bare>", "none", 1],
     ["emit_json_result", "click.exceptions.Exit", "none", 1]
   ],
-  "cli/lifecycle.py": [
-    ["CLIGroup.parse_args", "CommandError", "none", 1]
-  ],
+  "cli/lifecycle.py": [],
   "cli/main.py": [],
   "cli/merge.py": [
     ["plan.action", "ValueError", "DECLARATION_INVALID", 1]
@@ -170,7 +168,9 @@
     ["bound_raw", "_source_changed", "none", 2],
     ["collect_raw", "ValueError", "none", 1]
   ],
-  "cli/service_payloads.py": [],
+  "cli/service_payloads.py": [
+    ["check_home_conflict", "vetted", "none", 1]
+  ],
   "cli/services.py": [
     ["_call", "click.ClickException", "none", 1],
     ["_call", "vetted", "none", 2],
@@ -872,10 +872,10 @@
     ["_normalize_account_base_url", "ValueError", "none", 2],
     ["_read_setting", "ValueError", "none", 1],
     ["_read_toml", "ValueError", "none", 1],
+    ["_validate_home_paths", "<value error>", "<dynamic>", 1],
     ["get_account_base_url", "<value error>", "<dynamic>", 1],
     ["get_account_token", "<value error>", "<dynamic>", 1],
-    ["parse_web_url", "ValueError", "none", 3],
-    ["remove_legacy_home", "ValueError", "none", 1]
+    ["parse_web_url", "ValueError", "none", 3]
   ],
   "refusals.py": [
     ["require_binding", "ValueError", "ANALYSIS_BINDING_MISMATCH", 1],

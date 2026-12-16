@@ -110,6 +110,10 @@ def emit_json_result(action, *, project=None, files=None, observe=False, usage=F
     ctx = click.get_current_context()
     bounded = summary_requested()
     human = not bounded and sys.stdout.isatty()
+    if not human:
+        from .lifecycle import veto_notice
+
+        veto_notice()
     command = ctx.command_path.split()[1:]
     log_run = not bounded and command[-1:] == ["run"]
     if log_run:

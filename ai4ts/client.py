@@ -15,6 +15,7 @@ import requests
 
 from .config import API_PATH
 from .home_config import (
+    _preflight_credentials,
     account_token_saved,
     get_account_base_url,
     get_account_token,
@@ -102,6 +103,7 @@ def _valid_bearer_token(value):
 
 def login_account(show_verification):
     """Run the account device grant and save its bearer token after approval."""
+    _preflight_credentials()
     base_url = get_account_base_url()
     client = {"client_id": "ai4ts"}
     _, grant = _account_request(base_url, "/v1/device/code", "login", body=client)
@@ -188,6 +190,7 @@ def account_revocation():
     The branch is ``not_attempted`` (no valid saved token), ``acknowledged`` (HTTP 204), ``unauthorized`` (HTTP 401:
     already revoked or expired, not proof that this call revoked it) or ``unconfirmed`` (any other reply or none).
     """
+    _preflight_credentials()
     token, base_url = get_saved_account_token()
     if not _valid_bearer_token(token):
         return "not_attempted", account_token_saved()

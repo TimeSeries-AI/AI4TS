@@ -47,7 +47,7 @@ def test_vector_boundaries_and_no_execution(monkeypatch):
         pytest.fail("Route validation must not invoke Click parsing, callbacks or conversions")
 
     leaf = cli.commands["data"].commands["plan-summary"]
-    monkeypatch.setattr("ai4ts.cli.lifecycle.remove_legacy_home", forbidden)
+    monkeypatch.setattr("ai4ts.cli.lifecycle._notify_retired_home", forbidden)
     monkeypatch.setattr(cli, "parse_args", forbidden)
     monkeypatch.setattr(leaf, "parse_args", forbidden)
     monkeypatch.setattr(leaf, "make_context", forbidden)

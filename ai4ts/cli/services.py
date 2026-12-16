@@ -14,7 +14,7 @@ import click
 from ..refusals import classified, shown
 from .agent_contract import CommandError, machine_requested, publish
 from .json_output import cli_diagnostics
-from .service_payloads import PROGRESS_EVENT, remember_log, result_kind, vetted
+from .service_payloads import PROGRESS_EVENT, check_home_conflict, remember_log, result_kind, vetted
 
 
 @click.group()
@@ -40,6 +40,7 @@ def _get_client(*, require_session=False):
     try:
         client = TimeSeriesAI()
     except (OSError, ValueError, RuntimeError) as error:
+        check_home_conflict(error)
         if machine_requested():  # the settings' own text can name files or values
             category = getattr(error, "category", None) or ("ENVIRONMENT" if isinstance(error, OSError) else "INPUT")
             message = "No usable API key or service URL is configured."

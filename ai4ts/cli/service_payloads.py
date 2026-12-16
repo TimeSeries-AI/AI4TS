@@ -59,6 +59,16 @@ def vetted(error):
     return error
 
 
+def check_home_conflict(error):
+    """Surface the fixed home diagnostic before falling back to a command-specific generic error."""
+    from ..refusals import shown
+    from .agent_contract import CommandError, machine_requested
+
+    if getattr(error, "home_conflict", False):
+        message = str(error) if machine_requested() else shown(error)
+        raise vetted(CommandError(message, category="ENVIRONMENT", fix=error.fix, requires_approval=True)) from error
+
+
 def result_kind(result):
     """The representation a task returned, from its decoded value (never its text)."""
     import pandas as pd

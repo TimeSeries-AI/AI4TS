@@ -12,7 +12,7 @@ from ..home_config import parse_web_url, set_account_token
 from ..tsa_cli_core import fallback_category
 from .agent_contract import CommandError, machine_requested, publish, warn
 from .json_output import OptionalJsonCommand, emit_json_result, json_option, summary_requested
-from .service_payloads import vetted
+from .service_payloads import check_home_conflict, vetted
 
 ACCOUNT_PAGE = "https://dash.time-series.ai/account"
 
@@ -22,6 +22,7 @@ def _account_errors(command):
     try:
         yield
     except (OSError, ValueError, RuntimeError) as error:
+        check_home_conflict(error)
         category = getattr(error, "category", fallback_category(error))
         retry = f"Check the shared settings with ai4ts-cli config show, then retry ai4ts-cli {command}."
         if machine_requested() and not getattr(error, "vetted", False):
