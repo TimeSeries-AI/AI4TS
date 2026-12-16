@@ -316,6 +316,9 @@ def _verify_data(root):
     expected_disposition = {"retained": sorted(retained), "discarded": discarded, "excluded": excluded}
     # Producer follows source variable appearance; compare duplicate dispositions by original row.
     disposition = _json(root, "row-disposition.json")
+    require_record({"disposition": disposition}, {"disposition": mapping}, path="row-disposition.json")
+    lists = {key: lambda v: isinstance(v, list) for key in ("retained", "discarded", "excluded")}
+    require_record(disposition, lists, path="row-disposition.json")
     require_binding(
         disposition["retained"] == expected_disposition["retained"]
         and disposition["excluded"] == excluded

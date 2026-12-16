@@ -34,7 +34,15 @@ SCHEMAS = {
 HEX = frozenset("0123456789abcdef")
 # Runtime identity, verification method, explanatory prose and the units a result records: display only, never
 # result identity (round 8 §8); the units stay in the saved bundle.
-UNSTABLE = ("semantic_version", "producer", "verification", "limitations", "worker_seconds", "notes", "feature_semantics")
+UNSTABLE = (
+    "semantic_version",
+    "producer",
+    "verification",
+    "limitations",
+    "worker_seconds",
+    "notes",
+    "feature_semantics",
+)
 # The files a failed run's supervisor writes, in the order it writes them.
 SUPERVISED = (
     ("worker_log", "worker.stdout.log"),
@@ -60,11 +68,11 @@ def same(left, right):
     return json.dumps(left, sort_keys=True) == json.dumps(right, sort_keys=True)
 
 
-def _file(role, path, shown=None, *, access="written", usable=True, **extra):
-    """An artifact row; the digest and size are of the same bytes, read once."""
+def _file(role, path, shown=None, *, access="written", usable=True, content=None, **extra):
+    """An artifact row; the digest and size are of the same bytes, read once (CONTENT when already read)."""
     item = {"role": role, "access": access, "path": _path(path if shown is None else shown), **extra}
     try:
-        content = Path(path).read_bytes()
+        content = Path(path).read_bytes() if content is None else content
     except OSError:
         return dict(item, exists=False, usable=False)
     return dict(item, exists=True, usable=usable, sha256=hashlib.sha256(content).hexdigest(), bytes=len(content))
@@ -144,7 +152,7 @@ def _run_record(root, kind, plan):
         not _sha(record.get("source_sha256")) or record["source_sha256"] != files.get("source.csv")
     ):
         return _invalid("source_sha256", "binding"), None
-    if record.get("split_status") not in ("unsplit", "inherited"):
+    if record.get("split_status") not in (("unsplit", "inherited") if kind == "temporal" else ("unsplit",)):
         return _invalid("split_status", "value"), None
     if kind != "merge":
         summary = record.get("summary")
@@ -267,17 +275,18 @@ def collect_compose(value):
     meta = _meta()
     record = {key: item for key, item in value.items() if key not in ("data", "result", "command")}
     try:
-        saved = json.loads((root / "result.json").read_bytes())
+        content = (root / "result.json").read_bytes()
+        saved = json.loads(content)
     except (OSError, TypeError, ValueError):
-        saved = None
+        content = saved = None
     data = _file("data", root / "data.csv", Path(output) / "data.csv") if root else {}
     if root is None or not same(saved, record) or data.get("sha256") != record.get("derived_sha256"):
         _fail(_invalid("result", "binding"))
         meta["result_evidence"] = {"artifacts": _leftovers(root, output)} if root else {}
         return describe_result(value)
-    result = _file("result", root / "result.json", Path(output) / "result.json")
+    result = _file("result", root / "result.json", Path(output) / "result.json", content=content)
     described = _bound(lambda observed: describe_result(value, observed=observed), root / "data.csv", data["sha256"])
-    if described is None:
+    if described is None or not _still(root / "result.json", content):
         _fail(_source_changed())
         meta["result_evidence"] = {"artifacts": _leftovers(root, output)}
         return value
@@ -292,6 +301,14 @@ def collect_compose(value):
         "timezone": record["timezone"],
     }
     return described
+
+
+def _still(path, content):
+    """Whether PATH still holds CONTENT."""
+    try:
+        return Path(path).read_bytes() == content
+    except OSError:
+        return False
 
 
 def bound_raw(path, read):
@@ -356,8 +373,8 @@ def inspect_result(result, verify, roles, shown=None):
     """Verify a saved result with VERIFY() and account for its columns; in machine mode, collect its facts.
 
     The data and report are read before the verifier and again after every read. The record is read after the
-    verifier accepted it (the receipt reader reads it once before that) and must state what the verifier returned and
-    still be the same at the end; its typed facts are published as it records them.
+    verifier accepted it (the receipt reader reads it once before that, and a faulty record is refused on that one
+    read) and every fact published from it must be one the verifier returned; it must still be the same at the end.
     """
     from .agent_contract import machine_requested
     from .source_account import describe_result
@@ -387,17 +404,16 @@ def inspect_result(result, verify, roles, shown=None):
         lambda observed: describe_result(value, roles, observed=observed), root / "data.csv", data["sha256"]
     )
     now = [_file(role, root / name, access="read").get("sha256") for role, name in names]
-    try:
-        unchanged = (root / "result.json").read_bytes() == content
-    except OSError:
-        unchanged = False
-    if described is None or not unchanged or now != [row.get("sha256") for row in pins]:
+    if described is None or not _still(root / "result.json", content) or now != [row.get("sha256") for row in pins]:
         _fail(_source_changed())
         return value
     evidence = {
         "stage": "success",
         "kind": kind,
-        "artifacts": [_file("result", root / "result.json", shown / "result.json", access="read"), data],
+        "artifacts": [
+            _file("result", root / "result.json", shown / "result.json", access="read", content=content),
+            data,
+        ],
         "derived_result": {
             "path": _path(shown),
             "result_sha256": hashlib.sha256(content).hexdigest(),
@@ -421,7 +437,7 @@ def _agrees(record, verified, kind):
             isinstance(record, dict) and set(record) <= set(verified) and same(record, {k: verified[k] for k in record})
         )
     keys = {"temporal": ("plan_sha256", "split_status"), "reshape": ("plan_sha256", "split_status", "source_sha256")}
-    if not all(same(record.get(key), verified.get(key)) for key in keys.get(kind, ("split_status",))):
+    if not all(same(record.get(key), verified.get(key)) for key in keys.get(kind, ("plan_sha256", "split_status"))):
         return False
     if kind in ("temporal", "reshape"):
         return same((record.get("summary") or {}).get("output_missing"), verified["summary"].get("output_missing"))
@@ -442,7 +458,7 @@ def _record_facts(record, kind, evidence):
         return None
     if not _sha(record.get("plan_sha256")):
         return "plan_sha256", "type"
-    if record.get("split_status") not in ("unsplit", "inherited"):
+    if record.get("split_status") not in (("unsplit", "inherited") if kind == "temporal" else ("unsplit",)):
         return "split_status", "value"
     evidence.update(plan_sha256=record["plan_sha256"], split_status=record["split_status"])
     if kind == "reshape":
@@ -469,15 +485,16 @@ def collect_export(manifest):
         meta["result_evidence"] = {}  # a question before any write: nothing to report, and no earlier files
         return manifest
     shown = Path(output)
+    try:
+        content = (root / "manifest.json").read_bytes()
+        saved = json.loads(content)
+    except (OSError, ValueError):
+        content = saved = None
     rows = [
         _file("data", root / "context.csv", shown / "context.csv", part="context"),
         _file("data", root / "future.csv", shown / "future.csv", part="future"),
-        _file("result", root / "manifest.json", shown / "manifest.json"),
+        _file("result", root / "manifest.json", shown / "manifest.json", content=content),
     ]
-    try:
-        saved = json.loads((root / "manifest.json").read_bytes())
-    except (OSError, ValueError):
-        saved = None
     files = manifest.get("files") or {}
     if not same(saved, manifest) or [r.get("sha256") for r in rows[:2]] != [
         files.get(n) for n in ("context.csv", "future.csv")
@@ -518,7 +535,7 @@ def result_data(command, data, ctx):
     evidence = ctx.meta.get("result_evidence")
     if evidence is None:
         output, root = _owned()
-        evidence = {"artifacts": _leftovers(root, output)} if root is not None and "result_errors" in ctx.meta else {}
+        evidence = {"artifacts": _leftovers(root, output)} if root is not None else {}
         if not evidence.get("artifacts"):
             evidence = {}
     out = {key: item for key, item in evidence.items()}
@@ -526,7 +543,8 @@ def result_data(command, data, ctx):
         return out  # a question about the input: no fields, not even display ones
     if (detail := (data.get("artifacts") or {}).get("detail")) and not ctx.meta.get("result_errors"):
         path = ctx.meta.get("record_output") or detail["path"]
-        out.setdefault("artifacts", []).append(_file("record", path))
+        usable = data.get("status") in ("success", "needs_clarification")
+        out.setdefault("artifacts", []).append(_file("record", path, usable=usable))
     for key in (*UNSTABLE, "column_account"):
         if key in data and key not in out:
             out[key] = data[key]

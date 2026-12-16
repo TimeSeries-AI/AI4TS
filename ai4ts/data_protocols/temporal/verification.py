@@ -60,6 +60,18 @@ def _verify_data(root):
                 details={"check": "temporal_artifact"},
                 message="A temporal artifact differs from its manifest.",
             )
+    execution = _json(root, "execution.json")
+    expected_execution = {
+        "status": "success",
+        "temporal_runs": 1,
+        "model_fit": 0,
+        "model_predict": 0,
+        "statistical_estimation": 0,
+        "replay": 0,
+        "provider": 0,
+    }
+    require_binding(execution == expected_execution, "Execution accounting differs", "execution_accounting")
+    require_typed(execution, expected_execution, "execution", "execution.json")
     plan = _json(root, "plan.json")
     validate_temporal_plan(plan, _read(root, "source.csv"), verify=True)
     identity = verified_result_identity(saved, plan, TEMPORAL_RESULT_VERSIONS[0], plan.get("implementation"))
