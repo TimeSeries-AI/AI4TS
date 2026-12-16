@@ -62,13 +62,6 @@
       "ANALYSIS_RECORD_INVALID",
       "6bb6dca03746634a233f",
       1
-    ],
-    [
-      "verify_analysis",
-      "refusal",
-      "ANALYSIS_RECORD_INVALID",
-      "7ab7aa17e278f4a15476",
-      1
     ]
   ],
   "cli/plan.py": [

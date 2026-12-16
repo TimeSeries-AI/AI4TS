@@ -608,6 +608,7 @@ def validate_analysis_plan(plan, csv_path):
     require_record(plan, {"status": lambda value: value in ("ready", "needs_clarification", "blocked")}, "plan.json")
     if plan.get("status") != "ready":
         raise PlanNotReady(plan, "analysis")
+    require_record(plan, {"request": lambda value: isinstance(value, dict)}, "plan.json")
     rebuilt = create_analysis_plan(csv_path, **plan["request"])
     if rebuilt != plan:
         refuse_replay(rebuilt, "analysis", plan, [((plan.get("source") or {}).get("sha256"), csv_path)])

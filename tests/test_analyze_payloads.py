@@ -398,3 +398,145 @@ def test_records_are_unchanged_by_machine_mode(tmp_path, monkeypatch):
         _cli(f"analyze run --input x.csv --plan p{suffix}/plan.json --output r{suffix} {' '.join(mode)}")
     for name in ("ph/plan.json", "ph/preview.md", "rh/results.json", "rh/plan.json", "rh/source.csv"):
         assert Path(name).read_bytes() == Path(name.replace("h/", "m/", 1)).read_bytes(), name
+
+
+# Review fixes: malformed records are typed refusals, the verified manifest is the one read back, and an export
+# counts only with all of its files.
+
+
+def _review(tmp_path, monkeypatch, saved, args, names=(), prepare=None):
+    monkeypatch.chdir(tmp_path)
+    _write(tmp_path)
+    for name in names:
+        shutil.copytree(saved / name, name)
+    if prepare:
+        prepare()
+    return load_child(CliRunner().invoke(cli, ["analyze", *args.split(), "--json"]).stdout_bytes)
+
+
+def _seal(root, name, change):
+    """Rewrite ROOT/NAME through CHANGE and record its digest and size in ROOT/complete.json."""
+    file = Path(root, name)
+    file.write_text(json.dumps(change(json.loads(file.read_text()))))
+    manifest = json.loads(Path(root, "complete.json").read_text())
+    content = file.read_bytes()
+    manifest["files"][name] = {"sha256": hashlib.sha256(content).hexdigest(), "bytes": len(content)}
+    Path(root, "complete.json").write_text(json.dumps(manifest))
+
+
+def _manifest(root, change):
+    file = Path(root, "complete.json")
+    file.write_text(json.dumps(change(json.loads(file.read_text()))))
+
+
+def _refused(doc, *reasons):
+    assert doc["status"] == "error" and "stage" not in doc["data"], doc
+    assert {item.get("reason") for item in doc["diagnostics"]} & set(reasons), doc["diagnostics"]
+
+
+def _unevaluated(value):
+    record = next(r for r in value["records"] if isinstance(r.get("test"), dict) and r["test"].get("scored_positions"))
+    record["test"]["evaluated"] = False
+    return value
+
+
+def _float_bytes(manifest):
+    manifest["files"]["analysis.json"]["bytes"] = float(manifest["files"]["analysis.json"]["bytes"])
+    return manifest
+
+
+BUNDLES = {
+    "unevaluated-test": ("br", lambda: _seal("br", "results.json", _unevaluated)),
+    "float-bytes": ("dr", lambda: _manifest("dr", _float_bytes)),
+    "no-files": ("dr", lambda: _manifest("dr", lambda m: {k: v for k, v in m.items() if k != "files"})),
+    "results-list": ("dr", lambda: _seal("dr", "results.json", lambda value: [])),
+    "record-list": ("dr", lambda: _seal("dr", "results.json", lambda v: dict(v, records=[[], *v["records"][1:]]))),
+    "no-figures": ("dr", lambda: _seal("dr", "results.json", lambda v: {k: x for k, x in v.items() if k != "figures"})),
+}
+
+
+@pytest.mark.parametrize("case", BUNDLES)
+def test_malformed_bundle_is_a_typed_refusal(tmp_path, monkeypatch, saved, case):
+    name, prepare = BUNDLES[case]
+    _refused(
+        _review(tmp_path, monkeypatch, saved, f"inspect --analysis {name}", [name], prepare), "ANALYSIS_RECORD_INVALID"
+    )
+
+
+def _confirmed(case, saved):
+    from ai4ts.data_protocols.contracts.fingerprints import content_sha256
+
+    if case == "source-list":
+        plan = json.loads((saved / "dp" / "plan.json").read_text())
+        plan.pop("sha256")
+        plan["source"] = []
+        return dict(plan, sha256=content_sha256(plan))
+    return {"empty": {}, "list": [], "numbers": [1, 2]}[case]
+
+
+@pytest.mark.parametrize("case", ["empty", "list", "numbers", "source-list"])
+def test_malformed_confirmed_plan_is_a_typed_refusal(tmp_path, monkeypatch, saved, case):
+    doc = _review(
+        tmp_path,
+        monkeypatch,
+        saved,
+        f"plan --input x.csv {ROLES} --confirmed-plan conf.json --output out",
+        prepare=lambda: Path("conf.json").write_text(json.dumps(_confirmed(case, saved))),
+    )
+    assert doc["status"] == "error" and not Path("out").exists()
+    assert "ANALYSIS_RECORD_INVALID" in [item.get("reason") for item in doc["diagnostics"]], doc["diagnostics"]
+
+
+@pytest.mark.parametrize(
+    "plan, reason",
+    [
+        ([], "PLAN_KIND_MISMATCH"),
+        ({}, "PLAN_KIND_MISMATCH"),
+        ({"schema": "timeseries-analysis-plan-v1", "status": "ready", "request": []}, "ANALYSIS_RECORD_INVALID"),
+    ],
+)
+def test_malformed_run_plan_is_a_typed_refusal(tmp_path, monkeypatch, saved, plan, reason):
+    doc = _review(
+        tmp_path,
+        monkeypatch,
+        saved,
+        "run --input x.csv --plan bad.json --output out",
+        prepare=lambda: Path("bad.json").write_text(json.dumps(plan)),
+    )
+    assert doc["status"] == "error" and reason in [item.get("reason") for item in doc["diagnostics"]], doc
+
+
+def test_manifest_replaced_after_verification(tmp_path, monkeypatch, saved):
+    from ai4ts.cli import analyze_payloads
+
+    original = analyze_payloads._collect_inspection
+
+    def swap(*args):
+        _seal("dr", "analysis.json", lambda meta: dict(meta, production_supported=True))
+        return original(*args)
+
+    monkeypatch.setattr(analyze_payloads, "_collect_inspection", swap)
+    _refused(_review(tmp_path, monkeypatch, saved, "inspect --analysis dr", ["dr"]), "SOURCE_CHANGED")
+
+
+def test_exported_view_removed_before_read_back(tmp_path, monkeypatch, saved):
+    from ai4ts.cli import analyze_payloads
+
+    original = analyze_payloads._collect_inspection
+
+    def remove(*args):
+        Path("view/view.json").unlink()
+        return original(*args)
+
+    monkeypatch.setattr(analyze_payloads, "_collect_inspection", remove)
+    _refused(_review(tmp_path, monkeypatch, saved, "inspect --analysis br --output view", ["br"]), "SOURCE_CHANGED")
+
+
+def test_failed_run_states_its_guidance_in_the_message(tmp_path, monkeypatch, saved):
+    from ai4ts.analysis import artifacts
+
+    monkeypatch.setattr(artifacts.subprocess, "run", lambda *args, **kwargs: subprocess.CompletedProcess(args, 1))
+    doc = _review(tmp_path, monkeypatch, saved, "run --input x.csv --plan dp/plan.json --output out", ["dp"])
+    (error,) = [item for item in doc["diagnostics"] if item["severity"] == "error"]
+    # An unexplained worker failure is INTERNAL: its guidance is in the message, and it carries no fix.
+    assert error["category"] == "INTERNAL" and "compute.stderr.log" in error["message"] and "fix" not in error

@@ -485,13 +485,6 @@
     ],
     [
       "verify_analysis",
-      "refusal",
-      "ANALYSIS_RECORD_INVALID",
-      "7ab7aa17e278f4a15476",
-      1
-    ],
-    [
-      "verify_analysis",
       "require_binding",
       "ANALYSIS_BINDING_MISMATCH",
       "06782ce7e77802f70cda",
@@ -1138,6 +1131,13 @@
       "require_binding",
       "ANALYSIS_BINDING_MISMATCH",
       "a876aa6b02d76c83cc42",
+      1
+    ],
+    [
+      "_verify_data",
+      "require_binding",
+      "ANALYSIS_BINDING_MISMATCH",
+      "bf700a8e4cacbee2caf8",
       1
     ],
     [
