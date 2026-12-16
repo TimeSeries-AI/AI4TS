@@ -463,6 +463,7 @@ def _verify(root):
         feature_semantics=semantics,
         split=None,
         split_status="unsplit",
+        plan_sha256=saved["plan_sha256"],
         result=str(root),
         limitations=MERGE_LIMITATIONS,
         **identity,
