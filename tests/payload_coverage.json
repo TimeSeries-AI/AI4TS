@@ -1430,6 +1430,314 @@
       "compact": {
         "unreachable": "version_cmd.version publishes the package's version constant and has no failure path; its only refusal is a USAGE control (an unknown option), which is never projected."
       }
+    },
+    {
+      "command": "analyze capabilities",
+      "variant": "all",
+      "outcome": "needs_input",
+      "in-process": {
+        "unreachable": "analyze.capabilities emits the method catalogue or a record-write refusal. It does not collect questions."
+      },
+      "subprocess": {
+        "unreachable": "analyze.capabilities emits the method catalogue or a record-write refusal. It does not collect questions."
+      },
+      "compact": {
+        "unreachable": "analyze.capabilities emits the method catalogue or a record-write refusal. It does not collect questions."
+      }
+    },
+    {
+      "command": "analyze run",
+      "variant": "all",
+      "outcome": "needs_input",
+      "in-process": {
+        "unreachable": "analyze.run executes a supplied plan; collect_run returns execution facts or a refusal, not a request to confirm."
+      },
+      "subprocess": {
+        "unreachable": "analyze.run executes a supplied plan; collect_run returns execution facts or a refusal, not a request to confirm."
+      },
+      "compact": {
+        "unreachable": "analyze.run executes a supplied plan; collect_run returns execution facts or a refusal, not a request to confirm."
+      }
+    },
+    {
+      "command": "config set",
+      "variant": "all",
+      "outcome": "needs_input",
+      "in-process": {
+        "unreachable": "config_cmd.config_set reports a settings result or raises; missing arguments are usage controls."
+      },
+      "subprocess": {
+        "unreachable": "config_cmd.config_set reports a settings result or raises; missing arguments are usage controls."
+      },
+      "compact": {
+        "unreachable": "config_cmd.config_set reports a settings result or raises; missing arguments are usage controls."
+      }
+    },
+    {
+      "command": "config set-key",
+      "variant": "all",
+      "outcome": "needs_input",
+      "in-process": {
+        "unreachable": "config_cmd.config_set_key reports a settings result or raises; missing arguments are usage controls."
+      },
+      "subprocess": {
+        "unreachable": "config_cmd.config_set_key reports a settings result or raises; missing arguments are usage controls."
+      },
+      "compact": {
+        "unreachable": "config_cmd.config_set_key reports a settings result or raises; missing arguments are usage controls."
+      }
+    },
+    {
+      "command": "config set-url",
+      "variant": "all",
+      "outcome": "needs_input",
+      "in-process": {
+        "unreachable": "config_cmd.config_set_url reports a settings result or raises; missing arguments are usage controls."
+      },
+      "subprocess": {
+        "unreachable": "config_cmd.config_set_url reports a settings result or raises; missing arguments are usage controls."
+      },
+      "compact": {
+        "unreachable": "config_cmd.config_set_url reports a settings result or raises; missing arguments are usage controls."
+      }
+    },
+    {
+      "command": "config show",
+      "variant": "all",
+      "outcome": "needs_input",
+      "in-process": {
+        "unreachable": "config_cmd.config_show reports a settings result or raises; missing arguments are usage controls."
+      },
+      "subprocess": {
+        "unreachable": "config_cmd.config_show reports a settings result or raises; missing arguments are usage controls."
+      },
+      "compact": {
+        "unreachable": "config_cmd.config_show reports a settings result or raises; missing arguments are usage controls."
+      }
+    },
+    {
+      "command": "data merge run",
+      "variant": "all",
+      "outcome": "needs_input",
+      "in-process": {
+        "unreachable": "merge.run executes a supplied plan and collects the worker result or refusal, never planning questions."
+      },
+      "subprocess": {
+        "unreachable": "merge.run executes a supplied plan and collects the worker result or refusal, never planning questions."
+      },
+      "compact": {
+        "unreachable": "merge.run executes a supplied plan and collects the worker result or refusal, never planning questions."
+      }
+    },
+    {
+      "command": "data reshape run",
+      "variant": "all",
+      "outcome": "needs_input",
+      "in-process": {
+        "unreachable": "reshape.run executes a supplied plan and collects the worker result or refusal, never planning questions."
+      },
+      "subprocess": {
+        "unreachable": "reshape.run executes a supplied plan and collects the worker result or refusal, never planning questions."
+      },
+      "compact": {
+        "unreachable": "reshape.run executes a supplied plan and collects the worker result or refusal, never planning questions."
+      }
+    },
+    {
+      "command": "data temporal run",
+      "variant": "all",
+      "outcome": "needs_input",
+      "in-process": {
+        "unreachable": "temporal.run executes a supplied plan and collects the worker result or refusal, never planning questions."
+      },
+      "subprocess": {
+        "unreachable": "temporal.run executes a supplied plan and collects the worker result or refusal, never planning questions."
+      },
+      "compact": {
+        "unreachable": "temporal.run executes a supplied plan and collects the worker result or refusal, never planning questions."
+      }
+    },
+    {
+      "command": "login",
+      "variant": "all",
+      "outcome": "needs_input",
+      "in-process": {
+        "unreachable": "account.login publishes session facts or refuses; any private authorization flow is not a machine question."
+      },
+      "subprocess": {
+        "unreachable": "account.login publishes session facts or refuses; any private authorization flow is not a machine question."
+      },
+      "compact": {
+        "unreachable": "account.login publishes session facts or refuses; any private authorization flow is not a machine question."
+      }
+    },
+    {
+      "command": "logout",
+      "variant": "all",
+      "outcome": "needs_input",
+      "in-process": {
+        "unreachable": "account.logout publishes session facts or refuses; any private authorization flow is not a machine question."
+      },
+      "subprocess": {
+        "unreachable": "account.logout publishes session facts or refuses; any private authorization flow is not a machine question."
+      },
+      "compact": {
+        "unreachable": "account.logout publishes session facts or refuses; any private authorization flow is not a machine question."
+      }
+    },
+    {
+      "command": "service classify",
+      "variant": "all",
+      "outcome": "needs_input",
+      "in-process": {
+        "unreachable": "services.classify publishes a service receipt or fails the call. The service adapter does not relay questions."
+      },
+      "subprocess": {
+        "unreachable": "services.classify publishes a service receipt or fails the call. The service adapter does not relay questions."
+      },
+      "compact": {
+        "unreachable": "services.classify publishes a service receipt or fails the call. The service adapter does not relay questions."
+      }
+    },
+    {
+      "command": "service clean",
+      "variant": "all",
+      "outcome": "needs_input",
+      "in-process": {
+        "unreachable": "services.clean publishes a service receipt or fails the call. The service adapter does not relay questions."
+      },
+      "subprocess": {
+        "unreachable": "services.clean publishes a service receipt or fails the call. The service adapter does not relay questions."
+      },
+      "compact": {
+        "unreachable": "services.clean publishes a service receipt or fails the call. The service adapter does not relay questions."
+      }
+    },
+    {
+      "command": "service cluster",
+      "variant": "all",
+      "outcome": "needs_input",
+      "in-process": {
+        "unreachable": "services.cluster publishes a service receipt or fails the call. The service adapter does not relay questions."
+      },
+      "subprocess": {
+        "unreachable": "services.cluster publishes a service receipt or fails the call. The service adapter does not relay questions."
+      },
+      "compact": {
+        "unreachable": "services.cluster publishes a service receipt or fails the call. The service adapter does not relay questions."
+      }
+    },
+    {
+      "command": "service detect",
+      "variant": "all",
+      "outcome": "needs_input",
+      "in-process": {
+        "unreachable": "services.detect publishes a service receipt or fails the call. The service adapter does not relay questions."
+      },
+      "subprocess": {
+        "unreachable": "services.detect publishes a service receipt or fails the call. The service adapter does not relay questions."
+      },
+      "compact": {
+        "unreachable": "services.detect publishes a service receipt or fails the call. The service adapter does not relay questions."
+      }
+    },
+    {
+      "command": "service forecast",
+      "variant": "all",
+      "outcome": "needs_input",
+      "in-process": {
+        "unreachable": "services.forecast publishes a service receipt or fails the call. The service adapter does not relay questions."
+      },
+      "subprocess": {
+        "unreachable": "services.forecast publishes a service receipt or fails the call. The service adapter does not relay questions."
+      },
+      "compact": {
+        "unreachable": "services.forecast publishes a service receipt or fails the call. The service adapter does not relay questions."
+      }
+    },
+    {
+      "command": "service impute",
+      "variant": "all",
+      "outcome": "needs_input",
+      "in-process": {
+        "unreachable": "services.impute publishes a service receipt or fails the call. The service adapter does not relay questions."
+      },
+      "subprocess": {
+        "unreachable": "services.impute publishes a service receipt or fails the call. The service adapter does not relay questions."
+      },
+      "compact": {
+        "unreachable": "services.impute publishes a service receipt or fails the call. The service adapter does not relay questions."
+      }
+    },
+    {
+      "command": "service learn",
+      "variant": "all",
+      "outcome": "needs_input",
+      "in-process": {
+        "unreachable": "services.learn publishes a service receipt or fails the call. The service adapter does not relay questions."
+      },
+      "subprocess": {
+        "unreachable": "services.learn publishes a service receipt or fails the call. The service adapter does not relay questions."
+      },
+      "compact": {
+        "unreachable": "services.learn publishes a service receipt or fails the call. The service adapter does not relay questions."
+      }
+    },
+    {
+      "command": "service persist",
+      "variant": "all",
+      "outcome": "needs_input",
+      "in-process": {
+        "unreachable": "services.persist publishes a service receipt or fails the call. The service adapter does not relay questions."
+      },
+      "subprocess": {
+        "unreachable": "services.persist publishes a service receipt or fails the call. The service adapter does not relay questions."
+      },
+      "compact": {
+        "unreachable": "services.persist publishes a service receipt or fails the call. The service adapter does not relay questions."
+      }
+    },
+    {
+      "command": "service restore",
+      "variant": "all",
+      "outcome": "needs_input",
+      "in-process": {
+        "unreachable": "services.restore publishes a service receipt or fails the call. The service adapter does not relay questions."
+      },
+      "subprocess": {
+        "unreachable": "services.restore publishes a service receipt or fails the call. The service adapter does not relay questions."
+      },
+      "compact": {
+        "unreachable": "services.restore publishes a service receipt or fails the call. The service adapter does not relay questions."
+      }
+    },
+    {
+      "command": "version",
+      "variant": "all",
+      "outcome": "needs_input",
+      "in-process": {
+        "unreachable": "version_cmd.version directly publishes the package version constant. It never collects questions."
+      },
+      "subprocess": {
+        "unreachable": "version_cmd.version directly publishes the package version constant. It never collects questions."
+      },
+      "compact": {
+        "unreachable": "version_cmd.version directly publishes the package version constant. It never collects questions."
+      }
+    },
+    {
+      "command": "whoami",
+      "variant": "all",
+      "outcome": "needs_input",
+      "in-process": {
+        "unreachable": "account.whoami publishes session facts or refuses; any private authorization flow is not a machine question."
+      },
+      "subprocess": {
+        "unreachable": "account.whoami publishes session facts or refuses; any private authorization flow is not a machine question."
+      },
+      "compact": {
+        "unreachable": "account.whoami publishes session facts or refuses; any private authorization flow is not a machine question."
+      }
     }
   ]
 }

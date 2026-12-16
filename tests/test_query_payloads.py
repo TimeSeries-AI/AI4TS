@@ -277,11 +277,16 @@ def _verify(case, response):
 @pytest.mark.parametrize("transport", TRANSPORTS)
 @pytest.mark.parametrize("case", CASES)
 def test_query_payload(tmp_path, monkeypatch, case, transport):
+    from tsa_cli_matrix import witness
+
     monkeypatch.chdir(tmp_path)
-    response = _invoke(case, transport, monkeypatch)
+    with witness(case, transport):
+        response = _invoke(case, transport, monkeypatch)
     _verify(case, response)
     if case in GOLDEN_CASES:
-        assert response == json.loads((GOLDEN / f"{case}.json").read_text())
+        from golden_index import assert_golden
+
+        assert_golden((GOLDEN / f"{case}.json"), response)
 
 
 @pytest.mark.parametrize("command", ["profile", "time-basis", "validate", "convert"])

@@ -1,0 +1,543 @@
+{
+  "version": 1,
+  "source_commit": "b70ae5c",
+  "families": {
+    "analyze": [
+      "ok",
+      "error",
+      "needs_input"
+    ],
+    "query": [
+      "error",
+      "ok",
+      "needs_input"
+    ],
+    "plan": [
+      "needs_input",
+      "ok",
+      "error"
+    ],
+    "result": [
+      "needs_input",
+      "ok",
+      "error"
+    ],
+    "service": [
+      "error",
+      "ok"
+    ]
+  },
+  "cases": {
+    "analyze-capabilities.json": {
+      "family": "analyze",
+      "producer": "test_analyze_payloads.py::test_analyze_payload",
+      "command": "analyze capabilities",
+      "outcome": "ok",
+      "substitutions": [
+        "<environment>"
+      ],
+      "sha256": "12292eee23cfeb3f9dc70280ed0929e54193c957d499ecd9b684862c32c8c4ca"
+    },
+    "analyze-inspect-export.json": {
+      "family": "analyze",
+      "producer": "test_analyze_payloads.py::test_analyze_payload",
+      "command": "analyze inspect",
+      "outcome": "ok",
+      "substitutions": [
+        "<environment>",
+        "<verified>"
+      ],
+      "sha256": "28b5cc2fd08db6dad188dbc42ed579fb837bb648b5709421d2f95e9c94a95e55"
+    },
+    "analyze-inspect-malformed.json": {
+      "family": "analyze",
+      "producer": "test_analyze_payloads.py::test_analyze_payload",
+      "command": "analyze inspect",
+      "outcome": "error",
+      "substitutions": [],
+      "sha256": "292399fdda6ecc46c81e0edafacc742a23fe695e5ab2f35443c5aba92347ce69"
+    },
+    "analyze-inspect-method.json": {
+      "family": "analyze",
+      "producer": "test_analyze_payloads.py::test_analyze_payload",
+      "command": "analyze inspect",
+      "outcome": "ok",
+      "substitutions": [
+        "<environment>",
+        "<temporary>",
+        "<verified>"
+      ],
+      "sha256": "ed8cdd233e41ecaae3d63e02e69310fe9de73501d8e600595e51e27b3a3d3b30"
+    },
+    "analyze-plan-blocked.json": {
+      "family": "analyze",
+      "producer": "test_analyze_payloads.py::test_analyze_payload",
+      "command": "analyze plan",
+      "outcome": "error",
+      "substitutions": [
+        "<verified>"
+      ],
+      "sha256": "2fa6db7ec669394d098873e457d031cc38fadb3110ed0ca8a38b7dbc242c38b6"
+    },
+    "analyze-plan-ready-asks.json": {
+      "family": "analyze",
+      "producer": "test_analyze_payloads.py::test_analyze_payload",
+      "command": "analyze plan",
+      "outcome": "needs_input",
+      "substitutions": [
+        "<environment>",
+        "<verified>"
+      ],
+      "sha256": "a607eb11ba510995bd5fc7fdcdd6af858dc840b9ed52ba82ed81110c0a67e03a"
+    },
+    "analyze-plan-ready.json": {
+      "family": "analyze",
+      "producer": "test_analyze_payloads.py::test_analyze_payload",
+      "command": "analyze plan",
+      "outcome": "ok",
+      "substitutions": [
+        "<environment>",
+        "<verified>"
+      ],
+      "sha256": "e58013e4eb88b3b0f0e2bb781bd96d39e00e7b9ed25fb04b0f917872f7bbd5ad"
+    },
+    "analyze-run-baselines.json": {
+      "family": "analyze",
+      "producer": "test_analyze_payloads.py::test_analyze_payload",
+      "command": "analyze run",
+      "outcome": "ok",
+      "substitutions": [
+        "<environment>",
+        "<verified>"
+      ],
+      "sha256": "0e39e67e891673eaefa15091510812461f27e9924e3238368154ca2f71e7bb4f"
+    },
+    "analyze-run-partial.json": {
+      "family": "analyze",
+      "producer": "test_analyze_payloads.py::test_analyze_payload",
+      "command": "analyze run",
+      "outcome": "error",
+      "substitutions": [
+        "<verified>"
+      ],
+      "sha256": "62e3e183b9da65acaa43b68dbc63881169d3cd444df1750dfef7f29cda5bcd71"
+    },
+    "analyze-run-running.json": {
+      "family": "analyze",
+      "producer": "test_analyze_payloads.py::test_analyze_payload",
+      "command": "analyze run",
+      "outcome": "error",
+      "substitutions": [
+        "<environment>",
+        "<verified>"
+      ],
+      "sha256": "1aaa0a5e7287530526f29c5ec21d823d0be85f6f6dc0ea82cad332b869bde752"
+    },
+    "convert-error.json": {
+      "family": "query",
+      "producer": "test_query_payloads.py::test_query_payload",
+      "command": "data convert",
+      "outcome": "error",
+      "substitutions": [],
+      "sha256": "0e3aee47fce1e05aa961e012d723b57f8fc9b021b00df92506b718b412800f33"
+    },
+    "convert-ok.json": {
+      "family": "query",
+      "producer": "test_query_payloads.py::test_query_payload",
+      "command": "data convert",
+      "outcome": "ok",
+      "substitutions": [],
+      "sha256": "6b35a1913b7f565301817a544fec75206e19bc9216c962cf6e5849e00767c2fe"
+    },
+    "merge-ask.json": {
+      "family": "plan",
+      "producer": "test_plan_payloads.py::test_plan_payload",
+      "command": "data merge plan",
+      "outcome": "needs_input",
+      "substitutions": [
+        "<environment>",
+        "<verified>"
+      ],
+      "sha256": "9447c2bb9dd0ad2c1553e64ea0954ec7659fe31d1480a1b89ce3d1a4c5b06550"
+    },
+    "merge-ready.json": {
+      "family": "plan",
+      "producer": "test_plan_payloads.py::test_plan_payload",
+      "command": "data merge plan",
+      "outcome": "ok",
+      "substitutions": [
+        "<environment>",
+        "<verified>"
+      ],
+      "sha256": "ad9a0e67fb8b87d806c8a1a2ee95a6be1d20a02892708d77f3935958f6d6bcf6"
+    },
+    "plan-ask.json": {
+      "family": "plan",
+      "producer": "test_plan_payloads.py::test_plan_payload",
+      "command": "data plan",
+      "outcome": "needs_input",
+      "substitutions": [],
+      "sha256": "066e4b7d41552573cdcc861b858f32024fcd2e965a76d062d704bd6d9a7b870d"
+    },
+    "plan-blocked.json": {
+      "family": "plan",
+      "producer": "test_plan_payloads.py::test_plan_payload",
+      "command": "data plan",
+      "outcome": "error",
+      "substitutions": [],
+      "sha256": "f48bd8e6cec3b197632f181371e471e90bad6dfd9800cd9581f8d2ce165c5608"
+    },
+    "plan-preparation.json": {
+      "family": "plan",
+      "producer": "test_plan_payloads.py::test_plan_payload",
+      "command": "data plan",
+      "outcome": "error",
+      "substitutions": [],
+      "sha256": "0855db42aff3fc434fd406dce1b33161e7f12825f0d6c2341e91aab92e226fd8"
+    },
+    "plan-ready.json": {
+      "family": "plan",
+      "producer": "test_plan_payloads.py::test_plan_payload",
+      "command": "data plan",
+      "outcome": "ok",
+      "substitutions": [
+        "<cwd>"
+      ],
+      "sha256": "104923332453914746dbef159d5fd38d6c70e82f7ac02465c2c76393635b9cf7"
+    },
+    "profile-ask.json": {
+      "family": "query",
+      "producer": "test_query_payloads.py::test_query_payload",
+      "command": "data profile",
+      "outcome": "needs_input",
+      "substitutions": [],
+      "sha256": "b1525b52ef5c0d0edff5c979871bf3456d7d152cc3bf4cf2dff6a4b81f95352f"
+    },
+    "profile-error.json": {
+      "family": "query",
+      "producer": "test_query_payloads.py::test_query_payload",
+      "command": "data profile",
+      "outcome": "error",
+      "substitutions": [],
+      "sha256": "9cab270d3b1372b531285853f84930070066658db443881a9d4f8c420bfb589e"
+    },
+    "profile-ok.json": {
+      "family": "query",
+      "producer": "test_query_payloads.py::test_query_payload",
+      "command": "data profile",
+      "outcome": "ok",
+      "substitutions": [],
+      "sha256": "8c44b76ac907b82e712a38c17cd4775f506fd8d12783695fe0acddf227486cd4"
+    },
+    "profile-wide.json": {
+      "family": "query",
+      "producer": "test_query_payloads.py::test_query_payload",
+      "command": "data profile",
+      "outcome": "ok",
+      "substitutions": [],
+      "sha256": "51f3382bfe6787e2f1bd42c069f98747eb1e05db198f4f157ec6ff47c110cf5f",
+      "special": "wide"
+    },
+    "reshape-ready.json": {
+      "family": "plan",
+      "producer": "test_plan_payloads.py::test_plan_payload",
+      "command": "data reshape plan",
+      "outcome": "ok",
+      "substitutions": [
+        "<environment>",
+        "<verified>"
+      ],
+      "sha256": "8816f0781d3659870a56c767fdbe3aefa0b160c33adf2a4e559f792225044f9a"
+    },
+    "result-compose-ask.json": {
+      "family": "result",
+      "producer": "test_result_payloads.py::test_result_payload",
+      "command": "data compose",
+      "outcome": "needs_input",
+      "substitutions": [
+        "<verified>"
+      ],
+      "sha256": "9a3a4ef2d6d2daa52b9b0ab808eddd05a67101fa10ec9f10779f8d62e6189cba"
+    },
+    "result-compose-ok.json": {
+      "family": "result",
+      "producer": "test_result_payloads.py::test_result_payload",
+      "command": "data compose",
+      "outcome": "ok",
+      "substitutions": [
+        "<verified>"
+      ],
+      "sha256": "81a4aa50748fb23b33a4420e61ac177dad57e236a66e9e225483baf982e218bd"
+    },
+    "result-export-ask.json": {
+      "family": "result",
+      "producer": "test_result_payloads.py::test_result_payload",
+      "command": "data export-tsfm",
+      "outcome": "needs_input",
+      "substitutions": [],
+      "sha256": "dba17c31ba8865b29f23ecd6078e7c3ebfb0033915bf0aa76a121d548dcde9b7"
+    },
+    "result-export-ok.json": {
+      "family": "result",
+      "producer": "test_result_payloads.py::test_result_payload",
+      "command": "data export-tsfm",
+      "outcome": "ok",
+      "substitutions": [
+        "<verified>"
+      ],
+      "sha256": "36b0ef783cc8d9906023b91cb16732aeaad55cee421207e9ee9dcbc9ea3da563"
+    },
+    "result-inspect-malformed.json": {
+      "family": "result",
+      "producer": "test_result_payloads.py::test_result_payload",
+      "command": "data inspect",
+      "outcome": "error",
+      "substitutions": [],
+      "sha256": "f99c2a4d8947b2e21abb9f1cc0ebc327fa51b27da03c459a74b8f9e8ef4cd5d8"
+    },
+    "result-inspect-raw.json": {
+      "family": "result",
+      "producer": "test_result_payloads.py::test_result_payload",
+      "command": "data inspect",
+      "outcome": "ok",
+      "substitutions": [],
+      "sha256": "48f70897019488da2724296e73556f6a193549544af5f37f7ca8a4ed0f1f5c1c"
+    },
+    "result-inspect-temporal.json": {
+      "family": "result",
+      "producer": "test_result_payloads.py::test_result_payload",
+      "command": "data inspect",
+      "outcome": "ok",
+      "substitutions": [
+        "<environment>",
+        "<verified>"
+      ],
+      "sha256": "f0669d81a96b9ea2fa0ee6e2b476e81c7400bfd5251ad528c721c663db7bebd0"
+    },
+    "result-merge-ok.json": {
+      "family": "result",
+      "producer": "test_result_payloads.py::test_result_payload",
+      "command": "data merge run",
+      "outcome": "ok",
+      "substitutions": [
+        "<environment>",
+        "<verified>"
+      ],
+      "sha256": "2bd69a3a48a55bfd2b45a67f6152abcae7ba8928f0e816ed81322fd90ab55780"
+    },
+    "result-reshape-ok.json": {
+      "family": "result",
+      "producer": "test_result_payloads.py::test_result_payload",
+      "command": "data reshape run",
+      "outcome": "ok",
+      "substitutions": [
+        "<environment>",
+        "<verified>"
+      ],
+      "sha256": "5282eaf2875698b52272832b1907fb9d33b0d0875de970b64420b22393e40ef0"
+    },
+    "result-temporal-ok.json": {
+      "family": "result",
+      "producer": "test_result_payloads.py::test_result_payload",
+      "command": "data temporal run",
+      "outcome": "ok",
+      "substitutions": [
+        "<environment>",
+        "<verified>"
+      ],
+      "sha256": "4560ce2551d691f648868f11c5c46da6adcf0517e58b32c5e48d29344daba6dc"
+    },
+    "result-temporal-timeout.json": {
+      "family": "result",
+      "producer": "test_result_payloads.py::test_result_payload",
+      "command": "data temporal run",
+      "outcome": "error",
+      "substitutions": [
+        "<elapsed>",
+        "<verified>"
+      ],
+      "sha256": "d2023eaadc8611bdaccf9e3e39eeea26e2dcef8f5815e7120cb9f0e1230afd3a"
+    },
+    "service-config-set-invalid.json": {
+      "family": "service",
+      "producer": "test_service_payloads.py::test_service_payload",
+      "command": "config set",
+      "outcome": "error",
+      "substitutions": [],
+      "sha256": "8a5133a0137e3c6dbb85d90fca26dcbf11739780f55eebec84413d20544abb14"
+    },
+    "service-config-show.json": {
+      "family": "service",
+      "producer": "test_service_payloads.py::test_service_payload",
+      "command": "config show",
+      "outcome": "ok",
+      "substitutions": [
+        "<home>"
+      ],
+      "sha256": "690fde51ed5c6b5039cc0a7ee17ecba64f06319ad34aa08fe35df89b986fc2b6"
+    },
+    "service-detect.json": {
+      "family": "service",
+      "producer": "test_service_payloads.py::test_service_payload",
+      "command": "service detect",
+      "outcome": "ok",
+      "substitutions": [],
+      "sha256": "f7895f085adb8123a068c3b9675075c557776de5f39b49e18afa6482b42ffa56"
+    },
+    "service-learn-http-error.json": {
+      "family": "service",
+      "producer": "test_service_payloads.py::test_service_payload",
+      "command": "service learn",
+      "outcome": "error",
+      "substitutions": [],
+      "sha256": "b9984577bd11117e354b8c48869940699c28f61922bce87994ef7d83680330af"
+    },
+    "service-learn.json": {
+      "family": "service",
+      "producer": "test_service_payloads.py::test_service_payload",
+      "command": "service learn",
+      "outcome": "ok",
+      "substitutions": [],
+      "sha256": "3d6d0465ab9f65274f108e8b69a557988538b1c2cc542b9e6c5809a10b2b19e8"
+    },
+    "service-login-no-terminal.json": {
+      "family": "service",
+      "producer": "test_service_payloads.py::test_service_payload",
+      "command": "login",
+      "outcome": "error",
+      "substitutions": [],
+      "sha256": "4658fe18ab75020138f29e47b4cff2344ec6635fca773806b55e6be3ae65a8d4"
+    },
+    "service-logout-unconfirmed.json": {
+      "family": "service",
+      "producer": "test_service_payloads.py::test_service_payload",
+      "command": "logout",
+      "outcome": "ok",
+      "substitutions": [],
+      "sha256": "659a66a7e226e3aed1343a2fef8a1608e471e1da58eed47b951aa4143e5d915c"
+    },
+    "service-persist-accepted.json": {
+      "family": "service",
+      "producer": "test_service_payloads.py::test_service_payload",
+      "command": "service persist",
+      "outcome": "ok",
+      "substitutions": [],
+      "sha256": "9c1fcab6294ef181071c70c74ca2316a04ae278f166809a2c230482e6b3bb8a3"
+    },
+    "service-version.json": {
+      "family": "service",
+      "producer": "test_service_payloads.py::test_service_payload",
+      "command": "version",
+      "outcome": "ok",
+      "substitutions": [
+        "<package>"
+      ],
+      "sha256": "c06f9f01430bd55db3d7fbb1bef0c1a9ffb578f612d619b591156088948de0c4"
+    },
+    "service-whoami.json": {
+      "family": "service",
+      "producer": "test_service_payloads.py::test_service_payload",
+      "command": "whoami",
+      "outcome": "ok",
+      "substitutions": [],
+      "sha256": "014b734afc9aea49817b7331a6ed3b69bb0af25b2eb4fb9a5eb01743a8c9cb70"
+    },
+    "summary-ask.json": {
+      "family": "plan",
+      "producer": "test_plan_payloads.py::test_plan_payload",
+      "command": "data plan-summary",
+      "outcome": "ok",
+      "substitutions": [],
+      "sha256": "c2f9c849f7194c16067bab20b83d5ebe52a6e6af7eb6988aea5fd1693e85a0a9"
+    },
+    "summary-changed.json": {
+      "family": "plan",
+      "producer": "test_plan_payloads.py::test_plan_payload",
+      "command": "data plan-summary",
+      "outcome": "error",
+      "substitutions": [],
+      "sha256": "3d2e2523a524673028078b74793dd43144b2c54bfe7d3202cda038a3e77346a1"
+    },
+    "summary-preparation.json": {
+      "family": "plan",
+      "producer": "test_plan_payloads.py::test_plan_payload",
+      "command": "data plan-summary",
+      "outcome": "ok",
+      "substitutions": [],
+      "sha256": "3e4b502b07d54719272e18089614d0ebb8ae84d142a3607fc0380881a3eedaf3",
+      "special": "preparation"
+    },
+    "temporal-ask.json": {
+      "family": "plan",
+      "producer": "test_plan_payloads.py::test_plan_payload",
+      "command": "data temporal plan",
+      "outcome": "needs_input",
+      "substitutions": [
+        "<environment>",
+        "<verified>"
+      ],
+      "sha256": "d9d9775ad7fc0135bef6c5d91a2a1c427cd276523415eb9d96e9f2fe8a0e6f24"
+    },
+    "temporal-blocked.json": {
+      "family": "plan",
+      "producer": "test_plan_payloads.py::test_plan_payload",
+      "command": "data temporal plan",
+      "outcome": "error",
+      "substitutions": [
+        "<verified>"
+      ],
+      "sha256": "6170b9dcc0147a4a6c915fa63eed8c8cdf332477c03c615ad76e1e45cf10069f"
+    },
+    "temporal-ready.json": {
+      "family": "plan",
+      "producer": "test_plan_payloads.py::test_plan_payload",
+      "command": "data temporal plan",
+      "outcome": "ok",
+      "substitutions": [
+        "<environment>",
+        "<verified>"
+      ],
+      "sha256": "bbef2220404930d287dc36cf80211bbed7ba0cdea9daebb69cd16d4d51f85045"
+    },
+    "time-grid.json": {
+      "family": "query",
+      "producer": "test_query_payloads.py::test_query_payload",
+      "command": "data time-basis",
+      "outcome": "ok",
+      "substitutions": [],
+      "sha256": "e1c462b0a0e02064650dd7cda214b0db25b058d7dedc729a67b699ce294cd477"
+    },
+    "time-late.json": {
+      "family": "query",
+      "producer": "test_query_payloads.py::test_query_payload",
+      "command": "data time-basis",
+      "outcome": "needs_input",
+      "substitutions": [],
+      "sha256": "ebb6574d4888d8d481e1c00e6ebe31e4e30e4f9a78ce4bc97f8241a13deb5aa5"
+    },
+    "time-refusal.json": {
+      "family": "query",
+      "producer": "test_query_payloads.py::test_query_payload",
+      "command": "data time-basis",
+      "outcome": "error",
+      "substitutions": [],
+      "sha256": "c9f6f8dbcf454b354f66c6362b97a34567926dcc163ff7700f0fabe584a0a246"
+    },
+    "validate-error.json": {
+      "family": "query",
+      "producer": "test_query_payloads.py::test_query_payload",
+      "command": "data validate",
+      "outcome": "error",
+      "substitutions": [],
+      "sha256": "d43d9635f86ae4c13f689dc8cc79e285efe93ddcb5bc1da02a9416ecaeb3f521"
+    },
+    "validate-ok.json": {
+      "family": "query",
+      "producer": "test_query_payloads.py::test_query_payload",
+      "command": "data validate",
+      "outcome": "ok",
+      "substitutions": [],
+      "sha256": "5ce53f62e79e4eebf7f7ef87e785c303976c77ccb3c0cd21e891cdb77e5548ee"
+    }
+  }
+}

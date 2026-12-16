@@ -436,11 +436,16 @@ def _normalize(response):
 @pytest.mark.parametrize("transport", TRANSPORTS)
 @pytest.mark.parametrize("case", CASES)
 def test_result_payload(tmp_path, monkeypatch, saved, case, transport):
+    from tsa_cli_matrix import witness
+
     monkeypatch.chdir(tmp_path)
-    response = _invoke(case, transport, monkeypatch, saved)
+    with witness(case, transport):
+        response = _invoke(case, transport, monkeypatch, saved)
     _verify(case, response)
     if case in GOLDEN_CASES:
-        assert _normalize(response) == json.loads((GOLDEN / f"result-{case}.json").read_text())
+        from golden_index import assert_golden
+
+        assert_golden((GOLDEN / f"result-{case}.json"), _normalize(response))
 
 
 @pytest.mark.parametrize(

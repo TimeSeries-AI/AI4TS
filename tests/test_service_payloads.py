@@ -326,15 +326,20 @@ def _normalize(response):
 @pytest.mark.parametrize("transport", TRANSPORTS)
 @pytest.mark.parametrize("case", CASES)
 def test_service_payload(tmp_path, monkeypatch, case, transport):
+    from tsa_cli_matrix import witness
+
     monkeypatch.chdir(tmp_path)
-    response = _invoke(case, transport, tmp_path, monkeypatch)
+    with witness(case, transport):
+        response = _invoke(case, transport, tmp_path, monkeypatch)
+    _verify(case, response, tmp_path, transport)
     if case in GOLDEN_CASES:
         golden = GOLDEN / f"service-{case}.json"
         normalized = _normalize(json.loads(json.dumps(response)))
         if os.environ.get("AI4TS_WRITE_GOLDEN") and transport == "in-process":
             golden.write_text(json.dumps(normalized, indent=2, ensure_ascii=False) + "\n")
-        assert normalized == json.loads(golden.read_text())
-    _verify(case, response, tmp_path, transport)
+        from golden_index import assert_golden
+
+        assert_golden(golden, normalized)
 
 
 @pytest.mark.parametrize(
