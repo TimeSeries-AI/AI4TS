@@ -161,6 +161,10 @@ def test_invalid_csv(tmp_path):
         path.write_text(bad)
         with pytest.raises(ValueError):
             draw(path, tmp_path / "out")
+    path.write_bytes(b"id,t,v\n\xff\xfe,0,1\n")
+    with pytest.raises(ValueError) as e:
+        draw(path, tmp_path / "out")
+    assert e.value.reason == "CSV_UNREADABLE"
     assert not (tmp_path / "out").exists()
 
 

@@ -618,7 +618,7 @@
     ["_parent", "ValueError", "PLAN_OVERRIDE_MISMATCH", 1],
     ["_parent", "ValueError", "RESULT_INPUT_UNSUPPORTED", 1],
     ["_population", "ValueError", "CSV_ROWS_MISSING", 1],
-    ["_population", "ValueError", "CSV_UNREADABLE", 1],
+    ["_population", "ValueError", "CSV_UNREADABLE", 2],
     ["_population", "ValueError", "ENTITY_VALUE_MISSING", 1],
     ["_snapshot", "ValueError", "SOURCE_PATH_UNSAFE", 1],
     ["select_entities", "FileExistsError", "OUTPUT_OCCUPIED", 1],

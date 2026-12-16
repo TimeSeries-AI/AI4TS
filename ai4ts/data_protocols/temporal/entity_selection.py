@@ -133,6 +133,15 @@ def _records(raw):
 def _population(raw, sample_id_col, timestamp_col):
     from ..profiling.dataset import _literal_columns
 
+    try:
+        raw.decode("utf-8-sig")
+    except UnicodeDecodeError as error:
+        raise refusal(
+            ValueError("The CSV is not valid UTF-8 text."),
+            "CSV_UNREADABLE",
+            variant="repair_csv",
+            details={"check": "parse"},
+        ) from error
     reader = _records(raw)
     columns = csv_header(reader)
     _declaration(sample_id_col != timestamp_col and {sample_id_col, timestamp_col} <= set(columns), "roles")
