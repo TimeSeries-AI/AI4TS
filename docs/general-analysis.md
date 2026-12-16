@@ -73,6 +73,12 @@ ai4ts-cli analyze run --input source.csv --plan plans/diagnosis/plan.json \
 ai4ts-cli analyze inspect --analysis analyses/diagnosis --view feature --feature temperature
 ```
 
+The feature view above is a manual choice. A successful `analyze run --json`
+can suggest a summary inspection of the verified bundle. Check
+`requires_approval` and use [`next_steps[].argv`](agent-contract.md#following-a-suggested-step)
+directly, not the display `command`. A partial run offers no continuation;
+do not turn its advice into an automatic retry.
+
 The source must be a bounded UTF-8/BOM comma-separated wide CSV. Entity, time,
 feature, target and unit declarations are explicit; numeric identifiers are not
 automatically features. `--confirmed-plan` reuses source-matching declarations,

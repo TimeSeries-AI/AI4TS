@@ -234,6 +234,9 @@ ai4ts-cli data export-tsfm --input history.csv --future future.csv \
 
 `--input` and `--future` take original sources or a saved result's
 `data.csv`. An open reading returns `needs_input` with the column named.
+Use the current [question](agent-contract.md#questions), not a continuation
+or a display command. Keep a future-table answer bound to `--future`, not
+the history input. Export does not suggest running a model.
 `--sample-id` is optional for a single series without an entity column.
 `--covariates`, `--future`, and `--frequency` follow the declaration and
 cadence rules above. On success the command prints the manifest as JSON; with

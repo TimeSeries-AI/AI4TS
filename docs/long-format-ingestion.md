@@ -15,6 +15,11 @@ ai4ts-cli data reshape run --input sensors-long.csv --plan reshape-plan/plan.jso
 ai4ts-cli data inspect --result reshape-result
 ```
 
+These are manual steps. With `--json`, a successful `data reshape run` can
+offer a read-only inspection of its verified output. Check `requires_approval`
+and use [`next_steps[].argv`](agent-contract.md#following-a-suggested-step)
+directly, not the display `command`. The inspection does not put the data on a grid.
+
 A table whose clock is not ISO 8601, or whose value column needs a reading,
 records both on the plan. Here the clock is `2024/01/02 00:00:00` local time and
 `-999` marks a missing reading:

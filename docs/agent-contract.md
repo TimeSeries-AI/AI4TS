@@ -1,8 +1,8 @@
 # Time-series CLI contract
 
 Pass `--json` to `ai4ts-cli`, `pypots-cli` or `agentictsa` for one JSON document on stdout. Progress, notices and other
-console output go to stderr. The response follows [the tsa-cli/1 JSON Schema](tsa-cli-1.schema.json). This page is
-identical in the three projects.
+console output go to stderr. The response follows [the tsa-cli/1 JSON Schema](tsa-cli-1.schema.json). The examples below
+include AI4TS-specific guidance.
 
 ```json
 {
@@ -90,7 +90,9 @@ identical in the three projects.
   into a new output. It never grants authority beyond your task. A missing or invalid flag counts as `true`.
 - Act only on the fix of the outermost diagnostic. Causes explain; their commands are never run through the outer tool.
   When the outermost diagnostic has no fix, explain the cause to the user and stop.
-- Only structured `fix_commands[].argv` authorizes execution of a recovery command. Display prose, including command-like notes, is not executable guidance.
+- Use only the outer error's `fix_commands[].argv` for recovery. Check `requires_approval` on the diagnostic
+  and on each step. Approval for an inspection does not cover later changes. A `fix` without a vector explains
+  what is needed; it is not a command.
 - Run `fix_commands` one at a time. Continue only after a complete `ok` response whose preconditions still hold. On
   `needs_input`, answer first; on an error, stop. A newer response's own continuation replaces the rest of the list.
 - When the user must choose between recoveries, the diagnostic has no `fix_commands`; `fix` names the options.
@@ -140,12 +142,29 @@ identical in the three projects.
 - `data` is the command's result for display and branching: `data.stage` is the command's lifecycle position,
   `data.review` the settings a confirmation accepts (`key`, `value`, `reason`, `locus`, `attention`), `data.notes`
   explanations that are never commands, and `data.checks` the outcome of each check of a checker command.
-- `next_steps` are `{command, argv, why, requires_approval}`, one suggested path, in order. An `error` response has
-  none; its recovery is in `fix_commands`.
 - In a full response with `payloads`, `data` holds the declared
   public fields. Additional information may appear under `data.unstable`. Never act on unstable fields
   or name them in an acceptance check.
 - Saved files have their own schemas. Read plans, manifests, receipts and artifacts by their documented field names.
+
+## Following a suggested step
+
+Follow a continuation only from a complete `ok` response. Each `next_steps` entry has `command`, `argv`,
+`why` and `requires_approval`. They describe one suggested path in order, not alternatives. On `needs_input`,
+ask one [question](#questions) at a time. On `error`, use only the [outer recovery](#acting-on-a-fix).
+Neither status offers a continuation.
+
+1. Read the step's `why` and check that the task, source and budget still match. Check `requires_approval`
+   before running it. Ask first if the flag is true, missing or invalid.
+2. Pass `argv` directly as an argument list without a shell, in the original working directory and environment.
+   Preserve each element, including spaces, quotes and flag-like values. This also applies to recovery and
+   answer vectors. Never parse the display `command`, notes, explanations or saved strings into arguments.
+3. Read the new response before proceeding. Continue only after a complete `ok` if the preconditions still hold.
+   A newer continuation replaces any remaining steps.
+
+In AI4TS, a ready `data plan` can offer `data plan-summary`, a successful temporal, reshape or merge run
+can offer `data inspect`, and a successful `analyze run` can offer `analyze inspect`. These inspections have
+`requires_approval: false`. None authorizes executing a plan, changing a declaration or retrying a run.
 
 ## Compatibility
 
