@@ -120,11 +120,6 @@
     "unstable": {
       "time_selection": null,
       "next_step": null,
-      "notes": [
-        {
-          "text": "ai4ts-cli data plan-summary --plan <cwd>/out/plan.json --json"
-        }
-      ],
       "sample_rows": [
         [
           "2024-01-01T00:00:00Z",
@@ -157,8 +152,8 @@
         "<cwd>/out/plan.json",
         "--json"
       ],
-      "requires_approval": true,
-      "why": "Continue with the indicated operation."
+      "requires_approval": false,
+      "why": "Read the saved plan and its recorded decisions without reopening the source."
     }
   ]
 }

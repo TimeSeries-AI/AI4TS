@@ -11,8 +11,9 @@ import hashlib
 import json
 from pathlib import Path
 
+from .next_steps import offer_step, option_value
 from .query_payloads import _columns, _path
-from .result_payloads import _bound, _fail, _file, _invalid, _meta, _owned, _sha, _source_changed, same
+from .result_payloads import _bound, _fail, _file, _invalid, _meta, _owned, _sha, _source_changed, run_still_bound, same
 
 COMMANDS = ("analyze capabilities", "analyze plan", "analyze run", "analyze inspect")
 PLAN_STAGES = ("ready", "needs_clarification", "blocked")
@@ -145,6 +146,25 @@ def _facts(value, shown):
     return facts
 
 
+def _matches_run(root, value, plan, manifest):
+    """Bind the run's verified method records to the bundle still on disk, even if its manifest was replaced."""
+    if manifest["files"]["source.csv"]["sha256"] != plan["source"]["sha256"]:
+        return False
+    try:
+        saved = json.loads((root / "plan.json").read_bytes())
+        results = json.loads((root / "results.json").read_bytes())
+    except (OSError, ValueError):
+        return False
+    if not same(saved, plan) or not isinstance(results, dict) or not isinstance(results.get("records"), list):
+        return False
+    # The summary returned by inspect_analysis omits these two array references.
+    records = results["records"]
+    if not records or not all(isinstance(row, dict) for row in records):
+        return False
+    shown = [{k: v for k, v in row.items() if k not in ("row_indices", "arrays")} for row in records]
+    return same(shown, value.get("records")) and all(row.get("status") == "succeeded" for row in records)
+
+
 def collect_run(value, plan):
     """Machine mode: the bundle this run published, or the record of its failure, from the output it created."""
     if not _machine():
@@ -169,18 +189,39 @@ def collect_run(value, plan):
     if stage in ("success", "partial"):
         # The producer verified the bundle it published (analysis/artifacts.py); the rows are checked against it.
         try:
-            manifest = json.loads((root / "complete.json").read_bytes())
+            content = (root / "complete.json").read_bytes()
+            manifest = json.loads(content)
         except (OSError, ValueError):
             manifest = None
         figures = [str(Path(path).relative_to(root.absolute())) for path in value.get("figures", ())]
         rows = _bundle(root, shown, "written", manifest, figures)
-        if not bound or rows is None or meta.get("status") != stage or value.get("result_status") != stage:
+        if (
+            not bound
+            or rows is None
+            or meta.get("status") != stage
+            or value.get("result_status") != stage
+            or value.get("analysis") != str(root.absolute())
+            or value.get("verification", {}).get("status") != "passed"
+            or manifest.get("schema") != meta["schema"]
+            or manifest.get("status") != stage
+            or rows[-1].get("sha256") != hashlib.sha256(content).hexdigest()
+            or (stage == "success" and not _matches_run(root, value, plan, manifest))
+        ):
             _fail(_invalid("analysis", "binding", "analysis.json"))
             _meta()["result_evidence"] = {"analysis": _path(output), "artifacts": _left(root, shown, meta)}
             return value
         evidence = {"stage": stage, "artifacts": rows, **_facts(value, shown)}
         if stage == "partial":
             _fail(_missing_methods(evidence["records"]))
+        else:
+            expected = {name: item["sha256"] for name, item in manifest["files"].items()}
+            expected["complete.json"] = rows[-1]["sha256"]
+            _meta()["run_binding"] = (output, expected)
+            offer_step(
+                ["ai4ts-cli", "analyze", "inspect", *option_value("--analysis", output), "--json"],
+                why="Check the completed analysis and review method status without recomputing it.",
+                requires_approval=False,
+            )
         _meta()["result_evidence"] = evidence
         return value
     from .agent_contract import CommandError
@@ -294,6 +335,9 @@ def _collect_inspection(analysis, output, value, describe, observed):
 
 def analyze_data(command, data, ctx):
     """The declared data from the collected evidence; the legacy record and display facts beside it."""
+    if command == "analyze run" and not run_still_bound():
+        _fail(_source_changed())
+        return {}
     out = dict(ctx.meta.get("result_evidence") or {})
     if command == "analyze capabilities" and isinstance(data.get("methods"), dict):
         out["methods"] = [dict(method=name, **facts) for name, facts in data["methods"].items()]

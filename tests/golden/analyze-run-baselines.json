@@ -162,29 +162,24 @@
     ],
     "semantic_version": "analysis-baselines-1",
     "unstable": {
-      "producer": "<environment>",
-      "notes": [
-        {
-          "text": "ai4ts-cli analyze inspect --analysis <cwd>/out --json"
-        }
-      ]
+      "producer": "<environment>"
     }
   },
   "diagnostics": [],
   "questions": [],
   "next_steps": [
     {
-      "command": "ai4ts-cli analyze inspect --analysis <cwd>/out --json",
+      "command": "ai4ts-cli analyze inspect --analysis out --json",
       "argv": [
         "ai4ts-cli",
         "analyze",
         "inspect",
         "--analysis",
-        "<cwd>/out",
+        "out",
         "--json"
       ],
-      "requires_approval": true,
-      "why": "Continue with the indicated operation."
+      "requires_approval": false,
+      "why": "Check the completed analysis and review method status without recomputing it."
     }
   ]
 }

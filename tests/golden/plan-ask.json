@@ -106,11 +106,6 @@
     "unstable": {
       "time_selection": null,
       "next_step": null,
-      "notes": [
-        {
-          "text": "ai4ts-cli data plan-summary --plan <cwd>/out/plan.json --json"
-        }
-      ],
       "sample_rows": [
         [
           "2024-01-01T00:00:00Z",
@@ -295,19 +290,5 @@
       }
     }
   ],
-  "next_steps": [
-    {
-      "command": "ai4ts-cli data plan-summary --plan <cwd>/out/plan.json --json",
-      "argv": [
-        "ai4ts-cli",
-        "data",
-        "plan-summary",
-        "--plan",
-        "<cwd>/out/plan.json",
-        "--json"
-      ],
-      "requires_approval": true,
-      "why": "Continue with the indicated operation."
-    }
-  ]
+  "next_steps": []
 }

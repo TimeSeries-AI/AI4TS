@@ -91,10 +91,15 @@ def summarize(result, command, project=None, detail_output=None, files=None, par
     """The machine presentation of RESULT. UNCUT keeps every value whole for tsa-cli/1, where only the shared core
     compacts stdout (round 8 §3); legacy records are written by the same rules either way."""
     artifacts = _artifacts(result, files)
-    original = presentation(result, params or {}, summary=True)
+    original = presentation(result, params or {}, summary=not uncut)
     original["errors"] = original.get("errors") or ([original["error"]] if original.get("error") else [])
     original.setdefault("notices", [])
-    original["next_steps"] = next_steps(original, command)
+    if uncut:
+        # The TSA envelope gets typed actions from its producer, not a hypothetical display path.
+        # A record below still writes the original object, including any historical display hints.
+        original.pop("next_steps", None)
+    else:
+        original["next_steps"] = next_steps(original, command)
     value = project(original) if project else original
 
     if detail_output or project:

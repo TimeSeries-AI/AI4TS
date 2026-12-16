@@ -386,11 +386,12 @@ def _verify(case, response):
     if case == "inspect-handoff":
         assert data["derived_result"]["path"]["base"] == "absolute"
         assert any("Resolved --result" in d["message"] for d in response["diagnostics"] if d["severity"] == "info")
-    for step in response["next_steps"]:
-        assert (
-            step["argv"][1:3] == ["data", "inspect"]
-            and CliRunner().invoke(cli, [*step["argv"][1:3], "--help"]).exit_code == 0
-        )
+    if case in {"temporal-ok", "reshape-ok", "merge-ok"}:
+        (step,) = response["next_steps"]
+        assert step["argv"] == ["ai4ts-cli", "data", "inspect", "--result", "out", "--json"]
+        assert step["requires_approval"] is False and command.split()[0] in step["why"]
+    else:
+        assert not response["next_steps"]
     if case == "export-ok":
         manifest = json.loads(Path("out/manifest.json").read_text())
         assert [item["part"] for item in data["artifacts"][:2]] == ["context", "future"]
@@ -575,3 +576,73 @@ def test_malformed_saved_inputs_are_typed_refusals(tmp_path, monkeypatch, saved,
     _refused(
         _review(tmp_path, monkeypatch, saved, f"inspect --result {name}", [name], change), "ANALYSIS_RECORD_INVALID"
     )
+
+
+@pytest.mark.parametrize("change", [None, "late", "rehashed"])
+def test_result_continuation_uses_the_verified_output_only(tmp_path, monkeypatch, saved, change):
+    from ai4ts.cli import result_payloads
+
+    monkeypatch.chdir(tmp_path)
+    args = _setup("temporal-ok", saved)
+    output = "--sensor 'load' = 2"
+    args[args.index("out")] = output
+    collect = result_payloads.collect_run
+
+    def collect_with_legacy_hint(value, *rest):
+        value["next_steps"] = ["ai4ts-cli data inspect --result stale --json"]
+        if change == "rehashed":
+            path = Path(output) / "result.json"
+            record = json.loads(path.read_bytes())
+            source = Path(output) / "source.csv"
+            source.write_text("changed")
+            record["source_sha256"] = record["files"]["source.csv"] = _digest(source)
+            path.write_text(json.dumps(record))
+        received = collect(value, *rest)
+        if change == "late":
+            (Path(output) / "data.csv").write_text("changed")
+        return received
+
+    monkeypatch.setattr(result_payloads, "collect_run", collect_with_legacy_hint)
+    result = CliRunner().invoke(cli, args)
+    response = load_child(result.stdout)
+    assert "stale" not in result.stdout
+    if change:
+        assert result.exit_code == 1 and not response["next_steps"]
+        reason = "SOURCE_CHANGED" if change == "late" else "ANALYSIS_RECORD_INVALID"
+        assert response["diagnostics"][0]["reason"] == reason
+        return
+    (step,) = response["next_steps"]
+    assert step["argv"] == ["ai4ts-cli", "data", "inspect", f"--result={output}", "--json"]
+    assert step["requires_approval"] is False
+    follow = CliRunner().invoke(cli, step["argv"][1:])
+    assert follow.exit_code == 0 and not load_child(follow.stdout)["next_steps"]
+
+
+@pytest.mark.parametrize("case", ["temporal-ok", "reshape-ok"])
+@pytest.mark.parametrize("split_kind", ["file", "directory", "dangling-link"])
+def test_unsplit_result_continuation_rejects_late_split(tmp_path, monkeypatch, saved, case, split_kind):
+    from ai4ts.cli import result_payloads
+
+    monkeypatch.chdir(tmp_path)
+    args = _setup(case, saved)
+    collect = result_payloads.collect_run
+
+    def add_unbound_split(value, *rest):
+        received = collect(value, *rest)
+        assert received["status"] == "success"
+        assert result_payloads.run_still_bound(kind=case.split("-")[0])
+        split = Path("out/split.json")
+        if split_kind == "file":
+            split.write_text("{}")
+        elif split_kind == "directory":
+            split.mkdir()
+        else:
+            split.symlink_to("missing.json")
+        return received
+
+    monkeypatch.setattr(result_payloads, "collect_run", add_unbound_split)
+    result = CliRunner().invoke(cli, args)
+    response = load_child(result.stdout)
+    assert result.exit_code == 1 and response["status"] == "error"
+    assert not response["next_steps"] and not response["questions"]
+    assert response["diagnostics"][0]["reason"] == "SOURCE_CHANGED"

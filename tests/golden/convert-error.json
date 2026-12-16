@@ -15,7 +15,7 @@
       "reason": "TABLE_ROLE_COLUMNS_UNSUPPORTED",
       "protects": "Conversion cannot silently remove source role information.",
       "fix": "Remove the role columns (details.columns) for a feature-only table, or plan the source with ai4ts-cli data plan and prepare it with pypots-cli data prepare to keep their roles.",
-      "requires_approval": false,
+      "requires_approval": true,
       "details": {
         "columns": [
           "time"

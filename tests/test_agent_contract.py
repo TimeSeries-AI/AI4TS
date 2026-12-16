@@ -267,6 +267,7 @@ def test_detail_destination_refusal(tmp_path, monkeypatch, fault, reason, code):
 def test_recovery_is_producer_owned_not_extracted_from_prose(monkeypatch):
     from ai4ts import tsa_cli_core as core
     from ai4ts.cli.agent_contract import publish
+    from ai4ts.cli.next_steps import offer_step
     from tests.test_tsa_cli_reasons import REGISTRY
 
     recovery = core.step(
@@ -301,21 +302,23 @@ def test_recovery_is_producer_owned_not_extracted_from_prose(monkeypatch):
     for entry in entries:
 
         def fail(entry=entry):
-            publish({"next_steps": [guidance]}, stage="blocked", entries={"diagnostics": [entry]}, steps=[explicit])
+            offer_step(explicit["argv"], why=explicit["why"], requires_approval=False)
+            publish({"next_steps": [guidance]}, stage="blocked", entries={"diagnostics": [entry]})
 
         fixture_command(monkeypatch, fail)
         response = assert_response(CliRunner().invoke(cli, ["fixture", "--json"]), ("fixture",), "error", 1)
         assert response["diagnostics"] == [entry]
         assert response["next_steps"] == []
-        assert {note["text"] for note in response["data"]["notes"]} == {guidance, explicit["command"]}
+        assert "notes" not in response["data"]
 
     def succeed():
-        publish({"next_steps": [guidance]}, stage="ready", steps=[explicit])
+        offer_step(explicit["argv"], why=explicit["why"], requires_approval=False)
+        publish({"next_steps": [guidance]}, stage="ready")
 
     fixture_command(monkeypatch, succeed)
     response = assert_response(CliRunner().invoke(cli, ["fixture", "--json"]), ("fixture",), "ok", 0)
     assert response["next_steps"] == [explicit]
-    assert response["data"]["notes"] == [{"text": guidance}]
+    assert "notes" not in response["data"]
 
 
 @pytest.mark.parametrize("fault", ["empty", "wrong_kind", "missing_data", "inaccessible"])

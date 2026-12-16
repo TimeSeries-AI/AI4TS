@@ -262,6 +262,12 @@ def _verify(case, response):
         if item["access"] == "left":
             assert not item["usable"]
     assert data.get("stage") == STAGED.get(case), data
+    if case in {"run-diagnostics", "run-baselines"}:
+        (step,) = response["next_steps"]
+        assert step["argv"] == ["ai4ts-cli", "analyze", "inspect", "--analysis", "out", "--json"]
+        assert step["requires_approval"] is False and step["why"]
+    else:
+        assert not response["next_steps"]
     reasons = [item.get("reason") for item in response["diagnostics"] if item["severity"] == "error"]
     assert reasons == REASONS.get(case, []), response["diagnostics"]
     options = CASES[case][2].split()
@@ -540,3 +546,50 @@ def test_failed_run_states_its_guidance_in_the_message(tmp_path, monkeypatch, sa
     (error,) = [item for item in doc["diagnostics"] if item["severity"] == "error"]
     # An unexplained worker failure is INTERNAL: its guidance is in the message, and it carries no fix.
     assert error["category"] == "INTERNAL" and "compute.stderr.log" in error["message"] and "fix" not in error
+
+
+@pytest.mark.parametrize("change", [None, "late", "rehashed"])
+def test_analysis_continuation_bound_to_current_bundle(tmp_path, monkeypatch, saved, change):
+    from ai4ts import analysis
+    from ai4ts.cli import analyze_payloads
+
+    monkeypatch.chdir(tmp_path)
+    args = _setup("run-baselines", saved)
+    output = "--sensor 'load' = 2"
+    args[args.index("out")] = output
+    present = analyze_payloads.analyze_data
+    compute = analysis.compare_baselines
+
+    def replace_results(*args):
+        verified = compute(*args)
+        path = Path(output) / "results.json"
+        results = json.loads(path.read_bytes())
+        results["records"][0]["method"] = "different"
+        path.write_text(json.dumps(results))
+        marker = Path(output) / "complete.json"
+        manifest = json.loads(marker.read_bytes())
+        manifest["files"]["results.json"] = {"sha256": _digest(path), "bytes": path.stat().st_size}
+        marker.write_text(json.dumps(manifest))
+        return verified
+
+    if change == "rehashed":
+        monkeypatch.setattr(analysis, "compare_baselines", replace_results)
+
+    def check_bundle(*args):
+        if change == "late":
+            (Path(output) / "complete.json").write_text("{}")
+        return present(*args)
+
+    monkeypatch.setattr(analyze_payloads, "analyze_data", check_bundle)
+    result = CliRunner().invoke(cli, args)
+    response = load_child(result.stdout)
+    if change:
+        assert result.exit_code == 1 and not response["next_steps"]
+        reason = "SOURCE_CHANGED" if change == "late" else "ANALYSIS_RECORD_INVALID"
+        assert response["diagnostics"][0]["reason"] == reason
+        return
+    (step,) = response["next_steps"]
+    assert step["argv"] == ["ai4ts-cli", "analyze", "inspect", f"--analysis={output}", "--json"]
+    assert step["requires_approval"] is False
+    follow = CliRunner().invoke(cli, step["argv"][1:])
+    assert follow.exit_code == 0 and not load_child(follow.stdout)["next_steps"]

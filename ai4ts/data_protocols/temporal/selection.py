@@ -18,7 +18,7 @@ from .sources import Clarification, _duration, declaration, recorded_declaration
 from .time_basis import preview_time_basis
 
 
-def _selection(csv_path, supplied, preview, arguments):
+def _selection(csv_path, supplied, preview, arguments, *, _description=None):
     from ..preparation.sampling import _steps
 
     task = arguments["task"]
@@ -91,10 +91,12 @@ def _selection(csv_path, supplied, preview, arguments):
     sampling = [{"regular_step_seconds": _duration(frequency) / 1e9 if frequency else None}]
     inherited = preview.get("inherited_split") or {}
     operation = {
-        "window_size": _steps(arguments["window_size"], sampling, index)
+        "window_size": _steps(arguments["window_size"], sampling, index, _description=_description)
         if arguments["window_size"] is not None
         else None,
-        "horizon": _steps(arguments["horizon"], sampling, index) if arguments["horizon"] is not None else None,
+        "horizon": _steps(arguments["horizon"], sampling, index, _description=_description)
+        if arguments["horizon"] is not None
+        else None,
         "targets": arguments["targets"],
         "split_policy": arguments["split_policy"] or inherited.get("policy"),
         "clustering_model": arguments["clustering_model"] if task == "clustering" else None,
@@ -277,7 +279,7 @@ def create_time_selection_plan(csv_path, supplied, legacy_arguments, *, _descrip
             )
             value["sha256"] = content_sha256(value)
             return value
-        selected = _selection(csv_path, declared, preview, request)
+        selected = _selection(csv_path, declared, preview, request, _description=_description)
         request.update(roles=preview["roles"], time_selection=selected)
         value["time_selection"] = selected
         value["roles"] = preview["roles"]

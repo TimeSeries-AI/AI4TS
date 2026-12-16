@@ -20,6 +20,7 @@ from ..contracts.limits import (
     MAX_TRANSFORM_FEATURE_CELLS,
     MAX_TRANSFORM_ROWS,
     REDUCE_TRANSFORM,
+    LimitExceeded,
     enforce_limit,
     temporal_limit_remedy,
 )
@@ -353,39 +354,48 @@ def create_temporal_plan(
                 + len(source.columns)
                 + 4
             )
-            enforce_limit(total, LIMITS["output_rows"], "Temporal output", "rows", grid_remedy, budget="output_rows")
-            enforce_limit(
-                total * len(roles["feature_cols"]),
-                LIMITS["feature_cells"],
-                "Temporal feature output",
-                "cells",
-                grid_remedy,
-                budget="feature_cells",
-            )
-            enforce_limit(
-                refs,
-                LIMITS["contribution_references"],
-                "Temporal contributions",
-                "references",
-                REDUCE_TRANSFORM,
-                budget="contribution_references",
-            )
-            enforce_limit(
-                total * len(output_columns),
-                MAX_SOURCE_CELLS,
-                "Temporal output",
-                "cells",
-                grid_remedy,
-                budget="source_cells",
-            )
-            enforce_limit(
-                estimated_bytes,
-                MAX_DERIVED_CSV_BYTES,
-                "Estimated temporal output",
-                "bytes",
-                REDUCE_TRANSFORM,
-                budget="output_bytes",
-            )
+            # Omitting the grid skips these projections, not the input guards.
+            # The projected CSV and the raw CSV share the source_cells budget.
+            try:
+                enforce_limit(
+                    total, LIMITS["output_rows"], "Temporal output", "rows", grid_remedy, budget="output_rows"
+                )
+                enforce_limit(
+                    total * len(roles["feature_cols"]),
+                    LIMITS["feature_cells"],
+                    "Temporal feature output",
+                    "cells",
+                    grid_remedy,
+                    budget="feature_cells",
+                )
+                enforce_limit(
+                    refs,
+                    LIMITS["contribution_references"],
+                    "Temporal contributions",
+                    "references",
+                    REDUCE_TRANSFORM,
+                    budget="contribution_references",
+                )
+                enforce_limit(
+                    total * len(output_columns),
+                    MAX_SOURCE_CELLS,
+                    "Temporal output",
+                    "cells",
+                    grid_remedy,
+                    budget="source_cells",
+                )
+                enforce_limit(
+                    estimated_bytes,
+                    MAX_DERIVED_CSV_BYTES,
+                    "Estimated temporal output",
+                    "bytes",
+                    REDUCE_TRANSFORM,
+                    budget="output_bytes",
+                )
+            except LimitExceeded as error:
+                if _preview_scan is not None and _preview_scan.verified:
+                    _preview_scan.grid_limit = dict(error.details)
+                raise
             boundary = boundaries.get(str(entity))
             if (
                 boundary
