@@ -11,7 +11,7 @@ import numpy as np
 
 from ai4ts.data_protocols.metadata.semantic_identity import verified_result_identity
 
-from ..refusals import refusal, require_binding
+from ..refusals import count, mapping, refusal, require_binding, require_record, require_typed, sequence, text
 from .artifacts import ANALYSIS_RESULT_VERSIONS, SCHEMA, _validate, read_json, sha, write_json
 from .capabilities import CATALOG
 
@@ -466,6 +466,71 @@ def _ledger(ledger, records, plan):
                 )
 
 
+def _optional_text(value):
+    return value is None or isinstance(value, str)
+
+
+def _texts(value):
+    return isinstance(value, list) and all(isinstance(item, str) for item in value)
+
+
+def _rate(value):
+    return type(value) in (int, float) and 0 <= value <= 1
+
+
+def _profile_facts(value):
+    return isinstance(value, dict) and (
+        count(value.get("observations"))
+        and count(value.get("missing_cells"))
+        and _rate(value.get("missing_rate"))
+        and isinstance(value.get("all_missing"), bool)
+        and isinstance(value.get("constant"), bool)
+    )
+
+
+def _score(value, test=False):
+    mae = value.get("mae") if isinstance(value, dict) else None
+    return (
+        isinstance(value, dict)
+        and count(value.get("scored_positions"))
+        and count(value.get("excluded_positions"))
+        and ((mae is None and test) or (type(mae) in (int, float) and np.isfinite(mae) and mae >= 0))
+        and (not test or isinstance(value.get("evaluated"), bool))
+    )
+
+
+# The metadata and record fields a reader is given, typed as the analysis writer records them.
+METADATA = {
+    "schema": text,
+    "status": text,
+    "kind": text,
+    "plan_sha256": text,
+    "source_sha256": text,
+    "execution_identity": mapping,
+    "production_supported": lambda value: value is False,
+}
+RECORD = {
+    "entity": text,
+    "feature": text,
+    "method": text,
+    "backend": text,
+    "unit": text,
+    "status": text,
+    "finite_observations": count,
+    "row_indices": sequence,
+    "arrays": mapping,
+}
+OPTIONAL_RECORD = {
+    "version": _optional_text,
+    "reason": _optional_text,
+    "warnings": _texts,
+    "figures": _texts,
+    "selected": lambda value: isinstance(value, bool),
+    "validation": lambda value: value is None or _score(value),  # None: a baseline not selected or not scored
+    "test": lambda value: value is None or _score(value, test=True),
+}
+
+
 def verify_analysis(bundle):
     """Check saved evidence without invoking statistical/forecasting estimators."""
     from ai4ts.data_protocols.profiling.analysis_source import plan_readings, read_analysis_source
@@ -515,6 +580,7 @@ def verify_analysis(bundle):
                 message="An analysis artifact differs from its manifest.",
             )
     meta, plan, result = [read_json(_safe_file(root, name)) for name in ("analysis.json", "plan.json", "results.json")]
+    require_record(meta, METADATA, path="analysis.json")
     require_binding(
         meta["schema"] == SCHEMA and meta["status"] == complete["status"], "Analysis outcome differs", "outcome"
     )
@@ -562,7 +628,15 @@ def verify_analysis(bundle):
         "Method, entity or feature coverage differs",
         "coverage",
     )
-    for item in records:
+    for index, item in enumerate(records):
+        require_record(item, RECORD, path=f"results.json records[{index}]")
+        require_record(
+            item,
+            {key: check for key, check in OPTIONAL_RECORD.items() if key in item},
+            path=f"results.json records[{index}]",
+        )
+        if item["method"] == "profile" and item["status"] == "succeeded":
+            require_record(item, {"result": _profile_facts}, path=f"results.json records[{index}]")
         group = next(g for g in plan["groups"] if g["entity"] == item["entity"])
         rows = group["time"]["rows"] if diagnostic else group["partitions"]["train"]
         values = source.loc[rows, item["feature"]].to_numpy(dtype=float)
@@ -573,6 +647,7 @@ def verify_analysis(bundle):
             "Record source, unit or denominator differs",
             "source_unit_denominator",
         )
+        require_typed(item["row_indices"], rows, "row_indices", "results.json")
         require_binding(
             item["method"] in CATALOG and item["backend"] == CATALOG[item["method"]][0],
             "Backend attribution differs",

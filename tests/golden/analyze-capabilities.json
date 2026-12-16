@@ -1,0 +1,123 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "analyze capabilities",
+  "status": "ok",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "methods": [
+      {
+        "method": "profile",
+        "backend": "numpy",
+        "version": "<environment>",
+        "dependency_status": "installed_not_probed",
+        "time_requirement": "original rows",
+        "missing_policy": "empty cells retained",
+        "computation": "descriptive",
+        "reference": "https://numpy.org/doc/"
+      },
+      {
+        "method": "acf",
+        "backend": "statsmodels",
+        "version": "<environment>",
+        "dependency_status": "installed_not_probed",
+        "time_requirement": "regular timestamps",
+        "missing_policy": "conservative; keep grid",
+        "computation": "statistical_estimation",
+        "reference": "https://www.statsmodels.org/stable/generated/statsmodels.tsa.stattools.acf.html"
+      },
+      {
+        "method": "pacf",
+        "backend": "statsmodels",
+        "version": "<environment>",
+        "dependency_status": "installed_not_probed",
+        "time_requirement": "regular timestamps",
+        "missing_policy": "complete",
+        "computation": "statistical_estimation",
+        "reference": "https://www.statsmodels.org/stable/tsa.html"
+      },
+      {
+        "method": "adf",
+        "backend": "statsmodels",
+        "version": "<environment>",
+        "dependency_status": "installed_not_probed",
+        "time_requirement": "regular timestamps",
+        "missing_policy": "complete",
+        "computation": "statistical_estimation",
+        "reference": "https://www.statsmodels.org/stable/generated/statsmodels.tsa.stattools.adfuller.html"
+      },
+      {
+        "method": "kpss",
+        "backend": "statsmodels",
+        "version": "<environment>",
+        "dependency_status": "installed_not_probed",
+        "time_requirement": "regular timestamps",
+        "missing_policy": "complete",
+        "computation": "statistical_estimation",
+        "reference": "https://www.statsmodels.org/stable/generated/statsmodels.tsa.stattools.kpss.html"
+      },
+      {
+        "method": "stl",
+        "backend": "statsmodels",
+        "version": "<environment>",
+        "dependency_status": "installed_not_probed",
+        "time_requirement": "regular timestamps; declared period",
+        "missing_policy": "complete",
+        "computation": "statistical_estimation",
+        "reference": "https://www.statsmodels.org/stable/generated/statsmodels.tsa.seasonal.STL.html"
+      },
+      {
+        "method": "lombscargle",
+        "backend": "scipy",
+        "version": "<environment>",
+        "dependency_status": "installed_not_probed",
+        "time_requirement": "strictly increasing actual timestamps",
+        "missing_policy": "finite observations retain real times",
+        "computation": "statistical_estimation",
+        "reference": "https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.lombscargle.html"
+      },
+      {
+        "method": "seasonal_trend",
+        "backend": "scipy",
+        "version": "<environment>",
+        "dependency_status": "installed_not_probed",
+        "time_requirement": "ordered regular bins; explicit integer period and at least two cycles",
+        "missing_policy": "NaN bins retained on the grid; observed pairs within each season",
+        "computation": "statistical_estimation",
+        "reference": "https://doi.org/10.1029/WR020i006p00727",
+        "family": "trend",
+        "entry_point": "ai4ts.analysis.run_test",
+        "references": [
+          "https://doi.org/10.1029/WR018i001p00107",
+          "https://doi.org/10.1029/WR020i006p00727"
+        ]
+      },
+      {
+        "method": "last-value",
+        "backend": "numpy",
+        "version": "<environment>",
+        "dependency_status": "installed_not_probed",
+        "time_requirement": "regular timestamps; fixed training cutoff",
+        "missing_policy": "finite last training value",
+        "computation": "baseline_prediction",
+        "reference": "Repeat the final training cycle from the fixed forecast origin"
+      },
+      {
+        "method": "seasonal-naive",
+        "backend": "numpy",
+        "version": "<environment>",
+        "dependency_status": "installed_not_probed",
+        "time_requirement": "regular timestamps; declared period",
+        "missing_policy": "complete final training cycle",
+        "computation": "baseline_prediction",
+        "reference": "Repeat the final training cycle from the fixed forecast origin"
+      }
+    ],
+    "backend_imports": false,
+    "backend_calls": 0
+  },
+  "diagnostics": [],
+  "questions": [],
+  "next_steps": []
+}

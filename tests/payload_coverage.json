@@ -832,6 +832,222 @@
       "in-process": "tests/test_result_payloads.py::test_result_payload[export-error-in-process]",
       "subprocess": "tests/test_result_payloads.py::test_result_payload[export-error-subprocess]",
       "compact": "tests/test_result_payloads.py::test_result_payload[export-error-compact]"
+    },
+    {
+      "command": "analyze capabilities",
+      "variant": "capabilities",
+      "outcome": "ok",
+      "in-process": "tests/test_analyze_payloads.py::test_analyze_payload[capabilities-in-process]",
+      "subprocess": "tests/test_analyze_payloads.py::test_analyze_payload[capabilities-subprocess]",
+      "compact": "tests/test_analyze_payloads.py::test_analyze_payload[capabilities-compact]"
+    },
+    {
+      "command": "analyze capabilities",
+      "variant": "capabilities-record",
+      "outcome": "ok",
+      "in-process": "tests/test_analyze_payloads.py::test_analyze_payload[capabilities-record-in-process]",
+      "subprocess": "tests/test_analyze_payloads.py::test_analyze_payload[capabilities-record-subprocess]",
+      "compact": "tests/test_analyze_payloads.py::test_analyze_payload[capabilities-record-compact]"
+    },
+    {
+      "command": "analyze capabilities",
+      "variant": "capabilities-record-error",
+      "outcome": "error",
+      "in-process": "tests/test_analyze_payloads.py::test_analyze_payload[capabilities-record-error-in-process]",
+      "subprocess": "tests/test_analyze_payloads.py::test_analyze_payload[capabilities-record-error-subprocess]",
+      "compact": "tests/test_analyze_payloads.py::test_analyze_payload[capabilities-record-error-compact]"
+    },
+    {
+      "command": "analyze plan",
+      "variant": "plan-ready",
+      "outcome": "ok",
+      "in-process": "tests/test_analyze_payloads.py::test_analyze_payload[plan-ready-in-process]",
+      "subprocess": "tests/test_analyze_payloads.py::test_analyze_payload[plan-ready-subprocess]",
+      "compact": "tests/test_analyze_payloads.py::test_analyze_payload[plan-ready-compact]"
+    },
+    {
+      "command": "analyze plan",
+      "variant": "plan-baselines",
+      "outcome": "ok",
+      "in-process": "tests/test_analyze_payloads.py::test_analyze_payload[plan-baselines-in-process]",
+      "subprocess": "tests/test_analyze_payloads.py::test_analyze_payload[plan-baselines-subprocess]",
+      "compact": "tests/test_analyze_payloads.py::test_analyze_payload[plan-baselines-compact]"
+    },
+    {
+      "command": "analyze plan",
+      "variant": "plan-ask",
+      "outcome": "needs_input",
+      "in-process": "tests/test_analyze_payloads.py::test_analyze_payload[plan-ask-in-process]",
+      "subprocess": "tests/test_analyze_payloads.py::test_analyze_payload[plan-ask-subprocess]",
+      "compact": "tests/test_analyze_payloads.py::test_analyze_payload[plan-ask-compact]"
+    },
+    {
+      "command": "analyze plan",
+      "variant": "plan-ready-asks",
+      "outcome": "needs_input",
+      "in-process": "tests/test_analyze_payloads.py::test_analyze_payload[plan-ready-asks-in-process]",
+      "subprocess": "tests/test_analyze_payloads.py::test_analyze_payload[plan-ready-asks-subprocess]",
+      "compact": "tests/test_analyze_payloads.py::test_analyze_payload[plan-ready-asks-compact]"
+    },
+    {
+      "command": "analyze plan",
+      "variant": "plan-blocked",
+      "outcome": "error",
+      "in-process": "tests/test_analyze_payloads.py::test_analyze_payload[plan-blocked-in-process]",
+      "subprocess": "tests/test_analyze_payloads.py::test_analyze_payload[plan-blocked-subprocess]",
+      "compact": "tests/test_analyze_payloads.py::test_analyze_payload[plan-blocked-compact]"
+    },
+    {
+      "command": "analyze plan",
+      "variant": "plan-occupied",
+      "outcome": "error",
+      "in-process": "tests/test_analyze_payloads.py::test_analyze_payload[plan-occupied-in-process]",
+      "subprocess": "tests/test_analyze_payloads.py::test_analyze_payload[plan-occupied-subprocess]",
+      "compact": "tests/test_analyze_payloads.py::test_analyze_payload[plan-occupied-compact]"
+    },
+    {
+      "command": "analyze plan",
+      "variant": "plan-bad-confirmation",
+      "outcome": "error",
+      "in-process": "tests/test_analyze_payloads.py::test_analyze_payload[plan-bad-confirmation-in-process]",
+      "subprocess": "tests/test_analyze_payloads.py::test_analyze_payload[plan-bad-confirmation-subprocess]",
+      "compact": "tests/test_analyze_payloads.py::test_analyze_payload[plan-bad-confirmation-compact]"
+    },
+    {
+      "command": "analyze plan",
+      "variant": "plan-changed",
+      "outcome": "error",
+      "in-process": "tests/test_analyze_payloads.py::test_analyze_payload[plan-changed-in-process]",
+      "subprocess": "tests/test_analyze_payloads.py::test_analyze_payload[plan-changed-subprocess]",
+      "compact": "tests/test_analyze_payloads.py::test_analyze_payload[plan-changed-compact]"
+    },
+    {
+      "command": "analyze run",
+      "variant": "run-diagnostics",
+      "outcome": "ok",
+      "in-process": "tests/test_analyze_payloads.py::test_analyze_payload[run-diagnostics-in-process]",
+      "subprocess": "tests/test_analyze_payloads.py::test_analyze_payload[run-diagnostics-subprocess]",
+      "compact": "tests/test_analyze_payloads.py::test_analyze_payload[run-diagnostics-compact]"
+    },
+    {
+      "command": "analyze run",
+      "variant": "run-baselines",
+      "outcome": "ok",
+      "in-process": "tests/test_analyze_payloads.py::test_analyze_payload[run-baselines-in-process]",
+      "subprocess": "tests/test_analyze_payloads.py::test_analyze_payload[run-baselines-subprocess]",
+      "compact": "tests/test_analyze_payloads.py::test_analyze_payload[run-baselines-compact]"
+    },
+    {
+      "command": "analyze run",
+      "variant": "run-partial",
+      "outcome": "error",
+      "in-process": "tests/test_analyze_payloads.py::test_analyze_payload[run-partial-in-process]",
+      "subprocess": "tests/test_analyze_payloads.py::test_analyze_payload[run-partial-subprocess]",
+      "compact": "tests/test_analyze_payloads.py::test_analyze_payload[run-partial-compact]"
+    },
+    {
+      "command": "analyze run",
+      "variant": "run-failed",
+      "outcome": "error",
+      "in-process": "tests/test_analyze_payloads.py::test_analyze_payload[run-failed-in-process]",
+      "subprocess": "tests/test_analyze_payloads.py::test_analyze_payload[run-failed-subprocess]",
+      "compact": "tests/test_analyze_payloads.py::test_analyze_payload[run-failed-compact]"
+    },
+    {
+      "command": "analyze run",
+      "variant": "run-running",
+      "outcome": "error",
+      "in-process": "tests/test_analyze_payloads.py::test_analyze_payload[run-running-in-process]",
+      "subprocess": "tests/test_analyze_payloads.py::test_analyze_payload[run-running-subprocess]",
+      "compact": "tests/test_analyze_payloads.py::test_analyze_payload[run-running-compact]"
+    },
+    {
+      "command": "analyze run",
+      "variant": "run-occupied",
+      "outcome": "error",
+      "in-process": "tests/test_analyze_payloads.py::test_analyze_payload[run-occupied-in-process]",
+      "subprocess": "tests/test_analyze_payloads.py::test_analyze_payload[run-occupied-subprocess]",
+      "compact": "tests/test_analyze_payloads.py::test_analyze_payload[run-occupied-compact]"
+    },
+    {
+      "command": "analyze run",
+      "variant": "run-malformed-plan",
+      "outcome": "error",
+      "in-process": "tests/test_analyze_payloads.py::test_analyze_payload[run-malformed-plan-in-process]",
+      "subprocess": "tests/test_analyze_payloads.py::test_analyze_payload[run-malformed-plan-subprocess]",
+      "compact": "tests/test_analyze_payloads.py::test_analyze_payload[run-malformed-plan-compact]"
+    },
+    {
+      "command": "analyze inspect",
+      "variant": "inspect-diagnostics",
+      "outcome": "ok",
+      "in-process": "tests/test_analyze_payloads.py::test_analyze_payload[inspect-diagnostics-in-process]",
+      "subprocess": "tests/test_analyze_payloads.py::test_analyze_payload[inspect-diagnostics-subprocess]",
+      "compact": "tests/test_analyze_payloads.py::test_analyze_payload[inspect-diagnostics-compact]"
+    },
+    {
+      "command": "analyze inspect",
+      "variant": "inspect-method",
+      "outcome": "ok",
+      "in-process": "tests/test_analyze_payloads.py::test_analyze_payload[inspect-method-in-process]",
+      "subprocess": "tests/test_analyze_payloads.py::test_analyze_payload[inspect-method-subprocess]",
+      "compact": "tests/test_analyze_payloads.py::test_analyze_payload[inspect-method-compact]"
+    },
+    {
+      "command": "analyze inspect",
+      "variant": "inspect-unmatched",
+      "outcome": "ok",
+      "in-process": "tests/test_analyze_payloads.py::test_analyze_payload[inspect-unmatched-in-process]",
+      "subprocess": "tests/test_analyze_payloads.py::test_analyze_payload[inspect-unmatched-subprocess]",
+      "compact": "tests/test_analyze_payloads.py::test_analyze_payload[inspect-unmatched-compact]"
+    },
+    {
+      "command": "analyze inspect",
+      "variant": "inspect-export",
+      "outcome": "ok",
+      "in-process": "tests/test_analyze_payloads.py::test_analyze_payload[inspect-export-in-process]",
+      "subprocess": "tests/test_analyze_payloads.py::test_analyze_payload[inspect-export-subprocess]",
+      "compact": "tests/test_analyze_payloads.py::test_analyze_payload[inspect-export-compact]"
+    },
+    {
+      "command": "analyze inspect",
+      "variant": "inspect-export-occupied",
+      "outcome": "error",
+      "in-process": "tests/test_analyze_payloads.py::test_analyze_payload[inspect-export-occupied-in-process]",
+      "subprocess": "tests/test_analyze_payloads.py::test_analyze_payload[inspect-export-occupied-subprocess]",
+      "compact": "tests/test_analyze_payloads.py::test_analyze_payload[inspect-export-occupied-compact]"
+    },
+    {
+      "command": "analyze inspect",
+      "variant": "inspect-partial",
+      "outcome": "ok",
+      "in-process": "tests/test_analyze_payloads.py::test_analyze_payload[inspect-partial-in-process]",
+      "subprocess": "tests/test_analyze_payloads.py::test_analyze_payload[inspect-partial-subprocess]",
+      "compact": "tests/test_analyze_payloads.py::test_analyze_payload[inspect-partial-compact]"
+    },
+    {
+      "command": "analyze inspect",
+      "variant": "inspect-asks",
+      "outcome": "needs_input",
+      "in-process": "tests/test_analyze_payloads.py::test_analyze_payload[inspect-asks-in-process]",
+      "subprocess": "tests/test_analyze_payloads.py::test_analyze_payload[inspect-asks-subprocess]",
+      "compact": "tests/test_analyze_payloads.py::test_analyze_payload[inspect-asks-compact]"
+    },
+    {
+      "command": "analyze inspect",
+      "variant": "inspect-malformed",
+      "outcome": "error",
+      "in-process": "tests/test_analyze_payloads.py::test_analyze_payload[inspect-malformed-in-process]",
+      "subprocess": "tests/test_analyze_payloads.py::test_analyze_payload[inspect-malformed-subprocess]",
+      "compact": "tests/test_analyze_payloads.py::test_analyze_payload[inspect-malformed-compact]"
+    },
+    {
+      "command": "analyze inspect",
+      "variant": "inspect-changed",
+      "outcome": "error",
+      "in-process": "tests/test_analyze_payloads.py::test_analyze_payload[inspect-changed-in-process]",
+      "subprocess": "tests/test_analyze_payloads.py::test_analyze_payload[inspect-changed-subprocess]",
+      "compact": "tests/test_analyze_payloads.py::test_analyze_payload[inspect-changed-compact]"
     }
   ]
 }

@@ -1,0 +1,341 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "analyze inspect",
+  "status": "ok",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "stage": "success",
+    "artifacts": [
+      {
+        "role": "result",
+        "access": "read",
+        "path": {
+          "path": "br/analysis.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      },
+      {
+        "role": "evidence",
+        "access": "read",
+        "path": {
+          "path": "br/results.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      },
+      {
+        "role": "report",
+        "access": "read",
+        "path": {
+          "path": "br/report.md",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      },
+      {
+        "role": "plan",
+        "access": "read",
+        "path": {
+          "path": "br/plan.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      },
+      {
+        "role": "input",
+        "access": "read",
+        "path": {
+          "path": "br/source.csv",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "8a7155a0af7e60793006527f10afad7e410801d671233c3e1457bfc40966e02e",
+        "bytes": 550
+      },
+      {
+        "role": "evidence",
+        "access": "read",
+        "path": {
+          "path": "br/calls.jsonl",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      },
+      {
+        "role": "evidence",
+        "access": "read",
+        "path": {
+          "path": "br/arrays.npz",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      },
+      {
+        "role": "evidence",
+        "access": "read",
+        "path": {
+          "path": "br/figures/000.png",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      },
+      {
+        "role": "evidence",
+        "access": "read",
+        "path": {
+          "path": "br/complete.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      },
+      {
+        "role": "evidence",
+        "access": "written",
+        "path": {
+          "path": "view/view.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      },
+      {
+        "role": "report",
+        "access": "written",
+        "path": {
+          "path": "view/view.md",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      },
+      {
+        "role": "evidence",
+        "access": "written",
+        "path": {
+          "path": "view/ready.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      }
+    ],
+    "analysis": {
+      "path": "br",
+      "base": "cwd"
+    },
+    "kind": "forecast-baselines",
+    "verification": {
+      "status": "passed",
+      "verification_scope": "integrity_and_source_semantics",
+      "statistical_recomputation": false,
+      "closed_form_baseline_verified": true,
+      "recorded_calls": {
+        "statistical_estimation": 0,
+        "baseline_prepare": 1,
+        "baseline_predict": 2
+      }
+    },
+    "production_supported": false,
+    "records": [
+      {
+        "entity": "001",
+        "feature": "x",
+        "method": "last-value",
+        "backend": "numpy",
+        "unit": "unknown",
+        "status": "succeeded",
+        "finite_observations": 14,
+        "version": "<environment>",
+        "reason": null,
+        "warnings": [],
+        "selected": true,
+        "validation": {
+          "mae": 1.5,
+          "scored_positions": 2,
+          "excluded_positions": 0
+        },
+        "test": {
+          "mae": 1.5,
+          "scored_positions": 4,
+          "excluded_positions": 0,
+          "evaluated": true
+        }
+      }
+    ],
+    "semantic_version": "analysis-baselines-1",
+    "view": "summary",
+    "matched": true,
+    "export": {
+      "path": "view",
+      "base": "cwd"
+    },
+    "columns": [
+      {
+        "role": "sample_id_col",
+        "reason": "Role supplied by the caller or verified result.",
+        "origin": "declared",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 1,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "id",
+        "position": 0,
+        "entity_candidate": false,
+        "timestamp_candidate": false
+      },
+      {
+        "role": "timestamp_col",
+        "reason": "Role supplied by the caller or verified result.",
+        "origin": "declared",
+        "evidence": {
+          "dtype": "str",
+          "distinct_values": 20,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "time",
+        "position": 1,
+        "entity_candidate": false,
+        "timestamp_candidate": true
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Role supplied by the caller or verified result.",
+        "origin": "declared",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 5,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "x",
+        "position": 2,
+        "entity_candidate": false,
+        "timestamp_candidate": false
+      }
+    ],
+    "unstable": {
+      "producer": "<environment>",
+      "column_account": {
+        "header": [
+          "id",
+          "time",
+          "x"
+        ],
+        "columns": {
+          "id": {
+            "role": "sample_id_col",
+            "reason": "Role supplied by the caller or verified result.",
+            "origin": "declared",
+            "evidence": {
+              "dtype": "int64",
+              "distinct_values": 1,
+              "empty_cells": 0,
+              "unique_with_timestamp": false,
+              "constant_and_distinct_by_source": false,
+              "shared_across_nonoverlapping_sources": false
+            }
+          },
+          "time": {
+            "role": "timestamp_col",
+            "reason": "Role supplied by the caller or verified result.",
+            "origin": "declared",
+            "evidence": {
+              "dtype": "str",
+              "distinct_values": 20,
+              "empty_cells": 0,
+              "unique_with_timestamp": false,
+              "constant_and_distinct_by_source": false,
+              "shared_across_nonoverlapping_sources": false
+            }
+          },
+          "x": {
+            "role": "feature_cols",
+            "reason": "Role supplied by the caller or verified result.",
+            "origin": "declared",
+            "evidence": {
+              "dtype": "int64",
+              "distinct_values": 5,
+              "empty_cells": 0,
+              "unique_with_timestamp": false,
+              "constant_and_distinct_by_source": false,
+              "shared_across_nonoverlapping_sources": false
+            }
+          }
+        },
+        "sample_rows": [
+          [
+            "001",
+            "2024-01-01T00:00:00Z",
+            "0"
+          ],
+          [
+            "001",
+            "2024-01-01T01:00:00Z",
+            "2"
+          ],
+          [
+            "001",
+            "2024-01-01T02:00:00Z",
+            "4"
+          ]
+        ],
+        "timestamp_candidates": [
+          "time"
+        ],
+        "timestamp_rules": {},
+        "value_rules": {},
+        "entity_candidates": [],
+        "source_identity_candidate": false,
+        "nonoverlapping_source_ranges": false,
+        "long_layouts": [],
+        "questions": []
+      }
+    }
+  },
+  "diagnostics": [],
+  "questions": [],
+  "next_steps": []
+}

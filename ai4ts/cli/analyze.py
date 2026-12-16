@@ -6,8 +6,11 @@
 import click
 
 from ..refusals import refusal
+from .analyze_payloads import collect_plan, collect_run, inspect_bound
 from .derived_input import derived_result_option, resolve_handoff, resolve_input
 from .json_output import JsonCommandGroup, emit_json_result, json_option, record_option
+from .plan_payloads import bind_sources
+from .result_payloads import claim
 from .source_account import describe_csv
 
 
@@ -148,6 +151,7 @@ def plan(**args):
         request.update({key: path for key, path in results.items() if path is not None})
         result = create_plan(input_path, **request)
         output = write_analysis_plan(result, args["output"])
+        collect_plan(result, args["output"])
         summary = dict(
             status=result["status"],
             plan=str(output / "plan.json"),
@@ -165,7 +169,13 @@ def plan(**args):
 
             # A plan that records its parent verified it: that result's readings are not asked again.
             verified = any(result.get(key) for key in RESULT_KEYS)
-            return describe_csv(summary, input_path, result.get("roles") or roles, result=verified)
+            described = bind_sources(
+                [(input_path, result["source"]["sha256"])],
+                lambda observed: describe_csv(
+                    summary, input_path, result.get("roles") or roles, result=verified, observed=observed
+                ),
+            )
+            return described or summary
         return summary
 
     emit_json_result(action)
@@ -183,7 +193,8 @@ def run(input_path, plan_path, output):
 
         value = read_json(plan_path)
         operation = diagnose if value["request"]["kind"] == "diagnostics" else compare_baselines
-        return operation(input_path, value, output)
+        claim(output)
+        return collect_run(operation(input_path, value, output), value)
 
     emit_json_result(action)
 
@@ -203,12 +214,17 @@ def inspect(analysis, view, feature, entity, method, output):
 
         from ai4ts.analysis import inspect_analysis
         from ai4ts.analysis.artifacts import read_json
-
-        value = inspect_analysis(analysis, view, feature, entity, method, output)
-        root = Path(value["analysis"])
         from ai4ts.data_protocols.profiling.analysis_source import plan_readings
 
-        plan = read_json(root / "plan.json")
-        return describe_csv(value, root / "source.csv", plan["roles"], readings={"value_rules": plan_readings(plan)})
+        def describe(value, observed):
+            root = Path(value["analysis"])
+            plan = read_json(root / "plan.json")
+            readings = {"value_rules": plan_readings(plan)}
+            return describe_csv(value, root / "source.csv", plan["roles"], readings=readings, observed=observed)
+
+        def verify(export):
+            return inspect_analysis(analysis, view, feature, entity, method, output if export else None)
+
+        return inspect_bound(analysis, output, verify, describe)
 
     emit_json_result(action)

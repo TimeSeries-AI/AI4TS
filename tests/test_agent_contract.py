@@ -409,6 +409,10 @@ def test_generation_one_data_queries():
         "data merge run",
         "data inspect",
         "data export-tsfm",
+        "analyze capabilities",
+        "analyze plan",
+        "analyze run",
+        "analyze inspect",
     }
 
 

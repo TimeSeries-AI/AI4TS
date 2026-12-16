@@ -427,5 +427,19 @@
       "kind": "number",
       "schema_type": "number"
     }
+  },
+  "ANALYSIS_METHODS_MISSING": {
+    "methods": {
+      "source": "method names of the verified bundle's records, from the catalogue",
+      "max_value_bytes": 1400,
+      "kind": "bounded_list",
+      "schema_type": "array"
+    },
+    "methods_total": {
+      "source": "tool-computed count/limit or fixed number",
+      "max_value_bytes": 64,
+      "kind": "number",
+      "schema_type": "integer"
+    }
   }
 }

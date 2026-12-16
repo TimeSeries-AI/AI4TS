@@ -1,0 +1,145 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "analyze run",
+  "status": "error",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "stage": "partial",
+    "artifacts": [
+      {
+        "role": "result",
+        "access": "written",
+        "path": {
+          "path": "out/analysis.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      },
+      {
+        "role": "evidence",
+        "access": "written",
+        "path": {
+          "path": "out/results.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      },
+      {
+        "role": "report",
+        "access": "written",
+        "path": {
+          "path": "out/report.md",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      },
+      {
+        "role": "plan",
+        "access": "written",
+        "path": {
+          "path": "out/plan.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      },
+      {
+        "role": "input",
+        "access": "written",
+        "path": {
+          "path": "out/source.csv",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "8a7155a0af7e60793006527f10afad7e410801d671233c3e1457bfc40966e02e",
+        "bytes": 550
+      },
+      {
+        "role": "evidence",
+        "access": "written",
+        "path": {
+          "path": "out/calls.jsonl",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      },
+      {
+        "role": "evidence",
+        "access": "written",
+        "path": {
+          "path": "out/arrays.npz",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      },
+      {
+        "role": "evidence",
+        "access": "written",
+        "path": {
+          "path": "out/figures/000.png",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      },
+      {
+        "role": "evidence",
+        "access": "written",
+        "path": {
+          "path": "out/complete.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      }
+    ],
+    "analysis": {
+      "path": "out",
+      "base": "cwd"
+    }
+  },
+  "diagnostics": [
+    {
+      "severity": "error",
+      "origin": "ai4ts-cli",
+      "category": "STATE",
+      "message": "The analysis completed, but some planned methods were skipped, unsupported, unavailable or failed.",
+      "reason": "ANALYSIS_METHODS_MISSING",
+      "protects": "A partial analysis is never read as a complete one, while its verified evidence stays available.",
+      "fix": "Read each method's status and reason with analyze inspect --analysis DIR; plan again only for the methods that can run. Nothing is retried.",
+      "requires_approval": false,
+      "details": {
+        "methods": [
+          "adf"
+        ],
+        "methods_total": 1
+      }
+    }
+  ],
+  "questions": [],
+  "next_steps": []
+}

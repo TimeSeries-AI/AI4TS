@@ -34,6 +34,7 @@ result = CliRunner().invoke(cli, ['analyze', 'capabilities', '--json'])
 assert result.exit_code == 0, result.output
 import json
 facts = json.loads(result.stdout)["data"]
+facts['methods'] = {row['method']: row for row in facts['methods']}  # a keyed list (tsa-cli/1 generation 1)
 assert facts['methods']['acf']['dependency_status'] == 'not_installed'
 assert facts['methods']['seasonal-naive']['backend'] == 'numpy'
 assert facts['methods']['seasonal-naive']['dependency_status'] == 'installed_not_probed'

@@ -180,7 +180,7 @@ def publish(data, *, stage=None, error=None, entries=None, observe=False, steps=
 
 def _present(response, ctx):
     """Shape an active family's data before projection (round 8 §4.4)."""
-    from . import plan_payloads, query_payloads, result_payloads
+    from . import analyze_payloads, plan_payloads, query_payloads, result_payloads
 
     if response.command in ("data profile", "data time-basis", "data convert"):
         present = query_payloads.query_data
@@ -188,6 +188,8 @@ def _present(response, ctx):
         present = plan_payloads.plan_data
     elif response.command in result_payloads.COMMANDS:
         present = result_payloads.result_data
+    elif response.command in analyze_payloads.COMMANDS:
+        present = analyze_payloads.analyze_data
     else:
         return
     if _control(response):

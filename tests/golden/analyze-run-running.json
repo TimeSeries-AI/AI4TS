@@ -1,0 +1,99 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "analyze run",
+  "status": "error",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "stage": "running",
+    "analysis": {
+      "path": "out",
+      "base": "cwd"
+    },
+    "artifacts": [
+      {
+        "role": "incomplete_result",
+        "access": "left",
+        "path": {
+          "path": "out/analysis.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": false,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      },
+      {
+        "role": "incomplete_result",
+        "access": "left",
+        "path": {
+          "path": "out/calls.jsonl",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": false,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      },
+      {
+        "role": "worker_log",
+        "access": "left",
+        "path": {
+          "path": "out/compute.stderr.log",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": false,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      },
+      {
+        "role": "worker_log",
+        "access": "left",
+        "path": {
+          "path": "out/compute.stdout.log",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": false,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      },
+      {
+        "role": "incomplete_result",
+        "access": "left",
+        "path": {
+          "path": "out/plan.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": false,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      },
+      {
+        "role": "incomplete_result",
+        "access": "left",
+        "path": {
+          "path": "out/source.csv",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": false,
+        "sha256": "8a7155a0af7e60793006527f10afad7e410801d671233c3e1457bfc40966e02e",
+        "bytes": 550
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "severity": "error",
+      "origin": "ai4ts-cli",
+      "category": "INTERNAL",
+      "message": "<environment>"
+    }
+  ],
+  "questions": [],
+  "next_steps": []
+}

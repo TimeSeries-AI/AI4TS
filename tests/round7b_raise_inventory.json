@@ -72,6 +72,9 @@
     ["plan.action", "click.UsageError", "RESOURCE_OPTIONS_INVALID", 1],
     ["plan.action", "click.UsageError", "none", 2]
   ],
+  "cli/analyze_payloads.py": [
+    ["inspect_bound", "<bare>", "none", 2]
+  ],
   "cli/answers.py": [
     ["_param", "Unresolved", "none", 1],
     ["_run", "Unresolved", "none", 4]

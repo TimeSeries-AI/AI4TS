@@ -4,9 +4,11 @@ import json
 from pathlib import Path
 
 import pytest
+from click.testing import CliRunner
 
 from ai4ts.analysis import artifacts as a
 from ai4ts.analysis.verify import inspect_analysis, verify_analysis
+from ai4ts.cli import cli
 from ai4ts.tsa_cli_core import from_error
 from tests.test_analysis_execution import (
     csv,  # noqa: F401 - fixture
@@ -78,10 +80,21 @@ def test_verification_producer(saved_bundle, fault, reason, variant, check):  # 
     assert before == {p.relative_to(root): a.sha(p) for p in root.rglob("*") if p.is_file()}
 
 
+def test_partial_analysis_producer(tmp_path, monkeypatch):
+    """A completed analysis whose unit-root test was skipped on a short series is usable evidence, but not complete."""
+    monkeypatch.chdir(tmp_path)
+    rows = "".join(f"001,2024-01-01T{h:02}:00:00Z,{(h * 7) % 5}\n" for h in range(20))
+    Path("x.csv").write_text("id,time,x\n" + rows)
+    roles = ["--sample-id", "id", "--timestamp", "time", "--features", "x"]
+    CliRunner().invoke(cli, ["analyze", "plan", "--input", "x.csv", *roles, "--methods", "adf", "--output", "plan"])
+    args = ["analyze", "run", "--input", "x.csv", "--plan", "plan/plan.json", "--output", "result"]
+    details = {"methods": ["adf"], "methods_total": 1}
+    _cli(args, "ANALYSIS_METHODS_MISSING", "inspect", 1, details, separate_output=True)
+
+
 def test_verification_producing_coverage():
-    assert_producing_coverage(
-        REGISTRY, {(r, v) for _, r, v, _ in CASES if r != "RESOURCE_LIMIT_EXCEEDED"}, ["verification_findings"]
-    )
+    cases = {(r, v) for _, r, v, _ in CASES if r != "RESOURCE_LIMIT_EXCEEDED"}
+    assert_producing_coverage(REGISTRY, {*cases, ("ANALYSIS_METHODS_MISSING", "inspect")}, ["verification_findings"])
 
 
 def test_verification_ast_coverage():

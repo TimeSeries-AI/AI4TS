@@ -56,3 +56,22 @@ digest, timings or environment, so their size and SHA-256, the derived
 result's `result_sha256`, the plan digest, `unstable.producer`,
 `unstable.semantic_version`, `unstable.worker_seconds` and a timeout's elapsed
 seconds are masked after that check. Data files keep their digests.
+
+# Analysis responses
+
+The `analyze-*` files are complete responses for the matching cases in
+`tests/test_analyze_payloads.py`: capabilities, plans, runs and inspections.
+Each case runs in a fresh working directory with relative paths; runs and
+inspections use copies of plans and bundles made once per module.
+
+Identity comes first: every listed artifact is the file at its presented path,
+with its size and SHA-256; a bundle's files are those its manifest binds; the
+stage is the saved plan's status or the verified bundle's outcome, and each
+method row is its record in `results.json`. Only then is the response
+normalized and compared. Normalization replaces the working directory with
+`<cwd>`. Plans, analysis records, results, ledgers, arrays, figures, reports and
+worker logs hold the producer's code digest, package versions, timings or
+rendering, so their size and SHA-256, the plan digest, package versions,
+`unstable.producer` and a worker failure's message are masked after that check,
+as is the path of an automatic detail record in a new temporary directory. The
+source and its snapshot keep their digests.

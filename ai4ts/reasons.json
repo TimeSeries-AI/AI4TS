@@ -4901,6 +4901,47 @@
           "fix": "Rerun into a new --output with a larger --seconds within the command's maximum, or reduce the input; nothing was retried."
         }
       }
+    },
+    "ANALYSIS_METHODS_MISSING": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "STATE",
+      "definition": "A completed analysis has planned methods that produced no result: skipped, unsupported, unavailable or failed.",
+      "protects": "A partial analysis is never read as a complete one, while its verified evidence stays available.",
+      "groups": [
+        "verification_findings"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "methods": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "maxLength": 64
+            }
+          },
+          "methods_total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "methods",
+          "methods_total"
+        ]
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/cli/analyze_payloads.py",
+      "fix_variants": {
+        "inspect": {
+          "when": "a completed analysis with methods that produced no result",
+          "requires_approval": false,
+          "fix": "Read each method's status and reason with analyze inspect --analysis DIR; plan again only for the methods that can run. Nothing is retried."
+        }
+      }
     }
   }
 }

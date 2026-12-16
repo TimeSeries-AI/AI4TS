@@ -575,6 +575,15 @@
       1
     ]
   ],
+  "cli/analyze_payloads.py": [
+    [
+      "_missing_methods",
+      "refusal",
+      "ANALYSIS_METHODS_MISSING",
+      "4f53cda18c2baa0c0354",
+      1
+    ]
+  ],
   "cli/derived_input.py": [
     [
       "resolve_input",

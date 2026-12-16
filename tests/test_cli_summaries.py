@@ -170,7 +170,8 @@ def test_capabilities_detail_available(tmp_path):
     path = tmp_path / "methods.json"
     reply, _ = invoke("analyze", "capabilities", "--record-output", path)
     assert reply["methods"]
-    assert reply["artifacts"]["detail"]["path"] == str(path)
+    (record,) = reply["artifacts"]
+    assert record["role"] == "record" and record["path"] == {"path": str(path), "base": "absolute"}
     assert json.loads(Path(path).read_bytes())["methods"]
 
 

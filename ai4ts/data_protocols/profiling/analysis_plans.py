@@ -9,7 +9,7 @@ import copy
 
 import numpy as np
 
-from ...refusals import refusal, stated
+from ...refusals import refusal, require_record, require_typed, stated
 from ..contracts import entries
 from ..contracts.entries import Clarification, PlanNotReady, blocked, refuse_replay, require
 from ..contracts.fingerprints import content_sha256
@@ -604,6 +604,8 @@ def validate_analysis_plan(plan, csv_path):
             message="The supplied plan does not describe the requested operation or a supported plan kind.",
             details={"expected_kind": "analysis"},
         )
+    # A state no plan has is a malformed plan, not a plan that is not ready yet.
+    require_record(plan, {"status": lambda value: value in ("ready", "needs_clarification", "blocked")}, "plan.json")
     if plan.get("status") != "ready":
         raise PlanNotReady(plan, "analysis")
     rebuilt = create_analysis_plan(csv_path, **plan["request"])
@@ -616,4 +618,5 @@ def validate_analysis_plan(plan, csv_path):
             message="The analysis plan differs from its recorded content or replay.",
             details={"plan_kind": "analysis", "path": "plan.json", "check": "replay"},
         )
+    require_typed(plan, rebuilt, "plan", "plan.json")
     return plan

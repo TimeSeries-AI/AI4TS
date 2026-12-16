@@ -9,7 +9,7 @@ from pathlib import Path
 from ai4ts.data_protocols.contracts.fingerprints import content_sha256
 from ai4ts.data_protocols.preparation.registry import file_sha256
 
-from ..refusals import refusal, stated
+from ..refusals import mapping, refusal, require_record, stated, text
 from .artifacts import read_json, write_json
 
 
@@ -24,7 +24,57 @@ def read_confirmed_plan(input_path, plan_path):
                 "Supply the original matching --confirmed-plan.",
                 requires_approval=False,
             )
+        require_record(prior, CONFIRMED, path="--confirmed-plan")
+        reused = {key: check for key, check in REUSED.items() if key in prior["request"]}  # absent is reused as None
+        require_record(prior["request"], reused, path="--confirmed-plan")
     return prior
+
+
+def _optional(check):
+    return lambda value: value is None or check(value)
+
+
+def _roles(value):
+    names = ("sample_id_col", "timestamp_col", "label_col")
+    return value is None or (
+        isinstance(value, dict)
+        and isinstance(value.get("feature_cols"), list)
+        and all(isinstance(name, str) for name in value["feature_cols"])
+        and all(value.get(key) is None or isinstance(value[key], str) for key in names)
+    )
+
+
+def _semantics(value):
+    return value is None or (
+        isinstance(value, dict) and isinstance(value.get("units"), dict) and isinstance(value.get("source_sha256"), str)
+    )
+
+
+def _whole(value):
+    return type(value) is int
+
+
+def _numbers(value):
+    return isinstance(value, list) and all(type(item) in (int, float) for item in value)
+
+
+# A confirmation is a sealed analysis plan in one of its own states; only these fields are reused from it.
+CONFIRMED = {
+    "schema": lambda value: value == "timeseries-analysis-plan-v1",
+    "status": lambda value: value in ("ready", "needs_clarification", "blocked"),
+    "request": mapping,
+    "roles": _roles,
+    "feature_semantics": _semantics,
+}
+REUSED = {
+    "period": _optional(_whole),
+    "period_range": _optional(_numbers),
+    "expected_frequency": _optional(text),
+    "time_basis": _optional(text),
+    "timezone": _optional(text),
+    "seasonal_period": _optional(_whole),
+    "feature_units": _optional(mapping),
+}
 
 
 def write_analysis_plan(result, output):

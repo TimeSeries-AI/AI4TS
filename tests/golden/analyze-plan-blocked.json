@@ -1,0 +1,49 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "analyze plan",
+  "status": "error",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "stage": "blocked",
+    "artifacts": [
+      {
+        "role": "plan",
+        "access": "written",
+        "path": {
+          "path": "out/plan.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": false,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      },
+      {
+        "role": "preview",
+        "access": "written",
+        "path": {
+          "path": "out/preview.md",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": false,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "severity": "error",
+      "origin": "ai4ts-cli",
+      "category": "INPUT",
+      "message": "Period must be an integer >= 2",
+      "fix": "Set --period to a confirmed integer of at least 2 observations.",
+      "requires_approval": false
+    }
+  ],
+  "questions": [],
+  "next_steps": []
+}
