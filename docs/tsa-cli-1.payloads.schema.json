@@ -1,0 +1,6132 @@
+{
+  "$defs": {
+    "analysis": {
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "stage": {
+          "type": "string",
+          "x-known": [
+            "proposed",
+            "amended",
+            "applying",
+            "ready_to_verify",
+            "ready_to_archive",
+            "archived",
+            "superseded"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "stage"
+      ],
+      "type": "object"
+    },
+    "artifacts": {
+      "description": "sha256 and bytes appear together, only when exists is true. usable is true only for an existing file that a failure did not leave and whose role is not failure, supervisor, worker_log or incomplete_result.",
+      "items": {
+        "properties": {
+          "access": {
+            "enum": [
+              "read",
+              "written",
+              "left"
+            ],
+            "type": "string"
+          },
+          "bytes": {
+            "minimum": 0,
+            "type": "integer",
+            "x-unit": "bytes"
+          },
+          "exists": {
+            "type": "boolean"
+          },
+          "path": {
+            "$ref": "#/$defs/path"
+          },
+          "role": {
+            "pattern": "^(?:[a-z][a-z0-9_]*)(?![\\s\\S])",
+            "type": "string"
+          },
+          "sha256": {
+            "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+            "type": "string"
+          },
+          "usable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "role",
+          "access",
+          "path",
+          "exists",
+          "usable"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "checks": {
+      "description": "One item per requested check, in the order the checks ran; check names are unique.",
+      "items": {
+        "properties": {
+          "blocked_by": {
+            "pattern": "^(?:[a-z][a-z0-9_]*)(?![\\s\\S])",
+            "type": "string"
+          },
+          "check": {
+            "pattern": "^(?:[a-z][a-z0-9_]*)(?![\\s\\S])",
+            "type": "string"
+          },
+          "errors": {
+            "minimum": 0,
+            "type": "integer",
+            "x-unit": "findings"
+          },
+          "state": {
+            "type": "string",
+            "x-known": [
+              "passed",
+              "findings",
+              "not_executed",
+              "inconclusive"
+            ]
+          },
+          "warnings": {
+            "minimum": 0,
+            "type": "integer",
+            "x-unit": "findings"
+          }
+        },
+        "required": [
+          "check",
+          "state"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "columns": {
+      "description": "Items are in header order: positions increase within each source, and column names are unique within their source.",
+      "items": {
+        "properties": {
+          "column": {
+            "type": "string"
+          },
+          "origin": {
+            "type": "string",
+            "x-known": [
+              "declared",
+              "structural",
+              "default"
+            ]
+          },
+          "position": {
+            "minimum": 0,
+            "type": "integer",
+            "x-unit": "columns"
+          },
+          "reason": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "role": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "source": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "column",
+          "position",
+          "role",
+          "origin",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "pages": {
+      "description": "One item per paged list field of the same object, named by collection. next_offset is offset + limit, and null on the last page; a page holds limit items, and fewer only on the last page. A collection is paged or previewed, never both.",
+      "items": {
+        "properties": {
+          "collection": {
+            "pattern": "^(?:[a-z][a-z0-9_]*)(?![\\s\\S])",
+            "type": "string"
+          },
+          "limit": {
+            "minimum": 1,
+            "type": "integer",
+            "x-unit": "items"
+          },
+          "next_offset": {
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ],
+            "x-unit": "items"
+          },
+          "offset": {
+            "minimum": 0,
+            "type": "integer",
+            "x-unit": "items"
+          },
+          "total": {
+            "minimum": 0,
+            "type": "integer",
+            "x-unit": "items"
+          }
+        },
+        "required": [
+          "collection",
+          "offset",
+          "limit",
+          "total",
+          "next_offset"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "path": {
+      "description": "An absolute base has an absolute path; any other base a relative path without '..' segments.",
+      "properties": {
+        "base": {
+          "enum": [
+            "cwd",
+            "analysis",
+            "project",
+            "absolute"
+          ],
+          "type": "string"
+        },
+        "path": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "base"
+      ],
+      "type": "object"
+    },
+    "previews": {
+      "description": "One item per previewed list field of the same object; shown is the number of its items. A collection is paged or previewed, never both.",
+      "items": {
+        "properties": {
+          "collection": {
+            "pattern": "^(?:[a-z][a-z0-9_]*)(?![\\s\\S])",
+            "type": "string"
+          },
+          "rule": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "shown": {
+            "minimum": 0,
+            "type": "integer",
+            "x-unit": "items"
+          },
+          "total": {
+            "minimum": 0,
+            "type": "integer",
+            "x-unit": "items"
+          }
+        },
+        "required": [
+          "collection",
+          "shown",
+          "total",
+          "rule"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "process": {
+      "properties": {
+        "state": {
+          "type": "string",
+          "x-known": [
+            "not_started",
+            "running",
+            "finished",
+            "interrupted"
+          ]
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "type": "object"
+    },
+    "recorded": {
+      "description": "Observations of a saved object, for display only. Each *_json field is JSON text written by the producer's core.encode; never parse it to act.",
+      "properties": {
+        "diagnostics": {
+          "items": {
+            "properties": {
+              "category": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "cause_json": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "details_json": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "message": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "reason": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "severity": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "errors": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "preparation": {
+          "properties": {
+            "operation": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "parameters_json": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "reason": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "questions": {
+          "items": {
+            "properties": {
+              "choices": {
+                "items": {
+                  "properties": {
+                    "id": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "label": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "value_json": {
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "details_json": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "reason": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "target": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "text": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "why": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "unresolved": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "regimes": {
+      "description": "Items are in the analysis's order; regime names are unique.",
+      "items": {
+        "properties": {
+          "regime": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "stage": {
+            "type": "string",
+            "x-known": [
+              "not_prepared",
+              "needs_confirmation",
+              "prepared",
+              "ready_to_select",
+              "selecting",
+              "selected",
+              "ran",
+              "tested",
+              "finished"
+            ]
+          }
+        },
+        "required": [
+          "regime",
+          "stage"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "review": {
+      "description": "key is a review key, unique in the list; its value has the type x-review-keys declares. A pending item has no value; a decided item has one. A known key with a value of the wrong type is shown and never treated as accepted.",
+      "items": {
+        "properties": {
+          "attention": {
+            "type": "boolean"
+          },
+          "key": {
+            "pattern": "^(?:[a-z][a-z0-9_]*)(?![\\s\\S])",
+            "type": "string"
+          },
+          "locus": {
+            "properties": {
+              "file": {
+                "$ref": "#/$defs/path"
+              },
+              "locus": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "file",
+              "locus"
+            ],
+            "type": "object"
+          },
+          "pending": {
+            "type": "boolean"
+          },
+          "reason": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "value": {}
+        },
+        "required": [
+          "key",
+          "reason",
+          "locus",
+          "attention"
+        ],
+        "type": "object"
+      },
+      "type": "array",
+      "x-review-keys": {}
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "x-commands": {
+    "analyze capabilities": {
+      "error": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          }
+        },
+        "type": "object"
+      },
+      "ok": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "backend_calls": {
+            "const": 0,
+            "minimum": 0,
+            "type": "integer",
+            "x-unit": "calls"
+          },
+          "backend_imports": {
+            "const": false,
+            "type": "boolean"
+          },
+          "methods": {
+            "items": {
+              "properties": {
+                "backend": {
+                  "type": "string"
+                },
+                "computation": {
+                  "type": "string",
+                  "x-known": [
+                    "descriptive",
+                    "statistical_estimation",
+                    "baseline_prediction"
+                  ]
+                },
+                "dependency_status": {
+                  "type": "string",
+                  "x-known": [
+                    "installed_not_probed",
+                    "not_installed"
+                  ]
+                },
+                "entry_point": {
+                  "type": "string"
+                },
+                "family": {
+                  "type": "string"
+                },
+                "method": {
+                  "type": "string"
+                },
+                "missing_policy": {
+                  "type": "string"
+                },
+                "reference": {
+                  "type": "string"
+                },
+                "references": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "time_requirement": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "method",
+                "backend",
+                "version",
+                "dependency_status",
+                "time_requirement",
+                "missing_policy",
+                "computation",
+                "reference"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "methods",
+          "backend_imports",
+          "backend_calls"
+        ],
+        "type": "object"
+      }
+    },
+    "analyze inspect": {
+      "error": {
+        "properties": {
+          "analysis": {
+            "$ref": "#/$defs/path"
+          },
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "stage": {
+            "type": "string",
+            "x-known": [
+              "success",
+              "partial"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "needs_input": {
+        "properties": {
+          "analysis": {
+            "$ref": "#/$defs/path"
+          },
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "columns": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/columns"
+              },
+              {
+                "items": {
+                  "properties": {
+                    "entity_candidate": {
+                      "type": "boolean"
+                    },
+                    "evidence": {
+                      "properties": {
+                        "constant_and_distinct_by_source": {
+                          "type": "boolean"
+                        },
+                        "distinct_values": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "values"
+                        },
+                        "dtype": {
+                          "type": "string"
+                        },
+                        "empty_cells": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "cells"
+                        },
+                        "shared_across_nonoverlapping_sources": {
+                          "type": "boolean"
+                        },
+                        "unique_with_timestamp": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "dtype",
+                        "distinct_values",
+                        "empty_cells",
+                        "unique_with_timestamp",
+                        "constant_and_distinct_by_source",
+                        "shared_across_nonoverlapping_sources"
+                      ],
+                      "type": "object"
+                    },
+                    "non_finite": {
+                      "minimum": 1,
+                      "type": "integer",
+                      "x-unit": "cells"
+                    },
+                    "timestamp_candidate": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "export": {
+            "$ref": "#/$defs/path"
+          },
+          "kind": {
+            "type": "string",
+            "x-known": [
+              "diagnostics",
+              "forecast-baselines"
+            ]
+          },
+          "matched": {
+            "type": "boolean"
+          },
+          "production_supported": {
+            "const": false,
+            "type": "boolean"
+          },
+          "records": {
+            "items": {
+              "properties": {
+                "backend": {
+                  "type": "string"
+                },
+                "entity": {
+                  "type": "string"
+                },
+                "feature": {
+                  "type": "string"
+                },
+                "finite_observations": {
+                  "minimum": 0,
+                  "type": "integer",
+                  "x-unit": "observations"
+                },
+                "method": {
+                  "type": "string"
+                },
+                "profile": {
+                  "properties": {
+                    "all_missing": {
+                      "type": "boolean"
+                    },
+                    "constant": {
+                      "type": "boolean"
+                    },
+                    "missing_cells": {
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-unit": "cells"
+                    },
+                    "missing_rate": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number",
+                      "x-unit": "fraction"
+                    },
+                    "observations": {
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-unit": "observations"
+                    }
+                  },
+                  "required": [
+                    "observations",
+                    "missing_cells",
+                    "missing_rate",
+                    "all_missing",
+                    "constant"
+                  ],
+                  "type": "object"
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "selected": {
+                  "type": "boolean"
+                },
+                "status": {
+                  "type": "string",
+                  "x-known": [
+                    "succeeded",
+                    "skipped",
+                    "unsupported",
+                    "unavailable",
+                    "failed"
+                  ]
+                },
+                "test": {
+                  "properties": {
+                    "evaluated": {
+                      "type": "boolean"
+                    },
+                    "excluded_positions": {
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-unit": "positions"
+                    },
+                    "mae": {
+                      "minimum": 0,
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "x-unit": "feature unit"
+                    },
+                    "scored_positions": {
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-unit": "positions"
+                    }
+                  },
+                  "required": [
+                    "mae",
+                    "scored_positions",
+                    "excluded_positions",
+                    "evaluated"
+                  ],
+                  "type": "object"
+                },
+                "unit": {
+                  "type": "string"
+                },
+                "validation": {
+                  "properties": {
+                    "excluded_positions": {
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-unit": "positions"
+                    },
+                    "mae": {
+                      "minimum": 0,
+                      "type": "number",
+                      "x-unit": "feature unit"
+                    },
+                    "scored_positions": {
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-unit": "positions"
+                    }
+                  },
+                  "required": [
+                    "mae",
+                    "scored_positions",
+                    "excluded_positions"
+                  ],
+                  "type": "object"
+                },
+                "version": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "warnings": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "entity",
+                "feature",
+                "method",
+                "backend",
+                "unit",
+                "status",
+                "finite_observations"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "semantic_version": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string",
+            "x-known": [
+              "success",
+              "partial"
+            ]
+          },
+          "verification": {
+            "properties": {
+              "closed_form_baseline_verified": {
+                "type": "boolean"
+              },
+              "recorded_calls": {
+                "properties": {
+                  "baseline_predict": {
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-unit": "calls"
+                  },
+                  "baseline_prepare": {
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-unit": "calls"
+                  },
+                  "statistical_estimation": {
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-unit": "calls"
+                  }
+                },
+                "required": [
+                  "baseline_prepare",
+                  "baseline_predict",
+                  "statistical_estimation"
+                ],
+                "type": "object"
+              },
+              "statistical_recomputation": {
+                "const": false,
+                "type": "boolean"
+              },
+              "status": {
+                "type": "string",
+                "x-known": [
+                  "passed"
+                ]
+              },
+              "verification_scope": {
+                "type": "string",
+                "x-known": [
+                  "integrity_and_source_semantics"
+                ]
+              }
+            },
+            "required": [
+              "status",
+              "verification_scope",
+              "statistical_recomputation",
+              "closed_form_baseline_verified",
+              "recorded_calls"
+            ],
+            "type": "object"
+          },
+          "view": {
+            "type": "string",
+            "x-known": [
+              "summary",
+              "feature",
+              "entity",
+              "method"
+            ]
+          }
+        },
+        "required": [
+          "stage",
+          "artifacts",
+          "analysis",
+          "kind",
+          "verification",
+          "production_supported",
+          "records",
+          "columns",
+          "view",
+          "matched"
+        ],
+        "type": "object"
+      },
+      "ok": {
+        "properties": {
+          "analysis": {
+            "$ref": "#/$defs/path"
+          },
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "columns": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/columns"
+              },
+              {
+                "items": {
+                  "properties": {
+                    "entity_candidate": {
+                      "type": "boolean"
+                    },
+                    "evidence": {
+                      "properties": {
+                        "constant_and_distinct_by_source": {
+                          "type": "boolean"
+                        },
+                        "distinct_values": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "values"
+                        },
+                        "dtype": {
+                          "type": "string"
+                        },
+                        "empty_cells": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "cells"
+                        },
+                        "shared_across_nonoverlapping_sources": {
+                          "type": "boolean"
+                        },
+                        "unique_with_timestamp": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "dtype",
+                        "distinct_values",
+                        "empty_cells",
+                        "unique_with_timestamp",
+                        "constant_and_distinct_by_source",
+                        "shared_across_nonoverlapping_sources"
+                      ],
+                      "type": "object"
+                    },
+                    "non_finite": {
+                      "minimum": 1,
+                      "type": "integer",
+                      "x-unit": "cells"
+                    },
+                    "timestamp_candidate": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "export": {
+            "$ref": "#/$defs/path"
+          },
+          "kind": {
+            "type": "string",
+            "x-known": [
+              "diagnostics",
+              "forecast-baselines"
+            ]
+          },
+          "matched": {
+            "type": "boolean"
+          },
+          "production_supported": {
+            "const": false,
+            "type": "boolean"
+          },
+          "records": {
+            "items": {
+              "properties": {
+                "backend": {
+                  "type": "string"
+                },
+                "entity": {
+                  "type": "string"
+                },
+                "feature": {
+                  "type": "string"
+                },
+                "finite_observations": {
+                  "minimum": 0,
+                  "type": "integer",
+                  "x-unit": "observations"
+                },
+                "method": {
+                  "type": "string"
+                },
+                "profile": {
+                  "properties": {
+                    "all_missing": {
+                      "type": "boolean"
+                    },
+                    "constant": {
+                      "type": "boolean"
+                    },
+                    "missing_cells": {
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-unit": "cells"
+                    },
+                    "missing_rate": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number",
+                      "x-unit": "fraction"
+                    },
+                    "observations": {
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-unit": "observations"
+                    }
+                  },
+                  "required": [
+                    "observations",
+                    "missing_cells",
+                    "missing_rate",
+                    "all_missing",
+                    "constant"
+                  ],
+                  "type": "object"
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "selected": {
+                  "type": "boolean"
+                },
+                "status": {
+                  "type": "string",
+                  "x-known": [
+                    "succeeded",
+                    "skipped",
+                    "unsupported",
+                    "unavailable",
+                    "failed"
+                  ]
+                },
+                "test": {
+                  "properties": {
+                    "evaluated": {
+                      "type": "boolean"
+                    },
+                    "excluded_positions": {
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-unit": "positions"
+                    },
+                    "mae": {
+                      "minimum": 0,
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "x-unit": "feature unit"
+                    },
+                    "scored_positions": {
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-unit": "positions"
+                    }
+                  },
+                  "required": [
+                    "mae",
+                    "scored_positions",
+                    "excluded_positions",
+                    "evaluated"
+                  ],
+                  "type": "object"
+                },
+                "unit": {
+                  "type": "string"
+                },
+                "validation": {
+                  "properties": {
+                    "excluded_positions": {
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-unit": "positions"
+                    },
+                    "mae": {
+                      "minimum": 0,
+                      "type": "number",
+                      "x-unit": "feature unit"
+                    },
+                    "scored_positions": {
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-unit": "positions"
+                    }
+                  },
+                  "required": [
+                    "mae",
+                    "scored_positions",
+                    "excluded_positions"
+                  ],
+                  "type": "object"
+                },
+                "version": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "warnings": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "entity",
+                "feature",
+                "method",
+                "backend",
+                "unit",
+                "status",
+                "finite_observations"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "semantic_version": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string",
+            "x-known": [
+              "success",
+              "partial"
+            ]
+          },
+          "verification": {
+            "properties": {
+              "closed_form_baseline_verified": {
+                "type": "boolean"
+              },
+              "recorded_calls": {
+                "properties": {
+                  "baseline_predict": {
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-unit": "calls"
+                  },
+                  "baseline_prepare": {
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-unit": "calls"
+                  },
+                  "statistical_estimation": {
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-unit": "calls"
+                  }
+                },
+                "required": [
+                  "baseline_prepare",
+                  "baseline_predict",
+                  "statistical_estimation"
+                ],
+                "type": "object"
+              },
+              "statistical_recomputation": {
+                "const": false,
+                "type": "boolean"
+              },
+              "status": {
+                "type": "string",
+                "x-known": [
+                  "passed"
+                ]
+              },
+              "verification_scope": {
+                "type": "string",
+                "x-known": [
+                  "integrity_and_source_semantics"
+                ]
+              }
+            },
+            "required": [
+              "status",
+              "verification_scope",
+              "statistical_recomputation",
+              "closed_form_baseline_verified",
+              "recorded_calls"
+            ],
+            "type": "object"
+          },
+          "view": {
+            "type": "string",
+            "x-known": [
+              "summary",
+              "feature",
+              "entity",
+              "method"
+            ]
+          }
+        },
+        "required": [
+          "stage",
+          "artifacts",
+          "analysis",
+          "kind",
+          "verification",
+          "production_supported",
+          "records",
+          "columns",
+          "view",
+          "matched"
+        ],
+        "type": "object"
+      }
+    },
+    "analyze plan": {
+      "error": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "stage": {
+            "type": "string",
+            "x-known": [
+              "ready",
+              "needs_clarification",
+              "blocked"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "needs_input": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "budget": {
+            "properties": {
+              "baseline_predict": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "calls"
+              },
+              "baseline_prepare": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "calls"
+              },
+              "compute_seconds": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "seconds"
+              },
+              "max_frequency_points": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "points"
+              },
+              "neural_fit": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "calls"
+              },
+              "neural_predict": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "calls"
+              },
+              "provider": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "calls"
+              },
+              "replay": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "calls"
+              }
+            },
+            "required": [
+              "compute_seconds",
+              "baseline_prepare",
+              "baseline_predict",
+              "neural_fit",
+              "neural_predict",
+              "provider",
+              "replay"
+            ],
+            "type": "object"
+          },
+          "columns": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/columns"
+              },
+              {
+                "items": {
+                  "properties": {
+                    "entity_candidate": {
+                      "type": "boolean"
+                    },
+                    "evidence": {
+                      "properties": {
+                        "constant_and_distinct_by_source": {
+                          "type": "boolean"
+                        },
+                        "distinct_values": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "values"
+                        },
+                        "dtype": {
+                          "type": "string"
+                        },
+                        "empty_cells": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "cells"
+                        },
+                        "shared_across_nonoverlapping_sources": {
+                          "type": "boolean"
+                        },
+                        "unique_with_timestamp": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "dtype",
+                        "distinct_values",
+                        "empty_cells",
+                        "unique_with_timestamp",
+                        "constant_and_distinct_by_source",
+                        "shared_across_nonoverlapping_sources"
+                      ],
+                      "type": "object"
+                    },
+                    "non_finite": {
+                      "minimum": 1,
+                      "type": "integer",
+                      "x-unit": "cells"
+                    },
+                    "timestamp_candidate": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "x-known": [
+              "diagnostics",
+              "forecast-baselines"
+            ]
+          },
+          "plan_sha256": {
+            "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+            "type": "string"
+          },
+          "semantic_version": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string",
+            "x-known": [
+              "ready",
+              "needs_clarification",
+              "blocked"
+            ]
+          }
+        },
+        "required": [
+          "stage",
+          "artifacts",
+          "columns",
+          "plan_sha256",
+          "kind",
+          "semantic_version"
+        ],
+        "type": "object"
+      },
+      "ok": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "budget": {
+            "properties": {
+              "baseline_predict": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "calls"
+              },
+              "baseline_prepare": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "calls"
+              },
+              "compute_seconds": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "seconds"
+              },
+              "max_frequency_points": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "points"
+              },
+              "neural_fit": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "calls"
+              },
+              "neural_predict": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "calls"
+              },
+              "provider": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "calls"
+              },
+              "replay": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "calls"
+              }
+            },
+            "required": [
+              "compute_seconds",
+              "baseline_prepare",
+              "baseline_predict",
+              "neural_fit",
+              "neural_predict",
+              "provider",
+              "replay"
+            ],
+            "type": "object"
+          },
+          "columns": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/columns"
+              },
+              {
+                "items": {
+                  "properties": {
+                    "entity_candidate": {
+                      "type": "boolean"
+                    },
+                    "evidence": {
+                      "properties": {
+                        "constant_and_distinct_by_source": {
+                          "type": "boolean"
+                        },
+                        "distinct_values": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "values"
+                        },
+                        "dtype": {
+                          "type": "string"
+                        },
+                        "empty_cells": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "cells"
+                        },
+                        "shared_across_nonoverlapping_sources": {
+                          "type": "boolean"
+                        },
+                        "unique_with_timestamp": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "dtype",
+                        "distinct_values",
+                        "empty_cells",
+                        "unique_with_timestamp",
+                        "constant_and_distinct_by_source",
+                        "shared_across_nonoverlapping_sources"
+                      ],
+                      "type": "object"
+                    },
+                    "non_finite": {
+                      "minimum": 1,
+                      "type": "integer",
+                      "x-unit": "cells"
+                    },
+                    "timestamp_candidate": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "x-known": [
+              "diagnostics",
+              "forecast-baselines"
+            ]
+          },
+          "plan_sha256": {
+            "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+            "type": "string"
+          },
+          "semantic_version": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string",
+            "x-known": [
+              "ready",
+              "needs_clarification",
+              "blocked"
+            ]
+          }
+        },
+        "required": [
+          "stage",
+          "artifacts",
+          "columns",
+          "plan_sha256",
+          "kind",
+          "semantic_version",
+          "budget"
+        ],
+        "type": "object"
+      }
+    },
+    "analyze run": {
+      "error": {
+        "properties": {
+          "analysis": {
+            "$ref": "#/$defs/path"
+          },
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "stage": {
+            "type": "string",
+            "x-known": [
+              "running",
+              "success",
+              "partial",
+              "failed"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "ok": {
+        "properties": {
+          "analysis": {
+            "$ref": "#/$defs/path"
+          },
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "kind": {
+            "type": "string",
+            "x-known": [
+              "diagnostics",
+              "forecast-baselines"
+            ]
+          },
+          "production_supported": {
+            "const": false,
+            "type": "boolean"
+          },
+          "records": {
+            "items": {
+              "properties": {
+                "backend": {
+                  "type": "string"
+                },
+                "entity": {
+                  "type": "string"
+                },
+                "feature": {
+                  "type": "string"
+                },
+                "finite_observations": {
+                  "minimum": 0,
+                  "type": "integer",
+                  "x-unit": "observations"
+                },
+                "method": {
+                  "type": "string"
+                },
+                "profile": {
+                  "properties": {
+                    "all_missing": {
+                      "type": "boolean"
+                    },
+                    "constant": {
+                      "type": "boolean"
+                    },
+                    "missing_cells": {
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-unit": "cells"
+                    },
+                    "missing_rate": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number",
+                      "x-unit": "fraction"
+                    },
+                    "observations": {
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-unit": "observations"
+                    }
+                  },
+                  "required": [
+                    "observations",
+                    "missing_cells",
+                    "missing_rate",
+                    "all_missing",
+                    "constant"
+                  ],
+                  "type": "object"
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "selected": {
+                  "type": "boolean"
+                },
+                "status": {
+                  "type": "string",
+                  "x-known": [
+                    "succeeded",
+                    "skipped",
+                    "unsupported",
+                    "unavailable",
+                    "failed"
+                  ]
+                },
+                "test": {
+                  "properties": {
+                    "evaluated": {
+                      "type": "boolean"
+                    },
+                    "excluded_positions": {
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-unit": "positions"
+                    },
+                    "mae": {
+                      "minimum": 0,
+                      "type": [
+                        "number",
+                        "null"
+                      ],
+                      "x-unit": "feature unit"
+                    },
+                    "scored_positions": {
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-unit": "positions"
+                    }
+                  },
+                  "required": [
+                    "mae",
+                    "scored_positions",
+                    "excluded_positions",
+                    "evaluated"
+                  ],
+                  "type": "object"
+                },
+                "unit": {
+                  "type": "string"
+                },
+                "validation": {
+                  "properties": {
+                    "excluded_positions": {
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-unit": "positions"
+                    },
+                    "mae": {
+                      "minimum": 0,
+                      "type": "number",
+                      "x-unit": "feature unit"
+                    },
+                    "scored_positions": {
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-unit": "positions"
+                    }
+                  },
+                  "required": [
+                    "mae",
+                    "scored_positions",
+                    "excluded_positions"
+                  ],
+                  "type": "object"
+                },
+                "version": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "warnings": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                }
+              },
+              "required": [
+                "entity",
+                "feature",
+                "method",
+                "backend",
+                "unit",
+                "status",
+                "finite_observations"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "semantic_version": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string",
+            "x-known": [
+              "running",
+              "success",
+              "partial",
+              "failed"
+            ]
+          },
+          "verification": {
+            "properties": {
+              "closed_form_baseline_verified": {
+                "type": "boolean"
+              },
+              "recorded_calls": {
+                "properties": {
+                  "baseline_predict": {
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-unit": "calls"
+                  },
+                  "baseline_prepare": {
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-unit": "calls"
+                  },
+                  "statistical_estimation": {
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-unit": "calls"
+                  }
+                },
+                "required": [
+                  "baseline_prepare",
+                  "baseline_predict",
+                  "statistical_estimation"
+                ],
+                "type": "object"
+              },
+              "statistical_recomputation": {
+                "const": false,
+                "type": "boolean"
+              },
+              "status": {
+                "type": "string",
+                "x-known": [
+                  "passed"
+                ]
+              },
+              "verification_scope": {
+                "type": "string",
+                "x-known": [
+                  "integrity_and_source_semantics"
+                ]
+              }
+            },
+            "required": [
+              "status",
+              "verification_scope",
+              "statistical_recomputation",
+              "closed_form_baseline_verified",
+              "recorded_calls"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "stage",
+          "artifacts",
+          "analysis",
+          "kind",
+          "semantic_version",
+          "verification",
+          "production_supported",
+          "records"
+        ],
+        "type": "object"
+      }
+    },
+    "config set": {
+      "error": {
+        "properties": {},
+        "type": "object"
+      },
+      "ok": {
+        "properties": {
+          "saved": {
+            "const": true,
+            "type": "boolean"
+          },
+          "setting": {
+            "enum": [
+              "api_key",
+              "base_url",
+              "account_base_url"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "setting",
+          "saved"
+        ],
+        "type": "object"
+      }
+    },
+    "config set-key": {
+      "error": {
+        "properties": {},
+        "type": "object"
+      },
+      "ok": {
+        "properties": {
+          "saved": {
+            "const": true,
+            "type": "boolean"
+          },
+          "setting": {
+            "const": "api_key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "setting",
+          "saved"
+        ],
+        "type": "object"
+      }
+    },
+    "config set-url": {
+      "error": {
+        "properties": {},
+        "type": "object"
+      },
+      "ok": {
+        "properties": {
+          "saved": {
+            "const": true,
+            "type": "boolean"
+          },
+          "setting": {
+            "const": "base_url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "setting",
+          "saved"
+        ],
+        "type": "object"
+      }
+    },
+    "config show": {
+      "error": {
+        "properties": {},
+        "type": "object"
+      },
+      "ok": {
+        "properties": {
+          "ai4ts_home": {
+            "$ref": "#/$defs/path"
+          },
+          "api_key_configured": {
+            "type": "boolean"
+          },
+          "default_account_url": {
+            "type": "boolean"
+          },
+          "default_service_url": {
+            "type": "boolean"
+          },
+          "home": {
+            "$ref": "#/$defs/path"
+          }
+        },
+        "required": [
+          "home",
+          "ai4ts_home",
+          "api_key_configured",
+          "default_service_url",
+          "default_account_url"
+        ],
+        "type": "object"
+      }
+    },
+    "data compose": {
+      "error": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "stage": {
+            "type": "string",
+            "x-known": [
+              "success"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "needs_input": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "columns": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/columns"
+              },
+              {
+                "items": {
+                  "properties": {
+                    "entity_candidate": {
+                      "type": "boolean"
+                    },
+                    "evidence": {
+                      "properties": {
+                        "constant_and_distinct_by_source": {
+                          "type": "boolean"
+                        },
+                        "distinct_values": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "values"
+                        },
+                        "dtype": {
+                          "type": "string"
+                        },
+                        "empty_cells": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "cells"
+                        },
+                        "shared_across_nonoverlapping_sources": {
+                          "type": "boolean"
+                        },
+                        "unique_with_timestamp": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "dtype",
+                        "distinct_values",
+                        "empty_cells",
+                        "unique_with_timestamp",
+                        "constant_and_distinct_by_source",
+                        "shared_across_nonoverlapping_sources"
+                      ],
+                      "type": "object"
+                    },
+                    "non_finite": {
+                      "minimum": 1,
+                      "type": "integer",
+                      "x-unit": "cells"
+                    },
+                    "timestamp_candidate": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "derived_result": {
+            "properties": {
+              "derived_sha256": {
+                "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+                "type": "string"
+              },
+              "path": {
+                "$ref": "#/$defs/path"
+              },
+              "result_sha256": {
+                "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+                "type": "string"
+              },
+              "source_sha256": {
+                "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+                "type": "string"
+              }
+            },
+            "required": [
+              "path",
+              "result_sha256",
+              "derived_sha256"
+            ],
+            "type": "object"
+          },
+          "rows": {
+            "minimum": 0,
+            "type": "integer",
+            "x-unit": "rows"
+          },
+          "sample_id_col": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "stage": {
+            "type": "string",
+            "x-known": [
+              "success"
+            ]
+          },
+          "timestamp_col": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "ok": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "columns": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/columns"
+              },
+              {
+                "items": {
+                  "properties": {
+                    "entity_candidate": {
+                      "type": "boolean"
+                    },
+                    "evidence": {
+                      "properties": {
+                        "constant_and_distinct_by_source": {
+                          "type": "boolean"
+                        },
+                        "distinct_values": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "values"
+                        },
+                        "dtype": {
+                          "type": "string"
+                        },
+                        "empty_cells": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "cells"
+                        },
+                        "shared_across_nonoverlapping_sources": {
+                          "type": "boolean"
+                        },
+                        "unique_with_timestamp": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "dtype",
+                        "distinct_values",
+                        "empty_cells",
+                        "unique_with_timestamp",
+                        "constant_and_distinct_by_source",
+                        "shared_across_nonoverlapping_sources"
+                      ],
+                      "type": "object"
+                    },
+                    "non_finite": {
+                      "minimum": 1,
+                      "type": "integer",
+                      "x-unit": "cells"
+                    },
+                    "timestamp_candidate": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "derived_result": {
+            "properties": {
+              "derived_sha256": {
+                "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+                "type": "string"
+              },
+              "path": {
+                "$ref": "#/$defs/path"
+              },
+              "result_sha256": {
+                "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+                "type": "string"
+              },
+              "source_sha256": {
+                "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+                "type": "string"
+              }
+            },
+            "required": [
+              "path",
+              "result_sha256",
+              "derived_sha256"
+            ],
+            "type": "object"
+          },
+          "rows": {
+            "minimum": 0,
+            "type": "integer",
+            "x-unit": "rows"
+          },
+          "sample_id_col": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "stage": {
+            "type": "string",
+            "x-known": [
+              "success"
+            ]
+          },
+          "timestamp_col": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "stage",
+          "artifacts",
+          "derived_result",
+          "columns",
+          "rows",
+          "timestamp_col",
+          "sample_id_col",
+          "timezone"
+        ],
+        "type": "object"
+      }
+    },
+    "data convert": {
+      "error": {
+        "properties": {},
+        "type": "object"
+      },
+      "ok": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "format": {
+            "type": "string",
+            "x-known": [
+              "csv",
+              "npy"
+            ]
+          },
+          "shape": {
+            "items": {
+              "minimum": 0,
+              "type": "integer",
+              "x-unit": "elements"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "artifacts",
+          "format",
+          "shape"
+        ],
+        "type": "object"
+      }
+    },
+    "data export-tsfm": {
+      "error": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          }
+        },
+        "type": "object"
+      },
+      "needs_input": {
+        "properties": {},
+        "type": "object"
+      },
+      "ok": {
+        "properties": {
+          "artifacts": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/artifacts"
+              },
+              {
+                "items": {
+                  "properties": {
+                    "part": {
+                      "type": "string",
+                      "x-known": [
+                        "context",
+                        "future"
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "covariate_roles": {
+            "items": {
+              "properties": {
+                "column": {
+                  "type": "string"
+                },
+                "evidence": {
+                  "properties": {
+                    "origin": {
+                      "type": "string",
+                      "x-known": [
+                        "default",
+                        "source",
+                        "user-confirmed"
+                      ]
+                    },
+                    "reference": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "origin"
+                  ],
+                  "type": "object"
+                },
+                "kind": {
+                  "type": "string",
+                  "x-known": [
+                    "numeric",
+                    "categorical"
+                  ]
+                },
+                "role": {
+                  "type": "string",
+                  "x-known": [
+                    "past",
+                    "known",
+                    "static"
+                  ]
+                }
+              },
+              "required": [
+                "column",
+                "role",
+                "kind"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "feature_columns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "frequency": {
+            "type": "string"
+          },
+          "future_source_sha256": {
+            "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "generated_entity_id": {
+            "type": "string"
+          },
+          "generated_future_rows": {
+            "minimum": 0,
+            "type": "integer",
+            "x-unit": "rows"
+          },
+          "n_pred_steps": {
+            "minimum": 1,
+            "type": "integer",
+            "x-unit": "steps"
+          },
+          "sample_id_col": {
+            "type": "string"
+          },
+          "source_sha256": {
+            "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+            "type": "string"
+          },
+          "target_features": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "time_basis": {
+            "type": "string",
+            "x-known": [
+              "regular_timestamp"
+            ]
+          },
+          "timestamp_col": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string",
+            "x-known": [
+              "UTC"
+            ]
+          },
+          "unselected_context_columns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "artifacts",
+          "sample_id_col",
+          "timestamp_col",
+          "feature_columns",
+          "target_features",
+          "covariate_roles",
+          "n_pred_steps",
+          "frequency",
+          "time_basis",
+          "timezone",
+          "source_sha256",
+          "future_source_sha256",
+          "unselected_context_columns"
+        ],
+        "type": "object"
+      }
+    },
+    "data inspect": {
+      "error": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "stage": {
+            "type": "string",
+            "x-known": [
+              "success"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "needs_input": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "columns": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/columns"
+              },
+              {
+                "items": {
+                  "properties": {
+                    "entity_candidate": {
+                      "type": "boolean"
+                    },
+                    "evidence": {
+                      "properties": {
+                        "constant_and_distinct_by_source": {
+                          "type": "boolean"
+                        },
+                        "distinct_values": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "values"
+                        },
+                        "dtype": {
+                          "type": "string"
+                        },
+                        "empty_cells": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "cells"
+                        },
+                        "shared_across_nonoverlapping_sources": {
+                          "type": "boolean"
+                        },
+                        "unique_with_timestamp": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "dtype",
+                        "distinct_values",
+                        "empty_cells",
+                        "unique_with_timestamp",
+                        "constant_and_distinct_by_source",
+                        "shared_across_nonoverlapping_sources"
+                      ],
+                      "type": "object"
+                    },
+                    "missing_cells": {
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-unit": "cells"
+                    },
+                    "non_finite": {
+                      "minimum": 1,
+                      "type": "integer",
+                      "x-unit": "cells"
+                    },
+                    "timestamp_candidate": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "derived_result": {
+            "properties": {
+              "derived_sha256": {
+                "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+                "type": "string"
+              },
+              "path": {
+                "$ref": "#/$defs/path"
+              },
+              "result_sha256": {
+                "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+                "type": "string"
+              },
+              "source_sha256": {
+                "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+                "type": "string"
+              }
+            },
+            "required": [
+              "path",
+              "result_sha256",
+              "derived_sha256"
+            ],
+            "type": "object"
+          },
+          "kind": {
+            "type": "string",
+            "x-known": [
+              "compose",
+              "temporal",
+              "reshape",
+              "merge"
+            ]
+          },
+          "missing_cells": {
+            "minimum": 0,
+            "type": "integer",
+            "x-unit": "cells"
+          },
+          "output_missing": {
+            "minimum": 0,
+            "type": "integer",
+            "x-unit": "cells"
+          },
+          "plan_sha256": {
+            "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+            "type": "string"
+          },
+          "rows": {
+            "minimum": 0,
+            "type": "integer",
+            "x-unit": "rows"
+          },
+          "sample_id_col": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "split_status": {
+            "type": "string",
+            "x-known": [
+              "unsplit",
+              "inherited"
+            ]
+          },
+          "stage": {
+            "type": "string",
+            "x-known": [
+              "success"
+            ]
+          },
+          "targets": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "timestamp_col": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "artifacts",
+          "columns"
+        ],
+        "type": "object"
+      },
+      "ok": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "columns": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/columns"
+              },
+              {
+                "items": {
+                  "properties": {
+                    "entity_candidate": {
+                      "type": "boolean"
+                    },
+                    "evidence": {
+                      "properties": {
+                        "constant_and_distinct_by_source": {
+                          "type": "boolean"
+                        },
+                        "distinct_values": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "values"
+                        },
+                        "dtype": {
+                          "type": "string"
+                        },
+                        "empty_cells": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "cells"
+                        },
+                        "shared_across_nonoverlapping_sources": {
+                          "type": "boolean"
+                        },
+                        "unique_with_timestamp": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "dtype",
+                        "distinct_values",
+                        "empty_cells",
+                        "unique_with_timestamp",
+                        "constant_and_distinct_by_source",
+                        "shared_across_nonoverlapping_sources"
+                      ],
+                      "type": "object"
+                    },
+                    "missing_cells": {
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-unit": "cells"
+                    },
+                    "non_finite": {
+                      "minimum": 1,
+                      "type": "integer",
+                      "x-unit": "cells"
+                    },
+                    "timestamp_candidate": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "derived_result": {
+            "properties": {
+              "derived_sha256": {
+                "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+                "type": "string"
+              },
+              "path": {
+                "$ref": "#/$defs/path"
+              },
+              "result_sha256": {
+                "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+                "type": "string"
+              },
+              "source_sha256": {
+                "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+                "type": "string"
+              }
+            },
+            "required": [
+              "path",
+              "result_sha256",
+              "derived_sha256"
+            ],
+            "type": "object"
+          },
+          "kind": {
+            "type": "string",
+            "x-known": [
+              "compose",
+              "temporal",
+              "reshape",
+              "merge"
+            ]
+          },
+          "missing_cells": {
+            "minimum": 0,
+            "type": "integer",
+            "x-unit": "cells"
+          },
+          "output_missing": {
+            "minimum": 0,
+            "type": "integer",
+            "x-unit": "cells"
+          },
+          "plan_sha256": {
+            "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+            "type": "string"
+          },
+          "rows": {
+            "minimum": 0,
+            "type": "integer",
+            "x-unit": "rows"
+          },
+          "sample_id_col": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "split_status": {
+            "type": "string",
+            "x-known": [
+              "unsplit",
+              "inherited"
+            ]
+          },
+          "stage": {
+            "type": "string",
+            "x-known": [
+              "success"
+            ]
+          },
+          "targets": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "timestamp_col": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "artifacts",
+          "columns"
+        ],
+        "type": "object"
+      }
+    },
+    "data merge plan": {
+      "error": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "stage": {
+            "type": "string",
+            "x-known": [
+              "ready",
+              "needs_clarification",
+              "blocked"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "needs_input": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "columns": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/columns"
+              },
+              {
+                "items": {
+                  "properties": {
+                    "entity_candidate": {
+                      "type": "boolean"
+                    },
+                    "evidence": {
+                      "properties": {
+                        "constant_and_distinct_by_source": {
+                          "type": "boolean"
+                        },
+                        "distinct_values": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "values"
+                        },
+                        "dtype": {
+                          "type": "string"
+                        },
+                        "empty_cells": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "cells"
+                        },
+                        "shared_across_nonoverlapping_sources": {
+                          "type": "boolean"
+                        },
+                        "unique_with_timestamp": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "dtype",
+                        "distinct_values",
+                        "empty_cells",
+                        "unique_with_timestamp",
+                        "constant_and_distinct_by_source",
+                        "shared_across_nonoverlapping_sources"
+                      ],
+                      "type": "object"
+                    },
+                    "non_finite": {
+                      "minimum": 1,
+                      "type": "integer",
+                      "x-unit": "cells"
+                    },
+                    "timestamp_candidate": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "stage": {
+            "type": "string",
+            "x-known": [
+              "ready",
+              "needs_clarification",
+              "blocked"
+            ]
+          }
+        },
+        "required": [
+          "stage",
+          "artifacts"
+        ],
+        "type": "object"
+      },
+      "ok": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "columns": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/columns"
+              },
+              {
+                "items": {
+                  "properties": {
+                    "entity_candidate": {
+                      "type": "boolean"
+                    },
+                    "evidence": {
+                      "properties": {
+                        "constant_and_distinct_by_source": {
+                          "type": "boolean"
+                        },
+                        "distinct_values": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "values"
+                        },
+                        "dtype": {
+                          "type": "string"
+                        },
+                        "empty_cells": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "cells"
+                        },
+                        "shared_across_nonoverlapping_sources": {
+                          "type": "boolean"
+                        },
+                        "unique_with_timestamp": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "dtype",
+                        "distinct_values",
+                        "empty_cells",
+                        "unique_with_timestamp",
+                        "constant_and_distinct_by_source",
+                        "shared_across_nonoverlapping_sources"
+                      ],
+                      "type": "object"
+                    },
+                    "non_finite": {
+                      "minimum": 1,
+                      "type": "integer",
+                      "x-unit": "cells"
+                    },
+                    "timestamp_candidate": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "impact": {
+            "properties": {
+              "estimated_csv_bytes_upper_bound": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "bytes"
+              },
+              "feature_cells": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "cells"
+              },
+              "features": {
+                "items": {
+                  "properties": {
+                    "column": {
+                      "type": "string"
+                    },
+                    "finite": {
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-unit": "cells"
+                    },
+                    "original_missing": {
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-unit": "cells"
+                    },
+                    "parent_missing": {
+                      "items": {
+                        "properties": {
+                          "cells": {
+                            "minimum": 1,
+                            "type": "integer",
+                            "x-unit": "cells"
+                          },
+                          "reason": {
+                            "minLength": 1,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "reason",
+                          "cells"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "unmatched": {
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-unit": "cells"
+                    }
+                  },
+                  "required": [
+                    "column",
+                    "finite",
+                    "original_missing",
+                    "unmatched"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "output_rows": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "rows"
+              },
+              "sources": {
+                "items": {
+                  "properties": {
+                    "excluded_rows": {
+                      "items": {
+                        "minimum": 0,
+                        "type": "integer",
+                        "x-unit": "rows"
+                      },
+                      "type": "array"
+                    },
+                    "input_rows": {
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-unit": "rows"
+                    },
+                    "matched_keys": {
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-unit": "keys"
+                    },
+                    "output_key_denominator": {
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-unit": "keys"
+                    },
+                    "source": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "unmatched_output_keys": {
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-unit": "keys"
+                    }
+                  },
+                  "required": [
+                    "source",
+                    "input_rows",
+                    "matched_keys",
+                    "unmatched_output_keys",
+                    "output_key_denominator",
+                    "excluded_rows"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "split_status": {
+                "type": "string",
+                "x-known": [
+                  "unsplit",
+                  "inherited"
+                ]
+              }
+            },
+            "required": [
+              "output_rows",
+              "feature_cells",
+              "sources",
+              "features",
+              "split_status",
+              "estimated_csv_bytes_upper_bound"
+            ],
+            "type": "object"
+          },
+          "stage": {
+            "type": "string",
+            "x-known": [
+              "ready",
+              "needs_clarification",
+              "blocked"
+            ]
+          }
+        },
+        "required": [
+          "stage",
+          "artifacts",
+          "columns",
+          "impact"
+        ],
+        "type": "object"
+      }
+    },
+    "data merge run": {
+      "error": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "stage": {
+            "type": "string",
+            "x-known": [
+              "success",
+              "failed"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "ok": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "derived_result": {
+            "properties": {
+              "derived_sha256": {
+                "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+                "type": "string"
+              },
+              "path": {
+                "$ref": "#/$defs/path"
+              },
+              "result_sha256": {
+                "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+                "type": "string"
+              },
+              "source_sha256": {
+                "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+                "type": "string"
+              }
+            },
+            "required": [
+              "path",
+              "result_sha256",
+              "derived_sha256"
+            ],
+            "type": "object"
+          },
+          "plan_sha256": {
+            "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+            "type": "string"
+          },
+          "split_status": {
+            "type": "string",
+            "x-known": [
+              "unsplit"
+            ]
+          },
+          "stage": {
+            "type": "string",
+            "x-known": [
+              "success"
+            ]
+          }
+        },
+        "required": [
+          "stage",
+          "artifacts",
+          "derived_result",
+          "plan_sha256",
+          "split_status"
+        ],
+        "type": "object"
+      }
+    },
+    "data plan": {
+      "error": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "stage": {
+            "type": "string",
+            "x-known": [
+              "ready",
+              "needs_clarification",
+              "needs_preparation",
+              "blocked"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "needs_input": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "columns": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/columns"
+              },
+              {
+                "items": {
+                  "properties": {
+                    "entity_candidate": {
+                      "type": "boolean"
+                    },
+                    "evidence": {
+                      "properties": {
+                        "constant_and_distinct_by_source": {
+                          "type": "boolean"
+                        },
+                        "distinct_values": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "values"
+                        },
+                        "dtype": {
+                          "type": "string"
+                        },
+                        "empty_cells": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "cells"
+                        },
+                        "shared_across_nonoverlapping_sources": {
+                          "type": "boolean"
+                        },
+                        "unique_with_timestamp": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "dtype",
+                        "distinct_values",
+                        "empty_cells",
+                        "unique_with_timestamp",
+                        "constant_and_distinct_by_source",
+                        "shared_across_nonoverlapping_sources"
+                      ],
+                      "type": "object"
+                    },
+                    "non_finite": {
+                      "minimum": 1,
+                      "type": "integer",
+                      "x-unit": "cells"
+                    },
+                    "timestamp_candidate": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "covariate_roles": {
+            "items": {
+              "properties": {
+                "column": {
+                  "type": "string"
+                },
+                "role": {
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "column",
+                "role"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "plan_sha256": {
+            "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+            "type": "string"
+          },
+          "plan_version": {
+            "minimum": 1,
+            "type": "integer",
+            "x-unit": "versions"
+          },
+          "source_rows": {
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ],
+            "x-unit": "rows"
+          },
+          "split_policy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-known": [
+              "entity",
+              "chronological",
+              "row_order",
+              "entity_chronological"
+            ]
+          },
+          "stage": {
+            "type": "string",
+            "x-known": [
+              "ready",
+              "needs_clarification",
+              "needs_preparation",
+              "blocked"
+            ]
+          },
+          "task": {
+            "type": "string",
+            "x-known": [
+              "imputation",
+              "classification",
+              "forecasting",
+              "clustering",
+              "anomaly_detection",
+              "representation"
+            ]
+          }
+        },
+        "required": [
+          "stage",
+          "artifacts",
+          "task",
+          "plan_version",
+          "plan_sha256"
+        ],
+        "type": "object"
+      },
+      "ok": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "columns": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/columns"
+              },
+              {
+                "items": {
+                  "properties": {
+                    "entity_candidate": {
+                      "type": "boolean"
+                    },
+                    "evidence": {
+                      "properties": {
+                        "constant_and_distinct_by_source": {
+                          "type": "boolean"
+                        },
+                        "distinct_values": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "values"
+                        },
+                        "dtype": {
+                          "type": "string"
+                        },
+                        "empty_cells": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "cells"
+                        },
+                        "shared_across_nonoverlapping_sources": {
+                          "type": "boolean"
+                        },
+                        "unique_with_timestamp": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "dtype",
+                        "distinct_values",
+                        "empty_cells",
+                        "unique_with_timestamp",
+                        "constant_and_distinct_by_source",
+                        "shared_across_nonoverlapping_sources"
+                      ],
+                      "type": "object"
+                    },
+                    "non_finite": {
+                      "minimum": 1,
+                      "type": "integer",
+                      "x-unit": "cells"
+                    },
+                    "timestamp_candidate": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "covariate_roles": {
+            "items": {
+              "properties": {
+                "column": {
+                  "type": "string"
+                },
+                "role": {
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "column",
+                "role"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "parameters": {
+            "properties": {
+              "horizon": {
+                "minimum": 1,
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "x-unit": "steps"
+              },
+              "targets": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "window_phase": {
+                "type": "string",
+                "x-known": [
+                  "split",
+                  "aligned"
+                ]
+              },
+              "window_size": {
+                "minimum": 1,
+                "type": "integer",
+                "x-unit": "steps"
+              },
+              "window_stride": {
+                "minimum": 1,
+                "type": "integer",
+                "x-unit": "steps"
+              }
+            },
+            "required": [
+              "window_size"
+            ],
+            "type": "object"
+          },
+          "plan_sha256": {
+            "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+            "type": "string"
+          },
+          "plan_version": {
+            "minimum": 1,
+            "type": "integer",
+            "x-unit": "versions"
+          },
+          "source_rows": {
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ],
+            "x-unit": "rows"
+          },
+          "split_policy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-known": [
+              "entity",
+              "chronological",
+              "row_order",
+              "entity_chronological"
+            ]
+          },
+          "stage": {
+            "type": "string",
+            "x-known": [
+              "ready",
+              "needs_clarification",
+              "needs_preparation",
+              "blocked"
+            ]
+          },
+          "task": {
+            "type": "string",
+            "x-known": [
+              "imputation",
+              "classification",
+              "forecasting",
+              "clustering",
+              "anomaly_detection",
+              "representation"
+            ]
+          },
+          "unknown_future_windows": {
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ],
+            "x-unit": "windows"
+          },
+          "windows": {
+            "properties": {
+              "full": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "windows"
+              },
+              "test": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "windows"
+              },
+              "train": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "windows"
+              },
+              "val": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "windows"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "stage",
+          "artifacts",
+          "task",
+          "plan_version",
+          "plan_sha256",
+          "split_policy",
+          "source_rows",
+          "windows",
+          "unknown_future_windows",
+          "parameters"
+        ],
+        "type": "object"
+      }
+    },
+    "data plan-summary": {
+      "error": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "stage": {
+            "type": "string",
+            "x-known": [
+              "ready",
+              "needs_clarification",
+              "needs_preparation",
+              "blocked"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "ok": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "columns": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/columns"
+              },
+              {
+                "items": {
+                  "properties": {
+                    "entity_candidate": {
+                      "type": "boolean"
+                    },
+                    "evidence": {
+                      "properties": {
+                        "constant_and_distinct_by_source": {
+                          "type": "boolean"
+                        },
+                        "distinct_values": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "values"
+                        },
+                        "dtype": {
+                          "type": "string"
+                        },
+                        "empty_cells": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "cells"
+                        },
+                        "shared_across_nonoverlapping_sources": {
+                          "type": "boolean"
+                        },
+                        "unique_with_timestamp": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "dtype",
+                        "distinct_values",
+                        "empty_cells",
+                        "unique_with_timestamp",
+                        "constant_and_distinct_by_source",
+                        "shared_across_nonoverlapping_sources"
+                      ],
+                      "type": "object"
+                    },
+                    "non_finite": {
+                      "minimum": 1,
+                      "type": "integer",
+                      "x-unit": "cells"
+                    },
+                    "timestamp_candidate": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "covariate_roles": {
+            "items": {
+              "properties": {
+                "column": {
+                  "type": "string"
+                },
+                "role": {
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "column",
+                "role"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "parameters": {
+            "properties": {
+              "horizon": {
+                "minimum": 1,
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "x-unit": "steps"
+              },
+              "targets": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "window_phase": {
+                "type": "string",
+                "x-known": [
+                  "split",
+                  "aligned"
+                ]
+              },
+              "window_size": {
+                "minimum": 1,
+                "type": "integer",
+                "x-unit": "steps"
+              },
+              "window_stride": {
+                "minimum": 1,
+                "type": "integer",
+                "x-unit": "steps"
+              }
+            },
+            "required": [
+              "window_size"
+            ],
+            "type": "object"
+          },
+          "plan_sha256": {
+            "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+            "type": "string"
+          },
+          "plan_version": {
+            "minimum": 1,
+            "type": "integer",
+            "x-unit": "versions"
+          },
+          "recorded": {
+            "$ref": "#/$defs/recorded"
+          },
+          "source_rows": {
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ],
+            "x-unit": "rows"
+          },
+          "split_policy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "x-known": [
+              "entity",
+              "chronological",
+              "row_order",
+              "entity_chronological"
+            ]
+          },
+          "stage": {
+            "type": "string",
+            "x-known": [
+              "ready",
+              "needs_clarification",
+              "needs_preparation",
+              "blocked"
+            ]
+          },
+          "task": {
+            "type": "string",
+            "x-known": [
+              "imputation",
+              "classification",
+              "forecasting",
+              "clustering",
+              "anomaly_detection",
+              "representation"
+            ]
+          },
+          "unknown_future_windows": {
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ],
+            "x-unit": "windows"
+          },
+          "windows": {
+            "properties": {
+              "full": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "windows"
+              },
+              "test": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "windows"
+              },
+              "train": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "windows"
+              },
+              "val": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "windows"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "stage",
+          "artifacts",
+          "task",
+          "plan_version",
+          "plan_sha256"
+        ],
+        "type": "object"
+      }
+    },
+    "data profile": {
+      "error": {
+        "properties": {},
+        "type": "object"
+      },
+      "needs_input": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "columns": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/columns"
+              },
+              {
+                "items": {
+                  "properties": {
+                    "entity_candidate": {
+                      "type": "boolean"
+                    },
+                    "evidence": {
+                      "properties": {
+                        "constant_and_distinct_by_source": {
+                          "type": "boolean"
+                        },
+                        "distinct_values": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "values"
+                        },
+                        "dtype": {
+                          "type": "string"
+                        },
+                        "empty_cells": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "cells"
+                        },
+                        "shared_across_nonoverlapping_sources": {
+                          "type": "boolean"
+                        },
+                        "unique_with_timestamp": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "dtype",
+                        "distinct_values",
+                        "empty_cells",
+                        "unique_with_timestamp",
+                        "constant_and_distinct_by_source",
+                        "shared_across_nonoverlapping_sources"
+                      ],
+                      "type": "object"
+                    },
+                    "non_finite": {
+                      "minimum": 1,
+                      "type": "integer",
+                      "x-unit": "cells"
+                    },
+                    "timestamp_candidate": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "required": [
+          "columns",
+          "artifacts"
+        ],
+        "type": "object"
+      },
+      "ok": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "columns": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/columns"
+              },
+              {
+                "items": {
+                  "properties": {
+                    "entity_candidate": {
+                      "type": "boolean"
+                    },
+                    "evidence": {
+                      "properties": {
+                        "constant_and_distinct_by_source": {
+                          "type": "boolean"
+                        },
+                        "distinct_values": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "values"
+                        },
+                        "dtype": {
+                          "type": "string"
+                        },
+                        "empty_cells": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "cells"
+                        },
+                        "shared_across_nonoverlapping_sources": {
+                          "type": "boolean"
+                        },
+                        "unique_with_timestamp": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "dtype",
+                        "distinct_values",
+                        "empty_cells",
+                        "unique_with_timestamp",
+                        "constant_and_distinct_by_source",
+                        "shared_across_nonoverlapping_sources"
+                      ],
+                      "type": "object"
+                    },
+                    "non_finite": {
+                      "minimum": 1,
+                      "type": "integer",
+                      "x-unit": "cells"
+                    },
+                    "profile": {
+                      "properties": {
+                        "feature_type": {
+                          "type": "string",
+                          "x-known": [
+                            "numeric"
+                          ]
+                        },
+                        "missing_rate": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number",
+                          "x-unit": "fraction"
+                        },
+                        "value_domain": {
+                          "properties": {
+                            "constant": {
+                              "type": [
+                                "boolean",
+                                "null"
+                              ]
+                            },
+                            "integer_valued": {
+                              "type": [
+                                "boolean",
+                                "null"
+                              ]
+                            },
+                            "leading_missing": {
+                              "properties": {
+                                "entity": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "length": {
+                                  "minimum": 0,
+                                  "type": "integer",
+                                  "x-unit": "rows"
+                                },
+                                "n_entities": {
+                                  "minimum": 0,
+                                  "type": "integer",
+                                  "x-unit": "entities"
+                                }
+                              },
+                              "required": [
+                                "length",
+                                "entity",
+                                "n_entities"
+                              ],
+                              "type": [
+                                "object",
+                                "null"
+                              ]
+                            },
+                            "longest_gap": {
+                              "properties": {
+                                "entity": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "length": {
+                                  "minimum": 0,
+                                  "type": "integer",
+                                  "x-unit": "rows"
+                                }
+                              },
+                              "required": [
+                                "length",
+                                "entity"
+                              ],
+                              "type": [
+                                "object",
+                                "null"
+                              ]
+                            },
+                            "nonnegative": {
+                              "type": [
+                                "boolean",
+                                "null"
+                              ]
+                            },
+                            "one_signed": {
+                              "type": [
+                                "boolean",
+                                "null"
+                              ]
+                            },
+                            "reason": {
+                              "type": "string",
+                              "x-known": [
+                                "no_finite_observations"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "nonnegative",
+                            "integer_valued",
+                            "constant",
+                            "one_signed",
+                            "leading_missing",
+                            "longest_gap"
+                          ],
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "feature_type",
+                        "missing_rate",
+                        "value_domain"
+                      ],
+                      "type": "object"
+                    },
+                    "timestamp_candidate": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "dataset_stats": {
+            "properties": {
+              "avg_sample_length": {
+                "minimum": 0,
+                "type": "number",
+                "x-unit": "rows"
+              },
+              "has_variable_length": {
+                "type": "boolean"
+              },
+              "max_sample_length": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "rows"
+              },
+              "min_sample_length": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "rows"
+              },
+              "missing_rate": {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number",
+                "x-unit": "fraction"
+              },
+              "n_features": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "features"
+              },
+              "n_samples": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "samples"
+              },
+              "total_rows": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "rows"
+              }
+            },
+            "required": [
+              "n_samples",
+              "n_features",
+              "total_rows",
+              "missing_rate",
+              "min_sample_length",
+              "max_sample_length",
+              "avg_sample_length",
+              "has_variable_length"
+            ],
+            "type": "object"
+          },
+          "derived_result": {
+            "properties": {
+              "derived_sha256": {
+                "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+                "type": "string"
+              },
+              "path": {
+                "$ref": "#/$defs/path"
+              },
+              "result_sha256": {
+                "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+                "type": "string"
+              },
+              "source_sha256": {
+                "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+                "type": "string"
+              }
+            },
+            "required": [
+              "path",
+              "result_sha256",
+              "derived_sha256"
+            ],
+            "type": "object"
+          },
+          "schema_mapping": {
+            "properties": {
+              "feature_cols": {
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              "label_col": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "n_classes": {
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "x-unit": "classes"
+              },
+              "sample_id_col": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "timestamp_col": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "sample_id_col",
+              "timestamp_col",
+              "feature_cols",
+              "label_col",
+              "n_classes"
+            ],
+            "type": "object"
+          },
+          "task_type": {
+            "type": "string",
+            "x-known": [
+              "imputation",
+              "classification",
+              "forecasting",
+              "clustering",
+              "anomaly_detection",
+              "representation"
+            ]
+          },
+          "task_type_source": {
+            "type": "string",
+            "x-known": [
+              "provided",
+              "inferred"
+            ]
+          },
+          "timestamp_info": {
+            "properties": {
+              "has_timestamp": {
+                "type": "boolean"
+              },
+              "is_regular": {
+                "type": "boolean"
+              },
+              "median_step_seconds": {
+                "minimum": 0,
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "x-unit": "seconds"
+              },
+              "step_variance": {
+                "minimum": 0,
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "x-unit": "seconds squared"
+              },
+              "warning": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "has_timestamp",
+              "is_regular",
+              "median_step_seconds",
+              "step_variance",
+              "warning"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "columns",
+          "artifacts",
+          "task_type_source"
+        ],
+        "type": "object"
+      }
+    },
+    "data reshape plan": {
+      "error": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "stage": {
+            "type": "string",
+            "x-known": [
+              "ready",
+              "needs_clarification",
+              "blocked"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "needs_input": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "columns": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/columns"
+              },
+              {
+                "items": {
+                  "properties": {
+                    "entity_candidate": {
+                      "type": "boolean"
+                    },
+                    "evidence": {
+                      "properties": {
+                        "constant_and_distinct_by_source": {
+                          "type": "boolean"
+                        },
+                        "distinct_values": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "values"
+                        },
+                        "dtype": {
+                          "type": "string"
+                        },
+                        "empty_cells": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "cells"
+                        },
+                        "shared_across_nonoverlapping_sources": {
+                          "type": "boolean"
+                        },
+                        "unique_with_timestamp": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "dtype",
+                        "distinct_values",
+                        "empty_cells",
+                        "unique_with_timestamp",
+                        "constant_and_distinct_by_source",
+                        "shared_across_nonoverlapping_sources"
+                      ],
+                      "type": "object"
+                    },
+                    "non_finite": {
+                      "minimum": 1,
+                      "type": "integer",
+                      "x-unit": "cells"
+                    },
+                    "timestamp_candidate": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "stage": {
+            "type": "string",
+            "x-known": [
+              "ready",
+              "needs_clarification",
+              "blocked"
+            ]
+          }
+        },
+        "required": [
+          "stage",
+          "artifacts"
+        ],
+        "type": "object"
+      },
+      "ok": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "columns": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/columns"
+              },
+              {
+                "items": {
+                  "properties": {
+                    "entity_candidate": {
+                      "type": "boolean"
+                    },
+                    "evidence": {
+                      "properties": {
+                        "constant_and_distinct_by_source": {
+                          "type": "boolean"
+                        },
+                        "distinct_values": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "values"
+                        },
+                        "dtype": {
+                          "type": "string"
+                        },
+                        "empty_cells": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "cells"
+                        },
+                        "shared_across_nonoverlapping_sources": {
+                          "type": "boolean"
+                        },
+                        "unique_with_timestamp": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "dtype",
+                        "distinct_values",
+                        "empty_cells",
+                        "unique_with_timestamp",
+                        "constant_and_distinct_by_source",
+                        "shared_across_nonoverlapping_sources"
+                      ],
+                      "type": "object"
+                    },
+                    "non_finite": {
+                      "minimum": 1,
+                      "type": "integer",
+                      "x-unit": "cells"
+                    },
+                    "timestamp_candidate": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "impact": {
+            "properties": {
+              "absent_measurements": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "cells"
+              },
+              "dropped_columns": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "estimated_csv_bytes_upper_bound": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "bytes"
+              },
+              "excluded_variable_records": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "rows"
+              },
+              "feature_cells": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "cells"
+              },
+              "finite_measurements": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "cells"
+              },
+              "input_rows": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "rows"
+              },
+              "output_rows": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "rows"
+              },
+              "recorded_missing": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "cells"
+              },
+              "split_status": {
+                "type": "string",
+                "x-known": [
+                  "unsplit",
+                  "inherited"
+                ]
+              },
+              "unselected_duplicates": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "rows"
+              }
+            },
+            "required": [
+              "input_rows",
+              "output_rows",
+              "feature_cells",
+              "absent_measurements",
+              "recorded_missing",
+              "finite_measurements",
+              "unselected_duplicates",
+              "excluded_variable_records",
+              "dropped_columns",
+              "estimated_csv_bytes_upper_bound",
+              "split_status"
+            ],
+            "type": "object"
+          },
+          "stage": {
+            "type": "string",
+            "x-known": [
+              "ready",
+              "needs_clarification",
+              "blocked"
+            ]
+          }
+        },
+        "required": [
+          "stage",
+          "artifacts",
+          "columns",
+          "impact"
+        ],
+        "type": "object"
+      }
+    },
+    "data reshape run": {
+      "error": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "stage": {
+            "type": "string",
+            "x-known": [
+              "success",
+              "failed"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "ok": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "derived_result": {
+            "properties": {
+              "derived_sha256": {
+                "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+                "type": "string"
+              },
+              "path": {
+                "$ref": "#/$defs/path"
+              },
+              "result_sha256": {
+                "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+                "type": "string"
+              },
+              "source_sha256": {
+                "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+                "type": "string"
+              }
+            },
+            "required": [
+              "path",
+              "result_sha256",
+              "derived_sha256"
+            ],
+            "type": "object"
+          },
+          "output_missing": {
+            "minimum": 0,
+            "type": "integer",
+            "x-unit": "cells"
+          },
+          "plan_sha256": {
+            "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+            "type": "string"
+          },
+          "split_status": {
+            "type": "string",
+            "x-known": [
+              "unsplit"
+            ]
+          },
+          "stage": {
+            "type": "string",
+            "x-known": [
+              "success"
+            ]
+          }
+        },
+        "required": [
+          "stage",
+          "artifacts",
+          "derived_result",
+          "plan_sha256",
+          "split_status",
+          "output_missing"
+        ],
+        "type": "object"
+      }
+    },
+    "data temporal plan": {
+      "error": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "stage": {
+            "type": "string",
+            "x-known": [
+              "ready",
+              "needs_clarification",
+              "blocked"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "needs_input": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "columns": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/columns"
+              },
+              {
+                "items": {
+                  "properties": {
+                    "entity_candidate": {
+                      "type": "boolean"
+                    },
+                    "evidence": {
+                      "properties": {
+                        "constant_and_distinct_by_source": {
+                          "type": "boolean"
+                        },
+                        "distinct_values": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "values"
+                        },
+                        "dtype": {
+                          "type": "string"
+                        },
+                        "empty_cells": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "cells"
+                        },
+                        "shared_across_nonoverlapping_sources": {
+                          "type": "boolean"
+                        },
+                        "unique_with_timestamp": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "dtype",
+                        "distinct_values",
+                        "empty_cells",
+                        "unique_with_timestamp",
+                        "constant_and_distinct_by_source",
+                        "shared_across_nonoverlapping_sources"
+                      ],
+                      "type": "object"
+                    },
+                    "non_finite": {
+                      "minimum": 1,
+                      "type": "integer",
+                      "x-unit": "cells"
+                    },
+                    "timestamp_candidate": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "stage": {
+            "type": "string",
+            "x-known": [
+              "ready",
+              "needs_clarification",
+              "blocked"
+            ]
+          }
+        },
+        "required": [
+          "stage",
+          "artifacts"
+        ],
+        "type": "object"
+      },
+      "ok": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "columns": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/columns"
+              },
+              {
+                "items": {
+                  "properties": {
+                    "entity_candidate": {
+                      "type": "boolean"
+                    },
+                    "evidence": {
+                      "properties": {
+                        "constant_and_distinct_by_source": {
+                          "type": "boolean"
+                        },
+                        "distinct_values": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "values"
+                        },
+                        "dtype": {
+                          "type": "string"
+                        },
+                        "empty_cells": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "cells"
+                        },
+                        "shared_across_nonoverlapping_sources": {
+                          "type": "boolean"
+                        },
+                        "unique_with_timestamp": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "dtype",
+                        "distinct_values",
+                        "empty_cells",
+                        "unique_with_timestamp",
+                        "constant_and_distinct_by_source",
+                        "shared_across_nonoverlapping_sources"
+                      ],
+                      "type": "object"
+                    },
+                    "non_finite": {
+                      "minimum": 1,
+                      "type": "integer",
+                      "x-unit": "cells"
+                    },
+                    "timestamp_candidate": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "impact": {
+            "properties": {
+              "bucket_rule": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "contribution_references": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "references"
+              },
+              "dropped_columns": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "estimated_csv_bytes_upper_bound": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "bytes"
+              },
+              "feature_cells": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "cells"
+              },
+              "grid_added_rows": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "rows"
+              },
+              "input_rows": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "rows"
+              },
+              "original_missing": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "cells"
+              },
+              "output_rows": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "rows"
+              },
+              "retained_rows": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "rows"
+              },
+              "split_status": {
+                "type": "string",
+                "x-known": [
+                  "unsplit",
+                  "inherited"
+                ]
+              },
+              "unselected_duplicates": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "rows"
+              }
+            },
+            "required": [
+              "input_rows",
+              "output_rows",
+              "feature_cells",
+              "estimated_csv_bytes_upper_bound",
+              "contribution_references",
+              "original_missing",
+              "retained_rows",
+              "unselected_duplicates",
+              "grid_added_rows",
+              "dropped_columns",
+              "split_status",
+              "bucket_rule"
+            ],
+            "type": "object"
+          },
+          "stage": {
+            "type": "string",
+            "x-known": [
+              "ready",
+              "needs_clarification",
+              "blocked"
+            ]
+          }
+        },
+        "required": [
+          "stage",
+          "artifacts",
+          "columns",
+          "impact"
+        ],
+        "type": "object"
+      }
+    },
+    "data temporal run": {
+      "error": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "stage": {
+            "type": "string",
+            "x-known": [
+              "success",
+              "failed"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "ok": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "derived_result": {
+            "properties": {
+              "derived_sha256": {
+                "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+                "type": "string"
+              },
+              "path": {
+                "$ref": "#/$defs/path"
+              },
+              "result_sha256": {
+                "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+                "type": "string"
+              },
+              "source_sha256": {
+                "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+                "type": "string"
+              }
+            },
+            "required": [
+              "path",
+              "result_sha256",
+              "derived_sha256"
+            ],
+            "type": "object"
+          },
+          "output_missing": {
+            "minimum": 0,
+            "type": "integer",
+            "x-unit": "cells"
+          },
+          "plan_sha256": {
+            "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+            "type": "string"
+          },
+          "split_status": {
+            "type": "string",
+            "x-known": [
+              "unsplit",
+              "inherited"
+            ]
+          },
+          "stage": {
+            "type": "string",
+            "x-known": [
+              "success"
+            ]
+          }
+        },
+        "required": [
+          "stage",
+          "artifacts",
+          "derived_result",
+          "plan_sha256",
+          "split_status",
+          "output_missing"
+        ],
+        "type": "object"
+      }
+    },
+    "data time-basis": {
+      "error": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "entities": {
+            "items": {
+              "properties": {
+                "duplicate_row_count": {
+                  "minimum": 0,
+                  "type": "integer",
+                  "x-unit": "rows"
+                },
+                "entity": {
+                  "type": "string"
+                },
+                "interval_seconds": {
+                  "properties": {
+                    "max": {
+                      "minimum": 0,
+                      "type": "number",
+                      "x-unit": "seconds"
+                    },
+                    "median": {
+                      "minimum": 0,
+                      "type": "number",
+                      "x-unit": "seconds"
+                    },
+                    "min": {
+                      "minimum": 0,
+                      "type": "number",
+                      "x-unit": "seconds"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "median",
+                    "max"
+                  ],
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "regular_step_seconds": {
+                  "minimum": 0,
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "x-unit": "seconds"
+                },
+                "reversed_row_count": {
+                  "minimum": 0,
+                  "type": "integer",
+                  "x-unit": "rows"
+                },
+                "row_count": {
+                  "minimum": 0,
+                  "type": "integer",
+                  "x-unit": "rows"
+                }
+              },
+              "required": [
+                "entity",
+                "row_count",
+                "interval_seconds",
+                "regular_step_seconds",
+                "duplicate_row_count",
+                "reversed_row_count"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "finite_support": {
+            "items": {
+              "properties": {
+                "column": {
+                  "type": "string"
+                },
+                "finite": {
+                  "minimum": 0,
+                  "type": "integer",
+                  "x-unit": "cells"
+                },
+                "missing": {
+                  "minimum": 0,
+                  "type": "integer",
+                  "x-unit": "cells"
+                },
+                "missing_rate": {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number",
+                  "x-unit": "fraction"
+                }
+              },
+              "required": [
+                "column",
+                "finite",
+                "missing",
+                "missing_rate"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "requires_normalization": {
+            "type": "boolean"
+          },
+          "roles": {
+            "properties": {
+              "feature_cols": {
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              "label_col": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sample_id_col": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "timestamp_col": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "sample_id_col",
+              "timestamp_col",
+              "feature_cols",
+              "label_col"
+            ],
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "needs_input": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "columns": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/columns"
+              },
+              {
+                "items": {
+                  "properties": {
+                    "entity_candidate": {
+                      "type": "boolean"
+                    },
+                    "evidence": {
+                      "properties": {
+                        "constant_and_distinct_by_source": {
+                          "type": "boolean"
+                        },
+                        "distinct_values": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "values"
+                        },
+                        "dtype": {
+                          "type": "string"
+                        },
+                        "empty_cells": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "cells"
+                        },
+                        "shared_across_nonoverlapping_sources": {
+                          "type": "boolean"
+                        },
+                        "unique_with_timestamp": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "dtype",
+                        "distinct_values",
+                        "empty_cells",
+                        "unique_with_timestamp",
+                        "constant_and_distinct_by_source",
+                        "shared_across_nonoverlapping_sources"
+                      ],
+                      "type": "object"
+                    },
+                    "non_finite": {
+                      "minimum": 1,
+                      "type": "integer",
+                      "x-unit": "cells"
+                    },
+                    "timestamp_candidate": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "derived_result": {
+            "properties": {
+              "derived_sha256": {
+                "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+                "type": "string"
+              },
+              "path": {
+                "$ref": "#/$defs/path"
+              },
+              "result_sha256": {
+                "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+                "type": "string"
+              },
+              "source_sha256": {
+                "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+                "type": "string"
+              }
+            },
+            "required": [
+              "path",
+              "result_sha256",
+              "derived_sha256"
+            ],
+            "type": "object"
+          },
+          "duplicate_row_count": {
+            "minimum": 0,
+            "type": "integer",
+            "x-unit": "rows"
+          },
+          "entities": {
+            "items": {
+              "properties": {
+                "duplicate_row_count": {
+                  "minimum": 0,
+                  "type": "integer",
+                  "x-unit": "rows"
+                },
+                "entity": {
+                  "type": "string"
+                },
+                "interval_seconds": {
+                  "properties": {
+                    "max": {
+                      "minimum": 0,
+                      "type": "number",
+                      "x-unit": "seconds"
+                    },
+                    "median": {
+                      "minimum": 0,
+                      "type": "number",
+                      "x-unit": "seconds"
+                    },
+                    "min": {
+                      "minimum": 0,
+                      "type": "number",
+                      "x-unit": "seconds"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "median",
+                    "max"
+                  ],
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "regular_step_seconds": {
+                  "minimum": 0,
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "x-unit": "seconds"
+                },
+                "reversed_row_count": {
+                  "minimum": 0,
+                  "type": "integer",
+                  "x-unit": "rows"
+                },
+                "row_count": {
+                  "minimum": 0,
+                  "type": "integer",
+                  "x-unit": "rows"
+                }
+              },
+              "required": [
+                "entity",
+                "row_count",
+                "interval_seconds",
+                "regular_step_seconds",
+                "duplicate_row_count",
+                "reversed_row_count"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "entity_count": {
+            "minimum": 0,
+            "type": "integer",
+            "x-unit": "entities"
+          },
+          "finite_support": {
+            "items": {
+              "properties": {
+                "column": {
+                  "type": "string"
+                },
+                "finite": {
+                  "minimum": 0,
+                  "type": "integer",
+                  "x-unit": "cells"
+                },
+                "missing": {
+                  "minimum": 0,
+                  "type": "integer",
+                  "x-unit": "cells"
+                },
+                "missing_rate": {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number",
+                  "x-unit": "fraction"
+                }
+              },
+              "required": [
+                "column",
+                "finite",
+                "missing",
+                "missing_rate"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "inherited_split_available": {
+            "type": "boolean"
+          },
+          "regular_step_seconds": {
+            "minimum": 0,
+            "type": [
+              "number",
+              "null"
+            ],
+            "x-unit": "seconds"
+          },
+          "requires_normalization": {
+            "type": "boolean"
+          },
+          "reversed_row_count": {
+            "minimum": 0,
+            "type": "integer",
+            "x-unit": "rows"
+          },
+          "roles": {
+            "properties": {
+              "feature_cols": {
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              "label_col": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sample_id_col": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "timestamp_col": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "sample_id_col",
+              "timestamp_col",
+              "feature_cols",
+              "label_col"
+            ],
+            "type": "object"
+          },
+          "source": {
+            "properties": {
+              "bytes": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "bytes"
+              },
+              "rows": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "rows"
+              },
+              "sha256": {
+                "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+                "type": "string"
+              }
+            },
+            "required": [
+              "rows",
+              "bytes",
+              "sha256"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "columns",
+          "artifacts",
+          "source"
+        ],
+        "type": "object"
+      },
+      "ok": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "columns": {
+            "allOf": [
+              {
+                "$ref": "#/$defs/columns"
+              },
+              {
+                "items": {
+                  "properties": {
+                    "entity_candidate": {
+                      "type": "boolean"
+                    },
+                    "evidence": {
+                      "properties": {
+                        "constant_and_distinct_by_source": {
+                          "type": "boolean"
+                        },
+                        "distinct_values": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "values"
+                        },
+                        "dtype": {
+                          "type": "string"
+                        },
+                        "empty_cells": {
+                          "minimum": 0,
+                          "type": "integer",
+                          "x-unit": "cells"
+                        },
+                        "shared_across_nonoverlapping_sources": {
+                          "type": "boolean"
+                        },
+                        "unique_with_timestamp": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "dtype",
+                        "distinct_values",
+                        "empty_cells",
+                        "unique_with_timestamp",
+                        "constant_and_distinct_by_source",
+                        "shared_across_nonoverlapping_sources"
+                      ],
+                      "type": "object"
+                    },
+                    "non_finite": {
+                      "minimum": 1,
+                      "type": "integer",
+                      "x-unit": "cells"
+                    },
+                    "timestamp_candidate": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "derived_result": {
+            "properties": {
+              "derived_sha256": {
+                "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+                "type": "string"
+              },
+              "path": {
+                "$ref": "#/$defs/path"
+              },
+              "result_sha256": {
+                "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+                "type": "string"
+              },
+              "source_sha256": {
+                "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+                "type": "string"
+              }
+            },
+            "required": [
+              "path",
+              "result_sha256",
+              "derived_sha256"
+            ],
+            "type": "object"
+          },
+          "duplicate_row_count": {
+            "minimum": 0,
+            "type": "integer",
+            "x-unit": "rows"
+          },
+          "entities": {
+            "items": {
+              "properties": {
+                "duplicate_row_count": {
+                  "minimum": 0,
+                  "type": "integer",
+                  "x-unit": "rows"
+                },
+                "entity": {
+                  "type": "string"
+                },
+                "interval_seconds": {
+                  "properties": {
+                    "max": {
+                      "minimum": 0,
+                      "type": "number",
+                      "x-unit": "seconds"
+                    },
+                    "median": {
+                      "minimum": 0,
+                      "type": "number",
+                      "x-unit": "seconds"
+                    },
+                    "min": {
+                      "minimum": 0,
+                      "type": "number",
+                      "x-unit": "seconds"
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "median",
+                    "max"
+                  ],
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "regular_step_seconds": {
+                  "minimum": 0,
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "x-unit": "seconds"
+                },
+                "reversed_row_count": {
+                  "minimum": 0,
+                  "type": "integer",
+                  "x-unit": "rows"
+                },
+                "row_count": {
+                  "minimum": 0,
+                  "type": "integer",
+                  "x-unit": "rows"
+                }
+              },
+              "required": [
+                "entity",
+                "row_count",
+                "interval_seconds",
+                "regular_step_seconds",
+                "duplicate_row_count",
+                "reversed_row_count"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "entity_count": {
+            "minimum": 0,
+            "type": "integer",
+            "x-unit": "entities"
+          },
+          "finite_support": {
+            "items": {
+              "properties": {
+                "column": {
+                  "type": "string"
+                },
+                "finite": {
+                  "minimum": 0,
+                  "type": "integer",
+                  "x-unit": "cells"
+                },
+                "missing": {
+                  "minimum": 0,
+                  "type": "integer",
+                  "x-unit": "cells"
+                },
+                "missing_rate": {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number",
+                  "x-unit": "fraction"
+                }
+              },
+              "required": [
+                "column",
+                "finite",
+                "missing",
+                "missing_rate"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "grid": {
+            "properties": {
+              "bucket_rule": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "estimated_csv_bytes_upper_bound": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "bytes"
+              },
+              "feature_cells": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "cells"
+              },
+              "features": {
+                "items": {
+                  "properties": {
+                    "column": {
+                      "type": "string"
+                    },
+                    "finite": {
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-unit": "cells"
+                    },
+                    "longest_unsupported_run": {
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-unit": "grid steps"
+                    },
+                    "missing": {
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-unit": "cells"
+                    },
+                    "missing_rate": {
+                      "maximum": 1,
+                      "minimum": 0,
+                      "type": "number",
+                      "x-unit": "fraction"
+                    }
+                  },
+                  "required": [
+                    "column",
+                    "finite",
+                    "missing",
+                    "missing_rate",
+                    "longest_unsupported_run"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "frequency_ns": {
+                "minimum": 1,
+                "type": "integer",
+                "x-unit": "nanoseconds"
+              },
+              "mode": {
+                "type": "string",
+                "x-known": [
+                  "regularize",
+                  "aggregate"
+                ]
+              },
+              "origin_ns": {
+                "type": "integer",
+                "x-unit": "nanoseconds since Unix epoch"
+              },
+              "output_rows": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "rows"
+              }
+            },
+            "required": [
+              "mode",
+              "frequency_ns",
+              "origin_ns",
+              "bucket_rule",
+              "output_rows",
+              "feature_cells",
+              "estimated_csv_bytes_upper_bound",
+              "features"
+            ],
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "inherited_split_available": {
+            "type": "boolean"
+          },
+          "regular_step_seconds": {
+            "minimum": 0,
+            "type": [
+              "number",
+              "null"
+            ],
+            "x-unit": "seconds"
+          },
+          "requires_normalization": {
+            "type": "boolean"
+          },
+          "reversed_row_count": {
+            "minimum": 0,
+            "type": "integer",
+            "x-unit": "rows"
+          },
+          "roles": {
+            "properties": {
+              "feature_cols": {
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              "label_col": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sample_id_col": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "timestamp_col": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "sample_id_col",
+              "timestamp_col",
+              "feature_cols",
+              "label_col"
+            ],
+            "type": "object"
+          },
+          "source": {
+            "properties": {
+              "bytes": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "bytes"
+              },
+              "rows": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "rows"
+              },
+              "sha256": {
+                "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
+                "type": "string"
+              }
+            },
+            "required": [
+              "rows",
+              "bytes",
+              "sha256"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "columns",
+          "artifacts",
+          "source",
+          "roles",
+          "requires_normalization",
+          "entities",
+          "finite_support",
+          "entity_count",
+          "regular_step_seconds",
+          "duplicate_row_count",
+          "reversed_row_count",
+          "grid"
+        ],
+        "type": "object"
+      }
+    },
+    "data validate": {
+      "error": {
+        "properties": {},
+        "type": "object"
+      },
+      "ok": {
+        "properties": {
+          "valid": {
+            "const": true,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "valid"
+        ],
+        "type": "object"
+      }
+    },
+    "login": {
+      "error": {
+        "properties": {},
+        "type": "object"
+      },
+      "ok": {
+        "properties": {
+          "signed_in": {
+            "const": true,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "signed_in"
+        ],
+        "type": "object"
+      }
+    },
+    "logout": {
+      "error": {
+        "properties": {},
+        "type": "object"
+      },
+      "ok": {
+        "properties": {
+          "revocation": {
+            "type": "string",
+            "x-known": [
+              "not_attempted",
+              "acknowledged",
+              "unauthorized",
+              "unconfirmed"
+            ]
+          },
+          "signed_out": {
+            "const": true,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "signed_out",
+          "revocation"
+        ],
+        "type": "object"
+      }
+    },
+    "service classify": {
+      "error": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          }
+        },
+        "type": "object"
+      },
+      "ok": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "operation": {
+            "const": "classify",
+            "type": "string"
+          },
+          "result_kind": {
+            "type": "string",
+            "x-known": [
+              "object",
+              "array",
+              "table",
+              "scalar"
+            ]
+          }
+        },
+        "required": [
+          "operation",
+          "result_kind"
+        ],
+        "type": "object"
+      }
+    },
+    "service clean": {
+      "error": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          }
+        },
+        "type": "object"
+      },
+      "ok": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "operation": {
+            "const": "clean",
+            "type": "string"
+          },
+          "result_kind": {
+            "type": "string",
+            "x-known": [
+              "object",
+              "array",
+              "table",
+              "scalar"
+            ]
+          }
+        },
+        "required": [
+          "operation",
+          "result_kind"
+        ],
+        "type": "object"
+      }
+    },
+    "service cluster": {
+      "error": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          }
+        },
+        "type": "object"
+      },
+      "ok": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "operation": {
+            "const": "cluster",
+            "type": "string"
+          },
+          "result_kind": {
+            "type": "string",
+            "x-known": [
+              "object",
+              "array",
+              "table",
+              "scalar"
+            ]
+          }
+        },
+        "required": [
+          "operation",
+          "result_kind"
+        ],
+        "type": "object"
+      }
+    },
+    "service detect": {
+      "error": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          }
+        },
+        "type": "object"
+      },
+      "ok": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "operation": {
+            "const": "detect",
+            "type": "string"
+          },
+          "result_kind": {
+            "type": "string",
+            "x-known": [
+              "object",
+              "array",
+              "table",
+              "scalar"
+            ]
+          }
+        },
+        "required": [
+          "operation",
+          "result_kind"
+        ],
+        "type": "object"
+      }
+    },
+    "service forecast": {
+      "error": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          }
+        },
+        "type": "object"
+      },
+      "ok": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "operation": {
+            "const": "forecast",
+            "type": "string"
+          },
+          "result_kind": {
+            "type": "string",
+            "x-known": [
+              "object",
+              "array",
+              "table",
+              "scalar"
+            ]
+          }
+        },
+        "required": [
+          "operation",
+          "result_kind"
+        ],
+        "type": "object"
+      }
+    },
+    "service impute": {
+      "error": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          }
+        },
+        "type": "object"
+      },
+      "ok": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "operation": {
+            "const": "impute",
+            "type": "string"
+          },
+          "result_kind": {
+            "type": "string",
+            "x-known": [
+              "object",
+              "array",
+              "table",
+              "scalar"
+            ]
+          }
+        },
+        "required": [
+          "operation",
+          "result_kind"
+        ],
+        "type": "object"
+      }
+    },
+    "service learn": {
+      "error": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          }
+        },
+        "type": "object"
+      },
+      "ok": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "http_status": {
+            "maximum": 299,
+            "minimum": 200,
+            "type": "integer"
+          },
+          "operation": {
+            "const": "learn",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "http_status"
+        ],
+        "type": "object"
+      }
+    },
+    "service persist": {
+      "error": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          }
+        },
+        "type": "object"
+      },
+      "ok": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "http_status": {
+            "maximum": 299,
+            "minimum": 200,
+            "type": "integer"
+          },
+          "operation": {
+            "const": "persist",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "http_status"
+        ],
+        "type": "object"
+      }
+    },
+    "service restore": {
+      "error": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          }
+        },
+        "type": "object"
+      },
+      "ok": {
+        "properties": {
+          "artifacts": {
+            "$ref": "#/$defs/artifacts"
+          },
+          "http_status": {
+            "maximum": 299,
+            "minimum": 200,
+            "type": "integer"
+          },
+          "operation": {
+            "const": "restore",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation",
+          "http_status"
+        ],
+        "type": "object"
+      }
+    },
+    "version": {
+      "error": {
+        "properties": {},
+        "type": "object"
+      },
+      "ok": {
+        "properties": {
+          "version": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "type": "object"
+      }
+    },
+    "whoami": {
+      "error": {
+        "properties": {},
+        "type": "object"
+      },
+      "ok": {
+        "properties": {
+          "mfa_enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "mfa_enabled"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  "x-generation": 1,
+  "x-origin": "ai4ts-cli"
+}
