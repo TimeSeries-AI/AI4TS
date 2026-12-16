@@ -38,7 +38,7 @@ applicable flag is true, missing or invalid. Pass the argument list directly
 without a shell. Never split `command`, notes or saved text. On `needs_input`,
 answer one current question instead. Read the new response after each action.
 
-For `data profile`, `data time-basis`, `data validate` and `data convert`,
+For `data profile`, `data time-basis` and `data convert`,
 generation 1 responses have no stage. Follow the envelope outcome. A compact
 response has empty data. Verify and read its full detail before acting.
 
@@ -165,8 +165,9 @@ saved plan: its `data.recorded` entries are the plan's own, for display, and are
 never answered or run. Only a newly written, ready `data plan` with a final
 `ok` can suggest this inspection. The inspection does not authorize execution.
 
-Use `data validate FILE` to check the AI4TS CSV protocol. With `--json`,
-success gives `data.valid` equal to true. On error read the diagnostics.
+Use `data inspect FILE --json` for a local CSV inspection. Read the response
+status and questions as well as diagnostics: inspection can report a choice
+that needs input, and does not certify service acceptance.
 For multiple entities, pass their identifier with `--sample-id` to `time-basis`. See
 [time representation](time-basis.md) and [feature units](feature-units.md) for
 explicit time and unit declarations.
@@ -436,6 +437,30 @@ temporal modes have separate output and declaration budgets.
 Splitting sensors into entity groups to fit a limit gives up pooled training
 across those groups. Split only if separate models per group are intended.
 
+### Select an entity cohort
+
+Use `data select-entities` to select complete entities from a wide time-series
+table before preparing an ingestion plan. Provide either an original file
+(`--input`) or a verified full result (`--result`), not both:
+
+```sh
+ai4ts-cli data select-entities --input series.csv --sample-id meter --timestamp time \
+  --max-entities 64 --seed 2024 --output cohort --json
+```
+
+The seed and versioned hash ranking select text IDs without replacement. Each
+selected entity keeps all its rows in their original order. Numeric-looking
+IDs and NA-like text are not converted or collapsed. The operation does not
+interpret unresolved measurements. A verified input result keeps its recorded
+readings and lineage; do not select from an already selected cohort.
+
+When `selected` is false, the parent already fits within the cap, and no
+child is written. Otherwise the new directory contains the selected CSV and
+its receipt. Inspect it and hand it over as `--result cohort` to `data plan`
+to keep the verified binding. The original full parent must remain available
+for verification. A cohort bounds evaluation; it does not authorize forecasts
+for any excluded entities.
+
 ## Prepare a model input plan
 
 The standalone `data plan` records roles, splits, and windows for model data
@@ -492,7 +517,8 @@ A renamed copy of a result's data beside its `result.json` is refused as well;
 a file the receipt records, such as a result's original `source.csv`, and a link
 stay ordinary files.
 To read a result's data as raw data, copy it to a directory without
-`result.json`. `data validate` checks any CSV as raw data.
+`result.json`. Use `data inspect --result DIR --json` to check a saved result
+with its receipt and recorded readings.
 The [PyPOTS bridge](pypots-bridge.md) explains how to pass the plan to PyPOTS.
 See [task data and exports](task-data-and-exports.md) for state, masks, and
 task-specific outputs.
@@ -645,8 +671,11 @@ defaults to the `ai4ts` subdirectory and can be set with `AI4TS_HOME`. The
 The CLI and Python client use `TIMESERIESAI_API_KEY` and
 `TIMESERIESAI_BASE_URL` before the stored values. Explicit arguments to
 `TimeSeriesAI` take precedence, and the default URL is
-`https://dash.time-series.ai`. The first CLI or configuration use removes
-the retired `~/.ai4ts` path.
+`https://dash.time-series.ai`. AI4TS leaves the retired `~/.ai4ts` path untouched
+and refuses settings directed inside it. A human invocation reports the retirement
+once when it can create a private marker under
+`${XDG_STATE_HOME:-~/.local/state}/ai4ts/retired-home-notified`. Machine output
+never emits or consumes the notice.
 
 ```sh
 ai4ts-cli service learn train.csv
@@ -661,6 +690,10 @@ Pass the ID printed by `learn` or `restore` as `--session-id` before the
 task name. `impute`, `forecast`, `classify`, `detect`, `cluster`, and `clean`
 use the specified session's data when the optional CSV is omitted. Missing
 sessions, HTTP failures, and missing task results return a nonzero exit code.
+HTTP 415 is reported as `SERVICE_MEDIA_UNSUPPORTED`. For an actual file upload,
+the diagnostic may suggest a local inspection; local inspection does not prove
+what the server will accept. For a file-free or unknown request it gives only
+request-format advice. It never retries or proposes an executable step.
 
 With `--json`, the service commands have no stage. Each reports its `operation`.
 `learn`, `persist` and `restore` add `http_status`, the status of the service's

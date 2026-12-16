@@ -26,8 +26,9 @@ and result contracts used by the corresponding CLI workflows.
 | `ai4ts.data_protocols.metadata.feature_semantics` | `prepare_feature_semantics`, `validate_semantic_binding` |
 | `ai4ts.data_protocols.profiling.dataset` | `analyze_dataset` |
 | `ai4ts.data_protocols.preparation.composition` | `compose_sources` |
+| `ai4ts.data_protocols.temporal.entity_selection` | `select_entities`, `selection_parent`, `selection_history` |
 | `ai4ts.data_protocols.temporal.time_basis` | `preview_time_basis` |
-| `ai4ts.derived_sources` | `result_reference`: the plan keyword for a saved result's `data.csv`, as the CLI hands `--input` over as `--result`; `recorded_timezone`: the time zone a composition recorded for its clock, for its own `data.csv` only, and with `plan=` only with the bytes that plan verified |
+| `ai4ts.derived_sources` | `input_result`: recognize a derived result by its canonical data file; `result_reference`: the plan keyword for a saved result's `data.csv`, as the CLI hands `--input` over as `--result`; `recorded_timezone`: the time zone a composition recorded for its clock, for its own `data.csv` only, and with `plan=` only with the bytes that plan verified |
 
 ## Evaluation and analysis
 

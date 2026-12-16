@@ -63,8 +63,8 @@ verify and read the detail file first. For [suggested steps](docs/agent-contract
 check `requires_approval` and pass `argv` directly, never the display `command`.
 
 Generation 1 covers the data queries (`data profile`, `data time-basis`,
-`data validate`, `data convert`), which have no lifecycle stage, the data plans, whose `data.stage` is the saved
-plan's status, and the data results (`data compose`, the temporal, reshape and merge runs, `data inspect` and
+`data convert`), which have no lifecycle stage, the data plans, whose `data.stage` is the saved
+plan's status, and the data results (`data compose`, `data select-entities`, the temporal, reshape and merge runs, `data inspect` and
 `data export-tsfm`), whose `data.stage` is the verified result record's status, and the four `analyze` commands,
 whose `data.stage` is the saved plan's status or the verified analysis outcome; the service, account, settings and
 `version` commands have no stage and publish only local facts, never credentials, session IDs or remote results.
@@ -89,7 +89,7 @@ See the [CLI guide](docs/cli-guide.md) for fields by command.
 
 Account settings live in the shared Time-Series.AI home, `~/.timeseries_ai/` by default: a root `config.toml`,
 credentials in a separate file, and AI4TS settings under `ai4ts/`. Set `TIMESERIES_AI_HOME` or `AI4TS_HOME` to move
-them. The retired `~/.ai4ts` directory is removed the first time the account or configuration commands run.
+them. The retired `~/.ai4ts` directory is left untouched and is no longer a settings location.
 
 ```sh
 ai4ts-cli login
