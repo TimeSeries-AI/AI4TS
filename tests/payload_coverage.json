@@ -112,22 +112,6 @@
       "compact": "tests/test_query_payloads.py::test_query_payload[time-refusal-compact]"
     },
     {
-      "command": "data validate",
-      "variant": "validate-ok",
-      "outcome": "ok",
-      "in-process": "tests/test_query_payloads.py::test_query_payload[validate-ok-in-process]",
-      "subprocess": "tests/test_query_payloads.py::test_query_payload[validate-ok-subprocess]",
-      "compact": "tests/test_query_payloads.py::test_query_payload[validate-ok-compact]"
-    },
-    {
-      "command": "data validate",
-      "variant": "validate-error",
-      "outcome": "error",
-      "in-process": "tests/test_query_payloads.py::test_query_payload[validate-error-in-process]",
-      "subprocess": "tests/test_query_payloads.py::test_query_payload[validate-error-subprocess]",
-      "compact": "tests/test_query_payloads.py::test_query_payload[validate-error-compact]"
-    },
-    {
       "command": "data convert",
       "variant": "convert-ok",
       "outcome": "ok",
@@ -294,20 +278,6 @@
       "in-process": "tests/test_query_payloads.py::test_query_payload[convert-key-in-process]",
       "subprocess": "tests/test_query_payloads.py::test_query_payload[convert-key-subprocess]",
       "compact": "tests/test_query_payloads.py::test_query_payload[convert-key-compact]"
-    },
-    {
-      "command": "data validate",
-      "variant": "all",
-      "outcome": "needs_input",
-      "in-process": {
-        "unreachable": "data_cmd.validate checks CSV and frame, then publishes valid or raises. It emits no questions."
-      },
-      "subprocess": {
-        "unreachable": "data_cmd.validate checks CSV and frame, then publishes valid or raises. It emits no questions."
-      },
-      "compact": {
-        "unreachable": "data_cmd.validate checks CSV and frame, then publishes valid or raises. It emits no questions."
-      }
     },
     {
       "command": "data convert",
@@ -1738,6 +1708,14 @@
       "compact": {
         "unreachable": "account.whoami publishes session facts or refuses; any private authorization flow is not a machine question."
       }
+    },
+    {
+      "command": "service learn",
+      "variant": "learn-init-media-error",
+      "outcome": "error",
+      "in-process": "tests/test_service_payloads.py::test_service_payload[learn-init-media-error-in-process]",
+      "subprocess": "tests/test_service_payloads.py::test_service_payload[learn-init-media-error-subprocess]",
+      "compact": "tests/test_service_payloads.py::test_service_payload[learn-init-media-error-compact]"
     }
   ]
 }

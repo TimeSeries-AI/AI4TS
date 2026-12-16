@@ -5724,24 +5724,6 @@
         "type": "object"
       }
     },
-    "data validate": {
-      "error": {
-        "properties": {},
-        "type": "object"
-      },
-      "ok": {
-        "properties": {
-          "valid": {
-            "const": true,
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "valid"
-        ],
-        "type": "object"
-      }
-    },
     "login": {
       "error": {
         "properties": {},

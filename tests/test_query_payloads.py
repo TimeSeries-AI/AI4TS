@@ -25,7 +25,7 @@ CLOCK = "time\n2024-01-01T00:00:00Z\n2024-01-01T01:00:00Z\n"
 EMPTY = "x,y\n"
 WIDE = ",".join(f"x{i}" for i in range(24)) + "\n" + "5," * 23 + "5\n"
 TIME = "--input source.csv --timestamp time --features x,001"
-# The first ten cases cover every reachable outcome. Use stable cwd paths for the saved responses.
+# The primary cases cover every reachable outcome. Use stable cwd paths for the saved responses.
 SCAN_FAILURES = {
     "time-replaced": TIME + " --frequency 3h",
     "time-duplicate": TIME + " --frequency 30min",
@@ -43,8 +43,6 @@ CASES = {
     "time-grid": ("time-basis", "ok", SERIES, TIME + " --frequency 30min"),
     "time-late": ("time-basis", "needs_input", SERIES, TIME + " --grid-mode aggregate"),
     "time-refusal": ("time-basis", "error", SERIES, TIME + " --frequency 3h"),
-    "validate-ok": ("validate", "ok", PLAIN, "source.csv"),
-    "validate-error": ("validate", "error", EMPTY, "source.csv"),
     "convert-ok": ("convert", "ok", PLAIN, "source.csv -o table"),
     "convert-error": ("convert", "error", SERIES, "source.csv"),
     "profile-wide": ("profile", "ok", WIDE, "--input source.csv"),
@@ -80,8 +78,6 @@ GOLDEN_CASES = {
     "time-grid",
     "time-late",
     "time-refusal",
-    "validate-ok",
-    "validate-error",
     "convert-ok",
     "convert-error",
 }
@@ -289,7 +285,7 @@ def test_query_payload(tmp_path, monkeypatch, case, transport):
         assert_golden((GOLDEN / f"{case}.json"), response)
 
 
-@pytest.mark.parametrize("command", ["profile", "time-basis", "validate", "convert"])
+@pytest.mark.parametrize("command", ["profile", "time-basis", "convert"])
 @pytest.mark.parametrize("option", ["--help", "--unknown-option"])
 def test_controls(command, option):
     result = CliRunner().invoke(cli, ["data", command, option, "--json"])

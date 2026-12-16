@@ -101,7 +101,7 @@ def test_csv_header_width():
 def test_csv_input_cli(tmp_path):
     source = tmp_path / "empty.csv"
     source.write_text("x,y\n")
-    _cli(["data", "validate", source], "CSV_ROWS_MISSING", "rerun", 1, {"row_count": 0})
+    _cli(["data", "inspect", source], "CSV_ROWS_MISSING", "rerun", 1, {"row_count": 0})
     wrong = tmp_path / "source.txt"
     wrong.write_text("x,y\n1,2\n")
     _validation(
@@ -167,7 +167,17 @@ def test_csv_parse_and_access_failures(tmp_path, monkeypatch):
 
     source = tmp_path / "source.csv"
     source.write_text('x,y\n"1,2\n')
-    _cli(["data", "validate", source], "CSV_UNREADABLE", "repair_csv", 1, {"check": "parse"})
+    _cli(
+        ["data", "inspect", source],
+        "CSV_UNREADABLE",
+        "repair_csv",
+        1,
+        {"check": "row_width", "expected": 2, "actual": 1},
+    )
+    # A dangling quote in the last field passes the width scan but the actual parser must still reject it.
+    source.write_text('x,y\n1,"2\n')
+    _cli(["data", "inspect", source], "CSV_UNREADABLE", "repair_csv", 1, {"check": "parse"})
+    _validation(lambda: validate_csv_file(source), "CSV_UNREADABLE", "repair_csv", {"check": "parse"})
     source.write_text("x,y\n1,2\n")
     before = source.read_bytes()
     real = pd.read_csv
@@ -193,7 +203,7 @@ def test_csv_parse_and_access_failures(tmp_path, monkeypatch):
         "restore_access",
         {"path": source.name, "error": errno.errorcode[errno.EACCES]},
     )
-    args = ["data", "validate", str(source)]
+    args = ["data", "inspect", str(source)]
     human = CliRunner().invoke(cli, args)
     machine = CliRunner().invoke(cli, [*args, "--json"])
     assert human.exit_code == machine.exit_code == 1
@@ -232,3 +242,32 @@ def test_oversized_role_column_is_omitted_not_cut(tmp_path):
         1,
         {"columns_total": 1},
     )
+
+
+@pytest.mark.parametrize("row", [b'1,"2\n', b"1,\xff\n"])
+@pytest.mark.parametrize("args", [["data", "inspect"], ["data", "profile", "--input"]])
+def test_inspection_parser_diagnostics(tmp_path, row, args):
+    source = tmp_path / "input.csv"
+    source.write_bytes(b"x,y\n" + row)
+    _cli([*args, source], "CSV_UNREADABLE", "repair_csv", 1, {"check": "parse"})
+
+
+def test_changed_input_outranks_a_parser_failure(tmp_path, monkeypatch):
+    import json
+
+    from click.testing import CliRunner
+
+    from ai4ts.cli import cli
+
+    source = tmp_path / "input.csv"
+    source.write_bytes(b"x,y\n1,2\n")
+
+    def change(*_args, **_kwargs):
+        source.write_bytes(b'x,y\n"1,2\n')
+        raise pd.errors.ParserError("unmatched quote")
+
+    monkeypatch.setattr(pd, "read_csv", change)
+    result = CliRunner().invoke(cli, ["data", "inspect", str(source), "--json"])
+    assert result.exit_code == 1
+    diagnostic = json.loads(result.stdout)["diagnostics"][0]
+    assert diagnostic["reason"] == "SOURCE_CHANGED"

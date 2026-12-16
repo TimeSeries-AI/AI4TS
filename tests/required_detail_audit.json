@@ -441,5 +441,19 @@
       "kind": "number",
       "schema_type": "integer"
     }
+  },
+  "SERVICE_MEDIA_UNSUPPORTED": {
+    "http_status": {
+      "max_value_bytes": 3,
+      "schema_type": "integer",
+      "kind": "number",
+      "source": "ai4ts/cli/services.py: fixed status 415"
+    },
+    "request_kind": {
+      "max_value_bytes": 9,
+      "schema_type": "string",
+      "kind": "tool_enum",
+      "source": "ai4ts/cli/services.py: bounded local request-kind classification"
+    }
   }
 }

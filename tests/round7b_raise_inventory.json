@@ -101,8 +101,7 @@
     ["inspect", "ValueError", "none", 1],
     ["inspect", "as_click", "none", 1],
     ["inspect", "click.ClickException", "none", 1],
-    ["inspect", "click.UsageError", "none", 2],
-    ["validate", "click.ClickException", "none", 1]
+    ["inspect", "click.UsageError", "none", 2]
   ],
   "cli/derived_input.py": [
     ["explicit_result_kind", "<value problem>", "DECLARATION_INVALID", 1],
@@ -172,7 +171,7 @@
     ["check_home_conflict", "vetted", "none", 1]
   ],
   "cli/services.py": [
-    ["_call", "click.ClickException", "none", 1],
+    ["_call", "click.ClickException", "none", 2],
     ["_call", "vetted", "none", 2],
     ["_get_client", "click.ClickException", "none", 2],
     ["_get_client", "vetted", "none", 2],
@@ -203,6 +202,7 @@
   ],
   "cli/version_cmd.py": [],
   "client.py": [
+    ["TimeSeriesAI._post", "<bare>", "none", 1],
     ["TimeSeriesAI._post", "RuntimeError", "none", 1],
     ["TimeSeriesAI._post_to_endpoint", "ValueError", "UPLOAD_LIMIT_EXCEEDED", 1],
     ["TimeSeriesAI._require_session", "ValueError", "none", 1],
@@ -359,6 +359,9 @@
     ["validate_window_stride", "ValueError", "none", 2]
   ],
   "data_protocols/preparation/ingestion_plans.py": [
+    ["_inspect_csv", "<bare>", "none", 2],
+    ["_inspect_csv", "<value error>", "CSV_UNREADABLE", 1],
+    ["_inspect_csv", "<value error>", "FILE_INACCESSIBLE", 1],
     ["_inspect_csv", "ValueError", "CSV_ROWS_MISSING", 1],
     ["create_ingestion_plan", "ValueError", "PLAN_OVERRIDE_MISMATCH", 1],
     ["create_ingestion_plan", "ValueError", "SAMPLE_DEPENDENCE_MISSING", 1],

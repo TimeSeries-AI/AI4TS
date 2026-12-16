@@ -22,7 +22,7 @@ def cli():
     """AI4TS - AI for Time Series Analysis.
 
     Command-line interface for the TimeSeries AI platform.
-    Validate, convert, and analyze time series data.
+    Inspect, convert, and analyze time series data.
     """
 
 

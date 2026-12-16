@@ -29,6 +29,7 @@ CASES = {
     "learn-replaced": ("service learn", "ok", "input.csv --output out"),
     "learn-existing": ("service learn", "error", "input.csv --output out"),
     "learn-http-error": ("service learn", "error", "input.csv --output out"),
+    "learn-init-media-error": ("service learn", "error", "input.csv --output out"),
     "learn-no-session": ("service learn", "error", "input.csv --output out"),
     "impute": ("service impute", "ok", "input.csv"),
     "impute-no-result": ("service impute", "error", "input.csv"),
@@ -116,6 +117,7 @@ LOGS = {
     "learn-temporary": [("training.log", "written", "absolute")],
     "learn-parent": [("training.log", "written", "absolute")],
     "learn-http-error": [("training.log", "left", "cwd")],
+    "learn-init-media-error": [("training.log", "left", "cwd")],
     "learn-no-session": [("training.log", "left", "cwd")],
     "clean": [("service.log", "written", "absolute")],
 }
@@ -168,6 +170,8 @@ def _install(case, patch):
             leaf = route.rsplit("/", 1)[-1]
             content = b""
             if leaf == "init_chat":
+                if case == "learn-init-media-error":
+                    response.status_code = 415
                 session = {} if case == "learn-no-session" else {"chat_session_id": PRIVATE, "max_file_size_in_mb": 1}
                 content = f"JSON:{json.dumps(session)}\n".encode()
             else:
@@ -300,6 +304,18 @@ def _verify(case, response, tmp_path, transport):
     assert warnings == ([WARNINGS[case]] if case in WARNINGS else [])
     errors = [item for item in response["diagnostics"] if item["severity"] == "error"]
     assert len(errors) == (outcome == "error")
+    if case in ("learn-http-error", "learn-init-media-error"):
+        from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
+
+        kind = "file" if case == "learn-http-error" else "other"
+        assert_produced(
+            response, REGISTRY, "SERVICE_MEDIA_UNSUPPORTED", kind, details={"request_kind": kind, "http_status": 415}
+        )
+        assert not response["next_steps"] and "fix_commands" not in errors[0]
+        assert ("ai4ts-cli data inspect FILE --json" in errors[0]["fix"]) == (kind == "file")
+        assert errors[0]["requires_approval"] is True
+        if transport != "subprocess":
+            assert len(STATE["requests"]) == (2 if kind == "file" else 1)
     if case == "learn-existing":
         assert Path("out/training.log").read_text() == "an earlier run\n"  # never attributed, never changed
     if case == "login" and transport != "subprocess":

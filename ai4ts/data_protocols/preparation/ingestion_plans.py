@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import csv
+import errno
 from pathlib import Path
 
 import numpy as np
@@ -132,25 +133,51 @@ def _inspect_csv(
     result=False,
 ):
     path = Path(csv_path)
-    size = path.stat().st_size
-    byte_limit = MAX_CSV_BYTES if max_bytes is None else min(MAX_CSV_BYTES, max_bytes)
-    enforce_limit(size, byte_limit, "CSV input", "bytes", REDUCE_SOURCE, budget="csv_bytes")
-    with path.open(encoding="utf-8-sig", newline="") as stream:
-        reader = csv.reader(stream)
-        columns = csv_header(reader)
-        n = 0
-        for n, _ in enumerate(csv_records(reader, len(columns)), 1):
-            enforce_limit(n * len(columns), MAX_SOURCE_CELLS, "CSV source", "cells", cell_remedy, budget="source_cells")
-    if not n:
+    try:
+        size = path.stat().st_size
+        byte_limit = MAX_CSV_BYTES if max_bytes is None else min(MAX_CSV_BYTES, max_bytes)
+        enforce_limit(size, byte_limit, "CSV input", "bytes", REDUCE_SOURCE, budget="csv_bytes")
+        with path.open(encoding="utf-8-sig", newline="") as stream:
+            reader = csv.reader(stream)
+            columns = csv_header(reader)
+            n = 0
+            for n, _ in enumerate(csv_records(reader, len(columns)), 1):
+                enforce_limit(
+                    n * len(columns), MAX_SOURCE_CELLS, "CSV source", "cells", cell_remedy, budget="source_cells"
+                )
+        if not n:
+            raise refusal(
+                ValueError("CSV must contain data"),
+                "CSV_ROWS_MISSING",
+                variant="rerun",
+                details={"row_count": 0},
+                message="The source has no observations.",
+            )
+        frame = pd.read_csv(path)
+        facts = {"sha256": file_sha256(path), "bytes": size, "rows": n, "columns": columns}
+    except (pd.errors.ParserError, pd.errors.EmptyDataError, UnicodeDecodeError) as error:
         raise refusal(
-            ValueError("CSV must contain data"),
-            "CSV_ROWS_MISSING",
-            variant="rerun",
-            details={"row_count": 0},
-            message="The source has no observations.",
+            error,
+            "CSV_UNREADABLE",
+            variant="repair_csv",
+            details={"check": "parse"},
+            message="The supplied CSV cannot be parsed.",
         )
-    frame = pd.read_csv(path)
-    facts = {"sha256": file_sha256(path), "bytes": size, "rows": n, "columns": columns}
+    except OSError as error:
+        if isinstance(error, (FileNotFoundError, IsADirectoryError)):
+            raise
+        if not isinstance(error, PermissionError) and not path.is_file():
+            raise
+        details = {"path": path.name}
+        if name := errno.errorcode.get(error.errno):
+            details["error"] = name
+        raise refusal(
+            error,
+            "FILE_INACCESSIBLE",
+            variant="restore_access",
+            details=details,
+            message="The existing file cannot be opened or read.",
+        )
     if legacy:
         facts["candidates"] = _legacy_candidates(frame, columns, date_parts)
     else:

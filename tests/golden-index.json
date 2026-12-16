@@ -390,7 +390,7 @@
       "command": "service learn",
       "outcome": "error",
       "substitutions": [],
-      "sha256": "b9984577bd11117e354b8c48869940699c28f61922bce87994ef7d83680330af"
+      "sha256": "381aef0d5dbd26c4ce7625cc3b9ec55601f5caa495cd6fb0b3675ccd44ec9a08"
     },
     "service-learn.json": {
       "family": "service",
@@ -522,22 +522,6 @@
       "outcome": "error",
       "substitutions": [],
       "sha256": "c9f6f8dbcf454b354f66c6362b97a34567926dcc163ff7700f0fabe584a0a246"
-    },
-    "validate-error.json": {
-      "family": "query",
-      "producer": "test_query_payloads.py::test_query_payload",
-      "command": "data validate",
-      "outcome": "error",
-      "substitutions": [],
-      "sha256": "d43d9635f86ae4c13f689dc8cc79e285efe93ddcb5bc1da02a9416ecaeb3f521"
-    },
-    "validate-ok.json": {
-      "family": "query",
-      "producer": "test_query_payloads.py::test_query_payload",
-      "command": "data validate",
-      "outcome": "ok",
-      "substitutions": [],
-      "sha256": "5ce53f62e79e4eebf7f7ef87e785c303976c77ccb3c0cd21e891cdb77e5548ee"
     }
   }
 }

@@ -907,6 +907,20 @@
       "CSV_ROWS_MISSING",
       "1219a5db42636bcaa1a3",
       1
+    ],
+    [
+      "_inspect_csv",
+      "refusal",
+      "CSV_UNREADABLE",
+      "813ac5d49aaf667d82db",
+      1
+    ],
+    [
+      "_inspect_csv",
+      "refusal",
+      "FILE_INACCESSIBLE",
+      "4fd303ae91317ac54bf0",
+      1
     ]
   ],
   "data_protocols/preparation/ingestion_preview.py": [

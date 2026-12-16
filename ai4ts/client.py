@@ -253,7 +253,13 @@ class TimeSeriesAI:
             stream=True,
             **kwargs,
         ) as response:
-            response.raise_for_status()
+            try:
+                response.raise_for_status()
+            except requests.HTTPError as error:
+                # A command may make several calls. Only the actual failed request can identify an upload.
+                if response.status_code == 415 and getattr(response, "history", None) == []:
+                    error.ai4ts_request_kind = "file" if kwargs.get("files") else "other"
+                raise
             if not 200 <= response.status_code < 300:
                 raise RuntimeError(f"Unexpected service response (HTTP {response.status_code})")
             self.last_status = response.status_code

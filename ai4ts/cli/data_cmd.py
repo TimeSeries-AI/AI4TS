@@ -1,7 +1,7 @@
 """
 Data protocol commands for the AI4TS CLI.
 
-Provides validation, inspection, and conversion of time-series data files.
+Provides inspection and conversion of time-series data files.
 """
 
 # Created by Wenjie Du <wdu@time-series.ai>
@@ -33,22 +33,6 @@ from .time_basis import time_basis
 @click.group()
 def data():
     """Inspect, plan, and prepare time-series data."""
-
-
-@data.command()
-@click.argument("file", type=click.Path(exists=True, dir_okay=False))
-def validate(file):
-    """Check CSV protocol rules and report pass or fail."""
-    from ai4ts.data_protocols.contracts.validation import ValidationError, validate_csv_file, validate_dataframe
-
-    try:
-        with cli_diagnostics():
-            validate_dataframe(validate_csv_file(file))
-    except ValidationError as error:
-        raise click.ClickException(f"Validation failed: {shown(error)}") from error
-
-    if not publish({"valid": True}):
-        click.echo("Validation passed.")
 
 
 def _verify_result(result, seconds):

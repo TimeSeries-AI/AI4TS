@@ -407,7 +407,6 @@ def test_generation_one_data_queries():
     assert set(registry["commands"]) == {
         "data profile",
         "data time-basis",
-        "data validate",
         "data convert",
         "data plan",
         "data temporal plan",

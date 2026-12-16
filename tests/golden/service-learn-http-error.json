@@ -23,8 +23,16 @@
     {
       "severity": "error",
       "origin": "ai4ts-cli",
-      "category": "INPUT",
-      "message": "Service returned HTTP 415. Check that the uploaded FILE is a readable CSV with ai4ts-cli data validate FILE."
+      "category": "ENVIRONMENT",
+      "message": "The service rejected the request format.",
+      "reason": "SERVICE_MEDIA_UNSUPPORTED",
+      "protects": "Recovery advice reflects the actual request kind without disclosing request contents or retrying.",
+      "fix": "Check the endpoint's supported upload format. For a local CSV check, use ai4ts-cli data inspect FILE --json. Local inspection cannot confirm service acceptance.",
+      "requires_approval": true,
+      "details": {
+        "http_status": 415,
+        "request_kind": "file"
+      }
     }
   ],
   "questions": [],

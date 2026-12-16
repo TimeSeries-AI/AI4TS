@@ -491,12 +491,13 @@ def test_benign_look_alikes_stay_raw_data(results, tmp_path):
     reply = run("data", "plan", "--input", folder / "data.csv", "--task", "imputation", "--output", tmp_path / "p")
     assert "Resolved --result" not in json.dumps(reply)
     assert not any(key.endswith("_result") for key in saved_plan(tmp_path / "p"))
-    # The original source copied into a result is an original source; validate writes nothing and reads raw data.
+    # The original source copied into a result is an original source; a recognized result cannot bypass verification.
     run("data", "profile", "--input", results / "reshape" / "source.csv")
     broken = tmp_path / "broken"
     shutil.copytree(results / "reshape", broken)
     (broken / "result.json").write_text("{")
-    run("data", "validate", broken / "data.csv")
+    reply = run("data", "inspect", broken / "data.csv", code=1)
+    assert_produced(reply, REGISTRY, "RESULT_RECEIPT_INVALID", "restore", details={"path": "result.json"})
 
 
 CHANGED = ["data plan", "data time-basis", "analyze plan", "data temporal plan", "data profile", "data inspect"]

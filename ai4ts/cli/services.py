@@ -11,7 +11,7 @@ from tempfile import mkdtemp
 
 import click
 
-from ..refusals import classified, shown
+from ..refusals import classified, refusal, shown
 from .agent_contract import CommandError, machine_requested, publish
 from .json_output import cli_diagnostics
 from .service_payloads import PROGRESS_EVENT, check_home_conflict, remember_log, result_kind, vetted
@@ -85,7 +85,16 @@ def _call(method, **kwargs):
         if status == 401:
             remedy = "Update the key with ai4ts-cli config set-key or TIMESERIESAI_API_KEY."
         elif status == 415:
-            remedy = "Check that the uploaded FILE is a readable CSV with ai4ts-cli data validate FILE."
+            kind = getattr(error, "ai4ts_request_kind", None)
+            if kind not in ("file", "other") or getattr(error.response, "history", None) != []:
+                kind = "unknown"
+            failure = refusal(
+                ValueError("The service rejected the request format."),
+                "SERVICE_MEDIA_UNSUPPORTED",
+                variant="file" if kind == "file" else "other",
+                details={"http_status": 415, "request_kind": kind},
+            )
+            raise click.ClickException(shown(failure)) from failure
         else:
             remedy = (
                 "Inspect the configured endpoint with ai4ts-cli config show and the service's session or outage status."

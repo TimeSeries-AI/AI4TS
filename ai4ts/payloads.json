@@ -1185,26 +1185,6 @@
         }
       }
     },
-    "data validate": {
-      "outcomes": {
-        "ok": {
-          "type": "object",
-          "properties": {
-            "valid": {
-              "type": "boolean",
-              "const": true
-            }
-          },
-          "required": [
-            "valid"
-          ]
-        },
-        "error": {
-          "type": "object",
-          "properties": {}
-        }
-      }
-    },
     "data convert": {
       "outcomes": {
         "ok": {

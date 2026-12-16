@@ -4947,6 +4947,54 @@
           "fix": "Read each method's status and reason with analyze inspect --analysis DIR; plan again only for the methods that can run. Nothing is retried."
         }
       }
+    },
+    "SERVICE_MEDIA_UNSUPPORTED": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "ENVIRONMENT",
+      "definition": "The service rejected the format of the submitted request with HTTP 415.",
+      "protects": "Recovery advice reflects the actual request kind without disclosing request contents or retrying.",
+      "groups": [
+        "branched_conditions"
+      ],
+      "details": {
+        "type": "object",
+        "required": [
+          "http_status",
+          "request_kind"
+        ],
+        "properties": {
+          "http_status": {
+            "type": "integer",
+            "enum": [
+              415
+            ]
+          },
+          "request_kind": {
+            "type": "string",
+            "enum": [
+              "file",
+              "other",
+              "unknown"
+            ]
+          }
+        }
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/cli/services.py",
+      "fix_variants": {
+        "file": {
+          "when": "The rejected request was known to contain a local file upload.",
+          "requires_approval": true,
+          "fix": "Check the endpoint's supported upload format. For a local CSV check, use ai4ts-cli data inspect FILE --json. Local inspection cannot confirm service acceptance."
+        },
+        "other": {
+          "when": "The rejected request had no file upload or its content kind could not safely be determined.",
+          "requires_approval": true,
+          "fix": "Check the endpoint and the operation's supported request format."
+        }
+      }
     }
   }
 }
