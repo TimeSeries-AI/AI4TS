@@ -584,10 +584,20 @@ in the dashboard. Use `login --no-browser` to open the URL yourself or on
 another device. Press Ctrl+C to cancel sign-in (exit code 130).
 
 `whoami` shows the account email and whether multi-factor authentication is
-enabled. With `--json`, the summary includes `email` and `mfa_enabled`.
-`logout` revokes the saved account token at the API that issued it and removes
+enabled. `logout` revokes the saved account token at the API that issued it and removes
 it from this machine. If that server cannot be reached, the token is still
 removed locally; revoke it from the dashboard's API tokens page.
+
+With `--json`, these commands have no stage and publish only local facts. `login`
+reports `signed_in`; it shows the verification code only on the user's own
+terminal, never in the JSON or the captured streams, and without a terminal it
+is refused before any sign-in starts: sign in without `--json` first. `whoami`
+reports `mfa_enabled` only; the email never enters the response or its detail
+file. `logout` reports `signed_out` (the local removal) and `revocation`:
+`not_attempted` (no valid saved token), `acknowledged` (the server revoked it),
+`unauthorized` (the server no longer accepted it) or `unconfirmed` (no
+confirmation, with a warning to revoke it on the dashboard). A malformed saved
+token is removed with a warning. An error has empty data.
 
 The account API defaults to `https://api.time-series.ai`. Set an alternative
 with `ai4ts-cli config set account_base_url URL` or the higher-priority
@@ -633,3 +643,21 @@ Pass the ID printed by `learn` or `restore` as `--session-id` before the
 task name. `impute`, `forecast`, `classify`, `detect`, `cluster`, and `clean`
 use the specified session's data when the optional CSV is omitted. Missing
 sessions, HTTP failures, and missing task results return a nonzero exit code.
+
+With `--json`, the service commands have no stage. Each reports its `operation`.
+`learn`, `persist` and `restore` add `http_status`, the status of the service's
+reply: the service accepted the request, which is not proof that it finished or
+saved anything (HTTP 202 means accepted). The six tasks add `result_kind`
+(`object`, `array`, `table` or `scalar`), the representation received; the JSON
+response carries no result values and no preview, so read results in the human
+output or through the Python client. Session IDs are never in JSON output: chain
+commands with the ID the human output prints. A progress log this command
+created is listed in `data.artifacts` as a `worker_log`, written on success and
+left on an error, with one fixed line per progress event rather than the
+service's text; a log that was removed or replaced is not listed, with a warning.
+Nothing is retried. Settings commands report `setting` and `saved: true` (the local
+write only), and `config show` reports `home` and `ai4ts_home` paths,
+`api_key_configured`, and whether each endpoint is the default
+(`default_service_url`, `default_account_url`), never the key or the URLs.
+`version` reports `version`. Error messages for these commands are fixed text:
+they never repeat an argument, a setting, a URL or the service's reply.
