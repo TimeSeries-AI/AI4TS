@@ -471,6 +471,13 @@ def run_merge(plan, output, timeout=60):
 
 def inspect_merge_result(result, timeout=30):
     """Independently inspect saved data within (0, 30] seconds, without production."""
+    receipt = _inspect_merge_receipt(result, timeout)
+    # The plan digest binds the CLI's second read, not the historical Python return shape.
+    return {key: value for key, value in receipt.items() if key != "plan_sha256"}
+
+
+def _inspect_merge_receipt(result, timeout=30):
+    """Include the verified plan binding for the command adapter."""
     from ..temporal.artifacts import supervise
 
     return supervise("inspect", result, None, None, timeout, kind="merge")

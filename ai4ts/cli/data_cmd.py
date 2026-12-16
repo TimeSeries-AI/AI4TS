@@ -52,7 +52,7 @@ def validate(file):
 
 
 def _verify_result(result, seconds):
-    from ai4ts.data_protocols.tabular.merge import inspect_merge_result
+    from ai4ts.data_protocols.tabular.merge import _inspect_merge_receipt
     from ai4ts.data_protocols.tabular.reshape_results import inspect_reshape_result
     from ai4ts.data_protocols.temporal.results import inspect_temporal_result
 
@@ -65,7 +65,7 @@ def _verify_result(result, seconds):
     verify = {
         "temporal_result": inspect_temporal_result,
         "reshape_result": inspect_reshape_result,
-        "merge_result": inspect_merge_result,
+        "merge_result": _inspect_merge_receipt,
     }[kind]
     from .resource_options import validate_worker_seconds
 
