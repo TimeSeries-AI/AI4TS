@@ -551,13 +551,19 @@ def test_record_of_a_refused_inspection_is_not_usable(tmp_path, monkeypatch, sav
     assert all(not item["usable"] for item in doc["data"].get("artifacts", []) if item["role"] == "record")
 
 
-@pytest.mark.parametrize("case", ["timezone", "disposition", "execution"])
+@pytest.mark.parametrize("case", ["timezone", "readings", "disposition", "execution"])
 def test_malformed_saved_inputs_are_typed_refusals(tmp_path, monkeypatch, saved, case):
     name, change = {
         "timezone": (
             "c",
             lambda: Path("c/result.json").write_text(
                 json.dumps({k: v for k, v in json.loads(Path("c/result.json").read_text()).items() if k != "timezone"})
+            ),
+        ),
+        "readings": (
+            "c",
+            lambda: Path("c/result.json").write_text(
+                json.dumps(dict(json.loads(Path("c/result.json").read_text()), value_readings=["bad"]))
             ),
         ),
         "disposition": ("r", lambda: _reseal("r", "row-disposition.json", lambda value: [])),

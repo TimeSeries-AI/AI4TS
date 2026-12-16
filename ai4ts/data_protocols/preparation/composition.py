@@ -556,6 +556,7 @@ def verify_composition(root, data, saved):
         ("sample_id_col", text),
         ("source_entity", text),
         ("single_series", lambda v: v is True),
+        ("value_readings", lambda v: isinstance(v, dict)),
     ):
         if saved.get(key) is not None:
             require_record(saved, {key: check})
