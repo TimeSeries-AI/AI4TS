@@ -186,6 +186,10 @@ def _install(case, patch):
                     content += f"TEXT:{PRIVATE} progress\n".encode()  # remote text, never published
                 if case != "impute-no-result" and response.status_code == 200:
                     content += f"JSON:{json.dumps(result)}\n".encode()
+                if case == "persist-accepted":
+                    content = json.dumps(
+                        {"session_id": PRIVATE, "msg": "queued"}
+                    ).encode()  # a 2xx body the client logs
                 if case == "detect":
                     content = pd.DataFrame({"flag": [0, 1]}).to_parquet()
                     response.headers["Content-Type"] = "application/octet-stream"
@@ -337,6 +341,8 @@ def test_service_payload(tmp_path, monkeypatch, case, transport):
     "args",
     [
         ["config", "set", PRIVATE, "value"],  # an invalid choice echoed by Click: the message is replaced
+        ["service", PRIVATE],  # a group's unknown command, echoed by Click
+        ["config", PRIVATE],
         ["service", "forecast", "input.csv", "--steps", PRIVATE],
         ["login", "--unknown-option"],
         ["version", "--help"],

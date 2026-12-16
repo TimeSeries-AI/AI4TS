@@ -94,9 +94,7 @@ def diagnostic(error, *, severity="error"):
             target = ", ".join(target)
         target = target.strip("'") if target else None
     entry = core.from_error(error, TOOL, message=message, target=target, category=category, severity=severity)
-    if (getattr(error, "vetted", False) or getattr(error.__cause__, "vetted", False)) and (
-        response := _active.get()
-    ) is not None:
+    if getattr(error, "vetted", False) and (response := _active.get()) is not None:
         response.evidence.setdefault("vetted", set()).add(entry.get("message"))  # fixed text, safe to publish
     return entry
 
@@ -233,11 +231,11 @@ def _finish(response):
             raise RuntimeError("the response could not be collected")
         from . import service_payloads
 
-        if response.command in service_payloads.COMMANDS:
+        if response.command in service_payloads.COMMANDS and not _control(response):
             # Errors never reach publish: these commands are shaped here, for every outcome (round 8 §5.1).
-            if not _control(response):
-                service_payloads.present(response)
-            service_payloads.sanitize(response)
+            service_payloads.present(response)
+        if response.command in (*service_payloads.COMMANDS, "service", "config"):
+            service_payloads.sanitize(response)  # a group's usage error can echo a key or session ID
         _settle(response)
         document = core.finish(
             TOOL,
