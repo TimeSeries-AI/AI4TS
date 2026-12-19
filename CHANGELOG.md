@@ -1,0 +1,148 @@
+# Changelog
+
+All notable changes to this project are recorded here. The format follows [Keep a
+Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [0.2.0] - Unreleased
+
+### Breaking changes
+- AI4TS now requires Python 3.10 or later (0.1 allowed 3.8). Upgrade Python, or stay on ai4ts 0.1 on older interpreters.
+- Account settings no longer live in `~/.ai4ts/config.json`. They are read from the shared Time-Series.AI home
+  (`~/.timeseries_ai/`: `config.toml`, a separate `credentials` file, and AI4TS settings under `ai4ts/`), which
+  `TIMESERIES_AI_HOME` and `AI4TS_HOME` can move. The old directory is left untouched and settings pointed inside it are
+  refused: run `ai4ts-cli config set api_key KEY` (and `config set base_url URL` if you changed it) or
+  `ai4ts-cli login`.
+- `--json` now prints one `tsa-cli/1` envelope of at most 8 KiB (`schema`, `status`, `data`, `diagnostics`, `questions`,
+  `next_steps`) instead of the raw result record, including for `data profile --json` and `analyze capabilities --json`.
+  Read the outcome from `status` (`ok`, `needs_input`, `error`) and branch on each diagnostic's `origin`, `category` and
+  `reason`, not on message text; use `--detail-output FILE` for the full response and `--record-output FILE` (or the
+  `record` entry in `data.artifacts`) for the full record the command used to print.
+- Commands that always printed JSON in 0.1 (`data plan`, `data time-basis`, the `data temporal`/`reshape`/`merge` plan
+  and run commands, `analyze plan`, `analyze run`, `analyze inspect`) now print a human-readable summary when stdout is
+  a terminal. Piped output still carries the result record; pass `--json` for the machine envelope.
+- Exit codes are unified: 0 for a ready result or an open question (`needs_input`), 1 for blocked, partial or failed
+  results, and 2 only for usage errors. In 0.1, `needs_clarification`, `needs_preparation` and `partial` exited 2.
+  Scripts should read `status`, not the exit code; `needs_preparation` is now the error
+  `TIME_GRID_PREPARATION_REQUIRED`, whose fix names the `data temporal plan` command to run.
+- `data validate` is removed. Use `ai4ts-cli data inspect FILE` for a local check; the Python validation helpers
+  (`validate_csv_file` and friends) are unchanged.
+- `data temporal inspect`, `data reshape inspect` and `data merge inspect` are removed. Use
+  `ai4ts-cli data inspect --result DIR` (with `--seconds` for the time limit), which verifies any derived result.
+- The per-kind options `--temporal-result`, `--reshape-result` and `--merge-result` are removed from `data plan`,
+  `data time-basis`, `data temporal plan` and `analyze plan`. Pass the result directory once as `--result DIR`; its kind
+  is read from its `result.json`.
+- `data convert` no longer turns a CSV into 3D samples: `--mode samples` for CSV input, `--context-len`, `--scaler` and
+  `--missing-value-strategy` are removed, and a CSV always converts to a 2D float table. Build samples with
+  `ai4ts-cli data plan` followed by `pypots-cli data prepare`. A text clock column is refused as
+  `TABLE_ROLE_COLUMNS_UNSUPPORTED` and other unreadable text as `ARRAY_VALUES_INVALID`; NPY and NPZ conversion is
+  unchanged.
+- Timestamps are no longer parsed by guessing. A non-ISO 8601 clock (day-first or month-first dates, compact digits,
+  integer Unix times) is asked about with its candidate readings instead of being read silently; record the reading with
+  `ai4ts-cli data compose --timestamp-column COL --timestamp-format FORMAT` or `--epoch-unit s|ms|us|ns` and plan the
+  composition with `--result`. Commands that read a source clock directly accept ISO 8601 only.
+- A clock without UTC offsets is no longer assumed to be UTC by `data plan` and `analyze plan`: they ask
+  `TIMEZONE_UNDECLARED`. Pass `--timezone UTC` when the times are UTC; for another zone, run
+  `data compose --timezone ZONE` and plan through `--result`. A clock mixing naive and offset times is refused as
+  `LOCAL_TIME_INVALID`.
+- Value cells are read by one recorded rule. Missing-value codes such as `-999`, thousands separators, decimal commas
+  and yes/no text are asked about (`VALUE_READING_UNDECLARED`) instead of being read by dtype defaults; answer with
+  `data compose --reading COLUMN RULE` (a JSON rule with `missing`, `thousands`, `decimal` or `boolean`) or
+  `--readings FILE`. Standard missing spellings (`NaN`, `NA`, `NULL` and the like) stay missing without a question.
+- Plans now refuse features holding infinities or numbers too large for a float (`ARRAY_VALUES_INVALID` with the column,
+  count and spellings). Declare those spellings missing in `data compose`, or correct the source.
+- Forecasting, imputation and anomaly-detection plans without a confirmed clock return `needs_input` instead of
+  proceeding. Name the clock with `--timestamp`, or confirm that rows are in time order with an explicit
+  `--split_policy`. An undeclared 0/1 column is asked about as a possible label for classification and anomaly
+  detection; declare it with `--label` or `--features`.
+- A saved result's `data.csv` is no longer read as raw data. Commands that take `--result` treat it as that result (with
+  a notice), and commands that read original sources (`data compose`, `data export-tsfm`, `data reshape plan`,
+  `data convert`, and `prepare_for_pypots` without a plan) refuse it as `RESULT_INPUT_UNSUPPORTED`. To use the table as
+  raw data, copy it to a directory without `result.json`.
+- A saved plan that is not ready is refused as `PLAN_NOT_READY` (category `STATE`) where it is consumed, and a plan
+  saved by an earlier version whose replay now asks a question is refused as `PLAN_CHANGED` (`reading_open` or
+  `question_open`). Run the plan command again into a new output directory and answer the question.
+- `TimeSeriesConverter.from_csv` is removed. Read the CSV into a DataFrame and call `from_dataframe`, or plan it with
+  `ai4ts-cli data plan`. `from_dataframe` now reads a text clock as ISO 8601 instants or refuses it as
+  `TIMESTAMP_UNREADABLE` instead of sorting it as text.
+
+### Added
+- `data compose` composes one or more sources into a single normalised table, recording how its clock (date parts, an
+  existing timestamp column, `--timestamp-format`, `--epoch-unit`, `--timezone`), entities (`--sample-id`,
+  `--source-entity`, `--single-series`) and values (`--reading`, `--readings`) are read; its result is replayed on
+  inspection. Python: `ai4ts.data_protocols.preparation.composition.compose_sources`.
+- `data select-entities` selects a seeded, capped cohort of whole series from a source (`--input`) or a verified result
+  (`--result`), keeping each series' rows, readings and lineage. Python: `select_entities`.
+- `data export-tsfm` writes raw-scale forecast context and future CSVs with a source-bound manifest, with declared
+  known-future covariates; an original future inherits the time zone, clock rule and value readings its history
+  recorded.
+- `data plan-summary --plan FILE` summarises a saved ingestion plan without reading its source.
+- `data inspect --result DIR` verifies a composition, selection, temporal, reshape or merge result; `data inspect` also
+  takes `--sample-id`, `--timestamp`, `--all-columns` and `--record-output`, and `FILE` is optional.
+- `data profile` takes `--result`, `--sample-id`, `--timestamp` and `--record-output`; `--input` is now optional.
+- `data plan` takes `--window-stride`, `--window-phase`, `--covariates` (JSON declaration of forecast covariates),
+  `--timezone`, `--result` and the `--sample-id` spelling; `analyze plan` takes `--timezone` and `--result`.
+- `data reshape plan` takes `--timestamp-format`, `--epoch-unit`, `--readings` and `--reading` for a long table's clock
+  and value column, and each `data merge plan --sources` entry may declare `timestamp_format`, `epoch_unit` and
+  `readings`.
+- Every open decision is returned as a structured question with a registered `reason`, `why` it matters and, where
+  possible, a ready answer (a choice's arguments or the option to supply) that keeps your earlier declarations.
+- Diagnostics carry `origin`, `category` (`USAGE`, `INPUT`, `STATE`, `ENVIRONMENT`, `INTERNAL`), a registered `reason`,
+  `protects`, `fix`, `fix_commands` and `requires_approval`, plus typed `details`; size limits report
+  `RESOURCE_LIMIT_EXCEEDED` with the limit, the measured value and a next step.
+- Every command accepts `--json` and `--detail-output FILE`; inspection, profile, time-basis, compose and
+  `analyze capabilities` accept `--record-output FILE`.
+- `--json` responses carry typed payloads: `data.stage` (the saved plan's or result's own status), an `artifacts` list
+  with paths, sizes and SHA-256 digests, `columns` with each column's role and origin, and `next_steps` with an `argv`
+  and `requires_approval`. JSON Schemas for the envelope and the payloads ship with the documentation.
+- `login` (device sign-in, `--no-browser`), `logout` (revokes the account token) and `whoami` (account email and MFA
+  state) manage a Time-Series.AI account. `config set api_key|base_url|account_base_url VALUE` sets any setting, and
+  `TIMESERIESAI_ACCOUNT_BASE_URL` overrides the account API URL.
+- `service learn --output DIR` saves the full training log; all `service` and `config` commands accept `--json`.
+- `ai4ts.evaluation` adds versioned evaluation protocols for forecasting, imputation, anomaly detection and
+  classification samples: positions, prediction tables, scoring, receipts that seal a single test access, and
+  verification that recomputes every reported number.
+- Paired moving-block bootstrap intervals for forecasting, imputation, anomaly detection and classification. Without a
+  declared block, the block is set by a recorded rule before the test split is opened, and too few blocks are refused as
+  `BOOTSTRAP_SUPPORT_TOO_SHORT`.
+- Sample manifests keep window provenance and an embargo between evaluation roles (one window by default,
+  `create_plan(..., embargo=N)` to widen it); imputation can build and verify causal queries.
+- `ai4ts.analysis` adds prespecified statistical tests (`run_test`, including a seasonal trend test) with declared
+  multiplicity correction (`adjust_confirmatory`).
+- Library entry points for consumers: `plan_clock`, `analysis_rows` with `create_analysis_plan(snapshot=False)`,
+  `result_reference`, `input_result`, `recorded_timezone`, `validate_task_state` and `read_recorded_task_state`.
+- `data inspect` and `data profile` count non-finite cells per column without refusing them.
+
+### Changed
+- Modules moved into subpackages (`contracts`, `profiling`, `metadata`, `temporal`, `tabular`, `preparation`). The flat
+  `ai4ts.data_protocols.<module>` paths still import but emit a `DeprecationWarning` naming the new path; the names
+  exported from `ai4ts.data_protocols` are unchanged.
+- `data inspect FILE` reports a column account: each column's role and its origin (`declared`, `structural` or
+  `default`), candidate clock and value readings with the ranges they give, and the questions still open. A record index
+  is excluded only when consecutive row numbers and an index-like name agree.
+- Plans that are not ready store their open questions and structured diagnostics in the plan file; ready plans gain no
+  keys, so saved ready plans keep validating.
+- Supplied task states, scalers and window registries are validated before use, and contradictory or misindexed
+  registries are refused (`DECLARATION_INVALID`) instead of silently dropping or moving values.
+- Service, account and settings JSON output publishes only local facts: no session IDs, keys, URLs, emails or remote
+  text. `login --json` shows the verification code only on your terminal and is refused without one. HTTP 415 from the
+  service is reported as `SERVICE_MEDIA_UNSUPPORTED`.
+- Human output prints each error together with its own fix.
+- `tomlkit` is a new required dependency.
+
+### Fixed
+- `prepare_for_pypots` no longer fails with `ModuleNotFoundError` when `benchpots` is not installed; its artificial
+  masks are unchanged and it no longer touches the global NumPy random state.
+- Malformed CSV input (for example NUL bytes) raises `ValueError` on Python 3.10, as on later versions.
+- Offset-free timestamps next to offset timestamps are read as UTC on pandas 2, so regular data is no longer rejected as
+  irregular.
+- Hour-only and basic ISO offsets (`2024-01-01T01Z`, `+0800`) and a date and time separated by spaces are read as
+  offset-aware; an aware clock with several offsets is ordered by its UTC instants.
+- Cadence inference keeps the native time resolution, so daily dates outside 1677 to 2262 work.
+- Numeric-looking entity identifiers are read as text throughout evaluation, so their plans no longer fail with
+  `EVALUATION_POSITIONS_MISMATCH`.
+- Forecast backtests with confirmed units are no longer refused as a task state and units mismatch.
+- A failed temporal, reshape or merge worker reports its exit code and last error line instead of a JSON decode error.
+- `analyze plan --scope-plan` with a file that is not an ingestion plan is refused as `PLAN_KIND_MISMATCH` instead of a
+  bare error.
+- Saved records, bundles and receipts with missing or wrongly typed fields are refused as `ANALYSIS_RECORD_INVALID`
+  naming the field, instead of failing with an internal error.
