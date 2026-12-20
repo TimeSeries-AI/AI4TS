@@ -11,7 +11,11 @@ from ai4ts.refusals import refusal
 
 # The rules are included in the confirmed plan, before any statistics are calculated.
 TEST_RULES = {
-    "stationarity": "ADF (AIC, max lag min(12, n//4-1)) and KPSS (auto lags), with intercept and linear trend pairs.",
+    "stationarity": (
+        "ADF (AIC, max lag min(12, n//4-1)) and KPSS (auto lags), with intercept and linear trend pairs. "
+        "With gaps, test the longest run of consecutive observed bins (the earliest on a tie), "
+        "which must hold at least 16 bins, and report that span."
+    ),
     "trend": (
         "Two-sided Mann–Kendall with tie and continuity corrections. Hamed–Rao weights on significant "
         "detrended rank ACF through min(20, n//4), using pointwise 95% bounds and no variance deflation. "
@@ -40,7 +44,7 @@ TEST_RULES = {
     ),
 }
 # The families with a gap path in run_test; the others require complete grids.
-GAP_FAMILIES = ("seasonality",)
+GAP_FAMILIES = ("seasonality", "stationarity")
 
 
 def check(name, outcome, **details):
@@ -530,7 +534,7 @@ def run_test(
     }[family]
     x = np.asarray(values, dtype=float)
     columns = (x, np.asarray(response, dtype=float)) if family in ("ccf", "granger") else (x,)
-    # Seasonality takes its gap path on a grid with missing bins; every other family keeps the complete-grid guard.
+    # Seasonality and stationarity take their gap paths on a grid with missing bins; the others keep this guard.
     gaps = family in GAP_FAMILIES and x.ndim == 1 and bool(np.isnan(x).any()) and not np.isinf(x).any()
     for column in columns:
         if column.ndim != 1 or len(column) != len(x) or len(column) < minimum:
@@ -539,10 +543,18 @@ def run_test(
             raise ValueError(f"{family} needs complete finite and nonconstant observations.")
     n = len(x)
     if family == "stationarity":
-        records = _stationarity(x, "c") + _stationarity(x, "ct")
+        span = x
+        if gaps:
+            from .gap_statistics import describe_span, stationarity_span
+
+            start, stop = stationarity_span(x)
+            span = x[start:stop]
+        records = _stationarity(span, "c") + _stationarity(span, "ct")
         interpretation = stationarity_interpretation([record["p_value"] for record in records], alpha)
         for record in records:
             record["details"]["joint_interpretation_before_adjustment"] = interpretation
+        if gaps:
+            describe_span(records, x, start, stop)
         return records
     if family == "trend":
         missing = _trend_bins(x, min_bins)

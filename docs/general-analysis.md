@@ -163,8 +163,8 @@ the regular-grid correction. [Hamed and Rao (1998)](https://doi.org/10.1016/S002
 Evidence for gappy grids includes `n_bins_used`, `n_bins_missing` and
 zero-based `missing_bin_positions`, along with lag support in the assumption
 check. The existing complete-grid Mann–Kendall evidence format is preserved.
-Seasonality has its own gap path, described below. Stationarity,
-autocorrelation, cross-correlation and Granger tests require a complete grid.
+Seasonality and stationarity have their own gap paths, described below.
+Autocorrelation, cross-correlation and Granger tests require a complete grid.
 
 ### Seasonal Mann–Kendall
 
@@ -231,6 +231,19 @@ and records `n_bins_used`, `n_bins_missing`, `missing_bin_positions`,
 the decomposition approximates robust STL and that the autocorrelations use
 observed pairs. (Cleveland, Cleveland, McRae and Terpenning, 1990,
 *Journal of Official Statistics* 6(1), 3–73, describe STL with missing values.)
+
+## Planned stationarity tests with missing bins
+
+On a grid with missing bins, `run_test("stationarity", values)` runs the same
+four records (ADF and KPSS, with intercept and with linear trend) on the
+longest run of consecutive observed bins. A tie keeps the earliest run. A run
+shorter than 16 bins is refused with `STATISTICAL_SUPPORT_TOO_SHORT`, with the
+run's `span_start`, `span_end_exclusive`, its length as `available` and the
+minimum. Each record's details add `span_start` and `span_end_exclusive`
+(zero-based grid positions), `n_bins_used`, `n_bins_missing` and
+`n_bins_outside_span`, and the caveat "Tested on the longest complete span of
+bins; the result describes that span." Standard ADF and KPSS need a contiguous
+series, so the result describes that span and not the whole grid.
 
 ## Fixed-origin forecast baselines
 

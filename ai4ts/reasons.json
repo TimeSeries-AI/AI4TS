@@ -2647,6 +2647,12 @@
           },
           "lags_total": {
             "type": "integer"
+          },
+          "span_start": {
+            "type": "integer"
+          },
+          "span_end_exclusive": {
+            "type": "integer"
           }
         },
         "required": [

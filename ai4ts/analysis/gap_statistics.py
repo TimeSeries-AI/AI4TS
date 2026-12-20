@@ -1,4 +1,4 @@
-"""Seasonality on an equally spaced grid with missing bins."""
+"""Seasonality and stationarity on an equally spaced grid with missing bins."""
 
 # Created by Wenjie Du <wdu@time-series.ai>
 # SPDX-License-Identifier: Apache-2.0
@@ -9,12 +9,14 @@ from ai4ts.refusals import refusal
 
 from .statistical_tests import check, evidence
 
+STATIONARITY_SPAN_MINIMUM = 16
 SEASONALITY_OBSERVED_MINIMUM = 8
 SEASONALITY_PHASE_MINIMUM = 2
 SEASONALITY_PAIR_MINIMUM = 8
 LOWESS_ITERATIONS = 2
 # Long refusal lists name their first entries and their total, so the details stay within the registry's bound.
 LISTED = 64
+SPAN_CAVEAT = "Tested on the longest complete span of bins; the result describes that span."
 SEASONALITY_CAVEAT = (
     "With missing bins, the decomposition uses LOWESS and cycle-subseries means, which approximate robust STL; "
     "the autocorrelations use observed pairs."
@@ -24,6 +26,59 @@ SEASONALITY_CAVEAT = (
 def _nonconstant(values, family):
     if np.ptp(values) == 0:
         raise ValueError(f"{family} needs complete finite and nonconstant observations.")
+
+
+def longest_complete_span(x):
+    """The start and exclusive end of the longest run of observed bins; a tie keeps the earliest run."""
+    best = (0, 0)
+    start = None
+    for position, missing in enumerate([*np.isnan(x), True]):
+        if not missing and start is None:
+            start = position
+        elif missing and start is not None:
+            if position - start > best[1] - best[0]:
+                best = (start, position)
+            start = None
+    return best
+
+
+def stationarity_span(x):
+    """The longest complete span of X, refused when it is shorter than the stationarity minimum."""
+    start, stop = longest_complete_span(x)
+    if stop - start < STATIONARITY_SPAN_MINIMUM:
+        raise refusal(
+            ValueError(
+                f"stationarity needs a complete span of at least {STATIONARITY_SPAN_MINIMUM} bins; "
+                f"the longest runs from bin {start} to bin {stop} ({stop - start} bins)."
+            ),
+            "STATISTICAL_SUPPORT_TOO_SHORT",
+            variant="choice",
+            details={
+                "parameter": "complete_span",
+                "minimum": STATIONARITY_SPAN_MINIMUM,
+                "available": int(stop - start),
+                "span_start": int(start),
+                "span_end_exclusive": int(stop),
+            },
+        )
+    span = x[start:stop]
+    _nonconstant(span, "stationarity")
+    return start, stop
+
+
+def describe_span(records, x, start, stop):
+    """Add the tested span and its caveat to each stationarity record."""
+    for record in records:
+        details = record["details"]
+        details.update(
+            span_start=int(start),
+            span_end_exclusive=int(stop),
+            n_bins_used=int(stop - start),
+            n_bins_missing=int(np.isnan(x).sum()),
+            n_bins_outside_span=int(len(x) - (stop - start)),
+        )
+        details["caveats"] = [*details.get("caveats", []), SPAN_CAVEAT]
+    return records
 
 
 def _listed(values):

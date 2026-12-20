@@ -116,6 +116,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/).
   records the bins used and missing, the pairs at each lag and the LOWESS fraction; complete grids keep robust STL and
   their evidence unchanged. A series without 8 observed bins, two observations at every phase or 8 pairs at every lag
   is refused with `STATISTICAL_SUPPORT_TOO_SHORT`, which can now name the unsupported `phases` and `lags`.
+- `run_test("stationarity", ...)` tests a grid with missing bins on its longest run of consecutive observed bins
+  (the earliest on a tie) instead of refusing it, and records that span, the bins used and missing, and the bins
+  outside the span in each record. A run shorter than 16 bins is refused with `STATISTICAL_SUPPORT_TOO_SHORT`, naming
+  the run's `span_start` and `span_end_exclusive`. Complete grids are unchanged.
 
 ### Changed
 - Modules moved into subpackages (`contracts`, `profiling`, `metadata`, `temporal`, `tabular`, `preparation`). The flat

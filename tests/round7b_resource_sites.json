@@ -36,6 +36,13 @@
       "STATISTICAL_SUPPORT_TOO_SHORT",
       "fc0fd7dbe2ef25c97a7b",
       1
+    ],
+    [
+      "stationarity_span",
+      "refusal",
+      "STATISTICAL_SUPPORT_TOO_SHORT",
+      "11d3f1cf40a7e2d2e841",
+      1
     ]
   ],
   "analysis/statistical_tests.py": [
