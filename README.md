@@ -7,8 +7,8 @@
 
 AI4TS turns raw time-series files into verified, model-ready inputs and judges results under fixed protocols. Agents
 and people use it to inspect a source, decide how time and columns should be read, prepare task data without leaking
-information across splits, run prespecified statistical analyses, and evaluate candidates fairly. Every step writes
-plans and artifacts with hashes, so a result can be traced back to its source rows.
+information across splits, run prespecified statistical analyses, and evaluate candidates fairly. Planning and
+transform steps write plans and results with hashes, so a result can be traced back to its source rows.
 
 AI4TS works with:
 - [PyPOTS](https://github.com/WenjieDu/PyPOTS), which trains and evaluates models on the data AI4TS prepares;
@@ -19,7 +19,7 @@ AI4TS works with:
 
 | Area | What AI4TS provides |
 | --- | --- |
-| Source inspection | Column types, missing cells, per-feature profiles, units and roles, and a time basis preview with a candidate grid |
+| Source inspection | Column types, missing cells, per-feature profiles, roles, declared units, and a time basis preview with a candidate grid |
 | Explicit transforms | Long-to-wide reshape, exact-time merges of wide sources, physical-time preparation, and timestamps composed from date-part columns. Nothing is imputed or resampled unless requested |
 | Task data plans | Roles, splits and windows for forecasting, imputation, classification, clustering and anomaly detection, with strided forecast windows, covariates, and size limits that report the next step |
 | Model inputs | Window preparation and scaling for PyPOTS, and raw-scale context export for time-series foundation models |
@@ -43,7 +43,7 @@ cd AI4TS
 python -m pip install '.[analysis]'
 ```
 
-The `analysis-forecasting` extra adds the forecasting backends used by local analyses.
+The `analysis-forecasting` extra adds the plotting dependency for forecast-baseline figures.
 
 ## Quick start
 
@@ -68,8 +68,9 @@ plan's status, and the data results (`data compose`, `data select-entities`, the
 `data export-tsfm`), whose `data.stage` is the verified result record's status, and the four `analyze` commands,
 whose `data.stage` is the saved plan's status or the verified analysis outcome; the service, account, settings and
 `version` commands have no stage and publish only local facts, never credentials, session IDs or remote results.
-Compact responses retain `payloads: 1` and keep at most `data.stage`. The data and analyze commands expose ordered
-`data.columns` and list their files in `data.artifacts`.
+Compact responses retain `payloads: 1` and keep at most `data.stage`. Data and analyze responses that describe a
+source's columns list them in order in `data.columns`; the files a command writes or reads are listed in
+`data.artifacts`.
 See the [CLI guide](docs/cli-guide.md) for fields by command.
 
 ## Documentation

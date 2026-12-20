@@ -194,8 +194,9 @@ Neither status offers a continuation.
    A newer continuation replaces any remaining steps.
 
 In AI4TS, a ready `data plan` can offer `data plan-summary`, a successful temporal, reshape or merge run
-can offer `data inspect`, and a successful `analyze run` can offer `analyze inspect`. These inspections have
-`requires_approval: false`. None authorizes executing a plan, changing a declaration or retrying a run.
+or a successful `data select-entities` can offer `data inspect`, and a successful `analyze run` can offer
+`analyze inspect`. These inspections have `requires_approval: false`. None authorizes executing a plan, changing a
+declaration or retrying a run.
 
 ## Compatibility
 

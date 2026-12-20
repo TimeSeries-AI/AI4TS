@@ -109,15 +109,16 @@ require independent samples and cannot use this policy. Unspecified legacy
 policies keep their old behavior, including rejecting two independent entities.
 
 The preview reports history length, forecast horizon, and stride. Forecast
-windows advance one record. Imputation and anomaly windows are non-overlapping,
-and independent samples are padded as whole samples. It also reports counts,
+windows advance one record unless a stride is declared. Imputation and anomaly
+windows are non-overlapping, and independent samples are padded as whole
+samples. It also reports counts,
 padding, source missingness and a bounded array-memory estimate. The automatic
 imputation L rule is an engineering default, not an inferred signal period.
 Only a common regular sampling interval supports exact durations such as `24h`.
 At five-minute sampling, 24h/2h means 288 history observations and 24 future
 steps (history endpoint span is 287 intervals). Gaps/mixed frequency require
 explicit observation counts and consent or upstream preprocessing. No resampling,
-unit inference, timestamp fabrication, long-table pivot or arbitrary stride is
+unit inference, timestamp fabrication, long-table pivot or undeclared stride is
 performed. Actual mask denominators and model quality are unknown at preview.
 
 `validate_ingestion_plan(plan, source)` recomputes source/role/split/window facts,

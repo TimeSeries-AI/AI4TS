@@ -45,8 +45,8 @@ checked = inspect_temporal_result("new-grid-result")
 assert checked["status"] == "success", checked
 ```
 
-The source must be UTF-8/BOM wide CSV with unique nonempty headers, at most32MiB
-and10,000,000 source cells. IDs such as `001` and `NA` stay strings. Empty
+The source must be UTF-8/BOM wide CSV with unique nonempty headers, at most 256 MiB
+and 10,000,000 source cells. IDs such as `001` and `NA` stay strings. Empty
 measurements stay NaN; infinity and invalid numerical measurements are rejected.
 Only explicitly selected measurement columns become numbers.
 

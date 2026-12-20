@@ -259,8 +259,9 @@ With `--json`, the analysis outcome is `data.stage`: the plan's status for
 when the response is `ok` and its stage is `ready`. A partial run is an error
 that names the methods without a result; its verified bundle is still evidence,
 and `analyze inspect` reads it with an `ok` outcome and the `partial` stage. Each
-row of `data.records` gives a method's entity, feature, status, reason, unit and
-finite observations; baselines add `selected` and their validation and test
-scores. Read test statistics, p-values and other method-specific values from
+row of `data.records` gives a method's entity, feature, status, unit and finite
+observations, and a reason where one applies; baselines add `selected` and
+their validation and test scores. Read test statistics, p-values and other
+method-specific values from
 `results.json`, which the inspection verified. See the
 [CLI guide](cli-guide.md) for the response fields.

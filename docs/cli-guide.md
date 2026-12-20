@@ -89,7 +89,7 @@ stage stays the saved outcome; an occupied `--output` keeps the stage too. A
 supplied confirmed plan, plan or bundle whose fields are malformed is refused
 with `ANALYSIS_RECORD_INVALID` naming the field, even when its digests match.
 
-For profile, time-basis and `analyze capabilities`, find the saved record in the `data.artifacts`
+For profile and time-basis, find the saved record in the `data.artifacts`
 list by `role` equal to `record`. Check `exists`, `bytes` and `sha256`.
 A blocked preview can be inspected even when `usable` is false. Each path
 has a `base` and a `path` string. Resolve `cwd` against the invocation's working
@@ -265,7 +265,8 @@ minute. Set the source's IANA timezone. An explicit unknown or malformed
 `--timezone` key is `USAGE` (exit 2).
 
 1. Compose once. Repeat `--input` for sensor files with the same ordered
-   columns to keep all sensors in one result.
+   columns, and name a new column for the source of each row with
+   `--source-entity`, to keep all sensors in one result.
 2. Inspect the result, then pass only `--result` as the source for
    `data time-basis` and `data plan`, or for `data temporal plan` to place it
    on a time grid. If the recorded timestamps already meet the required
@@ -273,7 +274,7 @@ minute. Set the source's IANA timezone. An explicit unknown or malformed
 
 ```sh
 ai4ts-cli data compose --input sensor-a.csv --input sensor-b.csv \
-  --date-parts year,month,day,hour --timezone Europe/Berlin --sample-id sensor --output clock
+  --date-parts year,month,day,hour --timezone Europe/Berlin --source-entity sensor --output clock
 ai4ts-cli data inspect --result clock
 ai4ts-cli data time-basis --result clock \
   --sample-id sensor --features temperature,pressure --json
@@ -281,6 +282,10 @@ ai4ts-cli data plan --result clock --task forecasting \
   --sample_id sensor --features temperature,pressure --split_policy entity_chronological \
   --window_size 24h --n_pred_steps 6h --target_features temperature --output forecast-plan --json
 ```
+
+The forecasting plan needs every split of each sensor to hold at least one
+24-hour window and its 6-hour horizon (30 hourly rows); a shorter split is
+refused as `SPLIT_SUPPORT_TOO_SHORT`.
 
 These are separate manual invocations. If the Python composition result
 includes a `command`, it describes the original operation, not a replay or a
@@ -302,10 +307,11 @@ for inspection. Recompose into a new directory with the confirmed option.
 
 ### Read values by a declared rule
 
-Numbers are not always written as plain numbers. A column can hide a missing-value
-code (`-999`, `-`), use thousands separators (`1,234`) or a decimal comma (`20,5`),
-or write booleans as text (`yes`/`no`). AI4TS never applies a dtype default to such
-a column. In generation 1 responses (profile, time-basis, the planning, result and
+Numbers are not always written as plain numbers. A numeric code such as `-999`
+that repeats far outside a column's other values, a short text code such as `-`,
+thousands separators (`1,234`), a decimal comma (`20,5`) or booleans written as
+text (`yes`/`no`) are asked about rather than read by a dtype default. In
+generation 1 responses (profile, time-basis, the planning, result and
 analysis commands), read the live `questions` and their choices on `needs_input`. For
 example, `1,234` can mean one thousand two hundred thirty-four or 1.234. The
 question names both; a question that `data plan-summary` shows under
@@ -480,7 +486,8 @@ offset is naive, so `data plan` and `analyze plan` ask about a naive clock
 (`TIMEZONE_UNDECLARED`) before planning it. Declare `--timezone UTC` when the
 timestamps are UTC. Local times in another zone are composed first, with
 `data compose --timezone ZONE`, and the composition is planned with `--result`;
-any other zone given here is `TIMEZONE_INVALID` (exit 2). A clock mixing naive
+any other zone given here without a time-grid option is `TIMEZONE_INVALID`
+(exit 2). A clock mixing naive
 and offset timestamps is refused as `LOCAL_TIME_INVALID`. A plan made by an
 earlier version of a naive clock is refused as `PLAN_CHANGED` with
 `check: reading`: plan again and answer the question.
