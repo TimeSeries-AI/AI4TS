@@ -21,7 +21,7 @@ from .version_cmd import version
 def cli():
     """AI4TS - AI for Time Series Analysis.
 
-    Command-line interface for the TimeSeries AI platform.
+    Command-line interface for the Time-Series.AI platform.
     Inspect, convert, and analyze time series data.
     """
 

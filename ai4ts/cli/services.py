@@ -20,7 +20,7 @@ from .service_payloads import PROGRESS_EVENT, check_home_conflict, remember_log,
 @click.group()
 @click.option("--session-id", help="Use the session ID printed by service learn or service restore.")
 def service(session_id):
-    """Run remote TimeSeries.AI tasks and manage their sessions."""
+    """Run remote Time-Series.AI tasks and manage their sessions."""
 
 
 _CSV_FILE = click.Path(exists=True, dir_okay=False)

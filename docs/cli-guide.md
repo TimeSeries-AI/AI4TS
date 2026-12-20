@@ -20,7 +20,7 @@ python -m pytest tests -q
 ```
 
 Use `data` for source inspection and preparation, `analyze` for local
-statistics and forecast baselines, and `service` for TimeSeries.AI requests.
+statistics and forecast baselines, and `service` for Time-Series.AI requests.
 Each command accepts `--help` and `--json`. Explicit JSON output uses the
 [tsa-cli/1 contract](agent-contract.md) and is bounded at 8 KiB. The envelope
 has `status`, `diagnostics` and `next_steps`. Command stages, preview fields
@@ -659,7 +659,7 @@ switching to a different account API URL. The account token shares the
 
 ## Call the remote service
 
-`service` uses the TimeSeries.AI API through `ai4ts.client.TimeSeriesAI`.
+`service` uses the Time-Series.AI API through `ai4ts.client.TimeSeriesAI`.
 Files supplied to these commands are sent to the selected service.
 
 ```sh
