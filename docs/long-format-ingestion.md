@@ -162,9 +162,9 @@ verified wide source. For a separately confirmed new evaluation, use ingestion
 and raw-scale preparation (no model or scaler fitting):
 
 ```python
-from ai4ts.data_protocols.analysis import create_analysis_plan
-from ai4ts.data_protocols.ingestion import create_ingestion_plan
-from ai4ts.data_protocols.pipeline import prepare_for_pypots
+from ai4ts.data_protocols.preparation.ingestion_plans import create_ingestion_plan
+from ai4ts.data_protocols.preparation.pipeline import prepare_for_pypots
+from ai4ts.data_protocols.profiling.analysis_plans import create_analysis_plan
 
 wide = "new-reshape-result/data.csv"
 profile = create_analysis_plan(wide, reshape_result="new-reshape-result")

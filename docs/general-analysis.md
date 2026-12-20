@@ -1,11 +1,11 @@
 # Local diagnostics and forecast baselines
 
-`ai4ts.data_protocols.analysis.create_analysis_plan` creates a source-bound
-preview for `diagnostics` or `forecast-baselines`. It imports no statistical
-backends, prepares no model tensors and never repairs the input.
+`ai4ts.data_protocols.profiling.analysis_plans.create_analysis_plan` creates a
+source-bound preview for `diagnostics` or `forecast-baselines`. It imports no
+statistical backends, prepares no model tensors and never repairs the input.
 
 ```python
-from ai4ts.data_protocols.analysis import create_analysis_plan, validate_analysis_plan
+from ai4ts.data_protocols.profiling.analysis_plans import create_analysis_plan, validate_analysis_plan
 
 roles = {"sample_id_col": "device_id", "timestamp_col": "time",
          "feature_cols": ["temperature"], "label_col": None}

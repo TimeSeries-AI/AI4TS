@@ -56,7 +56,7 @@ receive repeatable MCAR masking; `full` retains natural missingness alone.
 ## Opt-in standard-v1 preprocessing
 
 The legacy bridge remains on the raw scale. The `standard-v1` profile uses
-`data_protocols.preprocessing.fit_scaler` on unmasked training observations only.
+`data_protocols.preparation.scaling.fit_scaler` on unmasked training observations only.
 `save_scaler` / `load_scaler` store finite JSON (mean, positive scale, variance,
 observation counts, ordered features and a training-observation SHA-256), without
 pickle. `transform_values(..., inverse=True)` restores original units, including

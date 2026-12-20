@@ -42,7 +42,7 @@ separate validity mask.
 Given a confirmed source, role mapping, and entity split:
 
 ```python
-from ai4ts.data_protocols.pipeline import prepare_for_pypots
+from ai4ts.data_protocols.preparation.pipeline import prepare_for_pypots
 
 train = prepare_for_pypots(source, task='classification',
     schema_mapping=roles, row_indices=split['rows']['train'], split_info=split,

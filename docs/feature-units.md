@@ -6,7 +6,7 @@ is an explicit caller/user confirmation; omitted features remain `unknown`.
 No unit is inferred from a name or value, and no values are converted.
 
 ```python
-from ai4ts.data_protocols.pipeline import prepare_for_pypots
+from ai4ts.data_protocols.preparation.pipeline import prepare_for_pypots
 
 train = prepare_for_pypots(
     "train.csv", window_size=8, schema_mapping={"feature_cols": ["temperature", "pressure"]},
@@ -28,7 +28,7 @@ declaration. An explicit conflicting evaluation unit is rejected.
 To declare source evidence rather than user confirmation, use:
 
 ```python
-from ai4ts.data_protocols.registry import file_sha256
+from ai4ts.data_protocols.preparation.registry import file_sha256
 
 feature_units = {
     "units": {"temperature": "degC"}, "origin": "source",
