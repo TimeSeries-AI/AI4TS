@@ -180,7 +180,8 @@
     "fewest_phase_observations": 4,
     "caveats": [
      "Tests a stable seasonal pattern (fixed phase means) around a smooth trend; seasonality that changes over time is partly left in the residual.",
-     "Phase 0 is the first bin of the grid."
+     "Phase 0 is the first bin of the grid.",
+     "The residuals are strongly autocorrelated (lag-1 r = 0.57); under such dependence the test rejects somewhat more often than its stated level."
     ]
    }
   }

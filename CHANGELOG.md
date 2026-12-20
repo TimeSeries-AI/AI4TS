@@ -117,9 +117,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/).
   fewest observations at any phase, the lag-1 autocorrelation of the residuals and, with missing bins, the bins used
   and missing. A series without 8 observed bins, two cycles, two observations at every phase, a full-rank design or 10
   residual degrees of freedom is refused with `STATISTICAL_SUPPORT_TOO_SHORT`, which can name the unsupported
-  `phases`. It replaces robust STL followed by Ljung–Box through the period, which tested serial dependence rather than
-  seasonality: on simulated complete series with no seasonality, it rejected white noise in 9% to 23% of series and
-  AR(1) noise with φ = 0.3 in 48% to 100%, at a nominal 5%.
+  `phases`. When the lag-1 autocorrelation of the residuals is at least 0.5, a caveat warns that the test then
+  rejects somewhat more often than its stated level. It replaces robust STL followed by Ljung–Box through the period,
+  which tested serial dependence rather than seasonality: on simulated complete series with no seasonality, it
+  rejected white noise in 9% to 23% of series and AR(1) noise with φ = 0.3 in 48% to 100%, at a nominal 5%.
 - `run_test("stationarity", ...)` tests a grid with missing bins on its longest run of consecutive observed bins
   (the earliest on a tie) instead of refusing it, and records that span, the bins used and missing, and the bins
   outside the span in each record. A run shorter than 16 bins is refused with `STATISTICAL_SUPPORT_TOO_SHORT`, naming

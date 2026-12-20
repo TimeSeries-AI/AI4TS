@@ -15,6 +15,8 @@ OBSERVED_MINIMUM = 8
 PHASE_MINIMUM = 2
 RESIDUAL_DF_MINIMUM = 10
 SPLINE_DEGREE = 3
+# At or above this lag-1 autocorrelation of the full model's residuals, the evidence warns that the size is inflated.
+STRONG_AUTOCORRELATION = 0.5
 # Long refusal lists name their first entries and their total, so the details stay within the registry's bound.
 LISTED = 64
 CAVEATS = [
@@ -145,6 +147,14 @@ def seasonality(x, period):
     residuals[positions] = full.resid
     pairs = int(np.count_nonzero(observed[:-1] & observed[1:]))
     lag_one = float(acf(residuals, nlags=1, missing="conservative", fft=False)[1]) if pairs else None
+    if lag_one is not None and not np.isfinite(lag_one):
+        lag_one = None
+    caveats = list(CAVEATS)
+    if lag_one is not None and lag_one >= STRONG_AUTOCORRELATION:
+        caveats.append(
+            f"The residuals are strongly autocorrelated (lag-1 r = {lag_one:.2f}); under such dependence the test "
+            "rejects somewhat more often than its stated level."
+        )
     gaps = (
         {
             "n_bins_used": int(n_observed),
@@ -179,5 +189,5 @@ def seasonality(x, period):
         residual_df=int(residual_df),
         fewest_phase_observations=int(counts.min()),
         **gaps,
-        caveats=list(CAVEATS),
+        caveats=caveats,
     )

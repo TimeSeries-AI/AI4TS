@@ -243,6 +243,12 @@ bins are missing. Its caveats say that the test looks for a stable seasonal
 pattern (fixed phase means), so seasonality that changes over time is partly
 left in the residual, and that phase 0 is the first bin of the grid.
 
+When that lag-1 autocorrelation is at least 0.5, a third caveat names it and
+warns that the test rejects somewhat more often than its stated level. In
+simulations with AR(1) noise at φ = 0.6 and no seasonality, the test rejected
+up to about 0.115 of series at the 5% level; with weaker dependence it stayed
+within 0.02 to 0.08.
+
 ## Planned stationarity tests with missing bins
 
 On a grid with missing bins, `run_test("stationarity", values)` runs the same

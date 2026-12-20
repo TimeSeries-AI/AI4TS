@@ -9,6 +9,7 @@ from math import ceil
 import numpy as np
 import pytest
 import statsmodels.api as sm
+from scipy import signal
 from scipy.interpolate import BSpline
 
 from ai4ts.analysis import seasonality as module
@@ -123,6 +124,38 @@ def test_the_trend_basis_depends_on_the_grid_and_not_on_the_missing_bins():
     assert np.allclose(basis.sum(axis=1), 1)
     assert basis[0, 0] == basis[-1, -1] == 1
     assert module.trend_basis(20, 12).shape == (20, 4)
+
+
+def test_strongly_autocorrelated_residuals_add_a_caveat_with_their_value():
+    noise = np.random.default_rng(0).normal(size=340)
+    x = signal.lfilter([1], [1, -0.8], noise)[100:]
+    record = run_test("seasonality", x, period=24)[0]
+    lag_one = record["assumption_checks"][-1]
+    assert lag_one["outcome"] == "recorded" and lag_one["value"] >= module.STRONG_AUTOCORRELATION
+    warning = (
+        f"The residuals are strongly autocorrelated (lag-1 r = {lag_one['value']:.2f}); under such dependence the "
+        "test rejects somewhat more often than its stated level."
+    )
+    assert record["details"]["caveats"] == [*module.CAVEATS, warning]
+
+
+def test_white_noise_residuals_add_no_caveat():
+    record = run_test("seasonality", np.random.default_rng(1).normal(size=240), period=24)[0]
+    assert record["assumption_checks"][-1]["value"] < module.STRONG_AUTOCORRELATION
+    assert record["details"]["caveats"] == module.CAVEATS
+
+
+def test_no_adjacent_observed_pairs_leave_the_value_null_and_add_no_caveat():
+    x = np.sin(2 * np.pi * np.arange(140) / 7) + np.random.default_rng(2).normal(size=140)
+    x[1::2] = np.nan
+    record = run_test("seasonality", x, period=7)[0]
+    assert record["assumption_checks"][-1] == {
+        "check": "residual lag-1 autocorrelation",
+        "outcome": "recorded",
+        "value": None,
+        "pairs": 0,
+    }
+    assert record["details"]["caveats"] == module.CAVEATS
 
 
 def test_the_rule_states_one_method():

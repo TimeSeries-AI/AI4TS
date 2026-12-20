@@ -30,7 +30,9 @@ TEST_RULES = {
         "last bin with equally spaced interior knots, both models fitted on the observed bins at their grid "
         "positions. Require at least 8 observed bins, two cycles on the grid, 2 observations at every phase, "
         "full column rank and at least 10 residual degrees of freedom. "
-        "Seasonal strength is 1 - RSS(full) / RSS(trend), at least zero."
+        "Seasonal strength is 1 - RSS(full) / RSS(trend), at least zero. "
+        "When the lag-1 autocorrelation of the full model's residuals is at least 0.5, a caveat warns that the test "
+        "rejects somewhat more often than its stated level."
     ),
     "autocorrelation": "Ljung–Box omnibus test through the stated lag.",
     "ccf": (
