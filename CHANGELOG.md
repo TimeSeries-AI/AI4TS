@@ -111,6 +111,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/).
 - Library entry points for consumers: `plan_clock`, `analysis_rows` with `create_analysis_plan(snapshot=False)`,
   `result_reference`, `input_result`, `recorded_timezone`, `validate_task_state` and `read_recorded_task_state`.
 - `data inspect` and `data profile` count non-finite cells per column without refusing them.
+- `run_test("seasonality", ...)` tests a grid with missing bins instead of refusing it: robust LOWESS on the observed
+  bins, cycle-subseries means and Ljung–Box on autocorrelations from observed pairs. The evidence names this path and
+  records the bins used and missing, the pairs at each lag and the LOWESS fraction; complete grids keep robust STL and
+  their evidence unchanged. A series without 8 observed bins, two observations at every phase or 8 pairs at every lag
+  is refused with `STATISTICAL_SUPPORT_TOO_SHORT`, which can now name the unsupported `phases` and `lags`.
 
 ### Changed
 - Modules moved into subpackages (`contracts`, `profiling`, `metadata`, `temporal`, `tabular`, `preparation`). The flat

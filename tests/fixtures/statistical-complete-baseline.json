@@ -1,0 +1,627 @@
+{
+ "seasonality-sine-12": [
+  {
+   "hypothesis": "There is no serial dependence through lag 12 after STL detrending.",
+   "test": "Robust STL and Ljung–Box",
+   "statistic": 539.3006495,
+   "p_value": 9.446548486e-108,
+   "adjusted_p_value": null,
+   "effect_size": {
+    "name": "STL seasonal strength",
+    "value": 0.8829962122,
+    "unit": "fraction",
+    "confidence_interval": null
+   },
+   "assumption_checks": [
+    {
+     "check": "at least two cycles",
+     "outcome": "pass",
+     "period": 12,
+     "cycles": 10.0
+    }
+   ],
+   "sample_size": 120,
+   "library": {
+    "name": "statsmodels",
+    "version": "<version>"
+   },
+   "details": {
+    "caveats": [
+     "Ljung–Box is an omnibus serial dependence test. STL strength is descriptive."
+    ]
+   }
+  }
+ ],
+ "seasonality-noise-7": [
+  {
+   "hypothesis": "There is no serial dependence through lag 7 after STL detrending.",
+   "test": "Robust STL and Ljung–Box",
+   "statistic": 6.724886875,
+   "p_value": 0.4580755579,
+   "adjusted_p_value": null,
+   "effect_size": {
+    "name": "STL seasonal strength",
+    "value": 0.2447988566,
+    "unit": "fraction",
+    "confidence_interval": null
+   },
+   "assumption_checks": [
+    {
+     "check": "at least two cycles",
+     "outcome": "pass",
+     "period": 7,
+     "cycles": 8.571428571
+    }
+   ],
+   "sample_size": 60,
+   "library": {
+    "name": "statsmodels",
+    "version": "<version>"
+   },
+   "details": {
+    "caveats": [
+     "Ljung–Box is an omnibus serial dependence test. STL strength is descriptive."
+    ]
+   }
+  }
+ ],
+ "seasonality-ar-24": [
+  {
+   "hypothesis": "There is no serial dependence through lag 24 after STL detrending.",
+   "test": "Robust STL and Ljung–Box",
+   "statistic": 156.0264725,
+   "p_value": 2.494351434e-21,
+   "adjusted_p_value": null,
+   "effect_size": {
+    "name": "STL seasonal strength",
+    "value": 0.3469388557,
+    "unit": "fraction",
+    "confidence_interval": null
+   },
+   "assumption_checks": [
+    {
+     "check": "at least two cycles",
+     "outcome": "pass",
+     "period": 24,
+     "cycles": 4.0
+    }
+   ],
+   "sample_size": 96,
+   "library": {
+    "name": "statsmodels",
+    "version": "<version>"
+   },
+   "details": {
+    "caveats": [
+     "Ljung–Box is an omnibus serial dependence test. STL strength is descriptive."
+    ]
+   }
+  }
+ ],
+ "seasonality-short": {
+  "error": "ValueError",
+  "message": "Declare a seasonal period of at least two steps and provide at least two cycles.",
+  "reason": "STATISTICAL_SUPPORT_TOO_SHORT",
+  "details": {
+   "parameter": "period",
+   "minimum": 24,
+   "available": 20
+  }
+ },
+ "seasonality-constant": {
+  "error": "ValueError",
+  "message": "seasonality needs complete finite and nonconstant observations.",
+  "reason": null,
+  "details": null
+ },
+ "stationarity-noise": [
+  {
+   "hypothesis": "The series has a unit root.",
+   "test": "ADF",
+   "statistic": -3.838800897,
+   "p_value": 0.00253436675,
+   "adjusted_p_value": null,
+   "effect_size": null,
+   "assumption_checks": [
+    {
+     "check": "lag selection",
+     "outcome": "recorded",
+     "rule": "AIC",
+     "maximum": 12,
+     "selected": 7
+    }
+   ],
+   "sample_size": 192,
+   "library": {
+    "name": "statsmodels",
+    "version": "<version>"
+   },
+   "details": {
+    "deterministic_terms": "intercept",
+    "joint_interpretation_before_adjustment": "evidence consistent with trend stationarity"
+   }
+  },
+  {
+   "hypothesis": "The series is stationary around the stated deterministic terms.",
+   "test": "KPSS",
+   "statistic": 0.5151306997,
+   "p_value": 0.03825885141,
+   "adjusted_p_value": null,
+   "effect_size": null,
+   "assumption_checks": [
+    {
+     "check": "lag selection",
+     "outcome": "recorded",
+     "rule": "automatic",
+     "selected": 2
+    }
+   ],
+   "sample_size": 200,
+   "library": {
+    "name": "statsmodels",
+    "version": "<version>"
+   },
+   "details": {
+    "deterministic_terms": "intercept",
+    "warnings": [
+     "adfuller currently returns a plain tuple whose length depends on the store and autolag arguments. In release 0.16 or after July 2027, whichever is later, the default behavior will switch to always returning an ADFullerResult. Set result_object=True to switch now, or result_object=False to keep the current behavior and silence this warning.",
+     "kpss currently returns a plain tuple whose length and layout depends on the store argument (and which silently drops `lags` when store=True). In release 0.16 or after July 2027, whichever is later, the default behavior will switch to always returning a KPSSResult. Set result_object=True to switch now, or result_object=False to keep the current behavior and silence this warning."
+    ],
+    "joint_interpretation_before_adjustment": "evidence consistent with trend stationarity"
+   }
+  },
+  {
+   "hypothesis": "The series has a unit root.",
+   "test": "ADF",
+   "statistic": -8.021106676,
+   "p_value": 6.385673515e-11,
+   "adjusted_p_value": null,
+   "effect_size": null,
+   "assumption_checks": [
+    {
+     "check": "lag selection",
+     "outcome": "recorded",
+     "rule": "AIC",
+     "maximum": 12,
+     "selected": 2
+    }
+   ],
+   "sample_size": 197,
+   "library": {
+    "name": "statsmodels",
+    "version": "<version>"
+   },
+   "details": {
+    "deterministic_terms": "intercept and linear trend",
+    "joint_interpretation_before_adjustment": "evidence consistent with trend stationarity"
+   }
+  },
+  {
+   "hypothesis": "The series is stationary around the stated deterministic terms.",
+   "test": "KPSS",
+   "statistic": 0.04057241801,
+   "p_value": 0.1,
+   "adjusted_p_value": null,
+   "effect_size": null,
+   "assumption_checks": [
+    {
+     "check": "lag selection",
+     "outcome": "recorded",
+     "rule": "automatic",
+     "selected": 0
+    }
+   ],
+   "sample_size": 200,
+   "library": {
+    "name": "statsmodels",
+    "version": "<version>"
+   },
+   "details": {
+    "deterministic_terms": "intercept and linear trend",
+    "warnings": [
+     "adfuller currently returns a plain tuple whose length depends on the store and autolag arguments. In release 0.16 or after July 2027, whichever is later, the default behavior will switch to always returning an ADFullerResult. Set result_object=True to switch now, or result_object=False to keep the current behavior and silence this warning.",
+     "The test statistic is outside of the range of p-values available in the look-up table. The actual p-value is greater than the p-value returned.",
+     "kpss currently returns a plain tuple whose length and layout depends on the store argument (and which silently drops `lags` when store=True). In release 0.16 or after July 2027, whichever is later, the default behavior will switch to always returning a KPSSResult. Set result_object=True to switch now, or result_object=False to keep the current behavior and silence this warning."
+    ],
+    "joint_interpretation_before_adjustment": "evidence consistent with trend stationarity"
+   }
+  }
+ ],
+ "stationarity-walk": [
+  {
+   "hypothesis": "The series has a unit root.",
+   "test": "ADF",
+   "statistic": -1.015151073,
+   "p_value": 0.7476982626,
+   "adjusted_p_value": null,
+   "effect_size": null,
+   "assumption_checks": [
+    {
+     "check": "lag selection",
+     "outcome": "recorded",
+     "rule": "AIC",
+     "maximum": 12,
+     "selected": 5
+    }
+   ],
+   "sample_size": 144,
+   "library": {
+    "name": "statsmodels",
+    "version": "<version>"
+   },
+   "details": {
+    "deterministic_terms": "intercept",
+    "joint_interpretation_before_adjustment": "evidence consistent with difference stationarity"
+   }
+  },
+  {
+   "hypothesis": "The series is stationary around the stated deterministic terms.",
+   "test": "KPSS",
+   "statistic": 1.072665487,
+   "p_value": 0.01,
+   "adjusted_p_value": null,
+   "effect_size": null,
+   "assumption_checks": [
+    {
+     "check": "lag selection",
+     "outcome": "recorded",
+     "rule": "automatic",
+     "selected": 8
+    }
+   ],
+   "sample_size": 150,
+   "library": {
+    "name": "statsmodels",
+    "version": "<version>"
+   },
+   "details": {
+    "deterministic_terms": "intercept",
+    "warnings": [
+     "adfuller currently returns a plain tuple whose length depends on the store and autolag arguments. In release 0.16 or after July 2027, whichever is later, the default behavior will switch to always returning an ADFullerResult. Set result_object=True to switch now, or result_object=False to keep the current behavior and silence this warning.",
+     "The test statistic is outside of the range of p-values available in the look-up table. The actual p-value is smaller than the p-value returned.",
+     "kpss currently returns a plain tuple whose length and layout depends on the store argument (and which silently drops `lags` when store=True). In release 0.16 or after July 2027, whichever is later, the default behavior will switch to always returning a KPSSResult. Set result_object=True to switch now, or result_object=False to keep the current behavior and silence this warning."
+    ],
+    "joint_interpretation_before_adjustment": "evidence consistent with difference stationarity"
+   }
+  },
+  {
+   "hypothesis": "The series has a unit root.",
+   "test": "ADF",
+   "statistic": -2.14105081,
+   "p_value": 0.5230462586,
+   "adjusted_p_value": null,
+   "effect_size": null,
+   "assumption_checks": [
+    {
+     "check": "lag selection",
+     "outcome": "recorded",
+     "rule": "AIC",
+     "maximum": 12,
+     "selected": 5
+    }
+   ],
+   "sample_size": 144,
+   "library": {
+    "name": "statsmodels",
+    "version": "<version>"
+   },
+   "details": {
+    "deterministic_terms": "intercept and linear trend",
+    "joint_interpretation_before_adjustment": "evidence consistent with difference stationarity"
+   }
+  },
+  {
+   "hypothesis": "The series is stationary around the stated deterministic terms.",
+   "test": "KPSS",
+   "statistic": 0.295310184,
+   "p_value": 0.01,
+   "adjusted_p_value": null,
+   "effect_size": null,
+   "assumption_checks": [
+    {
+     "check": "lag selection",
+     "outcome": "recorded",
+     "rule": "automatic",
+     "selected": 8
+    }
+   ],
+   "sample_size": 150,
+   "library": {
+    "name": "statsmodels",
+    "version": "<version>"
+   },
+   "details": {
+    "deterministic_terms": "intercept and linear trend",
+    "warnings": [
+     "adfuller currently returns a plain tuple whose length depends on the store and autolag arguments. In release 0.16 or after July 2027, whichever is later, the default behavior will switch to always returning an ADFullerResult. Set result_object=True to switch now, or result_object=False to keep the current behavior and silence this warning.",
+     "The test statistic is outside of the range of p-values available in the look-up table. The actual p-value is smaller than the p-value returned.",
+     "kpss currently returns a plain tuple whose length and layout depends on the store argument (and which silently drops `lags` when store=True). In release 0.16 or after July 2027, whichever is later, the default behavior will switch to always returning a KPSSResult. Set result_object=True to switch now, or result_object=False to keep the current behavior and silence this warning."
+    ],
+    "joint_interpretation_before_adjustment": "evidence consistent with difference stationarity"
+   }
+  }
+ ],
+ "stationarity-trend": [
+  {
+   "hypothesis": "The series has a unit root.",
+   "test": "ADF",
+   "statistic": -0.823840103,
+   "p_value": 0.8120187264,
+   "adjusted_p_value": null,
+   "effect_size": null,
+   "assumption_checks": [
+    {
+     "check": "lag selection",
+     "outcome": "recorded",
+     "rule": "AIC",
+     "maximum": 12,
+     "selected": 8
+    }
+   ],
+   "sample_size": 91,
+   "library": {
+    "name": "statsmodels",
+    "version": "<version>"
+   },
+   "details": {
+    "deterministic_terms": "intercept",
+    "joint_interpretation_before_adjustment": "evidence consistent with trend stationarity"
+   }
+  },
+  {
+   "hypothesis": "The series is stationary around the stated deterministic terms.",
+   "test": "KPSS",
+   "statistic": 1.657409762,
+   "p_value": 0.01,
+   "adjusted_p_value": null,
+   "effect_size": null,
+   "assumption_checks": [
+    {
+     "check": "lag selection",
+     "outcome": "recorded",
+     "rule": "automatic",
+     "selected": 5
+    }
+   ],
+   "sample_size": 100,
+   "library": {
+    "name": "statsmodels",
+    "version": "<version>"
+   },
+   "details": {
+    "deterministic_terms": "intercept",
+    "warnings": [
+     "adfuller currently returns a plain tuple whose length depends on the store and autolag arguments. In release 0.16 or after July 2027, whichever is later, the default behavior will switch to always returning an ADFullerResult. Set result_object=True to switch now, or result_object=False to keep the current behavior and silence this warning.",
+     "The test statistic is outside of the range of p-values available in the look-up table. The actual p-value is smaller than the p-value returned.",
+     "kpss currently returns a plain tuple whose length and layout depends on the store argument (and which silently drops `lags` when store=True). In release 0.16 or after July 2027, whichever is later, the default behavior will switch to always returning a KPSSResult. Set result_object=True to switch now, or result_object=False to keep the current behavior and silence this warning."
+    ],
+    "joint_interpretation_before_adjustment": "evidence consistent with trend stationarity"
+   }
+  },
+  {
+   "hypothesis": "The series has a unit root.",
+   "test": "ADF",
+   "statistic": -9.498084493,
+   "p_value": 2.805291857e-14,
+   "adjusted_p_value": null,
+   "effect_size": null,
+   "assumption_checks": [
+    {
+     "check": "lag selection",
+     "outcome": "recorded",
+     "rule": "AIC",
+     "maximum": 12,
+     "selected": 0
+    }
+   ],
+   "sample_size": 99,
+   "library": {
+    "name": "statsmodels",
+    "version": "<version>"
+   },
+   "details": {
+    "deterministic_terms": "intercept and linear trend",
+    "joint_interpretation_before_adjustment": "evidence consistent with trend stationarity"
+   }
+  },
+  {
+   "hypothesis": "The series is stationary around the stated deterministic terms.",
+   "test": "KPSS",
+   "statistic": 0.1045554615,
+   "p_value": 0.1,
+   "adjusted_p_value": null,
+   "effect_size": null,
+   "assumption_checks": [
+    {
+     "check": "lag selection",
+     "outcome": "recorded",
+     "rule": "automatic",
+     "selected": 1
+    }
+   ],
+   "sample_size": 100,
+   "library": {
+    "name": "statsmodels",
+    "version": "<version>"
+   },
+   "details": {
+    "deterministic_terms": "intercept and linear trend",
+    "warnings": [
+     "adfuller currently returns a plain tuple whose length depends on the store and autolag arguments. In release 0.16 or after July 2027, whichever is later, the default behavior will switch to always returning an ADFullerResult. Set result_object=True to switch now, or result_object=False to keep the current behavior and silence this warning.",
+     "The test statistic is outside of the range of p-values available in the look-up table. The actual p-value is greater than the p-value returned.",
+     "kpss currently returns a plain tuple whose length and layout depends on the store argument (and which silently drops `lags` when store=True). In release 0.16 or after July 2027, whichever is later, the default behavior will switch to always returning a KPSSResult. Set result_object=True to switch now, or result_object=False to keep the current behavior and silence this warning."
+    ],
+    "joint_interpretation_before_adjustment": "evidence consistent with trend stationarity"
+   }
+  }
+ ],
+ "stationarity-short": {
+  "error": "ValueError",
+  "message": "stationarity needs aligned one-dimensional series with at least 16 observations.",
+  "reason": null,
+  "details": null
+ },
+ "trend-ar": [
+  {
+   "hypothesis": "There is no monotonic trend.",
+   "test": "Mann–Kendall (Hamed–Rao)",
+   "statistic": 9.5790782,
+   "p_value": 9.791490486e-22,
+   "adjusted_p_value": null,
+   "effect_size": {
+    "name": "Sen slope",
+    "value": 0.01764078605,
+    "unit": "per step",
+    "confidence_interval": [
+     0.01459834427,
+     0.02074642408
+    ],
+    "confidence_level": 0.95
+   },
+   "assumption_checks": [
+    {
+     "check": "serial dependence in detrended ranks",
+     "outcome": "adjusted",
+     "searched_lags": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19,
+      20
+     ],
+     "significant_lags": [
+      1,
+      2,
+      15,
+      16,
+      17,
+      18
+     ],
+     "acf": [
+      0.4330882022,
+      0.2188494712,
+      0.1206431411,
+      0.05339683492,
+      0.07836683417,
+      0.05561164029,
+      0.06754481362,
+      0.0627038176,
+      -0.05310170254,
+      -0.109961749,
+      -0.1032052051,
+      -0.1151316283,
+      -0.02366046651,
+      -0.0004987624691,
+      -0.1520944274,
+      -0.1906270157,
+      -0.1943272332,
+      -0.1709660242,
+      -0.08663954099,
+      -0.05570764269
+     ],
+     "threshold": 0.1385903824
+    }
+   ],
+   "sample_size": 200,
+   "library": {
+    "name": "AI4TS",
+    "version": "<version>"
+   },
+   "details": {
+    "score": 9874,
+    "tau_b": 0.4961809045,
+    "iid_variance": 895500.0,
+    "variance_factor": 1.186274641,
+    "uncorrected_p_value": 1.749496742e-25,
+    "caveats": [
+     "The normal and rank interval approximations depend on the adequacy of the serial dependence correction."
+    ]
+   }
+  }
+ ],
+ "trend-noise": [
+  {
+   "hypothesis": "There is no monotonic trend.",
+   "test": "Mann–Kendall (Hamed–Rao)",
+   "statistic": 1.438755536,
+   "p_value": 0.1502197983,
+   "adjusted_p_value": null,
+   "effect_size": {
+    "name": "Sen slope",
+    "value": 0.0116293591,
+    "unit": "per step",
+    "confidence_interval": [
+     -0.005039998655,
+     0.02795652504
+    ],
+    "confidence_level": 0.95
+   },
+   "assumption_checks": [
+    {
+     "check": "serial dependence in detrended ranks",
+     "outcome": "checked",
+     "searched_lags": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+     ],
+     "significant_lags": [],
+     "acf": [
+      0.1790962351,
+      -0.1682673838,
+      0.02557145601,
+      -0.121350365,
+      -0.01034863619,
+      -0.06093930081,
+      -0.08113234729,
+      -0.01421436804,
+      -0.03267864003,
+      0.1565501345,
+      0.02475509028,
+      -0.2768920476
+     ],
+     "threshold": 0.2771807649
+    }
+   ],
+   "sample_size": 50,
+   "library": {
+    "name": "AI4TS",
+    "version": "<version>"
+   },
+   "details": {
+    "score": 173,
+    "tau_b": 0.1412244898,
+    "iid_variance": 14291.66667,
+    "variance_factor": 1.0,
+    "uncorrected_p_value": 0.1502197983,
+    "caveats": [
+     "The normal and rank interval approximations depend on the adequacy of the serial dependence correction."
+    ]
+   }
+  }
+ ]
+}

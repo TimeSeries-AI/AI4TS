@@ -163,8 +163,8 @@ the regular-grid correction. [Hamed and Rao (1998)](https://doi.org/10.1016/S002
 Evidence for gappy grids includes `n_bins_used`, `n_bins_missing` and
 zero-based `missing_bin_positions`, along with lag support in the assumption
 check. The existing complete-grid Mann–Kendall evidence format is preserved.
-Stationarity, seasonality, autocorrelation, cross-correlation and Granger
-tests require a complete grid.
+Seasonality has its own gap path, described below. Stationarity,
+autocorrelation, cross-correlation and Granger tests require a complete grid.
 
 ### Seasonal Mann–Kendall
 
@@ -199,6 +199,38 @@ Few cycles or strong dependence across cycles can make the approximation
 inaccurate. The slope is a point estimate, and zero test variance leaves the
 statistic and p-value unavailable.
 [Hirsch and Slack (1984)](https://doi.org/10.1029/WR020i006p00727)
+
+## Planned seasonality tests with missing bins
+
+On a complete grid, `run_test("seasonality", values, period=24)` uses robust
+STL and a Ljung–Box test on the detrended series through the period, as
+before. On a grid with missing bins (`NaN` in their positions), it composes
+vetted statsmodels routines instead, because no Python library implements STL
+with missing values:
+
+1. Robust LOWESS (`statsmodels.nonparametric.smoothers_lowess.lowess`, two
+   robustifying iterations) of the observed values on their grid positions,
+   with smoothing fraction `min(1, (1.5 * period + 1) / bins)`.
+2. The detrended values are the observed values minus that trend.
+3. The seasonal component at each phase (`position mod period`) is the mean of
+   the detrended values at that phase, and the remainder is the rest.
+4. The descriptive seasonal strength is `max(0, 1 - var(remainder) /
+   var(detrended))`, the same formula as on the STL path.
+5. Ljung–Box with `period` degrees of freedom on the detrended values, with
+   autocorrelations from `acf(..., missing="conservative")` on the original grid
+   and `n` set to the number of observed bins.
+
+The path needs at least 8 observed bins, two cycles on the grid, two
+observations at every phase and 8 observed pairs at every lag through the
+period. A series that misses one is refused with
+`STATISTICAL_SUPPORT_TOO_SHORT`, naming the requirement, the minimum and what
+is available, and the unsupported `phases` or `lags` (the first 64, with their
+total). The evidence is named `Gap-aware seasonal decomposition and Ljung–Box`
+and records `n_bins_used`, `n_bins_missing`, `missing_bin_positions`,
+`pairs_per_lag`, `lowess_fraction` and `lowess_iterations`. Its caveat says that
+the decomposition approximates robust STL and that the autocorrelations use
+observed pairs. (Cleveland, Cleveland, McRae and Terpenning, 1990,
+*Journal of Official Statistics* 6(1), 3–73, describe STL with missing values.)
 
 ## Fixed-origin forecast baselines
 

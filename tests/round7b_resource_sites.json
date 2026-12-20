@@ -15,6 +15,29 @@
       1
     ]
   ],
+  "analysis/gap_statistics.py": [
+    [
+      "seasonality_with_gaps",
+      "refusal",
+      "STATISTICAL_SUPPORT_TOO_SHORT",
+      "4312b7882e41c06868ee",
+      1
+    ],
+    [
+      "seasonality_with_gaps",
+      "refusal",
+      "STATISTICAL_SUPPORT_TOO_SHORT",
+      "f7080e7d13f23a5c2c20",
+      1
+    ],
+    [
+      "seasonality_with_gaps",
+      "refusal",
+      "STATISTICAL_SUPPORT_TOO_SHORT",
+      "fc0fd7dbe2ef25c97a7b",
+      1
+    ]
+  ],
   "analysis/statistical_tests.py": [
     [
       "_trend_bins",

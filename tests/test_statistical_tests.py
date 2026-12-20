@@ -133,10 +133,10 @@ def test_gappy_trend_coverage_defaults_and_declared_count():
         run_test("trend", x, min_bins=True)
 
 
-def test_other_families_still_require_complete_observations():
+def test_families_without_a_gap_path_still_require_complete_observations():
     x = np.arange(48, dtype=float)
     x[1] = np.nan
-    for family in ("stationarity", "seasonality", "autocorrelation", "ccf", "granger"):
+    for family in ("stationarity", "autocorrelation", "ccf", "granger"):
         with pytest.raises(ValueError) as exc:
             run_test(family, x, response=np.arange(len(x)))
         assert str(exc.value) == f"{family} needs complete finite and nonconstant observations."

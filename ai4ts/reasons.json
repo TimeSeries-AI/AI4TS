@@ -2629,6 +2629,24 @@
           },
           "maximum": {
             "type": "integer"
+          },
+          "phases": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "phases_total": {
+            "type": "integer"
+          },
+          "lags": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "lags_total": {
+            "type": "integer"
           }
         },
         "required": [

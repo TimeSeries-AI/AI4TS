@@ -20,7 +20,13 @@ TEST_RULES = {
         "The seasonal_trend method uses a declared period, within-season scores and slopes, "
         "and the Hirsch–Slack covariance across seasons."
     ),
-    "seasonality": "Robust STL at the stated period. Ljung–Box on the detrended series through that period.",
+    "seasonality": (
+        "Robust STL at the stated period. Ljung–Box on the detrended series through that period. "
+        "With gaps, require at least 8 observed bins, two cycles on the grid and 2 observations at every phase. "
+        "Detrend with robust LOWESS (2 iterations, fraction min(1, (1.5 period + 1) / bins)) on the observed bins "
+        "at their grid positions, take cycle-subseries means as the seasonal component, and use Ljung–Box with "
+        "period degrees of freedom on autocorrelations from observed pairs, each lag needing at least 8 pairs."
+    ),
     "autocorrelation": "Ljung–Box omnibus test through the stated lag.",
     "ccf": (
         "Fit ARIMA(1,0,0) on the input and apply its AR filter to both series. Pick the largest absolute "
@@ -33,6 +39,8 @@ TEST_RULES = {
         "stated maximum, including zero. Use the directional F-test and check VAR stability and whiteness."
     ),
 }
+# The families with a gap path in run_test; the others require complete grids.
+GAP_FAMILIES = ("seasonality",)
 
 
 def check(name, outcome, **details):
@@ -522,10 +530,12 @@ def run_test(
     }[family]
     x = np.asarray(values, dtype=float)
     columns = (x, np.asarray(response, dtype=float)) if family in ("ccf", "granger") else (x,)
+    # Seasonality takes its gap path on a grid with missing bins; every other family keeps the complete-grid guard.
+    gaps = family in GAP_FAMILIES and x.ndim == 1 and bool(np.isnan(x).any()) and not np.isinf(x).any()
     for column in columns:
         if column.ndim != 1 or len(column) != len(x) or len(column) < minimum:
             raise ValueError(f"{family} needs aligned one-dimensional series with at least {minimum} observations.")
-        if family != "trend" and (not np.all(np.isfinite(column)) or np.ptp(column) == 0):
+        if family != "trend" and not gaps and (not np.all(np.isfinite(column)) or np.ptp(column) == 0):
             raise ValueError(f"{family} needs complete finite and nonconstant observations.")
     n = len(x)
     if family == "stationarity":
@@ -589,6 +599,10 @@ def run_test(
                 variant="choice",
                 details={"parameter": "period", "minimum": 2 * period, "available": n},
             )
+        if gaps:
+            from .gap_statistics import seasonality_with_gaps
+
+            return [seasonality_with_gaps(x, period)]
         return [_seasonality(x, period)]
     if family == "autocorrelation":
         if type(lag) is not int or lag < 1:
