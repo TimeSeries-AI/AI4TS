@@ -111,11 +111,15 @@ Changelog](https://keepachangelog.com/en/1.1.0/).
 - Library entry points for consumers: `plan_clock`, `analysis_rows` with `create_analysis_plan(snapshot=False)`,
   `result_reference`, `input_result`, `recorded_timezone`, `validate_task_state` and `read_recorded_task_state`.
 - `data inspect` and `data profile` count non-finite cells per column without refusing them.
-- `run_test("seasonality", ...)` tests a grid with missing bins instead of refusing it: robust LOWESS on the observed
-  bins, cycle-subseries means and Ljung–Box on autocorrelations from observed pairs. The evidence names this path and
-  records the bins used and missing, the pairs at each lag and the LOWESS fraction; complete grids keep robust STL and
-  their evidence unchanged. A series without 8 observed bins, two observations at every phase or 8 pairs at every lag
-  is refused with `STATISTICAL_SUPPORT_TOO_SHORT`, which can now name the unsupported `phases` and `lags`.
+- `run_test("seasonality", ...)` tests whether the mean differs across the phases of the period around a smooth trend:
+  an OLS F-test of phase dummies added to a cubic B-spline trend, fitted on the observed bins, so complete grids and
+  grids with missing bins use the same test. The evidence records the trend basis size, the degrees of freedom, the
+  fewest observations at any phase, the lag-1 autocorrelation of the residuals and, with missing bins, the bins used
+  and missing. A series without 8 observed bins, two cycles, two observations at every phase, a full-rank design or 10
+  residual degrees of freedom is refused with `STATISTICAL_SUPPORT_TOO_SHORT`, which can name the unsupported
+  `phases`. It replaces robust STL followed by Ljung–Box through the period, which tested serial dependence rather than
+  seasonality: on simulated complete series with no seasonality, it rejected white noise in 9% to 23% of series and
+  AR(1) noise with φ = 0.3 in 48% to 100%, at a nominal 5%.
 - `run_test("stationarity", ...)` tests a grid with missing bins on its longest run of consecutive observed bins
   (the earliest on a tie) instead of refusing it, and records that span, the bins used and missing, and the bins
   outside the span in each record. A run shorter than 16 bins is refused with `STATISTICAL_SUPPORT_TOO_SHORT`, naming

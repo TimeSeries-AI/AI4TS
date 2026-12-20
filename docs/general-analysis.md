@@ -163,7 +163,8 @@ the regular-grid correction. [Hamed and Rao (1998)](https://doi.org/10.1016/S002
 Evidence for gappy grids includes `n_bins_used`, `n_bins_missing` and
 zero-based `missing_bin_positions`, along with lag support in the assumption
 check. The existing complete-grid Mann–Kendall evidence format is preserved.
-Seasonality and stationarity have their own gap paths, described below.
+Seasonality uses the observed bins by design, and stationarity has its own gap
+path; both are described below.
 Autocorrelation, cross-correlation and Granger tests require a complete grid.
 
 ### Seasonal Mann–Kendall
@@ -200,37 +201,47 @@ inaccurate. The slope is a point estimate, and zero test variance leaves the
 statistic and p-value unavailable.
 [Hirsch and Slack (1984)](https://doi.org/10.1029/WR020i006p00727)
 
-## Planned seasonality tests with missing bins
+## Planned seasonality tests
 
-On a complete grid, `run_test("seasonality", values, period=24)` uses robust
-STL and a Ljung–Box test on the detrended series through the period, as
-before. On a grid with missing bins (`NaN` in their positions), it composes
-vetted statsmodels routines instead, because no Python library implements STL
-with missing values:
+`run_test("seasonality", values, period=24)` tests whether the mean differs
+across the phases of the period around a smooth trend. One method serves
+complete grids and grids with missing bins (`NaN` in their positions), because
+the regression uses only the observed rows:
 
-1. Robust LOWESS (`statsmodels.nonparametric.smoothers_lowess.lowess`, two
-   robustifying iterations) of the observed values on their grid positions,
-   with smoothing fraction `min(1, (1.5 * period + 1) / bins)`.
-2. The detrended values are the observed values minus that trend.
-3. The seasonal component at each phase (`position mod period`) is the mean of
-   the detrended values at that phase, and the remainder is the rest.
-4. The descriptive seasonal strength is `max(0, 1 - var(remainder) /
-   var(detrended))`, the same formula as on the STL path.
-5. Ljung–Box with `period` degrees of freedom on the detrended values, with
-   autocorrelations from `acf(..., missing="conservative")` on the original grid
-   and `n` set to the number of observed bins.
+1. The trend is a cubic B-spline basis on every grid position, built with
+   `scipy.interpolate.BSpline.design_matrix`. It has
+   `max(4, ceil(bins / (1.5 * period)))` functions, is clamped at the first
+   and last bin and has equally spaced interior knots. The functions sum to
+   one, so the basis carries the intercept, and it depends on the grid, not on
+   which bins are missing.
+2. The seasonal terms are `period - 1` phase dummies, with phase
+   `position mod period` and phase 0 (the first bin of the grid) as the
+   reference.
+3. statsmodels OLS fits the observed values twice: on the trend basis alone and
+   on the trend basis plus the dummies. The statistic is the nested F-test
+   (`compare_f_test`), with `period - 1` and the full model's residual degrees
+   of freedom.
+4. The effect size is the seasonal strength `max(0, 1 - RSS(full) /
+   RSS(trend))`, the share of the variation around the trend that the phase
+   means explain.
 
-The path needs at least 8 observed bins, two cycles on the grid, two
-observations at every phase and 8 observed pairs at every lag through the
-period. A series that misses one is refused with
-`STATISTICAL_SUPPORT_TOO_SHORT`, naming the requirement, the minimum and what
-is available, and the unsupported `phases` or `lags` (the first 64, with their
-total). The evidence is named `Gap-aware seasonal decomposition and Ljung–Box`
-and records `n_bins_used`, `n_bins_missing`, `missing_bin_positions`,
-`pairs_per_lag`, `lowess_fraction` and `lowess_iterations`. Its caveat says that
-the decomposition approximates robust STL and that the autocorrelations use
-observed pairs. (Cleveland, Cleveland, McRae and Terpenning, 1990,
-*Journal of Official Statistics* 6(1), 3–73, describe STL with missing values.)
+The test needs at least 8 observed bins, values that are not constant, two
+cycles on the grid, two observations at every phase, full column rank of both
+designs on the observed rows and at least 10 residual degrees of freedom. A
+series that misses one is refused with `STATISTICAL_SUPPORT_TOO_SHORT`, naming
+the requirement, the minimum and what is available; a phase refusal names the
+unsupported `phases` (the first 64, with their total). A long outage can leave
+trend basis functions without observations, which the rank requirement
+refuses as `trend_basis_rank`.
+
+The evidence is named `Seasonal-dummy F-test with a spline trend`. Its details
+record `trend_basis_functions`, `numerator_df`, `residual_df` and
+`fewest_phase_observations`, and with missing bins `n_bins_used`,
+`n_bins_missing` and `missing_bin_positions`. The lag-1 autocorrelation of the
+full model's residuals is a recorded check, from observed adjacent pairs when
+bins are missing. Its caveats say that the test looks for a stable seasonal
+pattern (fixed phase means), so seasonality that changes over time is partly
+left in the residual, and that phase 0 is the first bin of the grid.
 
 ## Planned stationarity tests with missing bins
 

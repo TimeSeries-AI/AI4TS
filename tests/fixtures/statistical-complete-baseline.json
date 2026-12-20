@@ -1,14 +1,14 @@
 {
  "seasonality-sine-12": [
   {
-   "hypothesis": "There is no serial dependence through lag 12 after STL detrending.",
-   "test": "Robust STL and Ljung–Box",
-   "statistic": 539.3006495,
-   "p_value": 9.446548486e-108,
+   "hypothesis": "The mean does not differ across the phases of period 12 around a smooth trend.",
+   "test": "Seasonal-dummy F-test with a spline trend",
+   "statistic": 69.96399658,
+   "p_value": 2.048310816e-42,
    "adjusted_p_value": null,
    "effect_size": {
-    "name": "STL seasonal strength",
-    "value": 0.8829962122,
+    "name": "seasonal strength (partial R² of the phase terms)",
+    "value": 0.8829743732,
     "unit": "fraction",
     "confidence_interval": null
    },
@@ -18,6 +18,30 @@
      "outcome": "pass",
      "period": 12,
      "cycles": 10.0
+    },
+    {
+     "check": "observations at every phase",
+     "outcome": "pass",
+     "minimum": 2,
+     "fewest": 10
+    },
+    {
+     "check": "full column rank",
+     "outcome": "pass",
+     "columns": 18,
+     "rank": 18
+    },
+    {
+     "check": "residual degrees of freedom",
+     "outcome": "pass",
+     "minimum": 10,
+     "available": 102
+    },
+    {
+     "check": "residual lag-1 autocorrelation",
+     "outcome": "recorded",
+     "value": -0.08336418899,
+     "pairs": 119
     }
    ],
    "sample_size": 120,
@@ -26,22 +50,27 @@
     "version": "<version>"
    },
    "details": {
+    "trend_basis_functions": 7,
+    "numerator_df": 11,
+    "residual_df": 102,
+    "fewest_phase_observations": 10,
     "caveats": [
-     "Ljung–Box is an omnibus serial dependence test. STL strength is descriptive."
+     "Tests a stable seasonal pattern (fixed phase means) around a smooth trend; seasonality that changes over time is partly left in the residual.",
+     "Phase 0 is the first bin of the grid."
     ]
    }
   }
  ],
  "seasonality-noise-7": [
   {
-   "hypothesis": "There is no serial dependence through lag 7 after STL detrending.",
-   "test": "Robust STL and Ljung–Box",
-   "statistic": 6.724886875,
-   "p_value": 0.4580755579,
+   "hypothesis": "The mean does not differ across the phases of period 7 around a smooth trend.",
+   "test": "Seasonal-dummy F-test with a spline trend",
+   "statistic": 1.106588764,
+   "p_value": 0.3724845454,
    "adjusted_p_value": null,
    "effect_size": {
-    "name": "STL seasonal strength",
-    "value": 0.2447988566,
+    "name": "seasonal strength (partial R² of the phase terms)",
+    "value": 0.121515179,
     "unit": "fraction",
     "confidence_interval": null
    },
@@ -51,6 +80,30 @@
      "outcome": "pass",
      "period": 7,
      "cycles": 8.571428571
+    },
+    {
+     "check": "observations at every phase",
+     "outcome": "pass",
+     "minimum": 2,
+     "fewest": 8
+    },
+    {
+     "check": "full column rank",
+     "outcome": "pass",
+     "columns": 12,
+     "rank": 12
+    },
+    {
+     "check": "residual degrees of freedom",
+     "outcome": "pass",
+     "minimum": 10,
+     "available": 48
+    },
+    {
+     "check": "residual lag-1 autocorrelation",
+     "outcome": "recorded",
+     "value": -0.1120566217,
+     "pairs": 59
     }
    ],
    "sample_size": 60,
@@ -59,22 +112,27 @@
     "version": "<version>"
    },
    "details": {
+    "trend_basis_functions": 6,
+    "numerator_df": 6,
+    "residual_df": 48,
+    "fewest_phase_observations": 8,
     "caveats": [
-     "Ljung–Box is an omnibus serial dependence test. STL strength is descriptive."
+     "Tests a stable seasonal pattern (fixed phase means) around a smooth trend; seasonality that changes over time is partly left in the residual.",
+     "Phase 0 is the first bin of the grid."
     ]
    }
   }
  ],
  "seasonality-ar-24": [
   {
-   "hypothesis": "There is no serial dependence through lag 24 after STL detrending.",
-   "test": "Robust STL and Ljung–Box",
-   "statistic": 156.0264725,
-   "p_value": 2.494351434e-21,
+   "hypothesis": "The mean does not differ across the phases of period 24 around a smooth trend.",
+   "test": "Seasonal-dummy F-test with a spline trend",
+   "statistic": 2.041793196,
+   "p_value": 0.01217792273,
    "adjusted_p_value": null,
    "effect_size": {
-    "name": "STL seasonal strength",
-    "value": 0.3469388557,
+    "name": "seasonal strength (partial R² of the phase terms)",
+    "value": 0.4049736108,
     "unit": "fraction",
     "confidence_interval": null
    },
@@ -84,6 +142,30 @@
      "outcome": "pass",
      "period": 24,
      "cycles": 4.0
+    },
+    {
+     "check": "observations at every phase",
+     "outcome": "pass",
+     "minimum": 2,
+     "fewest": 4
+    },
+    {
+     "check": "full column rank",
+     "outcome": "pass",
+     "columns": 27,
+     "rank": 27
+    },
+    {
+     "check": "residual degrees of freedom",
+     "outcome": "pass",
+     "minimum": 10,
+     "available": 69
+    },
+    {
+     "check": "residual lag-1 autocorrelation",
+     "outcome": "recorded",
+     "value": 0.5673235079,
+     "pairs": 95
     }
    ],
    "sample_size": 96,
@@ -92,8 +174,13 @@
     "version": "<version>"
    },
    "details": {
+    "trend_basis_functions": 4,
+    "numerator_df": 23,
+    "residual_df": 69,
+    "fewest_phase_observations": 4,
     "caveats": [
-     "Ljung–Box is an omnibus serial dependence test. STL strength is descriptive."
+     "Tests a stable seasonal pattern (fixed phase means) around a smooth trend; seasonality that changes over time is partly left in the residual.",
+     "Phase 0 is the first bin of the grid."
     ]
    }
   }

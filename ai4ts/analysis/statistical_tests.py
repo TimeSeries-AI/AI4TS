@@ -25,11 +25,12 @@ TEST_RULES = {
         "and the Hirsch–Slack covariance across seasons."
     ),
     "seasonality": (
-        "Robust STL at the stated period. Ljung–Box on the detrended series through that period. "
-        "With gaps, require at least 8 observed bins, two cycles on the grid and 2 observations at every phase. "
-        "Detrend with robust LOWESS (2 iterations, fraction min(1, (1.5 period + 1) / bins)) on the observed bins "
-        "at their grid positions, take cycle-subseries means as the seasonal component, and use Ljung–Box with "
-        "period degrees of freedom on autocorrelations from observed pairs, each lag needing at least 8 pairs."
+        "OLS F-test of period - 1 phase dummies (phase = grid position mod period; phase 0 is the first bin) added "
+        "to a cubic B-spline trend with max(4, ceil(bins / (1.5 period))) basis functions, clamped at the first and "
+        "last bin with equally spaced interior knots, both models fitted on the observed bins at their grid "
+        "positions. Require at least 8 observed bins, two cycles on the grid, 2 observations at every phase, "
+        "full column rank and at least 10 residual degrees of freedom. "
+        "Seasonal strength is 1 - RSS(full) / RSS(trend), at least zero."
     ),
     "autocorrelation": "Ljung–Box omnibus test through the stated lag.",
     "ccf": (
@@ -43,7 +44,7 @@ TEST_RULES = {
         "stated maximum, including zero. Use the directional F-test and check VAR stability and whiteness."
     ),
 }
-# The families with a gap path in run_test; the others require complete grids.
+# The families that accept missing bins in run_test; the others require complete grids.
 GAP_FAMILIES = ("seasonality", "stationarity")
 
 
@@ -333,32 +334,6 @@ def _ljung_box(x, lag):
     return float(row["lb_stat"]), float(row["lb_pvalue"])
 
 
-def _seasonality(x, period):
-    from statsmodels.tsa.seasonal import STL
-
-    result = STL(x, period=period, robust=True).fit()
-    detrended = result.seasonal + result.resid
-    variance = float(np.var(detrended))
-    strength = max(0.0, 1 - float(np.var(result.resid)) / variance) if variance else 0.0
-    statistic, p_value = _ljung_box(detrended, period) if variance else (None, None)
-    return evidence(
-        f"There is no serial dependence through lag {period} after STL detrending.",
-        "Robust STL and Ljung–Box",
-        len(x),
-        "statsmodels",
-        statistic,
-        p_value,
-        effect={
-            "name": "STL seasonal strength",
-            "value": strength,
-            "unit": "fraction",
-            "confidence_interval": None,
-        },
-        checks=[check("at least two cycles", "pass", period=period, cycles=len(x) / period)],
-        caveats=["Ljung–Box is an omnibus serial dependence test. STL strength is descriptive."],
-    )
-
-
 def _ccf(x, y, max_lag, alpha, step_unit):
     from scipy.stats import pearsonr
     from statsmodels.tsa.arima.model import ARIMA
@@ -534,7 +509,7 @@ def run_test(
     }[family]
     x = np.asarray(values, dtype=float)
     columns = (x, np.asarray(response, dtype=float)) if family in ("ccf", "granger") else (x,)
-    # Seasonality and stationarity take their gap paths on a grid with missing bins; the others keep this guard.
+    # Seasonality and stationarity accept a grid with missing bins; the others keep this guard.
     gaps = family in GAP_FAMILIES and x.ndim == 1 and bool(np.isnan(x).any()) and not np.isinf(x).any()
     for column in columns:
         if column.ndim != 1 or len(column) != len(x) or len(column) < minimum:
@@ -611,11 +586,9 @@ def run_test(
                 variant="choice",
                 details={"parameter": "period", "minimum": 2 * period, "available": n},
             )
-        if gaps:
-            from .gap_statistics import seasonality_with_gaps
+        from .seasonality import seasonality
 
-            return [seasonality_with_gaps(x, period)]
-        return [_seasonality(x, period)]
+        return [seasonality(x, period)]
     if family == "autocorrelation":
         if type(lag) is not int or lag < 1:
             raise refusal(

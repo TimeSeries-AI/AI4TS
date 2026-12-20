@@ -28,13 +28,15 @@
   ],
   "analysis/gap_statistics.py": [
     ["_nonconstant", "ValueError", "none", 1],
-    ["seasonality_with_gaps", "ValueError", "STATISTICAL_SUPPORT_TOO_SHORT", 3],
-    ["seasonality_with_gaps", "ValueError", "none", 1],
     ["stationarity_span", "ValueError", "STATISTICAL_SUPPORT_TOO_SHORT", 1]
   ],
   "analysis/plan_files.py": [
     ["read_confirmed_plan", "ValueError", "none", 1],
     ["write_analysis_plan", "FileExistsError", "OUTPUT_OCCUPIED", 1]
+  ],
+  "analysis/seasonality.py": [
+    ["seasonality", "ValueError", "STATISTICAL_SUPPORT_TOO_SHORT", 5],
+    ["seasonality", "ValueError", "none", 1]
   ],
   "analysis/statistical_tests.py": [
     ["_ccf", "ValueError", "none", 1],

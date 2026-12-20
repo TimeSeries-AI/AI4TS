@@ -1,8 +1,9 @@
-"""Complete grids keep the evidence of the release before gap-aware seasonality and stationarity.
+"""Complete grids keep the evidence of the release before gap-aware statistics.
 
-The fixture was captured at aad7d56. Library versions are masked, and floats are compared to ten significant digits
-so that platform rounding in the last bits does not count as a change. Every key, string, integer and order must
-match exactly.
+The fixture was captured at aad7d56. The seasonality entries were captured again when that test became an F-test of
+phase effects around a spline trend; the stationarity and trend entries are unchanged. Library versions are masked,
+and floats are compared to ten significant digits so that platform rounding in the last bits does not count as a
+change. Every key, string, integer and order must match exactly.
 """
 
 # Created by Wenjie Du <wdu@time-series.ai>

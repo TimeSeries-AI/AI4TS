@@ -2639,15 +2639,6 @@
           "phases_total": {
             "type": "integer"
           },
-          "lags": {
-            "type": "array",
-            "items": {
-              "type": "integer"
-            }
-          },
-          "lags_total": {
-            "type": "integer"
-          },
           "span_start": {
             "type": "integer"
           },
