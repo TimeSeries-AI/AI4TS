@@ -95,5 +95,7 @@ resampling unit without reading test labels. `interval_evidence` compares
 point-label metrics at the frozen thresholds or whole-series top-1 hit rates.
 
 `ai4ts.evaluation.classification_bootstrap.plan_bootstrap` binds entity
-clusters or explicitly independent samples. `paired_intervals` sums their
-confusion matrices to compute accuracy and macro-F1 for each paired resample.
+clusters, blocks of window start positions, or explicitly independent samples.
+`paired_intervals` sums their confusion matrices to compute accuracy and
+macro-F1 for each paired resample. See the
+[classification evaluation protocol](classification-evaluation.md).

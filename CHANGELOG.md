@@ -111,6 +111,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/).
 - Library entry points for consumers: `plan_clock`, `analysis_rows` with `create_analysis_plan(snapshot=False)`,
   `result_reference`, `input_result`, `recorded_timezone`, `validate_task_state` and `read_recorded_task_state`.
 - `data inspect` and `data profile` count non-finite cells per column without refusing them.
+- A classification evaluation protocol page, and the forecast, imputation and anomaly protocol pages rewritten by topic.
 
 ### Changed
 - Modules moved into subpackages (`contracts`, `profiling`, `metadata`, `temporal`, `tabular`, `preparation`). The flat
