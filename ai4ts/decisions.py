@@ -56,6 +56,7 @@ def collecting():
 # the reviewed templates, without their unavailable optional clauses.
 _GENERIC = {
     "CLOCK_AMBIGUOUS": "Which column defines the analysis clock?",
+    "CATEGORICAL_INPUT_UNDECLARED": "Is the text column a categorical input (a covariate), or left out?",
     "CLOCK_UNDECLARED": "Which column defines the clock, or is observation order intended?",
     "DATE_PARTS_UNDECLARED": "Which timezone applies to the date-part columns?",
     "ENTITY_AMBIGUOUS": "Which column identifies the series?",
@@ -139,6 +140,11 @@ def _question_fields(reason, text, why, target, details):
         rendered = template.format(**fields)
     except KeyError:
         rendered = _GENERIC.get(reason, text)
+    if reason == "REDUCERS_UNDECLARED" and values.get("counters"):
+        # A counter's level and its sum differ in kind: the evidence goes with the question, column by column.
+        rendered += "".join(
+            f" {name} never decreases: last keeps its level; sum adds its levels." for name in values["counters"]
+        )
     if len(rendered.encode("utf-8")) > 1024:
         rendered = _GENERIC.get(reason, text)
     return rendered, entry["why"], values

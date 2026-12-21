@@ -221,6 +221,6 @@ def test_timestamp_composition_requires_matching_headers_and_one_clock(tmp_path)
     args = ("compose", "--input", first, "--input", second, "--output", tmp_path / "composed")
     for clock in [(), ("--timestamp-column", "time", "--date-parts", "year,month,day,hour")]:
         result = invoke(*args, *clock)
-        assert "exactly one of --date-parts and --timestamp-column" in result["error"]
+        assert "exactly one of --date-parts, --timestamp-column and --rows-are-time" in result["error"]
     result = invoke(*args, "--timestamp-column", "time")
     assert "exactly the same ordered columns" in result["error"]

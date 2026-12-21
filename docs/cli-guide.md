@@ -399,6 +399,60 @@ other column is asked about as the clock: not several clocks, date parts, the fo
 unused clock column, or layouts and entities inferred from its repeated timestamps. The
 declared clock's own reading is still asked about.
 
+### Flags, categorical text and counters
+
+Some columns show structure that does not decide their role. The account names what it sees, as a default
+reason with one evidence key, and asks only where the answer changes the analysis:
+
+- **Flags.** A column whose present cells are exactly `0` and `1`, with or without empty cells, or text that
+  reads as true and false (`yes`/`no`, `TRUE`/`FALSE`, `y`/`n`, `t`/`f`, `on`/`off`, also mixed spellings on
+  one side, such as `Yes`, `TRUE` and `y` against `no`, `FALSE` and `n`), is a flag. Text needs its reading
+  declared first (`VALUE_READING_UNDECLARED`). In anomaly detection and classification, with neither the label
+  nor the features declared, `LABEL_ROLE_AMBIGUOUS` asks in the same run whether the flag is the label or an
+  input. A declared anomaly label written as text is read as events, `1` or `0`, so its reading is asked too.
+  Words outside the vocabulary, such as `open`/`closed`, have no polarity to read: declare
+  `--reading door '{"boolean": {"true": ["open"], "false": ["closed"]}}'` if they are a flag.
+- **Categorical text.** Text with between 2 and 50 values that each recur, on average, at least five times
+  carries `evidence.categorical` (`levels`, and `mean_run`, the mean run of one value in row order). It is an
+  input only in forecasting, as a declared categorical covariate, which AI4TS target-encodes on training rows.
+  A forecasting plan that would use it asks `CATEGORICAL_INPUT_UNDECLARED`: `past_input` declares it with
+  `--covariate direction '{"role": "past", "kind": "categorical"}'`, and `leave_out` declares the inputs
+  without it. A known-future or static covariate needs evidence, so declare it yourself. In other tasks a text
+  column in `--features` is refused with `ARRAY_VALUES_INVALID`, `check: numeric`, naming the column, and so is
+  a text forecast target.
+- **Counters.** A numeric column that, in time order inside each entity, never decreases except at rare resets
+  to its floor and a few small corrections carries `evidence.non_decreasing` (`resets`, `corrections`, and
+  `order`: `time` for a clock, `rows` when rows stand in for time) and the reason "Never decreases except at
+  resets: a cumulative counter or a trend." A noise-free trend looks the same, so nothing is asked. Equal rises
+  (an index, an hour counter) are not hinted. When a temporal or grid aggregation asks `REDUCERS_UNDECLARED`,
+  its `details.counters` names the counters among the features, and the question says that `last` keeps a
+  counter's level and `sum` adds its levels. AI4TS does not turn levels into increments.
+
+`data plan --covariate COLUMN RULE` declares one covariate on the command line, with the same JSON object as a
+`--covariates` file entry; it is repeatable and merges with `--covariates`. A column declared in both is refused
+with `PLAN_OPTIONS_INVALID`. The plan's `covariate_roles` list each covariate's `role` and `kind`.
+
+### Rows that stand in for time
+
+Without a clock, nothing in the data shows that rows are in time order at a regular interval, so the temporal
+tasks (forecasting, imputation, anomaly detection) ask `CLOCK_UNDECLARED`. Name the clock with `data compose
+--timestamp-column COLUMN`, or declare `--rows-are-time` on `data plan`. Positions then stand in for time in the
+split, the windows and the bootstrap, and gaps, irregular sampling and calendar effects cannot be detected.
+`--rows-are-time` with `--timestamp`, or with a time basis or grid option, is refused with
+`PLAN_OPTIONS_INVALID`. A ready plan records `request.rows_are_time: true` and `confirmation.time`, only when
+declared, and its summary shows `rows_are_time: true`. Durations such as `24h` for `--window-size` need a clock:
+without one they are refused with `PLAN_OPTIONS_INVALID`, `check: duration`.
+
+A source without a clock records its value readings with `data compose --rows-are-time` instead of
+`--timestamp-column` or `--date-parts`. The result records `rows_are_time: true` and no timestamp column, and
+every plan of it through `--result` inherits the declaration; naming `--timestamp` against it is refused with
+`PLAN_OVERRIDE_MISMATCH`. A reading question asked by a plan without a clock offers that command; a plan that
+was not given `--timestamp` while the source has one ISO clock offers `data compose --timestamp-column` with
+that clock. An explicit `--split-policy` still states that rows are in time order.
+
+`analyze plan --rows-are-time` declares the same for an analysis without a clock; the plan stores it as the
+`observation_index` time basis.
+
 ### Read non-ISO timestamps by a declared rule
 
 AI4TS never guesses how to read a timestamp. A guess can swap day and month

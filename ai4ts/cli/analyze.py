@@ -63,6 +63,11 @@ def capabilities():
     type=click.Choice(["observation_index"]),
     help="Use observation positions when there is no timestamp column",
 )
+@click.option(
+    "--rows-are-time",
+    is_flag=True,
+    help="Declare that rows are in time order at a regular interval, without a clock",
+)
 @click.option("--timezone", help="UTC, when the clock's naive timestamps are UTC; compose any other zone first")
 @click.option(
     "--scope",
@@ -100,6 +105,13 @@ def plan(**args):
         from ai4ts.data_protocols.preparation.plan_files import read_ingestion_plan
 
         results = {key: args[key] for key in ("temporal_result", "reshape_result", "merge_result")}
+        if args["rows_are_time"] and args["timestamp"] is not None:
+            raise refusal(
+                click.UsageError("--rows-are-time declares that there is no clock. Omit it or --timestamp."),
+                "PLAN_OPTIONS_INVALID",
+                variant="rows_are_time",
+                details={"check": "rows_are_time"},
+            )
         handoff = resolve_handoff(args["input_path"], results)
         input_path = resolve_input(args["input_path"], **results)
         prior = read_confirmed_plan(input_path, args["confirmed_plan"])
@@ -157,7 +169,9 @@ def plan(**args):
             "period": args["period"] if args["period"] is not None else previous.get("period"),
             "period_range": period_range if period_range is not None else previous.get("period_range"),
             "expected_frequency": args["expected_frequency"] or previous.get("expected_frequency"),
-            "time_basis": args["time_basis"] or previous.get("time_basis"),
+            # Rows declared to stand in for time keep the stored observation_index basis.
+            "time_basis": ("observation_index" if args["rows_are_time"] else args["time_basis"])
+            or previous.get("time_basis"),
             "timezone": args["timezone"] or previous.get("timezone"),
             "scope": args["scope"],
             "scope_plan": read_ingestion_plan(Path(args["scope_plan"])) if args["scope_plan"] else None,

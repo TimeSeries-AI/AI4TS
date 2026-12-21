@@ -220,6 +220,45 @@ def _legacy_candidates(frame, columns, date_parts):
     return candidates
 
 
+def _options_invalid(message, check):
+    """A plan option that cannot apply to this request, whatever the data hold (PLAN_OPTIONS_INVALID)."""
+    return refusal(ValueError(message), "PLAN_OPTIONS_INVALID", variant=check, details={"check": check})
+
+
+def _refuse_text_features(account, frame, roles, task, targets, categorical):
+    """Refuse a declared feature that holds text no reading turns into numbers, naming the column and the fix.
+
+    A forecasting input with repeated text is asked about instead (CATEGORICAL_INPUT_UNDECLARED); a target, an input
+    of another task, or free text cannot be a numeric feature. A column with a candidate reading is asked about too.
+    """
+    columns = account["columns"]
+    for name in (roles or {}).get("feature_cols") or ():
+        if name not in frame or pd.api.types.is_numeric_dtype(frame[name]) or name in categorical:
+            continue
+        if name in account["value_rules"] or frame[name].isna().all():
+            continue
+        target = task == "forecasting" and name in (targets or ())
+        asked = task == "forecasting" and not target and "categorical" in columns.get(name, {}).get("evidence", {})
+        if asked:
+            continue
+        raise refusal(
+            ValueError(
+                f"Feature {name!r} holds text, and "
+                + (
+                    "a forecast target is numeric."
+                    if target
+                    else f"{task} reads numeric features."
+                    if task != "forecasting"
+                    else "only repeated text values can be a declared categorical covariate."
+                )
+            ),
+            "ARRAY_VALUES_INVALID",
+            variant="text_target" if target else "text_feature",
+            details={"check": "numeric", "column": name, "dtype": str(frame[name].dtype)},
+            message="A declared numeric feature holds text.",
+        )
+
+
 def create_ingestion_plan(
     csv_path,
     task,
@@ -244,6 +283,7 @@ def create_ingestion_plan(
     window_phase=None,
     timezone=None,
     *,
+    rows_are_time=False,
     _description=None,
 ):
     """Create a content-bound CSV plan without fitting, masking or preparing tensors.
@@ -295,6 +335,10 @@ def create_ingestion_plan(
     timezone : {"UTC"} or None
         Declares a naive clock UTC, as every later reader of the plan reads it. A naive clock in another zone is
         composed in that zone first.
+    rows_are_time : bool
+        Declares that rows are in time order at a regular interval, without a clock: positions stand in for time in
+        the split, the windows and the bootstrap. Recorded only when declared. A composition that declared it passes
+        it on.
 
     Returns
     -------
@@ -320,6 +364,8 @@ def create_ingestion_plan(
         request["covariates"] = covariates
     if timezone is not None:
         request["timezone"] = timezone
+    if rows_are_time:
+        request["rows_are_time"] = rows_are_time
     stride = 1 if window_stride is None else window_stride
     if window_stride is not None and (task != "forecasting" or type(stride) is not int or stride != 1):
         request["window_stride"] = window_stride
@@ -342,6 +388,12 @@ def create_ingestion_plan(
         )
     plan = {"version": 1, "status": "needs_clarification", "request": request, "unresolved": [], "errors": []}
     try:
+        if rows_are_time is not True and rows_are_time is not False:
+            raise ValueError("rows_are_time is a declaration, true or false")
+        if rows_are_time and (roles or {}).get("timestamp_col"):
+            raise _options_invalid(
+                "Rows stand in for time only without a clock: omit --rows-are-time or --timestamp", "rows_are_time"
+            )
         if window_stride is not None and task != "forecasting":
             raise ValueError("window_stride is only supported for forecasting")
         validate_window_stride(task, stride)
@@ -391,6 +443,13 @@ def create_ingestion_plan(
                         details={"check": "split", "field": "split_policy"},
                     )
                 split_policy = derived["split"]["policy"]
+        # A composition that declared rows to stand in for time passes it on; naming a clock against it was refused.
+        rows_are_time = rows_are_time or bool(((derived or {}).get("composition") or {}).get("rows_are_time"))
+        categorical = []
+        if covariates is not None:
+            from .forecast_inputs import categorical_columns
+
+            categorical = categorical_columns(covariates)
         # A plan never reads a column it uses by a rule nobody was asked about, whoever calls it and on replay.
         account = account_columns(
             csv_path,
@@ -401,14 +460,18 @@ def create_ingestion_plan(
             # An explicit split policy states how rows are ordered in time; only its absence is asked about.
             row_order=split_policy is not None,
             result=derived is not None,
+            rows_are_time=rows_are_time,
+            categorical_inputs=categorical,
         )
         if _description is not None:
             _description["column_account"] = account
+        # A declared feature no reading or declaration can make numeric is refused before anything is asked about it.
+        _refuse_text_features(account, frame, roles, task, targets, categorical)
         pending(plan, account["questions"], account["decisions"])
         if task not in TASKS:
             raise ValueError("Unsupported task")
         if covariates is not None and task != "forecasting":
-            raise ValueError("Covariate declarations require forecasting")
+            raise _options_invalid("Covariate declarations require forecasting", "covariates")
         if type(seed) is not int or type(allow_irregular) is not bool or not 0 <= missing_rate < 1:
             raise ValueError("Invalid seed, time interpretation or missing rate")
         if roles is None or not roles.get("feature_cols"):
@@ -486,11 +549,6 @@ def create_ingestion_plan(
         if plan["unresolved"]:
             plan["sha256"] = content_sha256(plan)
             return plan
-        categorical = []
-        if covariates is not None:
-            from .forecast_inputs import categorical_columns
-
-            categorical = categorical_columns(covariates)
         if roles.get("timestamp_col") in frame:
             # Every later reader of this plan's clock reads it as UTC: a naive clock must be declared so.
             formats.utc_clock(frame[roles["timestamp_col"]], roles["timestamp_col"], timezone, command="data plan")
@@ -549,6 +607,17 @@ def create_ingestion_plan(
         numeric = [column for column in roles["feature_cols"] if column not in categorical]
         if training[numeric].isna().all().any():
             raise ValueError("Training features must contain observed values")
+        if not roles["timestamp_col"]:
+            for option, value in (
+                ("window_size", window_size),
+                ("horizon", horizon if task == "forecasting" else None),
+            ):
+                if isinstance(value, str) and not value.isdecimal():
+                    # Without a clock, steps count rows: no duration can be converted into them.
+                    raise _options_invalid(
+                        f"{option} {value!r} is a duration, and the plan has no clock: declare it in observations",
+                        "duration",
+                    )
         lengths = [len(g) for _, g in _groups(training, roles)]
         length = (
             _steps(window_size, sampling, allow_irregular, _description=_description)
@@ -617,8 +686,11 @@ def create_ingestion_plan(
                 if task == "forecasting"
                 else "non_overlapping_padding"
             ),
-            confirmation=confirmed_by
-            or {"roles": "explicit declaration", "split_policy": "explicit evaluation intent"},
+            confirmation=dict(
+                confirmed_by or {"roles": "explicit declaration", "split_policy": "explicit evaluation intent"},
+                # Written only when declared, so a plan made without it keeps its bytes.
+                **({"time": "rows declared to stand in for time"} if rows_are_time else {}),
+            ),
             preview=_preview(source, roles, task, parameters, split, plan.get("temporal_result")),
             status="ready",
         )

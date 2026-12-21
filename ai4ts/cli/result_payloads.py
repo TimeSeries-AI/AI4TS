@@ -423,6 +423,8 @@ def collect_compose(value):
         "timestamp_col": record["timestamp_col"],
         "sample_id_col": record.get("sample_id_col"),
         "timezone": record["timezone"],
+        # Rows declared to stand in for time leave the composition without a clock.
+        **({"rows_are_time": True} if record.get("rows_are_time") else {}),
     }
     return described
 

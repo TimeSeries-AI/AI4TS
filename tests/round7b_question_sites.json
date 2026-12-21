@@ -131,21 +131,21 @@
       "account_columns",
       "ask",
       "CLOCK_AMBIGUOUS",
-      "0403ae1bb68b91218a16",
+      "5b9bca28995cfa273751",
       1
     ],
     [
       "account_columns",
       "ask",
       "CLOCK_UNDECLARED",
-      "38c5137162cb4b7afdf4",
+      "3c73802542565380bbbe",
       1
     ],
     [
       "account_columns",
       "ask",
       "DATE_PARTS_UNDECLARED",
-      "7745306ff854e29da2bf",
+      "40b90d9372a917b0275e",
       1
     ],
     [
@@ -188,6 +188,15 @@
       "ask",
       "SOURCE_SEGMENTS_AMBIGUOUS",
       "8e48cef8f5e78c9311aa",
+      1
+    ]
+  ],
+  "data_protocols/profiling/column_hints.py": [
+    [
+      "categorical_question",
+      "ask",
+      "CATEGORICAL_INPUT_UNDECLARED",
+      "4f53cda18c2baa0c0354",
       1
     ]
   ],

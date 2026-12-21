@@ -265,6 +265,15 @@ def test_time_selection_questions(tmp_path, reason):
     witness(plan, reason)
 
 
+def test_categorical_input_question(tmp_path):
+    data = tmp_path / "directed.csv"
+    data.write_text(
+        "timestamp,load,direction\n" + "".join(f"2024-01-01T{h:02}:00:00Z,{h % 7},{'NESW'[h % 4]}\n" for h in range(24))
+    )
+    plan = create_ingestion_plan(data, "forecasting", split_policy="chronological", window_size=4, horizon=2)
+    witness(plan, "CATEGORICAL_INPUT_UNDECLARED", {"column": "direction", "levels": 4})
+
+
 def test_all_question_reasons_have_witnesses():
     # The parametrized producer tests above cover exactly these registry entries.
     assert_producing_coverage(
@@ -273,6 +282,7 @@ def test_all_question_reasons_have_witnesses():
             (reason, None)
             for reason in (
                 "ANOMALY_RATE_UNDECLARED",
+                "CATEGORICAL_INPUT_UNDECLARED",
                 "CLOCK_AMBIGUOUS",
                 "CLOCK_UNDECLARED",
                 "CLUSTER_COUNT_UNDECLARED",

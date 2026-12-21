@@ -244,6 +244,15 @@ def test_reader_producing_coverage():
         ("STATIC_COVARIATE_CHANGED", "choice"),
         ("SOURCE_TIMESTAMP_MISMATCH", "choice"),
         ("ENTITY_VALUE_MISSING", "recover"),
+        # test_reader_conformance.py: test_text_in_numeric_features_is_refused_naming_the_column
+        ("ARRAY_VALUES_INVALID", "text_feature"),
+        ("ARRAY_VALUES_INVALID", "text_target"),
+        # test_ingestion_plan_questions.py: rows as time, durations without a clock and covariate options
+        ("PLAN_OPTIONS_INVALID", "rows_are_time"),
+        ("PLAN_OPTIONS_INVALID", "duration"),
+        ("PLAN_OPTIONS_INVALID", "duplicate_covariate"),
+        ("PLAN_OPTIONS_INVALID", "covariate"),
+        ("PLAN_OPTIONS_INVALID", "covariates"),
         # test_composition_reader_semantics / test_reshape_reader_semantics
         ("COMPOSITION_HEADERS_MISMATCH", "rerun"),
         ("OUTPUT_ROLE_OCCUPIED", "naming"),

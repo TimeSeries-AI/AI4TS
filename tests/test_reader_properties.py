@@ -11,7 +11,9 @@ found becomes a named case here or in the reader conformance catalogue.
 
 import io
 import os
+import tempfile
 from datetime import datetime
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -200,3 +202,62 @@ def test_the_default_block_is_the_rule_and_refuses_below_20_blocks(span, floor, 
         with pytest.raises(ValueError) as caught:
             bootstrap_settings(span, length, 10, 0, rule=rule)
         assert caught.value.reason == "BOOTSTRAP_SUPPORT_TOO_SHORT"
+
+
+# Column hints (A4): a counter or a categorical column is a hint, so it must never fire on what it cannot be.
+from ai4ts.data_protocols.profiling import column_hints  # noqa: E402
+
+STEPS = st.integers(min_value=1, max_value=50)
+
+
+@given(st.integers(min_value=-1000, max_value=1000), STEPS, st.integers(min_value=8, max_value=200))
+def test_equal_rises_are_never_a_counter(start, step, length):
+    """An index, a clock part or a cyclic counter rises by one step: never a counter hint."""
+    series = pd.Series([start + step * i for i in range(length)], dtype=float)
+    assert column_hints.counter(series, [np.arange(length)], "time") is None
+    period = max(2, length // 3)
+    cyclic = pd.Series([start + step * (i % period) for i in range(length)], dtype=float)
+    assert column_hints.counter(cyclic, [np.arange(length)], "time") is None
+
+
+@given(
+    st.lists(st.floats(min_value=0.5, max_value=20, allow_nan=False), min_size=8, max_size=120),
+    st.integers(min_value=3, max_value=100),
+    st.floats(min_value=0.1, max_value=0.9),
+)
+def test_a_fall_that_is_neither_a_reset_nor_a_correction_is_never_a_counter(rises, at, share):
+    """A level that falls by more than ten typical rises, and stays far above its floor, is not a counter."""
+    # One early jump keeps the fall far above the floor: by construction it is neither a reset nor a correction.
+    levels = 1000.0 + np.cumsum([0.0, 1000.0, *rises])
+    at = min(at, len(levels) - 2)
+    typical = max(rises)  # no smaller than the median rise, with or without the jump
+    levels[at + 1 :] -= 10 * typical * (1 + share) + levels[at + 1] - levels[at]
+    assert levels[at] - levels[at + 1] > 10 * typical and levels[at + 1] > levels.min() + 10 * typical
+    assert column_hints.counter(pd.Series(levels), [np.arange(len(levels))], "time") is None
+
+
+@given(st.integers(min_value=10, max_value=200), st.integers(min_value=0, max_value=3))
+def test_too_many_levels_are_never_categorical(rows, extra):
+    """Free text and identifiers have more than one level in five rows: no categorical hint."""
+    levels = rows // column_hints.MIN_RECURRENCE + 1 + extra
+    cells = pd.Series([f"v{i % levels}" for i in range(rows)])
+    assume(cells.nunique() > rows // column_hints.MIN_RECURRENCE)
+    assert column_hints.categorical(cells) is None
+
+
+CELL_TEXT = st.sampled_from(["1.5", "2", "-3", "", "NaN", "4,5", "-999", "yes", "no", "TRUE", "n"])
+
+
+@given(st.lists(CELL_TEXT, min_size=10, max_size=120))
+def test_a_column_the_value_reader_reads_is_never_categorical_in_the_account(cells):
+    """Cells the value reader turns into numbers or booleans are asked about as readings, never hinted as text."""
+    assume(values.candidate_rules(pd.Series(cells)) or values.plain_numbers(cells) is not None)
+    frame = pd.DataFrame({"time": [f"2024-01-01T{i % 24:02d}:{i // 24:02d}:00Z" for i in range(len(cells))]})
+    frame["x"] = cells
+    from ai4ts.data_protocols.profiling.column_account import account_columns
+
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "cells.csv"
+        frame.to_csv(path, index=False)
+        account = account_columns(path, task="forecasting")
+    assert "categorical" not in account["columns"]["x"]["evidence"]

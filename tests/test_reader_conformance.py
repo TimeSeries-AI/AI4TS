@@ -315,6 +315,10 @@ BENIGN = {
     "measure-named-No": ("No", [f"{5 + (i * 3.7) % 20:.1f}" for i in range(240)]),
     "binary-covariate": ("holiday", [str(int(i % 7 == 0)) for i in range(240)]),
     "small-counts": ("visits", [str((i * 5) % 13) for i in range(240)]),
+    # Counter look-alikes: a noise-free trend is hinted, never asked; equal rises are not even hinted.
+    "trend": ("drift", [f"{50 + 0.37 * i + (i % 3) * 0.01:.2f}" for i in range(240)]),
+    "hour-of-day": ("hod", [str(i % 24) for i in range(240)]),
+    "sorted-ids": ("rec", [str(1001 + i) for i in range(240)]),
 }
 
 
@@ -762,3 +766,197 @@ def test_the_time_guard_catches_direct_parsing():
         "pd.Timedelta(x)",
     ):
         assert not DIRECT_TIME.search(line), line
+
+
+# Column semantics (booleans, flags, categorical text, counters): each class with the outcome data plan owes it.
+LETTERS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]
+
+
+def _semantic(name):
+    """One class: its column, its cells, whether the source has a clock, and how data plan is run on it."""
+    return {
+        "boolean-label": ("promo", [("yes" if i % 5 == 0 else "no") for i in range(ROWS)], True),
+        "boolean-mixed": ("promo", [["Yes", "TRUE", "y", "no", "FALSE", "n"][i % 6] for i in range(ROWS)], True),
+        "boolean-clockless": ("promo", [("yes" if i % 5 == 0 else "no") for i in range(ROWS)], False),
+        "flag-with-gaps": ("is_fault", [("" if i % 7 == 3 else str(int(i % 11 == 0))) for i in range(ROWS)], True),
+        "categorical-text": ("direction", [LETTERS[(i * 3) % 8] for i in range(ROWS)], True),
+        "counter-hint": (
+            "meter",
+            [
+                f"{(1000 + 4.1 * i + (i % 3) * 0.3) if i < 30 else (2.2 * (i - 30) + (i % 2) * 0.1):.1f}"
+                for i in range(ROWS)
+            ],
+            True,
+        ),
+        "two-level-text": ("door", [("open" if i % 4 else "closed") for i in range(ROWS)], True),
+        "free-text": ("note", [f"note {i}" for i in range(ROWS)], True),
+        "status-runs": ("state", [["idle", "run", "stop"][i // 16] for i in range(ROWS)], True),
+        "constant-flag": ("promo", ["no"] * ROWS, True),
+    }[name]
+
+
+def _semantic_source(tmp_path, name):
+    column, cells, clocked = _semantic(name)
+    path = tmp_path / f"{name}.csv"
+    with path.open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(["time", "y", column] if clocked else ["y", column])
+        for i, cell in enumerate(cells):
+            writer.writerow([TIMES[i], str(i % 13), cell] if clocked else [str(i % 13), cell])
+    return path, column
+
+
+def _plan(path, out, task, *extra):
+    window = ("--window-size", "2") if task in ("forecasting", "anomaly_detection") else ()
+    forecast = ("--target-features", "y", "--n-pred-steps", "1") if task == "forecasting" else ()
+    rate = ("--anomaly-rate", "0.1") if task == "anomaly_detection" else ()
+    return _run("data", "plan", "--input", path, "--task", task, *window, *forecast, *rate, *extra, "--output", out)
+
+
+def _asked(response, reason, column):
+    return [
+        item
+        for item in response.get("questions", [])
+        if item["reason"] == reason and column in (item.get("target"), item.get("details", {}).get("column"))
+    ]
+
+
+CLOCK = ("--timestamp", "time", "--split-policy", "chronological")
+
+
+def test_boolean_label_asks_its_reading_and_its_role_in_one_run(tmp_path):
+    path, column = _semantic_source(tmp_path, "boolean-label")
+    response = _plan(path, tmp_path / "out", "anomaly_detection", *CLOCK)
+    assert _asked(response, "VALUE_READING_UNDECLARED", column) and _asked(response, "LABEL_ROLE_AMBIGUOUS", column)
+    account = response["data"]["columns"]
+    (item,) = [row for row in account if row["column"] == column]
+    assert item["origin"] == "default" and "read as true and false" in item["reason"], item
+
+
+def test_mixed_boolean_spellings_are_one_reading(tmp_path):
+    path, column = _semantic_source(tmp_path, "boolean-mixed")
+    response = _plan(path, tmp_path / "out", "forecasting", *CLOCK, "--features", f"y,{column}")
+    (question,) = _asked(response, "VALUE_READING_UNDECLARED", column)
+    (choice,) = question["choices"]
+    assert choice["value"] == {"boolean": {"true": ["TRUE", "Yes", "y"], "false": ["FALSE", "n", "no"]}}, choice
+
+
+def test_a_clockless_reading_is_recorded_by_compose_with_rows_as_time(tmp_path):
+    """Without a clock, the reading's answer composes with --rows-are-time, and the plan of its result is ready."""
+    tmp_path = tmp_path.resolve()
+    path, column = _semantic_source(tmp_path, "boolean-clockless")
+    plan = ("--features", f"y,{column}", "--split-policy", "chronological", "--rows-are-time")
+    (question,) = _asked(_plan(path, tmp_path / "out", "forecasting", *plan), "VALUE_READING_UNDECLARED", column)
+    argv = question["choices"][0]["argv"][1:-1]
+    assert argv[:2] == ["data", "compose"] and "--rows-are-time" in argv, argv
+    composed = _run(*argv)
+    assert composed["status"] == "ok", composed
+    root = Path(argv[argv.index("--output") + 1])
+    result = json.loads((root / "result.json").read_text(encoding="utf-8"))
+    assert result["rows_are_time"] is True and result["timestamp_col"] is None
+    planned = _run(
+        "data", "plan", "--result", root, "--task", "forecasting", "--features", f"y,{column}",
+        "--target-features", "y", "--window-size", "2", "--n-pred-steps", "1", "--split-policy", "chronological",
+        "--output", tmp_path / "plan",
+    )  # fmt: skip
+    assert planned["status"] == "ok", planned
+    saved = json.loads(Path(_plan_path(planned)).read_text(encoding="utf-8"))
+    assert saved["confirmation"]["time"] == "rows declared to stand in for time"
+    validate_ingestion_plan(saved, root / "data.csv")
+    clocked = _run(
+        "data", "plan", "--result", root, "--task", "forecasting", "--features", f"y,{column}", "--timestamp", "y",
+        "--target-features", "y", "--window-size", "2", "--n-pred-steps", "1", "--output", tmp_path / "clocked",
+    )  # fmt: skip
+    assert clocked["diagnostics"][0]["reason"] == "PLAN_OVERRIDE_MISMATCH", clocked
+
+
+def test_a_flag_with_gaps_is_asked_about_as_a_label(tmp_path):
+    path, column = _semantic_source(tmp_path, "flag-with-gaps")
+    response = _plan(path, tmp_path / "out", "anomaly_detection", *CLOCK)
+    assert _asked(response, "LABEL_ROLE_AMBIGUOUS", column), response
+
+
+@pytest.mark.parametrize("declared", [False, True])
+def test_categorical_text_is_asked_about_in_forecasting_and_its_answer_plans(tmp_path, declared):
+    tmp_path = tmp_path.resolve()
+    path, column = _semantic_source(tmp_path, "categorical-text")
+    features = ("--features", f"y,{column}") if declared else ()
+    response = _plan(path, tmp_path / "out", "forecasting", *CLOCK, *features)
+    (question,) = _asked(response, "CATEGORICAL_INPUT_UNDECLARED", column)
+    assert question["details"] == {"column": column, "levels": 8}, question
+    assert [choice["value"] for choice in question["choices"]] == ["past_input", "leave_out"]
+    assert all("args" in choice for choice in question["choices"]), question
+    argv = question["answer"]["argv"][1:-1] + question["choices"][0]["args"]
+    planned = _run(*argv)
+    assert planned["status"] == "ok", planned
+    plan = json.loads(Path(_plan_path(planned)).read_text(encoding="utf-8"))
+    assert plan["parameters"]["input_features"] == ["y", f"{column}@te:y"], plan["parameters"]
+    assert planned["data"]["covariate_roles"] == [{"column": column, "role": "past", "kind": "categorical"}]
+    again = question["answer"]["argv"][1:-1] + question["choices"][1]["args"]
+    again[again.index("--output") + 1] = str(tmp_path / "left")
+    left = _run(*again)
+    assert left["status"] == "ok" and not _asked(left, "CATEGORICAL_INPUT_UNDECLARED", column), left
+
+
+@pytest.mark.parametrize(
+    ("task", "targets"), [("imputation", ()), ("anomaly_detection", ()), ("forecasting", ("--target-features",))]
+)
+def test_text_in_numeric_features_is_refused_naming_the_column(tmp_path, task, targets):
+    path, column = _semantic_source(tmp_path, "categorical-text")
+    args = ["--features", f"y,{column}", *CLOCK]
+    if targets:
+        response = _run(
+            "data", "plan", "--input", path, "--task", task, *args, "--target-features", column,
+            "--window-size", "2", "--n-pred-steps", "1", "--output", tmp_path / "out",
+        )  # fmt: skip
+    else:
+        response = _plan(path, tmp_path / "out", task, *args)
+    (refused,) = [item for item in response["diagnostics"] if item["severity"] == "error"]
+    assert refused["reason"] == "ARRAY_VALUES_INVALID" and refused["details"]["check"] == "numeric", refused
+    _asks_or_refuses(response, column)
+    assert not response.get("questions"), response
+
+
+def test_a_counter_is_a_hint_and_never_a_question(tmp_path):
+    path, column = _semantic_source(tmp_path, "counter-hint")
+    response = _plan(path, tmp_path / "out", "forecasting", "--split-policy", "chronological")
+    (item,) = [row for row in response["data"]["columns"] if row["column"] == column]
+    assert item["reason"] == "Never decreases except at resets: a cumulative counter or a trend.", item
+    assert item["evidence"]["non_decreasing"] == {"resets": 1, "corrections": 0, "order": "time"}, item
+    assert not _named(response, column), response
+
+
+@pytest.mark.parametrize("name", ["trend", "hour-of-day", "sorted-ids"])
+def test_only_a_rising_level_is_hinted_as_a_counter(tmp_path, name):
+    path, _, column, _ = _benign(tmp_path, name)
+    response = _run("data", "profile", "--input", path, "--task", "forecasting")
+    (item,) = [row for row in response["data"]["columns"] if row["column"] == column]
+    assert ("non_decreasing" in item["evidence"]) == (name == "trend"), item
+
+
+@pytest.mark.parametrize("name", ["two-level-text", "free-text", "status-runs", "constant-flag"])
+def test_benign_text_outside_declared_features_asks_nothing(tmp_path, name):
+    """Text that declared features leave out is accounted for, hinted when it repeats, and never asked about."""
+    tmp_path = tmp_path.resolve()
+    path, column = _semantic_source(tmp_path, name)
+    roles = ("--timestamp", "time", "--features", "y")
+    out = tmp_path / "out"
+    calls = {
+        "profile": ("data", "profile", "--input", path, "--task", "forecasting"),
+        "inspect": ("data", "inspect", path),
+        "compose": ("data", "compose", "--input", path, "--timestamp-column", "time", "--output", out / "c"),
+        "time-basis": ("data", "time-basis", "--input", path, *roles),
+        "data plan": ("data", "plan", "--input", path, "--task", "forecasting", *roles, "--target-features", "y",
+                      "--window-size", "2", "--n-pred-steps", "1", "--split-policy", "chronological", "--output",
+                      out / "p"),
+        "analyze plan": ("analyze", "plan", "--input", path, *roles, "--output", out / "a"),
+        "temporal plan": ("data", "temporal", "plan", "--input", path, "--mode", "normalize", *roles, "--timezone",
+                          "UTC", "--output", out / "t"),
+    }  # fmt: skip
+    for reader, args in calls.items():
+        response = _run(*args)
+        assert response["status"] in ("ok", "success", "ready"), (reader, response)
+        assert not _named(response, column), (reader, response)
+    profile = _run("data", "profile", "--input", path)
+    (item,) = [row for row in profile["data"]["columns"] if row["column"] == column]
+    assert ("categorical" in item["evidence"]) == (name in ("two-level-text", "status-runs")), item

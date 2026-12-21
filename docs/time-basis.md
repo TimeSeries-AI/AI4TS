@@ -80,7 +80,10 @@ applicable task parameters. Equivalent integer/string step declarations normaliz
 to the same record count. Fixed AgenticTSA workflows additionally check that the
 profile context describes their actual model, without limiting generic AI4TS use.
 
-`observation_index` maps to existing `allow_irregular=True`; its default False
+Here `observation_index` means that steps count the observations of a clocked
+series; a source without a clock declares instead that its rows stand in for
+time, with `rows_are_time=True` (`data plan --rows-are-time`). The two are not
+combined. `observation_index` maps to existing `allow_irregular=True`; its default False
 does not negate the new explicit choice. History and horizon count records, not
 physical durations; future wall-clock time is unknown. `regular_grid` records
 `grid={mode,frequency,origin,reducers,drop_columns}`. Conflicting old True flags

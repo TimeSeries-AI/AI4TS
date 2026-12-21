@@ -101,12 +101,43 @@ def composition_refusal(error, *, verifying):
 
 
 def composition_clock(
-    date_parts, zone_name, timestamp, timestamp_column, sample_id, source_entity, single_series, timestamp_rule
+    date_parts,
+    zone_name,
+    timestamp,
+    timestamp_column,
+    sample_id,
+    source_entity,
+    single_series,
+    timestamp_rule,
+    rows_are_time=False,
 ):
-    """Shared option predicates, also applied to the original stored clock."""
+    """Shared option predicates, also applied to the original stored clock.
+
+    ROWS_ARE_TIME declares that the sources have no clock: their rows are in time order at a regular interval.
+    """
     columns = []
-    if (date_parts is None) == (timestamp_column is None):
-        raise composition_problem(ValueError("Provide exactly one of --date-parts and --timestamp-column"), "clock")
+    if sum((date_parts is not None, timestamp_column is not None, bool(rows_are_time))) != 1:
+        raise composition_problem(
+            ValueError("Provide exactly one of --date-parts, --timestamp-column and --rows-are-time"), "clock"
+        )
+    if rows_are_time:
+        if zone_name is not None or timestamp is not None or timestamp_rule is not None:
+            raise composition_problem(
+                ValueError(
+                    "--rows-are-time declares that there is no clock: omit --timezone, --timestamp, "
+                    "--timestamp-format and --epoch-unit"
+                ),
+                "clock",
+            )
+        if sum((sample_id is not None, source_entity is not None, bool(single_series))) > 1:
+            raise composition_problem(
+                ValueError(
+                    "Composition needs one entity interpretation to keep observations on their timeline. "
+                    "Use only one of --sample-id, --source-entity or --single-series."
+                ),
+                "entity",
+            )
+        return columns, None
     if timestamp_rule is not None and (timestamp_column is None or not formats.valid_rule(timestamp_rule)):
         raise composition_problem(
             ValueError("Declare one of --timestamp-format or --epoch-unit (s, ms, us, ns) with --timestamp-column"),
@@ -154,11 +185,28 @@ def unique_source(path, seen):
 
 
 def validate_composition_options(
-    sources, date_parts, zone_name, timestamp, timestamp_column, sample_id, source_entity, single_series, timestamp_rule
+    sources,
+    date_parts,
+    zone_name,
+    timestamp,
+    timestamp_column,
+    sample_id,
+    source_entity,
+    single_series,
+    timestamp_rule,
+    rows_are_time=False,
 ):
     """Invocation preflight only; do not treat an unsafe source as a duplicate."""
     composition_clock(
-        date_parts, zone_name, timestamp, timestamp_column, sample_id, source_entity, single_series, timestamp_rule
+        date_parts,
+        zone_name,
+        timestamp,
+        timestamp_column,
+        sample_id,
+        source_entity,
+        single_series,
+        timestamp_rule,
+        rows_are_time,
     )
     seen = set()
     for source in sources:
@@ -182,6 +230,7 @@ def _compose(
     timestamp_rule=None,
     value_readings_by_column=None,
     verifying=False,
+    rows_are_time=False,
 ):
     try:
         readings = {name: value_readings.validate(rule) for name, rule in (value_readings_by_column or {}).items()}
@@ -198,7 +247,15 @@ def _compose(
         ) from error
     try:
         columns, zone = composition_clock(
-            date_parts, zone_name, timestamp, timestamp_column, sample_id, source_entity, single_series, timestamp_rule
+            date_parts,
+            zone_name,
+            timestamp,
+            timestamp_column,
+            sample_id,
+            source_entity,
+            single_series,
+            timestamp_rule,
+            rows_are_time,
         )
     except ValueError as error:
         if getattr(error, "composition_check", None):
@@ -235,7 +292,7 @@ def _compose(
             current = csv_header(reader)
             if header is None:
                 header = current
-                if timestamp in header and timestamp != timestamp_column:
+                if timestamp is not None and timestamp in header and timestamp != timestamp_column:
                     raise refusal(
                         ValueError("Output timestamp column already exists. Choose a new name with --timestamp"),
                         "OUTPUT_ROLE_OCCUPIED",
@@ -243,7 +300,9 @@ def _compose(
                         details={"column": timestamp, "role": "timestamp"},
                         message="The output time column collides with a source column.",
                     )
-                if timestamp_column is None:
+                if rows_are_time:
+                    output_header = header.copy()  # positions are the time: no column is added or rewritten
+                elif timestamp_column is None:
                     missing = [c for c in columns if c not in header]
                     if missing:
                         raise refusal(
@@ -343,7 +402,9 @@ def _compose(
                                     detail["reason"], {**detail.get("details", {}), "column": header[index]}
                                 )
                             raise forward_failure(contextual, {"diagnostics": [detail]}) from error
-                    if timestamp_column is None:
+                    if rows_are_time:
+                        value = None
+                    elif timestamp_column is None:
                         value = formats.date_parts_instant(((part, row[i]) for part, i in indices), zone)
                         row.append(value)
                     else:
@@ -363,7 +424,7 @@ def _compose(
                                 message="The source entity value is empty.",
                             )
                         key = (entity, value)
-                        if key in seen_times:
+                        if not rows_are_time and key in seen_times:
                             raise refusal(
                                 ValueError(
                                     f"Duplicate composition timestamp {value} in entity {entity!r}. "
@@ -415,7 +476,9 @@ def _compose(
             composition_problem(ValueError("Provide at least one input CSV"), "source_count"), verifying=verifying
         )
     clock = (
-        {"date_parts": list(date_parts)}
+        {"rows_are_time": True}
+        if rows_are_time
+        else {"date_parts": list(date_parts)}
         if timestamp_column is None
         else {"timestamp_column": timestamp_column, "sample_id_col": sample_id}
     )
@@ -453,15 +516,17 @@ def compose_sources(
     single_series=False,
     timestamp_rule=None,
     value_readings_by_column=None,
+    rows_are_time=False,
 ):
     """Write a new composition result with a compact, lossless row map and its recorded readings.
 
     SOURCES are original sources: a saved result's data.csv is refused, since composing it as raw data would lose the
-    lineage and readings it records.
+    lineage and readings it records. ROWS_ARE_TIME declares, instead of a clock, that rows are in time order at a
+    regular interval: the result records it, and the readings of a source without a clock, once.
     """
     from ..temporal.artifacts import write_json
 
-    if timestamp is None:
+    if timestamp is None and not rows_are_time:
         timestamp = "timestamp" if timestamp_column is None else timestamp_column
     if output is None:
         raise composition_refusal(
@@ -492,6 +557,7 @@ def compose_sources(
                 single_series=single_series,
                 timestamp_rule=timestamp_rule,
                 value_readings_by_column=value_readings_by_column,
+                rows_are_time=rows_are_time,
             )
         enforce_limit(data.stat().st_size, MAX_CSV_BYTES, "Composed CSV", "bytes", REDUCE_SOURCE, budget="csv_bytes")
         result["derived_sha256"] = file_sha256(data)
@@ -543,7 +609,8 @@ def verify_composition(root, data, saved):
         saved,
         {
             "sources": bindings,
-            "timestamp_col": text,
+            # Rows declared to stand in for time leave no clock to name.
+            "timestamp_col": (lambda value: value is None) if saved.get("rows_are_time") is True else text,
             "rows": count,
             "derived_sha256": text,
             "timezone": optional(text),
@@ -557,6 +624,7 @@ def verify_composition(root, data, saved):
         ("source_entity", text),
         ("single_series", lambda v: v is True),
         ("value_readings", lambda v: isinstance(v, dict)),
+        ("rows_are_time", lambda v: v is True),
     ):
         if saved.get(key) is not None:
             require_record(saved, {key: check})
@@ -598,6 +666,7 @@ def verify_composition(root, data, saved):
             timestamp_rule=saved.get("timestamp_rule"),
             value_readings_by_column=saved.get("value_readings"),
             verifying=True,
+            rows_are_time=saved.get("rows_are_time", False),
         )
         if next(reader, None) is not None:
             raise refusal(

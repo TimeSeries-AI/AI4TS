@@ -16,8 +16,8 @@
         },
         "exists": true,
         "usable": true,
-        "sha256": "05060d57ef33f0ddb3990b6801babf26ee3ee135a273ebeedbac6e21ace4ed45",
-        "bytes": 3560
+        "sha256": "f69f56a7ed364c8e705d37b004823b566928df03376c1bb198ceb2f8de9b4439",
+        "bytes": 3420
       }
     ],
     "columns": [
@@ -91,7 +91,7 @@
         },
         {
           "id": "c2",
-          "value": "row_order",
+          "value": "rows_are_time",
           "label": "Rows are in time order at a regular interval"
         }
       ]

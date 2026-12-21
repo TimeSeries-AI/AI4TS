@@ -310,3 +310,152 @@ def test_a_declared_binary_entity_is_not_asked_about_as_a_label(tmp_path):
         path, "anomaly_detection", roles, {"split_policy": "entity_chronological", "anomaly_rate": 0.1}, tmp_path / "q"
     )
     assert (reply["status"], saved["roles"]["sample_id_col"], saved["roles"]["feature_cols"]) == ("ok", "site", ["x"])
+
+
+@pytest.fixture
+def clockless(tmp_path):
+    """One series without a clock: a level and a measurement whose -999 cells may be a missing-value code."""
+    path = tmp_path / "clockless.csv"
+    path.write_text("load,other\n" + "".join(f"{50 + h % 9},{-999 if h % 6 == 0 else h % 7}\n" for h in range(120)))
+    return path
+
+
+FORECAST = {"task": "forecasting", "window_size": 4, "horizon": 2, "targets": ["load"]}
+CLOCKLESS = {"sample_id_col": None, "timestamp_col": None, "label_col": None, "feature_cols": ["load"]}
+
+
+def test_rows_as_time_is_recorded_only_when_declared(clockless):
+    """A plan made without the declaration keeps its bytes; with it, the request and the confirmation record it."""
+    before = create_ingestion_plan(clockless, roles=CLOCKLESS, split_policy="chronological", **FORECAST)
+    declared = create_ingestion_plan(
+        clockless, roles=CLOCKLESS, split_policy="chronological", rows_are_time=True, **FORECAST
+    )
+    assert before["status"] == declared["status"] == "ready"
+    assert "rows_are_time" not in before["request"] and "time" not in before["confirmation"]
+    assert declared["request"]["rows_are_time"] is True
+    assert declared["confirmation"]["time"] == "rows declared to stand in for time"
+    assert validate_ingestion_plan(declared, clockless) == declared
+
+
+def test_rows_as_time_beside_a_clock_is_a_usage_refusal(clockless, tmp_path):
+    roles = dict(CLOCKLESS, timestamp_col="load")
+    plan = create_ingestion_plan(clockless, roles=roles, split_policy="chronological", rows_are_time=True, **FORECAST)
+    assert plan["status"] == "blocked" and plan["diagnostics"][0]["reason"] == "PLAN_OPTIONS_INVALID"
+    reply = CliRunner().invoke(cli, [
+        "data", "plan", "--input", str(clockless), "--task", "forecasting", "--features", "load", "--timestamp", "load",
+        "--rows-are-time", "--output", str(tmp_path / "p"), "--json",
+    ])  # fmt: skip
+    assert reply.exit_code == 2, reply.output
+    (refused,) = json.loads(reply.stdout)["diagnostics"]
+    assert (refused["reason"], refused["details"]) == ("PLAN_OPTIONS_INVALID", {"check": "rows_are_time"})
+
+
+def test_a_duration_without_a_clock_is_refused_with_its_reason(clockless):
+    plan = create_ingestion_plan(
+        clockless, roles=CLOCKLESS, split_policy="row_order", **dict(FORECAST, window_size="24h")
+    )
+    (refused,) = plan["diagnostics"]
+    assert (refused["reason"], refused["details"]) == ("PLAN_OPTIONS_INVALID", {"check": "duration"}), refused
+
+
+def test_a_clockless_reading_is_composed_with_rows_as_time_and_inherited(clockless, tmp_path):
+    from ai4ts.data_protocols.preparation.composition import compose_sources, verify_composition
+
+    roles = dict(CLOCKLESS, feature_cols=["load", "other"])
+    asked = create_ingestion_plan(clockless, roles=roles, split_policy="chronological", **FORECAST)
+    (question,) = asked["questions"]
+    assert (question["reason"], question["target"]) == ("VALUE_READING_UNDECLARED", "other")
+    root = tmp_path / "composed"
+    result = compose_sources(
+        [clockless], output=root, rows_are_time=True, value_readings_by_column={"other": {"missing": ["-999"]}}
+    )
+    assert (result["rows_are_time"], result["timestamp_col"], result["timezone"]) == (True, None, None)
+    saved = json.loads((root / "result.json").read_text())
+    verify_composition(root, root / "data.csv", saved)
+    plan = create_ingestion_plan(
+        root / "data.csv", roles=roles, split_policy="chronological", temporal_result=str(root), **FORECAST
+    )
+    assert plan["status"] == "ready", plan
+    assert plan["confirmation"]["time"] == "rows declared to stand in for time"
+    assert "rows_are_time" not in plan["request"]  # inherited, so a replay inherits it again
+    assert validate_ingestion_plan(plan, root / "data.csv") == plan
+
+
+@pytest.mark.parametrize(
+    "options",
+    [("--timezone", "UTC"), ("--timestamp", "t"), ("--timestamp-column", "load"), ("--epoch-unit", "s")],
+)
+def test_compose_rows_as_time_takes_no_clock_option(clockless, tmp_path, options):
+    reply = CliRunner().invoke(cli, [
+        "data", "compose", "--input", str(clockless), "--rows-are-time", *options, "--output", str(tmp_path / "c"),
+        "--json",
+    ])  # fmt: skip
+    assert reply.exit_code == 2, reply.output
+    (refused,) = json.loads(reply.stdout)["diagnostics"]
+    assert (refused["reason"], refused["details"]["check"]) == ("COMPOSITION_OPTIONS_INVALID", "clock")
+
+
+def test_a_reading_asked_beside_an_unused_clock_composes_with_that_clock(coded, tmp_path):
+    """The plan was not given --timestamp; the reading's answer still names the one ISO clock compose needs."""
+    reply = CliRunner().invoke(cli, [
+        "data", "plan", "--input", str(coded), "--task", "imputation", "--features", "x", "--split-policy",
+        "chronological", "--output", str(tmp_path / "p"), "--json",
+    ])  # fmt: skip
+    (question,) = [
+        item for item in json.loads(reply.stdout)["questions"] if item["reason"] == "VALUE_READING_UNDECLARED"
+    ]
+    argv = question["choices"][0]["argv"]
+    assert argv[argv.index("--timestamp-column") + 1] == "time", argv
+
+
+@pytest.fixture
+def directed(tmp_path):
+    path = tmp_path / "directed.csv"
+    letters = ["N", "E", "S", "W"]
+    path.write_text("time,load,direction\n" + "".join(
+        f"2024-02-{1 + h // 48:02}T{h % 48 // 2:02}:{30 * (h % 2):02}:00Z,{50 + h % 9},{letters[h % 4]}\n" for h in range(120)
+    ))  # fmt: skip
+    return path
+
+
+def test_covariate_options_merge_and_a_column_declared_twice_is_refused(directed, tmp_path):
+    rule = '{"role": "past", "kind": "categorical"}'
+    base = [
+        "data", "plan", "--input", str(directed), "--task", "forecasting", "--timestamp", "time", "--features",
+        "load,direction", "--target-features", "load", "--window-size", "4", "--n-pred-steps", "2",
+        "--split-policy", "chronological",
+    ]  # fmt: skip
+    reply = CliRunner().invoke(
+        cli, [*base, "--covariate", "direction", rule, "--output", str(tmp_path / "a"), "--json"]
+    )
+    assert reply.exit_code == 0, reply.output
+    assert json.loads(reply.stdout)["data"]["covariate_roles"] == [
+        {"column": "direction", "role": "past", "kind": "categorical"}
+    ]
+    declared = tmp_path / "covariates.json"
+    declared.write_text(json.dumps({"direction": json.loads(rule)}))
+    reply = CliRunner().invoke(cli, [
+        *base, "--covariates", str(declared), "--covariate", "direction", rule, "--output", str(tmp_path / "b"), "--json",
+    ])  # fmt: skip
+    assert reply.exit_code == 2, reply.output
+    (refused,) = json.loads(reply.stdout)["diagnostics"]
+    assert (refused["reason"], refused["details"]) == ("PLAN_OPTIONS_INVALID", {"check": "duplicate_covariate"})
+
+
+def test_covariates_outside_forecasting_have_a_reason(directed):
+    plan = create_ingestion_plan(
+        directed, "imputation", roles=dict(ROLES, feature_cols=["load"]), split_policy="chronological",
+        window_size=4, covariates={"load": {"role": "past", "kind": "numeric"}},
+    )  # fmt: skip
+    (refused,) = plan["diagnostics"]
+    assert (refused["reason"], refused["details"]) == ("PLAN_OPTIONS_INVALID", {"check": "covariates"})
+
+
+def test_a_covariate_rule_that_is_not_an_object_is_refused(directed, tmp_path):
+    reply = CliRunner().invoke(cli, [
+        "data", "plan", "--input", str(directed), "--task", "forecasting", "--timestamp", "time", "--features",
+        "load,direction", "--covariate", "direction", "categorical", "--output", str(tmp_path / "p"), "--json",
+    ])  # fmt: skip
+    assert reply.exit_code == 2, reply.output
+    (refused,) = json.loads(reply.stdout)["diagnostics"]
+    assert (refused["reason"], refused["details"]) == ("PLAN_OPTIONS_INVALID", {"check": "covariate"})

@@ -119,6 +119,8 @@ Options:
   --time-basis [observation_index]
                                   Use observation positions when there is no timestamp
                                   column
+  --rows-are-time                 Declare that rows are in time order at a regular
+                                  interval, without a clock
   --timezone TEXT                 UTC, when the clock's naive timestamps are UTC;
                                   compose any other zone first
   --scope [descriptive_all|train|val|test]
@@ -273,6 +275,8 @@ Options:
   --sample-id TEXT           Confirmed entity column for duplicate checks
   --source-entity TEXT       New column identifying each source as a separate series
   --single-series            Confirm that all sources share one timeline
+  --rows-are-time            Declare, instead of a clock, that rows are in time order at
+                             a regular interval
   --timestamp-format TEXT    strftime format of --timestamp-column, for non-ISO
                              timestamps
   --epoch-unit [s|ms|us|ns]  Unit of Unix timestamps
@@ -437,6 +441,10 @@ Options:
   --target-features TEXT          Comma-separated ordered forecast targets from
                                   --features
   --covariates FILE               JSON declaration of forecast covariates
+  --covariate COLUMN RULE         Covariate declaration of COLUMN as a JSON rule with
+                                  role and kind; repeatable
+  --rows-are-time                 Declare that rows are in time order at a regular
+                                  interval, without a clock
   --n-clusters INTEGER            Number of clusters (at least 2)
   --clustering-model [VaDER|CRLI]
                                   Choose the clustering model for the plan (default

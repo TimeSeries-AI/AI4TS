@@ -12,6 +12,9 @@ import pandas as pd
 from ...refusals import refusal
 
 BOOLEAN_PAIRS = (("yes", "no"), ("true", "false"), ("y", "n"), ("t", "f"), ("on", "off"))
+# One side of the vocabulary: a spelling of any pair reads with that side, so mixed spellings keep their polarity.
+BOOLEAN_TRUE = frozenset(true for true, _ in BOOLEAN_PAIRS)
+BOOLEAN_FALSE = frozenset(false for _, false in BOOLEAN_PAIRS)
 # Simplest first: a reading that converts every cell like an earlier one adds no choice and is dropped.
 SEPARATED = ({"thousands": ",", "decimal": "."}, {"decimal": ","}, {"thousands": ".", "decimal": ","})
 # Plain numbers are the spellings pandas reads as floats, infinities included (refused later as non-finite). Its
@@ -84,17 +87,18 @@ def candidate_rules(raw):
         codes = _sentinels(present)
         return [{"missing": codes}] if codes else []
     lowered = set(present.str.lower())
-    for true, false in BOOLEAN_PAIRS:
-        if lowered == {true, false}:
-            values = present.unique().tolist()
-            return [
-                {
-                    "boolean": {
-                        "true": sorted(v for v in values if v.lower() == true),
-                        "false": sorted(v for v in values if v.lower() == false),
-                    }
+    # Every spelling on one side of the vocabulary, both sides present: one reading lists every spelling as written.
+    # A word mixed with 1/0, or outside the vocabulary (open/closed), has no polarity to read.
+    if lowered <= BOOLEAN_TRUE | BOOLEAN_FALSE and lowered & BOOLEAN_TRUE and lowered & BOOLEAN_FALSE:
+        values = present.unique().tolist()
+        return [
+            {
+                "boolean": {
+                    "true": sorted(v for v in values if v.lower() in BOOLEAN_TRUE),
+                    "false": sorted(v for v in values if v.lower() in BOOLEAN_FALSE),
                 }
-            ]
+            }
+        ]
     rules, seen = [], []
     for rule in SEPARATED:
         converted = present.map(lambda text, rule=rule: _number(text, rule.get("thousands"), rule["decimal"]))
@@ -320,11 +324,18 @@ def evidence(raw, rule):
 READING_COMMANDS = {"compose": "ai4ts-cli data compose", "reshape plan": "ai4ts-cli data reshape plan"}
 
 
-def question(name, raw, rules, *, run="compose", source=None):
+def boolean_reading(rules):
+    """The one boolean reading among RULES, the candidates or declarations of one column, or None."""
+    found = [rule for rule in rules if "boolean" in rule]
+    return found[0] if len(found) == 1 and len(rules) == 1 else None
+
+
+def question(name, raw, rules, *, run="compose", source=None, settings=None):
     """The question that records how measurement column NAME is read, answered by the command RUN.
 
     Returns the display text and the structured question. Every reader asks it in these words. merge plan reads it
-    from SOURCE's ``readings`` in --sources, which the user edits, so its choices run nothing.
+    from SOURCE's ``readings`` in --sources, which the user edits, so its choices run nothing. SETTINGS are other
+    declarations RUN needs to record the reading, such as the clock a plan found but was not given.
     """
     from ..contracts import entries
 
@@ -342,7 +353,11 @@ def question(name, raw, rules, *, run="compose", source=None):
             rule,
             label=json.dumps({name: rule}, sort_keys=True) if merge else describe(rule),
             evidence=evidence(raw, rule),
-            **({} if merge else {"run": run, "set": {"reading": [name, json.dumps(rule, sort_keys=True)]}}),
+            **(
+                {}
+                if merge
+                else {"run": run, "set": {**(settings or {}), "reading": [name, json.dumps(rule, sort_keys=True)]}}
+            ),
         )
         for rule in rules
     ]

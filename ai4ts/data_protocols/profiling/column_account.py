@@ -16,6 +16,7 @@ from ..contracts.constants import CLAF_TARGET_SYMBOL, COL_NAME_SAMPLE_ID, COL_NA
 from ..contracts.limits import MAX_SOURCE_SAMPLE_CELL_BYTES, MAX_SOURCE_SAMPLE_ROWS
 from ..preparation import values as value_readings
 from ..temporal import formats
+from . import column_hints as hints
 
 DATE_PARTS = {
     "year": (1, 9999),
@@ -36,7 +37,8 @@ _INDEX_NAMES = re.compile(r"(?i)^(no|nr|num|number|idx|index|id|row|rownum|row_?
 DEFAULT_REASONS = {
     "Numeric values are eligible measurements.",
     "Consecutive integers from 0 or 1. If they number the records, this is not a measurement.",
-    "Two values, 0 and 1: a label or event flag, or an input.",
+    hints.FLAG_REASON,
+    hints.COUNTER_REASON,
     "Constant text.",
     "Text requires a structural or declared role.",
 }
@@ -145,6 +147,8 @@ def account_columns(
     run="compose",
     readings=None,
     result=False,
+    rows_are_time=False,
+    categorical_inputs=None,
 ):
     """Describe literal CSV evidence, optional confirmed roles and verified composition row ranges.
 
@@ -153,6 +157,9 @@ def account_columns(
     a reading already declared is not asked again.
     ROW_ORDER is True when the caller declared how rows are ordered, by an explicit split policy: no undeclared column
     is then asked about as the clock. Declared roles are not asked about either.
+    ROWS_ARE_TIME is True when the caller, or the composition it reads, declared that rows stand in for time.
+    CATEGORICAL_INPUTS are the columns a forecasting plan declared as categorical covariates; None when the caller
+    does not plan model inputs, which asks nothing about categorical text.
     RESULT is True only when the caller verified the result whose data CSV_PATH holds: the cells it read once are
     not asked about again. A receipt beside a CSV is not verification.
     """
@@ -164,6 +171,8 @@ def account_columns(
     if frame is None:
         frame = pd.read_csv(csv_path, encoding="utf-8-sig")
     composition = composition or {}
+    # Rows stand in for time by declaration, the composition's or the caller's; an explicit policy still implies it.
+    positions = bool(rows_are_time or composition.get("rows_are_time") or row_order)
     sources = composition.get("sources", [])
     header = raw.columns.tolist()
     declared_time = roles.get("timestamp_col") or composition.get("timestamp_col")
@@ -204,7 +213,7 @@ def account_columns(
     if keys is not None and roles.get("variable_col") in raw:
         keys["variable"] = raw[roles["variable_col"]]
     # Under an explicit order and no declared clock, positions are the time: an unused clock's repeats ask nothing.
-    repeated = keys is not None and not (row_order and not declared_time) and keys.duplicated().any()
+    repeated = keys is not None and not (positions and not declared_time) and keys.duplicated().any()
     distinct = raw.nunique()
     date_parts = [
         name for name in header if name.casefold() in DATE_PARTS and _range(frame[name], *DATE_PARTS[name.casefold()])
@@ -235,7 +244,7 @@ def account_columns(
         for name in header
         if name not in clocks
         and name not in date_parts
-        and (name == declared_time or not (declared_time or row_order) and name not in declared_roles)
+        and (name == declared_time or not (declared_time or positions) and name not in declared_roles)
         and not (name == declared_time and readings.get("timestamp_rule"))
         and (rules := formats.candidate_rules(raw[name]))
         and rules != [{"format": "ISO8601"}]
@@ -249,21 +258,42 @@ def account_columns(
         and name not in date_parts
         # Once features are declared, other columns are not measurements, so how to read them changes nothing.
         and (
-            declared_roles.get(name) == "feature_cols" or (name not in declared_roles and not roles.get("feature_cols"))
+            declared_roles.get(name) == "feature_cols"
+            or (name not in declared_roles and not roles.get("feature_cols"))
+            # An anomaly label is read as events, 1 or 0, so its reading is still open; class names need none.
+            or (declared_roles.get(name) == "label_col" and task == "anomaly_detection")
         )
         and name not in (readings.get("value_rules") or {})
         and (rules := value_readings.candidate_rules(raw[name]))
     }
     consecutive = {name for name in header if name in numeric and _row_index(raw[name], sources)}
     row_indices = {name for name in consecutive if _INDEX_NAMES.match(name.strip())}
+    declared_readings = readings.get("value_rules") or {}
+    # A flag reads as exactly 0 and 1, by itself or by its one boolean reading, declared or candidate; gaps are allowed.
+    booleans = {
+        name: rule
+        for name in header
+        if (rule := value_readings.boolean_reading(value_rules.get(name) or [declared_readings.get(name) or {}]))
+    }
     flags = {
         name
         for name in header
-        if name in numeric
-        and name not in row_indices
-        and set(raw[name].str.strip()) <= {"0", "1"}
-        and distinct[name] == 2
+        if name not in row_indices
+        and name not in clocks
+        and (
+            name in numeric
+            and hints.is_flag(raw[name])
+            or name in booleans
+            and hints.is_flag(raw[name], booleans[name])
+        )
     }
+    # Counters are read in time order inside each entity: by the clock, or by position when rows are the time.
+    counter_order = "time" if clock is not None else "rows" if positions else None
+    groups = None
+    if counter_order:
+        entity = raw.get(declared_entity)
+        groups = hints.time_groups(clock, entity, len(raw))
+    defaults = set()
     columns, candidates = {}, []
     segments = _segments(clock, sources)
     for name in header:
@@ -293,6 +323,17 @@ def account_columns(
             "constant_and_distinct_by_source": separates,
             "shared_across_nonoverlapping_sources": bool(segments and distinct[name] == 1 and item.ne("").all()),
         }
+        structural = name in clocks or name in timestamp_rules or name in date_parts or name in candidates
+        named = declared_roles.get(name) not in (None, "feature_cols", "excluded", "retained", "label_col")
+        if not (structural or named) and name not in value_rules and name not in row_indices and name not in flags:
+            if name not in numeric and not _time_like(item) and (levels := hints.categorical(item)):
+                evidence["categorical"] = levels
+            elif (
+                name in numeric
+                and groups is not None
+                and (found := hints.counter(pd.to_numeric(item, errors="coerce"), groups, counter_order))
+            ):
+                evidence["non_decreasing"] = found
         if name in declared_roles:
             role, reason = declared_roles[name], "Role supplied by the caller or verified result."
         elif name in clocks:
@@ -306,8 +347,13 @@ def account_columns(
             role = "sample_id_col"
             reason = "One distinct value per source." if separates else "The column and timestamp together are unique."
         elif name in value_rules:
-            options = "; or ".join(value_readings.describe(rule) for rule in value_rules[name])
-            role, reason = "feature_cols", f"Values need a declared reading ({options})."
+            if name in booleans:
+                # Which cells are true is read from the vocabulary; whether the flag is a label is not.
+                role, reason = "feature_cols", hints.boolean_reason(booleans[name])
+                defaults.add(name)
+            else:
+                options = "; or ".join(value_readings.describe(rule) for rule in value_rules[name])
+                role, reason = "feature_cols", f"Values need a declared reading ({options})."
         elif name in row_indices:
             role, reason = "excluded", "Consecutive row numbers: a record index, not a measurement."
         elif roles.get("feature_cols") is not None:
@@ -322,13 +368,24 @@ def account_columns(
             role = "feature_cols"
             reason = "Consecutive integers from 0 or 1. If they number the records, this is not a measurement."
         elif name in flags:
-            role, reason = "feature_cols", "Two values, 0 and 1: a label or event flag, or an input."
+            role, reason = "feature_cols", hints.FLAG_REASON
+        elif "non_decreasing" in evidence:
+            role, reason = "feature_cols", hints.COUNTER_REASON
         elif name in numeric:
             role, reason = "feature_cols", "Numeric values are eligible measurements."
+        elif "categorical" in evidence:
+            role, reason = "excluded", hints.categorical_reason(evidence["categorical"], clock is not None)
+            defaults.add(name)
         else:
             reason = "Constant text." if distinct[name] == 1 else "Text requires a structural or declared role."
             role = "excluded"
-        origin = "declared" if name in declared_roles else "default" if reason in DEFAULT_REASONS else "structural"
+        origin = (
+            "declared"
+            if name in declared_roles
+            else "default"
+            if reason in DEFAULT_REASONS or name in defaults
+            else "structural"
+        )
         columns[name] = {"role": role, "reason": reason, "origin": origin, "evidence": evidence}
     # A declared column never identifies the sources, so only undeclared ones can settle which series each is.
     source_entity = len(sources) > 1 and not any(
@@ -343,6 +400,7 @@ def account_columns(
     )
     for layout in layouts:
         for name in layout["key_columns"]:
+            columns[name]["evidence"].pop("categorical", None)  # a layout key, not a categorical value
             if name not in declared_roles:
                 columns[name].update(role="entity_or_variable", reason="Two recurring keys jointly distinguish rows.")
         for name in layout["value_columns"]:
@@ -355,7 +413,7 @@ def account_columns(
         questions.append(text)
         decisions.append(entries.ask(reason, text, why, **fields))
 
-    if not declared_time and not row_order and len(clocks) > 1:
+    if not declared_time and not positions and len(clocks) > 1:
         ask(
             "CLOCK_AMBIGUOUS",
             f"Which timestamp defines the analysis clock among {', '.join(clocks)}? Set --timestamp.",
@@ -369,7 +427,7 @@ def account_columns(
         )
     if (
         not timestamp
-        and not row_order
+        and not positions
         and len({name.casefold() for name in date_parts} & {"year", "month", "day", "hour"}) == 4
     ):
         ask(
@@ -386,16 +444,15 @@ def account_columns(
         questions.append(text)
         decisions.append(decision)
     unclocked = clock is None and not declared_time and not timestamp_rules and not date_parts
-    if task in TEMPORAL_TASKS and unclocked and not row_order:
+    if task in TEMPORAL_TASKS and unclocked and not positions:
         maybe = [name for name, item in columns.items() if "may be a clock" in item["reason"]]
         ask(
             "CLOCK_UNDECLARED",
             f"No column was read as a clock for {task}. Name the time column and record its reading with "
             f"`{COMPOSE_TIME_COMMAND} --timestamp-column COLUMN`"
             + (f" (possible clocks: {', '.join(maybe)})" if maybe else "")
-            + ", or confirm that rows are in time order at a regular interval by planning with an explicit "
-            "`--split-policy` (row_order, chronological or entity_chronological). Positions then stand in for time, "
-            "and gaps, irregular sampling and calendar effects cannot be detected.",
+            + ", or declare that rows are in time order at a regular interval with `--rows-are-time`. Positions then "
+            "stand in for time, and gaps, irregular sampling and calendar effects cannot be detected.",
             "Without a clock, positions stand in for time, and gaps or irregular sampling go undetected.",
             details={"task": task, "candidates": maybe},
             choices=[
@@ -405,15 +462,38 @@ def account_columns(
                     value_type="string",
                 ),
                 entries.option(
-                    "row_order", label="Rows are in time order at a regular interval",
-                    set={"split_policy": "row_order"},
+                    "rows_are_time", label="Rows are in time order at a regular interval",
+                    set={"rows_are_time": True},
                 ),
             ],
         )  # fmt: skip
+    # A reading is recorded by compose, which needs the time this plan reads: the clock it found but was not given,
+    # or the declaration that rows stand in for time.
+    settings = {}
+    if run == "compose" and not declared_time:
+        if timestamp is not None:
+            settings = {"timestamp_column": timestamp}
+        elif positions:
+            settings = {"rows_are_time": True}
     for name, rules in value_rules.items():
-        text, decision = value_readings.question(name, raw[name], rules, run=run)
+        text, decision = value_readings.question(name, raw[name], rules, run=run, settings=settings)
         questions.append(text)
         decisions.append(decision)
+    # A text column is a model input only in forecasting, as a declared categorical covariate: asked there only,
+    # unless declared features leave it out.
+    if task == "forecasting" and categorical_inputs is not None:
+        inferred = [name for name, item in columns.items() if item["role"] == "feature_cols"]
+        features = roles.get("feature_cols")
+        for name, item in columns.items():
+            levels = item["evidence"].get("categorical")
+            if not levels or name in categorical_inputs or (features is not None and name not in features):
+                continue
+            if name in declared_roles and declared_roles[name] != "feature_cols":
+                continue
+            inputs = list(features) if features is not None else [*inferred, name]
+            text, decision = hints.categorical_question(name, levels["levels"], inputs=inputs)
+            questions.append(text)
+            decisions.append(decision)
     # Declared features settle which columns are inputs, and a declared column is never asked about as a label;
     # the account keeps each flag's hint.
     if task in LABEL_TASKS and not roles.get("label_col") and not roles.get("feature_cols"):

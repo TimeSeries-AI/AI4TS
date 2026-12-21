@@ -28,6 +28,7 @@ from ..metadata.feature_semantics import prepare_feature_semantics
 from ..metadata.semantic_identity import preparation_plan_identity, producer_provenance
 from ..preparation.ingestion_plans import inspect_csv
 from ..preparation.registry import file_sha256
+from ..profiling import column_hints
 from . import formats
 from .results import (
     inspect_temporal_result as inspect_temporal_result,
@@ -64,6 +65,19 @@ LIMITS = {
     "feature_cells": MAX_TRANSFORM_FEATURE_CELLS,
     "contribution_references": MAX_CONTRIBUTION_REFERENCES,
 }
+
+
+def _counters(source, roles, times):
+    """The selected features that never decrease except at resets, in time order inside each entity: counter hints."""
+    entity = source[roles["sample_id_col"]].reset_index(drop=True) if roles.get("sample_id_col") else None
+    groups = column_hints.time_groups(pd.Series(list(times)), entity, len(source))
+    if groups is None:
+        return []
+    return [
+        name
+        for name in roles["feature_cols"]
+        if column_hints.counter(pd.to_numeric(source[name], errors="coerce").reset_index(drop=True), groups, "time")
+    ]
 
 
 def create_temporal_plan(
@@ -257,12 +271,14 @@ def create_temporal_plan(
             )
         anchor = int(anchor.tz_convert("UTC").as_unit("ns").value)
         if mode == "aggregate" and reducers is None:
+            counters = _counters(source, roles, times)
             raise Clarification(
-                "Declare mean, sum or last for each selected feature",
+                "Declare mean, sum or last for each selected feature"
+                + (f". {column_hints.reducer_text(counters)}" if counters else ""),
                 reason="REDUCERS_UNDECLARED",
                 why="Each reducer decides how observations inside one grid step become one value.",
                 target="--reducers",
-                details={"features": roles["feature_cols"]},
+                details={"features": roles["feature_cols"], **({"counters": counters} if counters else {})},
             )
         if mode == "aggregate" and (
             not isinstance(reducers, dict)

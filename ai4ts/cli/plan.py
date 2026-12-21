@@ -79,6 +79,19 @@ class TimePlanCommand(OptionalJsonCommand):
 @click.option(
     "--covariates", type=click.Path(exists=True, dir_okay=False), help="JSON declaration of forecast covariates"
 )
+@click.option(
+    "--covariate",
+    "covariate",
+    type=(str, str),
+    multiple=True,
+    metavar="COLUMN RULE",
+    help="Covariate declaration of COLUMN as a JSON rule with role and kind; repeatable",
+)
+@click.option(
+    "--rows-are-time",
+    is_flag=True,
+    help="Declare that rows are in time order at a regular interval, without a clock",
+)
 @click.option("--n-clusters", type=int, default=None, help="Number of clusters (at least 2)")
 @click.option(
     "--clustering-model",
@@ -147,6 +160,8 @@ def data_plan(
     window_stride=None,
     window_phase=None,
     covariates=None,
+    covariate=(),
+    rows_are_time=False,
 ):
     """Write a new plan directory; aliases remain suggestions until roles are declared."""
     if window_stride is not None and task != "forecasting":
@@ -164,6 +179,10 @@ def data_plan(
             "RESOURCE_OPTIONS_INVALID",
             variant="rerun",
             details={"option": "--window-phase"},
+        )
+    if rows_are_time and timestamp is not None:
+        raise _options_invalid(
+            "--rows-are-time declares that there is no clock. Omit it or --timestamp.", "rows_are_time"
         )
     roles = (
         {
@@ -200,6 +219,11 @@ def data_plan(
         or origin not in (None, "epoch")
         or grid_mode not in (None, "regularize")
     )
+    if rows_are_time and time_requested:
+        raise _options_invalid(
+            "--rows-are-time declares that there is no clock; a time basis or grid needs one. Omit one of them.",
+            "rows_are_time",
+        )
     results = {"temporal_result": temporal_result, "reshape_result": reshape_result, "merge_result": merge_result}
     try:
         handoff = resolve_handoff(input_path, results)
@@ -216,7 +240,6 @@ def data_plan(
         try:
             from ai4ts.data_protocols.preparation.ingestion_plans import create_ingestion_plan
             from ai4ts.data_protocols.preparation.sampling import _PlanDescription
-            from ai4ts.data_protocols.temporal.sources import declaration
         except ImportError as error:
             raise stated(
                 click.ClickException("Installed AI4TS lacks ingestion plans; install matching packages"),
@@ -240,8 +263,9 @@ def data_plan(
             anomaly_rate=anomaly_rate,
             allow_irregular=allow_irregular,
             time_selection=selection,
-            covariates=declaration(covariates) if covariates is not None else None,
+            covariates=_covariates(covariates, covariate),
             timezone=None if time_requested else timezone,
+            **({"rows_are_time": True} if rows_are_time else {}),
             **results,
         )
         return plan, description, handoff
@@ -282,7 +306,7 @@ def data_plan(
 
         return emit_json_result(action)
 
-    if summary_requested() or covariates is not None:
+    if summary_requested() or covariates is not None or covariate:
         return emit_json_result(write_plan)
 
     try:
@@ -309,6 +333,35 @@ def data_plan(
         )
 
     return emit_json_result(write_legacy_plan)
+
+
+def _options_invalid(message, check):
+    return refusal(click.UsageError(message), "PLAN_OPTIONS_INVALID", variant=check, details={"check": check})
+
+
+def _covariates(path, pairs):
+    """Covariate declarations from --covariates FILE and repeated --covariate COLUMN RULE; a column named twice is refused."""
+    import json
+
+    from ai4ts.data_protocols.temporal.sources import declaration
+
+    if path is None and not pairs:
+        return None
+    value = declaration(path) if path is not None else {}
+    for column, text in pairs:
+        if column in value:
+            raise _options_invalid(
+                f"Column {column!r} has more than one covariate declaration in --covariate and --covariates.",
+                "duplicate_covariate",
+            )
+        try:
+            rule = json.loads(text)
+        except ValueError as error:
+            raise _options_invalid(f"The --covariate rule of {column!r} is not JSON: {error}.", "covariate") from error
+        if not isinstance(rule, dict):
+            raise _options_invalid(f"The --covariate rule of {column!r} must be a JSON object.", "covariate")
+        value[column] = rule
+    return value
 
 
 def save_plan(plan, output_path, description):
@@ -364,11 +417,18 @@ def _plan_summary(plan, path):
         summary["recorded"] = recorded
     declaration = request.get("covariates")
     if isinstance(declaration, dict):
+        declared = {name: item for name, item in declaration.items() if isinstance(item, dict)}
         summary["covariate_roles"] = {
-            name: item["role"]
-            for name, item in declaration.items()
-            if isinstance(item, dict) and isinstance(item.get("role"), str)
+            name: item["role"] for name, item in declared.items() if isinstance(item.get("role"), str)
         }
+        # Kept beside the roles, so the summary's roles keep their shape; the JSON payload joins them.
+        summary["covariate_kinds"] = {
+            name: item["kind"]
+            for name, item in declared.items()
+            if isinstance(item.get("role"), str) and isinstance(item.get("kind"), str)
+        }
+    if request.get("rows_are_time") is True:
+        summary["rows_are_time"] = True
     return summary
 
 

@@ -35,6 +35,52 @@
                     },
                     "shared_across_nonoverlapping_sources": {
                       "type": "boolean"
+                    },
+                    "categorical": {
+                      "type": "object",
+                      "properties": {
+                        "levels": {
+                          "type": "integer",
+                          "unit": "values",
+                          "minimum": 2
+                        },
+                        "mean_run": {
+                          "type": "number",
+                          "unit": "rows",
+                          "minimum": 1
+                        }
+                      },
+                      "required": [
+                        "levels",
+                        "mean_run"
+                      ]
+                    },
+                    "non_decreasing": {
+                      "type": "object",
+                      "properties": {
+                        "resets": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "corrections": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "order": {
+                          "type": "string",
+                          "known": [
+                            "time",
+                            "rows"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "resets",
+                        "corrections",
+                        "order"
+                      ]
                     }
                   },
                   "required": [
@@ -368,6 +414,52 @@
                     },
                     "shared_across_nonoverlapping_sources": {
                       "type": "boolean"
+                    },
+                    "categorical": {
+                      "type": "object",
+                      "properties": {
+                        "levels": {
+                          "type": "integer",
+                          "unit": "values",
+                          "minimum": 2
+                        },
+                        "mean_run": {
+                          "type": "number",
+                          "unit": "rows",
+                          "minimum": 1
+                        }
+                      },
+                      "required": [
+                        "levels",
+                        "mean_run"
+                      ]
+                    },
+                    "non_decreasing": {
+                      "type": "object",
+                      "properties": {
+                        "resets": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "corrections": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "order": {
+                          "type": "string",
+                          "known": [
+                            "time",
+                            "rows"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "resets",
+                        "corrections",
+                        "order"
+                      ]
                     }
                   },
                   "required": [
@@ -439,6 +531,52 @@
                     },
                     "shared_across_nonoverlapping_sources": {
                       "type": "boolean"
+                    },
+                    "categorical": {
+                      "type": "object",
+                      "properties": {
+                        "levels": {
+                          "type": "integer",
+                          "unit": "values",
+                          "minimum": 2
+                        },
+                        "mean_run": {
+                          "type": "number",
+                          "unit": "rows",
+                          "minimum": 1
+                        }
+                      },
+                      "required": [
+                        "levels",
+                        "mean_run"
+                      ]
+                    },
+                    "non_decreasing": {
+                      "type": "object",
+                      "properties": {
+                        "resets": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "corrections": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "order": {
+                          "type": "string",
+                          "known": [
+                            "time",
+                            "rows"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "resets",
+                        "corrections",
+                        "order"
+                      ]
                     }
                   },
                   "required": [
@@ -806,6 +944,52 @@
                     },
                     "shared_across_nonoverlapping_sources": {
                       "type": "boolean"
+                    },
+                    "categorical": {
+                      "type": "object",
+                      "properties": {
+                        "levels": {
+                          "type": "integer",
+                          "unit": "values",
+                          "minimum": 2
+                        },
+                        "mean_run": {
+                          "type": "number",
+                          "unit": "rows",
+                          "minimum": 1
+                        }
+                      },
+                      "required": [
+                        "levels",
+                        "mean_run"
+                      ]
+                    },
+                    "non_decreasing": {
+                      "type": "object",
+                      "properties": {
+                        "resets": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "corrections": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "order": {
+                          "type": "string",
+                          "known": [
+                            "time",
+                            "rows"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "resets",
+                        "corrections",
+                        "order"
+                      ]
                     }
                   },
                   "required": [
@@ -1266,6 +1450,52 @@
                     },
                     "shared_across_nonoverlapping_sources": {
                       "type": "boolean"
+                    },
+                    "categorical": {
+                      "type": "object",
+                      "properties": {
+                        "levels": {
+                          "type": "integer",
+                          "unit": "values",
+                          "minimum": 2
+                        },
+                        "mean_run": {
+                          "type": "number",
+                          "unit": "rows",
+                          "minimum": 1
+                        }
+                      },
+                      "required": [
+                        "levels",
+                        "mean_run"
+                      ]
+                    },
+                    "non_decreasing": {
+                      "type": "object",
+                      "properties": {
+                        "resets": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "corrections": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "order": {
+                          "type": "string",
+                          "known": [
+                            "time",
+                            "rows"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "resets",
+                        "corrections",
+                        "order"
+                      ]
                     }
                   },
                   "required": [
@@ -1406,6 +1636,13 @@
                   "role": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "kind": {
+                    "type": "string",
+                    "known": [
+                      "numeric",
+                      "categorical"
+                    ]
                   }
                 },
                 "required": [
@@ -1413,6 +1650,9 @@
                   "role"
                 ]
               }
+            },
+            "rows_are_time": {
+              "type": "boolean"
             }
           },
           "required": [
@@ -1470,6 +1710,52 @@
                     },
                     "shared_across_nonoverlapping_sources": {
                       "type": "boolean"
+                    },
+                    "categorical": {
+                      "type": "object",
+                      "properties": {
+                        "levels": {
+                          "type": "integer",
+                          "unit": "values",
+                          "minimum": 2
+                        },
+                        "mean_run": {
+                          "type": "number",
+                          "unit": "rows",
+                          "minimum": 1
+                        }
+                      },
+                      "required": [
+                        "levels",
+                        "mean_run"
+                      ]
+                    },
+                    "non_decreasing": {
+                      "type": "object",
+                      "properties": {
+                        "resets": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "corrections": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "order": {
+                          "type": "string",
+                          "known": [
+                            "time",
+                            "rows"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "resets",
+                        "corrections",
+                        "order"
+                      ]
                     }
                   },
                   "required": [
@@ -1541,6 +1827,13 @@
                   "role": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "kind": {
+                    "type": "string",
+                    "known": [
+                      "numeric",
+                      "categorical"
+                    ]
                   }
                 },
                 "required": [
@@ -1548,6 +1841,9 @@
                   "role"
                 ]
               }
+            },
+            "rows_are_time": {
+              "type": "boolean"
             }
           },
           "required": [
@@ -1621,6 +1917,52 @@
                     },
                     "shared_across_nonoverlapping_sources": {
                       "type": "boolean"
+                    },
+                    "categorical": {
+                      "type": "object",
+                      "properties": {
+                        "levels": {
+                          "type": "integer",
+                          "unit": "values",
+                          "minimum": 2
+                        },
+                        "mean_run": {
+                          "type": "number",
+                          "unit": "rows",
+                          "minimum": 1
+                        }
+                      },
+                      "required": [
+                        "levels",
+                        "mean_run"
+                      ]
+                    },
+                    "non_decreasing": {
+                      "type": "object",
+                      "properties": {
+                        "resets": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "corrections": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "order": {
+                          "type": "string",
+                          "known": [
+                            "time",
+                            "rows"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "resets",
+                        "corrections",
+                        "order"
+                      ]
                     }
                   },
                   "required": [
@@ -1775,6 +2117,52 @@
                     },
                     "shared_across_nonoverlapping_sources": {
                       "type": "boolean"
+                    },
+                    "categorical": {
+                      "type": "object",
+                      "properties": {
+                        "levels": {
+                          "type": "integer",
+                          "unit": "values",
+                          "minimum": 2
+                        },
+                        "mean_run": {
+                          "type": "number",
+                          "unit": "rows",
+                          "minimum": 1
+                        }
+                      },
+                      "required": [
+                        "levels",
+                        "mean_run"
+                      ]
+                    },
+                    "non_decreasing": {
+                      "type": "object",
+                      "properties": {
+                        "resets": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "corrections": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "order": {
+                          "type": "string",
+                          "known": [
+                            "time",
+                            "rows"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "resets",
+                        "corrections",
+                        "order"
+                      ]
                     }
                   },
                   "required": [
@@ -1867,6 +2255,52 @@
                     },
                     "shared_across_nonoverlapping_sources": {
                       "type": "boolean"
+                    },
+                    "categorical": {
+                      "type": "object",
+                      "properties": {
+                        "levels": {
+                          "type": "integer",
+                          "unit": "values",
+                          "minimum": 2
+                        },
+                        "mean_run": {
+                          "type": "number",
+                          "unit": "rows",
+                          "minimum": 1
+                        }
+                      },
+                      "required": [
+                        "levels",
+                        "mean_run"
+                      ]
+                    },
+                    "non_decreasing": {
+                      "type": "object",
+                      "properties": {
+                        "resets": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "corrections": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "order": {
+                          "type": "string",
+                          "known": [
+                            "time",
+                            "rows"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "resets",
+                        "corrections",
+                        "order"
+                      ]
                     }
                   },
                   "required": [
@@ -2016,6 +2450,52 @@
                     },
                     "shared_across_nonoverlapping_sources": {
                       "type": "boolean"
+                    },
+                    "categorical": {
+                      "type": "object",
+                      "properties": {
+                        "levels": {
+                          "type": "integer",
+                          "unit": "values",
+                          "minimum": 2
+                        },
+                        "mean_run": {
+                          "type": "number",
+                          "unit": "rows",
+                          "minimum": 1
+                        }
+                      },
+                      "required": [
+                        "levels",
+                        "mean_run"
+                      ]
+                    },
+                    "non_decreasing": {
+                      "type": "object",
+                      "properties": {
+                        "resets": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "corrections": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "order": {
+                          "type": "string",
+                          "known": [
+                            "time",
+                            "rows"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "resets",
+                        "corrections",
+                        "order"
+                      ]
                     }
                   },
                   "required": [
@@ -2108,6 +2588,52 @@
                     },
                     "shared_across_nonoverlapping_sources": {
                       "type": "boolean"
+                    },
+                    "categorical": {
+                      "type": "object",
+                      "properties": {
+                        "levels": {
+                          "type": "integer",
+                          "unit": "values",
+                          "minimum": 2
+                        },
+                        "mean_run": {
+                          "type": "number",
+                          "unit": "rows",
+                          "minimum": 1
+                        }
+                      },
+                      "required": [
+                        "levels",
+                        "mean_run"
+                      ]
+                    },
+                    "non_decreasing": {
+                      "type": "object",
+                      "properties": {
+                        "resets": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "corrections": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "order": {
+                          "type": "string",
+                          "known": [
+                            "time",
+                            "rows"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "resets",
+                        "corrections",
+                        "order"
+                      ]
                     }
                   },
                   "required": [
@@ -2317,6 +2843,52 @@
                     },
                     "shared_across_nonoverlapping_sources": {
                       "type": "boolean"
+                    },
+                    "categorical": {
+                      "type": "object",
+                      "properties": {
+                        "levels": {
+                          "type": "integer",
+                          "unit": "values",
+                          "minimum": 2
+                        },
+                        "mean_run": {
+                          "type": "number",
+                          "unit": "rows",
+                          "minimum": 1
+                        }
+                      },
+                      "required": [
+                        "levels",
+                        "mean_run"
+                      ]
+                    },
+                    "non_decreasing": {
+                      "type": "object",
+                      "properties": {
+                        "resets": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "corrections": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "order": {
+                          "type": "string",
+                          "known": [
+                            "time",
+                            "rows"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "resets",
+                        "corrections",
+                        "order"
+                      ]
                     }
                   },
                   "required": [
@@ -2410,6 +2982,52 @@
                     },
                     "shared_across_nonoverlapping_sources": {
                       "type": "boolean"
+                    },
+                    "categorical": {
+                      "type": "object",
+                      "properties": {
+                        "levels": {
+                          "type": "integer",
+                          "unit": "values",
+                          "minimum": 2
+                        },
+                        "mean_run": {
+                          "type": "number",
+                          "unit": "rows",
+                          "minimum": 1
+                        }
+                      },
+                      "required": [
+                        "levels",
+                        "mean_run"
+                      ]
+                    },
+                    "non_decreasing": {
+                      "type": "object",
+                      "properties": {
+                        "resets": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "corrections": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "order": {
+                          "type": "string",
+                          "known": [
+                            "time",
+                            "rows"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "resets",
+                        "corrections",
+                        "order"
+                      ]
                     }
                   },
                   "required": [
@@ -2550,6 +3168,13 @@
                   "role": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "kind": {
+                    "type": "string",
+                    "known": [
+                      "numeric",
+                      "categorical"
+                    ]
                   }
                 },
                 "required": [
@@ -2560,6 +3185,9 @@
             },
             "recorded": {
               "shared": "recorded"
+            },
+            "rows_are_time": {
+              "type": "boolean"
             }
           },
           "required": [
@@ -2655,6 +3283,52 @@
                     },
                     "shared_across_nonoverlapping_sources": {
                       "type": "boolean"
+                    },
+                    "categorical": {
+                      "type": "object",
+                      "properties": {
+                        "levels": {
+                          "type": "integer",
+                          "unit": "values",
+                          "minimum": 2
+                        },
+                        "mean_run": {
+                          "type": "number",
+                          "unit": "rows",
+                          "minimum": 1
+                        }
+                      },
+                      "required": [
+                        "levels",
+                        "mean_run"
+                      ]
+                    },
+                    "non_decreasing": {
+                      "type": "object",
+                      "properties": {
+                        "resets": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "corrections": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "order": {
+                          "type": "string",
+                          "known": [
+                            "time",
+                            "rows"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "resets",
+                        "corrections",
+                        "order"
+                      ]
                     }
                   },
                   "required": [
@@ -2685,7 +3359,8 @@
               "minimum": 0
             },
             "timestamp_col": {
-              "type": "string"
+              "type": "string",
+              "nullable": true
             },
             "sample_id_col": {
               "type": "string",
@@ -2694,6 +3369,9 @@
             "timezone": {
               "type": "string",
               "nullable": true
+            },
+            "rows_are_time": {
+              "type": "boolean"
             }
           },
           "required": [
@@ -2771,6 +3449,52 @@
                     },
                     "shared_across_nonoverlapping_sources": {
                       "type": "boolean"
+                    },
+                    "categorical": {
+                      "type": "object",
+                      "properties": {
+                        "levels": {
+                          "type": "integer",
+                          "unit": "values",
+                          "minimum": 2
+                        },
+                        "mean_run": {
+                          "type": "number",
+                          "unit": "rows",
+                          "minimum": 1
+                        }
+                      },
+                      "required": [
+                        "levels",
+                        "mean_run"
+                      ]
+                    },
+                    "non_decreasing": {
+                      "type": "object",
+                      "properties": {
+                        "resets": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "corrections": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "order": {
+                          "type": "string",
+                          "known": [
+                            "time",
+                            "rows"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "resets",
+                        "corrections",
+                        "order"
+                      ]
                     }
                   },
                   "required": [
@@ -2801,7 +3525,8 @@
               "minimum": 0
             },
             "timestamp_col": {
-              "type": "string"
+              "type": "string",
+              "nullable": true
             },
             "sample_id_col": {
               "type": "string",
@@ -2810,6 +3535,9 @@
             "timezone": {
               "type": "string",
               "nullable": true
+            },
+            "rows_are_time": {
+              "type": "boolean"
             }
           }
         },
@@ -3158,6 +3886,52 @@
                     },
                     "shared_across_nonoverlapping_sources": {
                       "type": "boolean"
+                    },
+                    "categorical": {
+                      "type": "object",
+                      "properties": {
+                        "levels": {
+                          "type": "integer",
+                          "unit": "values",
+                          "minimum": 2
+                        },
+                        "mean_run": {
+                          "type": "number",
+                          "unit": "rows",
+                          "minimum": 1
+                        }
+                      },
+                      "required": [
+                        "levels",
+                        "mean_run"
+                      ]
+                    },
+                    "non_decreasing": {
+                      "type": "object",
+                      "properties": {
+                        "resets": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "corrections": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "order": {
+                          "type": "string",
+                          "known": [
+                            "time",
+                            "rows"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "resets",
+                        "corrections",
+                        "order"
+                      ]
                     }
                   },
                   "required": [
@@ -3336,6 +4110,52 @@
                     },
                     "shared_across_nonoverlapping_sources": {
                       "type": "boolean"
+                    },
+                    "categorical": {
+                      "type": "object",
+                      "properties": {
+                        "levels": {
+                          "type": "integer",
+                          "unit": "values",
+                          "minimum": 2
+                        },
+                        "mean_run": {
+                          "type": "number",
+                          "unit": "rows",
+                          "minimum": 1
+                        }
+                      },
+                      "required": [
+                        "levels",
+                        "mean_run"
+                      ]
+                    },
+                    "non_decreasing": {
+                      "type": "object",
+                      "properties": {
+                        "resets": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "corrections": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "order": {
+                          "type": "string",
+                          "known": [
+                            "time",
+                            "rows"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "resets",
+                        "corrections",
+                        "order"
+                      ]
                     }
                   },
                   "required": [
@@ -3748,6 +4568,52 @@
                     },
                     "shared_across_nonoverlapping_sources": {
                       "type": "boolean"
+                    },
+                    "categorical": {
+                      "type": "object",
+                      "properties": {
+                        "levels": {
+                          "type": "integer",
+                          "unit": "values",
+                          "minimum": 2
+                        },
+                        "mean_run": {
+                          "type": "number",
+                          "unit": "rows",
+                          "minimum": 1
+                        }
+                      },
+                      "required": [
+                        "levels",
+                        "mean_run"
+                      ]
+                    },
+                    "non_decreasing": {
+                      "type": "object",
+                      "properties": {
+                        "resets": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "corrections": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "order": {
+                          "type": "string",
+                          "known": [
+                            "time",
+                            "rows"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "resets",
+                        "corrections",
+                        "order"
+                      ]
                     }
                   },
                   "required": [
@@ -3892,6 +4758,52 @@
                     },
                     "shared_across_nonoverlapping_sources": {
                       "type": "boolean"
+                    },
+                    "categorical": {
+                      "type": "object",
+                      "properties": {
+                        "levels": {
+                          "type": "integer",
+                          "unit": "values",
+                          "minimum": 2
+                        },
+                        "mean_run": {
+                          "type": "number",
+                          "unit": "rows",
+                          "minimum": 1
+                        }
+                      },
+                      "required": [
+                        "levels",
+                        "mean_run"
+                      ]
+                    },
+                    "non_decreasing": {
+                      "type": "object",
+                      "properties": {
+                        "resets": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "corrections": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "order": {
+                          "type": "string",
+                          "known": [
+                            "time",
+                            "rows"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "resets",
+                        "corrections",
+                        "order"
+                      ]
                     }
                   },
                   "required": [
@@ -4559,6 +5471,52 @@
                     },
                     "shared_across_nonoverlapping_sources": {
                       "type": "boolean"
+                    },
+                    "categorical": {
+                      "type": "object",
+                      "properties": {
+                        "levels": {
+                          "type": "integer",
+                          "unit": "values",
+                          "minimum": 2
+                        },
+                        "mean_run": {
+                          "type": "number",
+                          "unit": "rows",
+                          "minimum": 1
+                        }
+                      },
+                      "required": [
+                        "levels",
+                        "mean_run"
+                      ]
+                    },
+                    "non_decreasing": {
+                      "type": "object",
+                      "properties": {
+                        "resets": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "corrections": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "order": {
+                          "type": "string",
+                          "known": [
+                            "time",
+                            "rows"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "resets",
+                        "corrections",
+                        "order"
+                      ]
                     }
                   },
                   "required": [
@@ -4878,6 +5836,52 @@
                     },
                     "shared_across_nonoverlapping_sources": {
                       "type": "boolean"
+                    },
+                    "categorical": {
+                      "type": "object",
+                      "properties": {
+                        "levels": {
+                          "type": "integer",
+                          "unit": "values",
+                          "minimum": 2
+                        },
+                        "mean_run": {
+                          "type": "number",
+                          "unit": "rows",
+                          "minimum": 1
+                        }
+                      },
+                      "required": [
+                        "levels",
+                        "mean_run"
+                      ]
+                    },
+                    "non_decreasing": {
+                      "type": "object",
+                      "properties": {
+                        "resets": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "corrections": {
+                          "type": "integer",
+                          "unit": "steps",
+                          "minimum": 0
+                        },
+                        "order": {
+                          "type": "string",
+                          "known": [
+                            "time",
+                            "rows"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "resets",
+                        "corrections",
+                        "order"
+                      ]
                     }
                   },
                   "required": [

@@ -211,7 +211,7 @@
       "command": "data profile",
       "outcome": "needs_input",
       "substitutions": [],
-      "sha256": "f129ad42686a44a33fd0d72cfbaf8b04420dfbcb0f4a7cc5e09782617cfb58d5"
+      "sha256": "04c2587ab754bdf69c789ff872281de439a596acd1b45ef8f8aff7ff50d104d3"
     },
     "profile-error.json": {
       "family": "query",

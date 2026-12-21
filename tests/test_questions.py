@@ -427,16 +427,20 @@ def test_a_question_whose_choices_run_nothing_is_user_guided():
 
 
 def test_a_compose_answer_without_a_time_source_is_user_guided(tmp_path, monkeypatch):
+    """Compose needs a time source: the declared clock, the source's one ISO clock, or rows declared as time."""
     monkeypatch.chdir(tmp_path)
     path = tmp_path / "values.csv"
     path.write_text("when,load\n" + "".join(f"2024-01-02T{h:02}:00Z,{'-' if h == 1 else h}\n" for h in range(6)))
-    _, response = invoke(tmp_path, "data", "inspect", path)
+    for declared in ((), ("--timestamp", "when")):
+        _, response = invoke(tmp_path, "data", "inspect", path, *declared)
+        reading = next(item for item in response["questions"] if item["reason"] == "VALUE_READING_UNDECLARED")
+        argv = next(item["argv"] for item in reading["choices"] if "argv" in item)
+        assert argv[argv.index("--timestamp-column") + 1] == "when"
+    clockless = tmp_path / "steps.csv"
+    clockless.write_text("load\n" + "".join(f"{'-' if h == 1 else h}\n" for h in range(6)))
+    _, response = invoke(tmp_path, "data", "inspect", clockless)
     reading = next(item for item in response["questions"] if item["reason"] == "VALUE_READING_UNDECLARED")
     assert all("argv" not in item for item in reading["choices"]) and "answer" not in reading
-    _, response = invoke(tmp_path, "data", "inspect", path, "--timestamp", "when")
-    reading = next(item for item in response["questions"] if item["reason"] == "VALUE_READING_UNDECLARED")
-    argv = next(item["argv"] for item in reading["choices"] if "argv" in item)
-    assert argv[argv.index("--timestamp-column") + 1] == "when"
 
 
 def test_an_inline_reading_is_replaced_whole():

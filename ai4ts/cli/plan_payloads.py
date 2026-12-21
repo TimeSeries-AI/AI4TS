@@ -241,8 +241,12 @@ def plan_data(command, data, ctx):
     if stage != "ready":
         for key in READY_FACTS:
             data.pop(key, None)
+    kinds = data.pop("covariate_kinds", None) or {}
     if isinstance(roles := data.get("covariate_roles"), dict):
-        data["covariate_roles"] = [{"column": name, "role": role} for name, role in roles.items()]
+        data["covariate_roles"] = [
+            {"column": name, "role": role, **({"kind": kinds[name]} if name in kinds else {})}
+            for name, role in roles.items()
+        ]
     if observed:
         if recorded := _recorded(data):
             data["recorded"] = recorded

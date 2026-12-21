@@ -128,9 +128,10 @@ def test_temporal_tasks_ask_when_no_column_is_a_clock(tmp_path):
     asked = _run("data", "profile", "--input", source, "--task", "forecasting")
     question = next(q for q in asked["questions"] if q["reason"] == "CLOCK_UNDECLARED")
     assert asked["status"] == "needs_input" and "gaps" in question["why"]
-    assert "row_order" in [choice["value"] for choice in question["choices"]]
+    assert "rows_are_time" in [choice["value"] for choice in question["choices"]]
     assert _run("data", "profile", "--input", source)["status"] == "ok"
     assert account_columns(source, task="imputation", row_order=True)["questions"] == []
+    assert account_columns(source, task="imputation", rows_are_time=True)["questions"] == []
 
 
 def test_month_names_are_read_and_unknown_time_like_text_is_flagged(tmp_path):

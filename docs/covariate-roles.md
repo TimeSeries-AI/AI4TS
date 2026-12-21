@@ -41,6 +41,15 @@ reserves the `default` origin for this purpose. Declare a categorical column
 explicitly. Targets, entity identifiers, timestamps, unselected columns, and
 unknown fields are invalid declaration entries.
 
+`data plan` takes the declaration from `--covariates FILE`, from the repeatable
+`--covariate COLUMN RULE` with one entry's JSON object, or from both; a column
+declared twice is refused. When a forecasting plan would use a text column with
+repeated values without a declared kind, it asks `CATEGORICAL_INPUT_UNDECLARED`.
+Its `past_input` choice declares `{"role": "past", "kind": "categorical"}`, and
+`leave_out` declares the inputs without the column. Values cannot show whether a
+categorical column is known at the forecast origin or static, so a `known` or
+`static` declaration, with its evidence, stays yours to make.
+
 ## Python API
 
 Import `export_tsfm_frames`, `validate_future_covariates`, and

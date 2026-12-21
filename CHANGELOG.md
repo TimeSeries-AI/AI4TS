@@ -139,8 +139,30 @@ Changelog](https://keepachangelog.com/en/1.1.0/).
   the run's `span_start` and `span_end_exclusive`, and a constant span is refused with its bins and value. A span
   shorter than 100 bins adds a caveat that ADF on a span this short rejects a random walk more often than its stated
   level. Complete grids are unchanged.
+- `data plan --rows-are-time`, `data compose --rows-are-time` and `analyze plan --rows-are-time` declare that rows are in
+  time order at a regular interval without a clock (Python: `rows_are_time=True` on `create_ingestion_plan` and
+  `compose_sources`). A plan records `request.rows_are_time` and `confirmation.time` only when declared; a composition
+  records it instead of a clock and hands it to every plan of its result, so a source without a clock can record its
+  value readings. A clockless reading question now runs `data compose --rows-are-time`, and one asked while the source
+  has an unused ISO clock runs `data compose --timestamp-column` with that clock.
+- `data plan --covariate COLUMN RULE` declares one forecasting covariate as JSON, merged with `--covariates`; the plan's
+  `covariate_roles` include each covariate's `kind`.
+- A forecasting plan that would use text with repeated values asks `CATEGORICAL_INPUT_UNDECLARED`: a past categorical
+  input, which AI4TS target-encodes on training rows, or left out.
+- The column account hints, without changing a role: boolean text read as true and false (any task's label question
+  now asks in the same run), 0/1 flags with empty cells, categorical text (`evidence.categorical`) and cumulative
+  counters or trends (`evidence.non_decreasing`). `REDUCERS_UNDECLARED` names counters in `details.counters` and says
+  that `last` keeps a counter's level and `sum` adds its levels.
+- `PLAN_OPTIONS_INVALID` (usage) refuses incompatible plan options, such as `--rows-are-time` with `--timestamp`, a
+  covariate declared twice, covariates outside forecasting or a duration without a clock, which were reasonless errors.
 
 ### Changed
+- Mixed boolean spellings on one side of the vocabulary (`Yes`, `TRUE`, `y` against `no`, `FALSE`, `n`) are one
+  candidate reading listing every spelling. Boolean text in the account now has the `default` origin.
+- A declared anomaly label written as text has its reading asked, since events are read as 1 or 0.
+- A text column in `data plan --features` is refused with `ARRAY_VALUES_INVALID`, `check: numeric`, naming the column,
+  in every task but forecasting with repeated values, and as a forecast target; it used to fail with a raw parse error.
+- The `CLOCK_UNDECLARED` choice that rows are in time order sets `--rows-are-time` instead of `--split-policy row_order`.
 - Modules moved into subpackages (`contracts`, `profiling`, `metadata`, `temporal`, `tabular`, `preparation`). The flat
   `ai4ts.data_protocols.<module>` paths still import but emit a `DeprecationWarning` naming the new path; the names
   exported from `ai4ts.data_protocols` are unchanged.

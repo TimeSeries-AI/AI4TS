@@ -26,11 +26,16 @@ RUN_OUTPUT = {"compose": "composed", "reshape plan": "reshape-plan"}
 INPUTS = ("input_path", "sources", "file")
 # Declarations of the asking command carried into another command, by the target's parameter of the same meaning.
 CARRY = {
-    "compose": {"sample_id": "sample_id", "timezone": "timezone", "timestamp": "timestamp_column"},
+    "compose": {
+        "sample_id": "sample_id",
+        "timezone": "timezone",
+        "timestamp": "timestamp_column",
+        "rows_are_time": "rows_are_time",
+    },
     "reshape plan": {"sample_id": "sample_id", "timezone": "timezone", "timestamp": "timestamp"},
 }
-# The target cannot run without one of these: compose needs a time source.
-NEEDS = {"compose": ("date_parts", "timestamp_column")}
+# The target cannot run without one of these: compose needs a time source, or rows declared to stand in for time.
+NEEDS = {"compose": ("date_parts", "timestamp_column", "rows_are_time")}
 OUTPUTS = ("output", "output_path", "record_output")
 ACTIONS = {"args", "argv", "supply", "edit"}
 

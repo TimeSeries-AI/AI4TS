@@ -77,6 +77,11 @@ def temporal():
 @click.option("--sample-id", help="Confirmed entity column for duplicate checks")
 @click.option("--source-entity", help="New column identifying each source as a separate series")
 @click.option("--single-series", is_flag=True, help="Confirm that all sources share one timeline")
+@click.option(
+    "--rows-are-time",
+    is_flag=True,
+    help="Declare, instead of a clock, that rows are in time order at a regular interval",
+)
 @click.option("--timestamp-format", help="strftime format of --timestamp-column, for non-ISO timestamps")
 @click.option("--epoch-unit", type=click.Choice(["s", "ms", "us", "ns"]), help="Unit of Unix timestamps")
 @click.option(
@@ -109,6 +114,7 @@ def compose(
     timezone,
     timestamp,
     output,
+    rows_are_time=False,
 ):
     def action():
         from ai4ts.data_protocols.contracts.entries import Clarification, asked
@@ -132,13 +138,14 @@ def compose(
                     parts,
                     timezone,
                     timestamp
-                    if timestamp is not None
+                    if timestamp is not None or rows_are_time
                     else ("timestamp" if timestamp_column is None else timestamp_column),
                     timestamp_column,
                     sample_id,
                     source_entity,
                     single_series,
                     rule,
+                    rows_are_time,
                 )
             except ValueError as error:
                 if check := getattr(error, "composition_check", None):
@@ -172,6 +179,7 @@ def compose(
                 single_series=single_series,
                 timestamp_rule=rule,
                 value_readings_by_column=readings_by_column,
+                rows_are_time=rows_are_time,
             )
         except Clarification as error:
             # No result is published (a missing parent of --output may exist, as after any refusal); it is asked.

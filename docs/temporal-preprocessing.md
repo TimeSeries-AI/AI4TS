@@ -84,6 +84,11 @@ bucket starting at01:00, not the bucket ending at01:00.
 - `sum`: sum of finite observations; no finite values means NaN, never zero.
 - `last`: value of the last retained record, including NaN; never last-nonempty.
 
+A cumulative counter, such as a meter reading that never decreases except at
+resets, keeps its level under `last`; `sum` adds its levels. When the reducers
+are not declared, the question names each such feature in `details.counters`.
+AI4TS does not turn levels into increments.
+
 Empty buckets, all-missing buckets, true zeros, original missing cells and new grid
 cells remain distinguishable through support counts and unknown reasons. Boundary
 intervals record their relation to the observed span; end labels do not certify

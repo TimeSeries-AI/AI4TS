@@ -6,6 +6,13 @@
       "UNIT_DECLARATION_INVALID",
       "151ee95536eb631deafb",
       1
+    ],
+    [
+      "action",
+      "refusal",
+      "PLAN_OPTIONS_INVALID",
+      "5e54a53f6fa8968a6993",
+      1
     ]
   ],
   "cli/derived_input.py": [
@@ -44,6 +51,15 @@
       "refusal",
       "DECLARATION_INVALID",
       "ef9e0533d1416b426ef3",
+      1
+    ]
+  ],
+  "cli/plan.py": [
+    [
+      "_options_invalid",
+      "refusal",
+      "PLAN_OPTIONS_INVALID",
+      "4f53cda18c2baa0c0354",
       1
     ]
   ],
@@ -486,28 +502,28 @@
       "_compose",
       "refusal",
       "OUTPUT_ROLE_OCCUPIED",
-      "279fcd4e458a7fbe99d2",
-      1
-    ],
-    [
-      "_compose",
-      "refusal",
-      "OUTPUT_ROLE_OCCUPIED",
       "a42bc72507e2c9a70d9c",
       1
     ],
     [
       "_compose",
       "refusal",
-      "SOURCE_COLUMNS_MISSING",
-      "1d1ed7aa05122538cd93",
+      "OUTPUT_ROLE_OCCUPIED",
+      "caed265c80d4635cf9de",
       1
     ],
     [
       "_compose",
       "refusal",
       "SOURCE_COLUMNS_MISSING",
-      "9fa8865dff85b3581b20",
+      "2c865f3286e032c30177",
+      1
+    ],
+    [
+      "_compose",
+      "refusal",
+      "SOURCE_COLUMNS_MISSING",
+      "72cc8554c372651390a8",
       1
     ],
     [
@@ -528,7 +544,7 @@
       "_compose",
       "refusal",
       "SOURCE_TIMESTAMP_MISMATCH",
-      "443ffa7fce152c59ee5a",
+      "befff8f07a6fd1ce4596",
       1
     ],
     [
@@ -598,6 +614,13 @@
       "composition_clock",
       "composition_problem",
       "COMPOSITION_DECLARATION_INVALID",
+      "848f50a25cd513cb2754",
+      1
+    ],
+    [
+      "composition_clock",
+      "composition_problem",
+      "COMPOSITION_DECLARATION_INVALID",
       "a41596c3b2fcfbc3af23",
       1
     ],
@@ -612,6 +635,13 @@
       "composition_clock",
       "composition_problem",
       "COMPOSITION_DECLARATION_INVALID",
+      "acf70bca49f8c40f79ef",
+      1
+    ],
+    [
+      "composition_clock",
+      "composition_problem",
+      "COMPOSITION_DECLARATION_INVALID",
       "dbf732929bc133f56e0b",
       1
     ],
@@ -619,7 +649,7 @@
       "composition_clock",
       "composition_problem",
       "COMPOSITION_DECLARATION_INVALID",
-      "fd6976fdd8a54214d276",
+      "f2b1a6cb4aa89115a52f",
       1
     ],
     [
@@ -920,6 +950,20 @@
       "refusal",
       "FILE_INACCESSIBLE",
       "4fd303ae91317ac54bf0",
+      1
+    ],
+    [
+      "_options_invalid",
+      "refusal",
+      "PLAN_OPTIONS_INVALID",
+      "4f53cda18c2baa0c0354",
+      1
+    ],
+    [
+      "_refuse_text_features",
+      "refusal",
+      "ARRAY_VALUES_INVALID",
+      "4f53cda18c2baa0c0354",
       1
     ]
   ],

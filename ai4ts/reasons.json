@@ -175,7 +175,7 @@
     },
     "CLOCK_UNDECLARED": {
       "form": "question",
-      "definition": "A temporal task has no column read as a clock, and row order is not declared.",
+      "definition": "A temporal task has no declared clock, and rows are not declared to stand in for time.",
       "details": {
         "type": "object",
         "properties": {
@@ -311,7 +311,7 @@
     },
     "LABEL_ROLE_AMBIGUOUS": {
       "form": "question",
-      "definition": "A binary column could be the label or an input.",
+      "definition": "A flag (0 and 1, with or without gaps, or boolean text read as true and false) could be the label or an input.",
       "details": {
         "type": "object",
         "properties": {
@@ -801,6 +801,18 @@
             }
           },
           "features_total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "counters": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "maxLength": 256
+            }
+          },
+          "counters_total": {
             "type": "integer",
             "minimum": 0
           }
@@ -3337,6 +3349,16 @@
           "when": "table conversion found a column whose value reading is open",
           "requires_approval": true,
           "fix": "Table mode reads plain numbers only. Plan the source with ai4ts-cli data plan, answer its reading question for details.column, and prepare it with pypots-cli data prepare; or obtain approval to correct the source."
+        },
+        "text_feature": {
+          "when": "a plan's declared numeric feature holds text that no reading turns into numbers",
+          "requires_approval": false,
+          "fix": "Leave details.column out of --features, or declare it with --label if it is the label. In forecasting, repeated text is an input as --covariate details.column '{{\"role\": \"past\", \"kind\": \"categorical\"}}'."
+        },
+        "text_target": {
+          "when": "a forecasting target holds text",
+          "requires_approval": false,
+          "fix": "A forecast target is numeric: choose numeric --target-features. If details.column spells numbers another way, compose it with a declared --reading and plan the composition with --result."
         }
       }
     },
@@ -5013,6 +5035,81 @@
           "when": "The rejected request had no file upload or its content kind could not safely be determined.",
           "requires_approval": true,
           "fix": "Check the endpoint and the operation's supported request format."
+        }
+      }
+    },
+    "CATEGORICAL_INPUT_UNDECLARED": {
+      "form": "question",
+      "definition": "A forecasting plan could use a text column with repeated values as a categorical covariate, and its use is not declared.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "column": {
+            "type": "string"
+          },
+          "levels": {
+            "type": "integer",
+            "minimum": 2
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/profiling/column_hints.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "Is {column} a categorical input (a covariate), or left out?",
+      "why": "A text column is an input only by declaration; as an input it changes what the model sees."
+    },
+    "PLAN_OPTIONS_INVALID": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "USAGE",
+      "definition": "Explicit plan options are incompatible with each other, with the task or with the declared clock, independent of the data.",
+      "protects": "A plan records one consistent declaration of task, clock and inputs.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "check": {
+            "type": "string",
+            "maxLength": 80
+          }
+        }
+      },
+      "since": "unreleased",
+      "retired": false,
+      "module": "ai4ts/data_protocols/preparation/ingestion_plans.py",
+      "fix_variants": {
+        "rows_are_time": {
+          "when": "rows declared to stand in for time beside a clock or a time grid",
+          "requires_approval": false,
+          "fix": "Choose one: --timestamp (and its time options) when a column is the clock, or --rows-are-time when rows are in time order at a regular interval without one."
+        },
+        "duplicate_covariate": {
+          "when": "one column declared by --covariate and --covariates",
+          "requires_approval": false,
+          "fix": "Declare each covariate once: remove it from --covariates or drop its --covariate option."
+        },
+        "covariate": {
+          "when": "a --covariate rule that is not a JSON object",
+          "requires_approval": false,
+          "fix": "Give --covariate COLUMN a JSON object such as '{{\"role\": \"past\", \"kind\": \"categorical\"}}'."
+        },
+        "covariates": {
+          "when": "covariates declared for a task other than forecasting",
+          "requires_approval": false,
+          "fix": "Remove --covariates and --covariate: only forecasting plans covariates. Other tasks read their declared --features."
+        },
+        "duration": {
+          "when": "a duration for --window-size or --n-pred-steps in a plan without a clock",
+          "requires_approval": false,
+          "fix": "Without a clock, steps count rows: declare --window-size and --n-pred-steps as observation counts, or compose a clock first and inspect its cadence with ai4ts-cli data time-basis."
         }
       }
     }
