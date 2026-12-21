@@ -82,7 +82,7 @@ See the [CLI guide](docs/cli-guide.md) for fields by command.
 | Reshape and merge | [Long-format ingestion](docs/long-format-ingestion.md), [Merge](docs/merge.md) |
 | Columns, units and covariates | [Feature units](docs/feature-units.md), [Covariate roles](docs/covariate-roles.md) |
 | Task data and exports | [Task data and exports](docs/task-data-and-exports.md), [PyPOTS bridge](docs/pypots-bridge.md) |
-| Evaluation protocols | [Forecasting](docs/forecast-evaluation.md), [Imputation](docs/imputation-evaluation.md), [Anomaly detection](docs/anomaly-evaluation.md) |
+| Evaluation protocols | [Forecasting](docs/forecast-evaluation.md), [Imputation](docs/imputation-evaluation.md), [Anomaly detection](docs/anomaly-evaluation.md), [Classification](docs/classification-evaluation.md) |
 | Statistical analysis | [Diagnostics, tests and baselines](docs/general-analysis.md) |
 | Python integration | [Public API](docs/public-api.md) |
 

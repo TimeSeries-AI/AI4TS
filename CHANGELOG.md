@@ -66,7 +66,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/).
   `TIMESTAMP_UNREADABLE` instead of sorting it as text.
 
 ### Added
-- Added a documentation landing page and a CLI reference generated from the command tree.
+- Documentation: a landing page, a CLI reference generated from the command tree, a classification evaluation
+  protocol page, and the forecast, imputation and anomaly protocol pages rewritten by topic.
 - `data compose` composes one or more sources into a single normalised table, recording how its clock (date parts, an
   existing timestamp column, `--timestamp-format`, `--epoch-unit`, `--timezone`), entities (`--sample-id`,
   `--source-entity`, `--single-series`) and values (`--reading`, `--readings`) are read; its result is replayed on
