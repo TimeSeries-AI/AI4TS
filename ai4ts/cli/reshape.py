@@ -31,22 +31,26 @@ def reshape():
 
 @reshape.command("plan")
 @json_option
-@click.option("--input", "input_path", required=True, type=click.Path(exists=True, dir_okay=False))
-@click.option("--output", required=True, type=click.Path())
-@click.option("--sample-id")
-@click.option("--timestamp")
+@click.option(
+    "--input", "input_path", required=True, type=click.Path(exists=True, dir_okay=False), help="Input CSV file path"
+)
+@click.option("--output", required=True, type=click.Path(), help="New directory for the plan and preview")
+@click.option("--sample-id", help="Confirmed entity column")
+@click.option("--timestamp", help="Confirmed timestamp column")
 @click.option("--variable", help="Confirmed column containing measurement names")
 @click.option("--value", help="Confirmed numeric reading column")
-@click.option("--unit-column")
-@click.option("--label")
+@click.option("--unit-column", help="Column containing the unit of each reading")
+@click.option("--label", help="Confirmed label column")
 @click.option(
     "--feature", "features", multiple=True, help="Selected variable, repeated in output order; commas are literal"
 )
 @click.option("--timezone", help="Explicit interpretation of naive clocks")
 @click.option("--duplicate-policy", type=click.Choice(["error", "keep-first", "keep-last"]), help="Defaults to error")
 @click.option("--drop-column", "drops", multiple=True, help="Explicit non-role metadata projection")
-@click.option("--units", type=click.Path(exists=True, dir_okay=False))
-@click.option("--confirmed-plan", type=click.Path(exists=True, dir_okay=False))
+@click.option("--units", type=click.Path(exists=True, dir_okay=False), help="Optional explicitly confirmed unit JSON")
+@click.option(
+    "--confirmed-plan", type=click.Path(exists=True, dir_okay=False), help="Reuse source-matching confirmed fields"
+)
 @click.option("--timestamp-format", help="strftime format of the --timestamp column, for non-ISO timestamps")
 @click.option("--epoch-unit", type=click.Choice(["s", "ms", "us", "ns"]), help="Unit of Unix timestamps")
 @click.option(
@@ -63,6 +67,8 @@ def reshape():
     help="Value reading of the --value COLUMN as a JSON rule with missing, thousands, decimal or boolean",
 )
 def plan(**args):
+    """Write a plan and preview for reshaping long data into feature columns."""
+
     def action():
         from ai4ts.data_protocols import create_reshape_plan
         from ai4ts.data_protocols.tabular.plan_files import write_reshape_plan
@@ -144,11 +150,21 @@ def plan(**args):
 
 @reshape.command("run")
 @json_option
-@click.option("--input", "input_path", required=True, type=click.Path(exists=True, dir_okay=False))
-@click.option("--plan", "plan_path", required=True, type=click.Path(exists=True, dir_okay=False))
-@click.option("--output", required=True, type=click.Path())
-@click.option("--seconds", default=60.0, type=float, show_default=True)
+@click.option(
+    "--input", "input_path", required=True, type=click.Path(exists=True, dir_okay=False), help="Input CSV file path"
+)
+@click.option(
+    "--plan",
+    "plan_path",
+    required=True,
+    type=click.Path(exists=True, dir_okay=False),
+    help="Saved reshape plan JSON file",
+)
+@click.option("--output", required=True, type=click.Path(), help="New result directory")
+@click.option("--seconds", default=60.0, type=float, show_default=True, help="Worker time limit in seconds")
 def run(input_path, plan_path, output, seconds):
+    """Reshape the input and write the wide CSV and result record."""
+
     def action():
         from .resource_options import validate_worker_seconds
 

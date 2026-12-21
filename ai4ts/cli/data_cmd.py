@@ -37,7 +37,7 @@ def data():
 
 @data.command("select-entities", cls=JsonCommand)
 @json_option
-@click.option("--input", "input_path", type=click.Path(exists=True, dir_okay=False))
+@click.option("--input", "input_path", type=click.Path(exists=True, dir_okay=False), help="Input CSV file path")
 @click.option(
     "--result", type=click.Path(exists=True, file_okay=False), help="Use a verified parent instead of --input."
 )
@@ -257,16 +257,29 @@ def convert(file, output, fmt, mode, key):
 
 @data.command("export-tsfm", cls=JsonCommand)
 @json_option
-@click.option("--input", "input_path", required=True, type=click.Path(exists=True, dir_okay=False))
-@click.option("--future", type=click.Path(exists=True, dir_okay=False))
+@click.option(
+    "--input", "input_path", required=True, type=click.Path(exists=True, dir_okay=False), help="Input CSV file path"
+)
+@click.option(
+    "--future",
+    type=click.Path(exists=True, dir_okay=False),
+    help="CSV file with future timestamps and any known future covariates",
+)
 @click.option("--sample-id", help="Entity column. Omit for a single series with no entity column.")
-@click.option("--timestamp", required=True)
+@click.option("--timestamp", required=True, help="Confirmed timestamp column")
 @click.option("--features", required=True, help="Comma-separated ordered context features, including targets.")
 @click.option("--targets", required=True, help="Comma-separated ordered target features.")
-@click.option("--n-pred-steps", required=True, type=int)
+@click.option("--n-pred-steps", required=True, type=int, help="Forecast horizon as a positive number of steps")
 @click.option("--frequency", help="Pandas offset alias or fixed duration, inferred from history if omitted.")
-@click.option("--covariates", type=click.Path(exists=True, dir_okay=False))
-@click.option("--output", required=True, type=click.Path(file_okay=False))
+@click.option(
+    "--covariates", type=click.Path(exists=True, dir_okay=False), help="JSON declaration of forecast covariates"
+)
+@click.option(
+    "--output",
+    required=True,
+    type=click.Path(file_okay=False),
+    help="New directory for context.csv, future.csv and manifest.json",
+)
 def export_tsfm(
     input_path, future, sample_id, timestamp, features, targets, n_pred_steps, frequency, covariates, output
 ):

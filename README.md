@@ -77,7 +77,7 @@ See the [CLI guide](docs/cli-guide.md) for fields by command.
 
 | Topic | Guide |
 | --- | --- |
-| Commands, JSON output and workflows | [ai4ts-cli guide](docs/cli-guide.md) |
+| Commands, JSON output and workflows | [ai4ts-cli guide](docs/cli-guide.md), [CLI reference](docs/cli.md) |
 | Time basis and temporal preparation | [Time basis](docs/time-basis.md), [Temporal preprocessing](docs/temporal-preprocessing.md) |
 | Reshape and merge | [Long-format ingestion](docs/long-format-ingestion.md), [Merge](docs/merge.md) |
 | Columns, units and covariates | [Feature units](docs/feature-units.md), [Covariate roles](docs/covariate-roles.md) |

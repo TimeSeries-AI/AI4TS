@@ -50,45 +50,71 @@ class TimePlanCommand(OptionalJsonCommand):
     help="Plan task data roles, splits, and windows without producing tensors",
 )
 @json_option
-@click.option("--input", "input_path", type=click.Path(exists=True))
-@click.option("--output", "output_path", required=True, type=click.Path())
+@click.option("--input", "input_path", type=click.Path(exists=True), help="Input CSV file path")
+@click.option(
+    "--output", "output_path", required=True, type=click.Path(), help="New directory for the plan and preview"
+)
 @click.option(
     "--task",
     required=True,
     type=click.Choice(
         ["imputation", "classification", "forecasting", "clustering", "anomaly_detection", "representation"]
     ),
+    help="Select the task for data preparation",
 )
-@click.option("--sample_id", "--sample-id", default=None)
-@click.option("--timestamp", default=None)
+@click.option("--sample_id", "--sample-id", default=None, help="Confirmed entity column")
+@click.option("--timestamp", default=None, help="Confirmed timestamp column")
 @click.option("--features", default=None, help="Confirmed comma-separated ordered numeric features")
-@click.option("--label", default=None)
-@click.option("--split_policy", type=click.Choice(["entity", "chronological", "row_order", "entity_chronological"]))
+@click.option("--label", default=None, help="Confirmed label column")
+@click.option(
+    "--split_policy",
+    type=click.Choice(["entity", "chronological", "row_order", "entity_chronological"]),
+    help="Choose how to divide rows or entities into data splits",
+)
 @click.option("--window_size", default=None, help="Positive observation count or exact duration, e.g. 24h")
 @click.option("--window-stride", type=click.IntRange(min=1), help="Forecast start interval in observations (default 1)")
 @click.option("--window-phase", type=click.Choice(["split", "aligned"]), help="Forecast start grid (default split)")
-@click.option("--n_pred_steps", default=None)
-@click.option("--target_features", default=None)
+@click.option("--n_pred_steps", default=None, help="Forecast horizon in observations or an exact duration, e.g. 24h")
+@click.option("--target_features", default=None, help="Comma-separated ordered forecast targets from --features")
 @click.option(
     "--covariates", type=click.Path(exists=True, dir_okay=False), help="JSON declaration of forecast covariates"
 )
-@click.option("--n_clusters", type=int, default=None)
-@click.option("--clustering_model", type=click.Choice(["VaDER", "CRLI"]), default="VaDER")
-@click.option("--anomaly_rate", type=float, default=None)
-@click.option("--allow_irregular", is_flag=True)
+@click.option("--n_clusters", type=int, default=None, help="Number of clusters (at least 2)")
+@click.option(
+    "--clustering_model",
+    type=click.Choice(["VaDER", "CRLI"]),
+    default="VaDER",
+    help="Choose the clustering model for the plan (default VaDER)",
+)
+@click.option(
+    "--anomaly_rate", type=float, default=None, help="Expected fraction of anomalies, strictly between 0 and 1"
+)
+@click.option("--allow_irregular", is_flag=True, help="Allow irregular timestamps for observation-based windows")
 @derived_result_option("temporal_result", "reshape_result", "merge_result")
-@click.option("--time-basis", type=click.Choice(["observation_index", "regular_grid"]))
-@click.option("--time-selection", type=click.Path(exists=True, dir_okay=False))
+@click.option(
+    "--time-basis",
+    type=click.Choice(["observation_index", "regular_grid"]),
+    help="Define steps by observation order or a regular time grid",
+)
+@click.option(
+    "--time-selection",
+    type=click.Path(exists=True, dir_okay=False),
+    help="JSON file containing a time selection declaration or saved time_selection object",
+)
 @click.option("--time-confirmation", help="Brief confirmed choice and understood consequences")
 @click.option(
     "--timezone",
     help="UTC, when the clock's naive timestamps are UTC; with a time-grid option, the zone of naive timestamps",
 )
-@click.option("--frequency")
-@click.option("--origin")
-@click.option("--grid-mode", type=click.Choice(["regularize", "aggregate"]))
-@click.option("--reducers")
-@click.option("--drop-columns")
+@click.option("--frequency", help="Positive integer seconds/minutes/hours, e.g. 5min")
+@click.option("--origin", help="Grid anchor as epoch or a timestamp with a UTC offset")
+@click.option(
+    "--grid-mode",
+    type=click.Choice(["regularize", "aggregate"]),
+    help="Place readings on a regular grid or aggregate them into intervals",
+)
+@click.option("--reducers", help="Explicit feature=mean|sum|last pairs, comma separated")
+@click.option("--drop-columns", help="Comma-separated non-role metadata columns to exclude")
 @cli_diagnostics()
 def data_plan(
     input_path,
@@ -348,7 +374,13 @@ def _plan_summary(plan, path):
 
 @click.command("plan-summary", cls=JsonCommand, help="Summarize a saved ingestion plan without reading its source")
 @json_option
-@click.option("--plan", "plan_path", required=True, type=click.Path(exists=True, dir_okay=False, path_type=Path))
+@click.option(
+    "--plan",
+    "plan_path",
+    required=True,
+    type=click.Path(exists=True, dir_okay=False, path_type=Path),
+    help="Saved ingestion plan JSON file",
+)
 def data_plan_summary(plan_path):
     def action():
         from ai4ts.data_protocols.preparation.plan_files import read_ingestion_plan
