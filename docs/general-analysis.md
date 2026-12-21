@@ -275,10 +275,11 @@ minimum. Each record's details add `span_start` and `span_end_exclusive`
 bins; the result describes that span." Standard ADF and KPSS need a contiguous
 series, so the result describes that span and not the whole grid.
 
-A span shorter than 100 bins adds a caveat that ADF on a span this short
-rejects a random walk more often than its stated level. In simulation (1,000
-random walks per length, level ADF at 5%), it rejected 0.145 at 16 bins, 0.121
-at 24, 0.101 at 32, 0.099 at 48 and 0.063 at 96. Spans are often short. With
+A span shorter than 100 bins adds a caveat to the two ADF records: ADF on a
+span this short rejects a random walk more often than its stated level. In
+simulation (1,000 random walks per length, level ADF at 5%), it rejected 0.145
+at 16 bins, 0.121 at 24, 0.101 at 32, 0.099 at 48 and 0.063 at 96, while KPSS
+stayed between 0.04 and 0.07. Spans are often short. With
 missing bins scattered at random on a 240-bin grid, about 27% of series have no
 complete run of 16 bins at 20% missing, 57% at 25% and 81% at 30%, so above
 about 20% a series is usually refused; longer grids keep a span more often.

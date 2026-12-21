@@ -34,7 +34,8 @@ def _span_details(records, x, start, stop):
         assert details["n_bins_used"] == stop - start
         assert details["n_bins_missing"] == int(np.isnan(x).sum())
         assert details["n_bins_outside_span"] == len(x) - (stop - start)
-        short = [] if stop - start >= SHORT_SPAN_BINS else [_short_span_caveat(stop - start)]
+        flagged = record["test"] == "ADF" and stop - start < SHORT_SPAN_BINS
+        short = [_short_span_caveat(stop - start)] if flagged else []
         assert details["caveats"][-1 - len(short) :] == [SPAN_CAVEAT, *short]
         assert (
             details["joint_interpretation_before_adjustment"]
@@ -84,8 +85,9 @@ def test_a_span_under_one_hundred_bins_adds_the_short_span_caveat(stop, short):
     assert SHORT_SPAN_BINS == 100
     for record in records:
         assert (record["details"]["span_start"], record["details"]["span_end_exclusive"]) == (0, stop)
-        assert (_short_span_caveat(stop) in record["details"]["caveats"]) is short
-        assert record["details"]["caveats"][-1 if not short else -2] == SPAN_CAVEAT
+        flagged = short and record["test"] == "ADF"
+        assert (_short_span_caveat(stop) in record["details"]["caveats"]) is flagged
+        assert record["details"]["caveats"][-2 if flagged else -1] == SPAN_CAVEAT
 
 
 def test_complete_series_get_no_span_caveats():

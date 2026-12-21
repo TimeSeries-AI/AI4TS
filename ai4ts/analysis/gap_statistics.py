@@ -72,7 +72,8 @@ def describe_span(records, x, start, stop):
             n_bins_outside_span=int(len(x) - (stop - start)),
         )
         details["caveats"] = [*details.get("caveats", []), SPAN_CAVEAT]
-        if stop - start < SHORT_SPAN_BINS:
+        # The measured excess size is ADF's; KPSS holds its level on short spans.
+        if record["test"] == "ADF" and stop - start < SHORT_SPAN_BINS:
             details["caveats"].append(
                 f"The span has {stop - start} bins, fewer than {SHORT_SPAN_BINS}: on spans this short, ADF rejects a "
                 "random walk more often than its stated level (at 5%, about 0.15 at 16 bins, 0.10 at 32 to 48 bins "
