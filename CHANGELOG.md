@@ -113,18 +113,24 @@ Changelog](https://keepachangelog.com/en/1.1.0/).
 - `data inspect` and `data profile` count non-finite cells per column without refusing them.
 - `run_test("seasonality", ...)` tests whether the mean differs across the phases of the period around a smooth trend:
   an OLS F-test of phase dummies added to a cubic B-spline trend, fitted on the observed bins, so complete grids and
-  grids with missing bins use the same test. The evidence records the trend basis size, the degrees of freedom, the
-  fewest observations at any phase, the lag-1 autocorrelation of the residuals and, with missing bins, the bins used
-  and missing. A series without 8 observed bins, two cycles, two observations at every phase, a full-rank design or 10
-  residual degrees of freedom is refused with `STATISTICAL_SUPPORT_TOO_SHORT`, which can name the unsupported
-  `phases`. When the lag-1 autocorrelation of the residuals is at least 0.5, a caveat warns that the test then
-  rejects somewhat more often than its stated level. It replaces robust STL followed by Ljung–Box through the period,
+  grids with missing bins use the same test. Trend basis functions with no observed bin, as under a long gap at either
+  edge, are dropped before both fits. The evidence records the trend basis size and how many functions were dropped
+  and kept, the degrees of freedom, the fewest observations at any phase, the lag-1 autocorrelation of the residuals
+  (from observed adjacent pairs) and, with missing bins, the bins used and missing. On a grid of at least 8 bins, a
+  series without 8 observed bins, two cycles, two observations at every phase, a full-rank design or 10 residual
+  degrees of freedom is refused with `STATISTICAL_SUPPORT_TOO_SHORT`, which can name the unsupported `phases`; a grid
+  shorter than 8 bins keeps the plain `ValueError` of the length check. Constant observed values are refused with
+  their count and value, and infinite values with their count and first positions. When the lag-1 autocorrelation of
+  the residuals is at least 0.5, a caveat warns that the test then rejects somewhat more often than its stated level;
+  values with no variation around the trend give a null statistic and a caveat that there is nothing to test. It replaces robust STL followed by Ljung–Box through the period,
   which tested serial dependence rather than seasonality: on simulated complete series with no seasonality, it
   rejected white noise in 9% to 23% of series and AR(1) noise with φ = 0.3 in 48% to 100%, at a nominal 5%.
 - `run_test("stationarity", ...)` tests a grid with missing bins on its longest run of consecutive observed bins
   (the earliest on a tie) instead of refusing it, and records that span, the bins used and missing, and the bins
   outside the span in each record. A run shorter than 16 bins is refused with `STATISTICAL_SUPPORT_TOO_SHORT`, naming
-  the run's `span_start` and `span_end_exclusive`. Complete grids are unchanged.
+  the run's `span_start` and `span_end_exclusive`, and a constant span is refused with its bins and value. A span
+  shorter than 100 bins adds a caveat that ADF on a span this short rejects a random walk more often than its stated
+  level. Complete grids are unchanged.
 
 ### Changed
 - Modules moved into subpackages (`contracts`, `profiling`, `metadata`, `temporal`, `tabular`, `preparation`). The flat

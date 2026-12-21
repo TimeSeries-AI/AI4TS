@@ -213,7 +213,10 @@ the regression uses only the observed rows:
    `max(4, ceil(bins / (1.5 * period)))` functions, is clamped at the first
    and last bin and has equally spaced interior knots. The functions sum to
    one, so the basis carries the intercept, and it depends on the grid, not on
-   which bins are missing.
+   which bins are missing. A function with no observed bin under it, as under
+   a long gap at either edge or a long outage, cannot be estimated and leaves
+   no trend to remove there, so it is dropped before both fits; the functions
+   that remain still sum to one on the observed bins.
 2. The seasonal terms are `period - 1` phase dummies, with phase
    `position mod period` and phase 0 (the first bin of the grid) as the
    reference.
@@ -230,24 +233,34 @@ cycles on the grid, two observations at every phase, full column rank of both
 designs on the observed rows and at least 10 residual degrees of freedom. A
 series that misses one is refused with `STATISTICAL_SUPPORT_TOO_SHORT`, naming
 the requirement, the minimum and what is available; a phase refusal names the
-unsupported `phases` (the first 64, with their total). A long outage can leave
-trend basis functions without observations, which the rank requirement
-refuses as `trend_basis_rank`.
+unsupported `phases` (the first 64, with their total). The rank requirement
+applies to the functions that remain after unsupported ones are dropped.
+Constant observed values are refused with their count and value, and infinite
+values with their count and first positions.
 
 The evidence is named `Seasonal-dummy F-test with a spline trend`. Its details
-record `trend_basis_functions`, `numerator_df`, `residual_df` and
+record `trend_basis_functions` (the count the rule gives),
+`trend_basis_dropped`, `trend_basis_kept`, `numerator_df`, `residual_df` and
 `fewest_phase_observations`, and with missing bins `n_bins_used`,
 `n_bins_missing` and `missing_bin_positions`. The lag-1 autocorrelation of the
-full model's residuals is a recorded check, from observed adjacent pairs when
-bins are missing. Its caveats say that the test looks for a stable seasonal
-pattern (fixed phase means), so seasonality that changes over time is partly
-left in the residual, and that phase 0 is the first bin of the grid.
+full model's residuals is a recorded check: the mean product of observed
+adjacent pairs over the variance of the observed residuals, so missing bins do
+not pull it toward zero. Its caveats say that the test looks for a stable
+seasonal pattern (fixed phase means), so seasonality whose phase or shape
+drifts over the series can go undetected, and that phase 0 is the first bin of
+the grid. When the values have no variation around the trend (they are
+exactly a spline), the statistic, p-value and lag-1 value are null, the
+strength is zero, and a caveat says "No variation around the trend; nothing to
+test."
 
 When that lag-1 autocorrelation is at least 0.5, a third caveat names it and
 warns that the test rejects somewhat more often than its stated level. In
 simulations with AR(1) noise at φ = 0.6 and no seasonality, the test rejected
-up to about 0.115 of series at the 5% level; with weaker dependence it stayed
-within 0.02 to 0.08.
+about 0.01 to 0.08 of series at the 5% level for periods 4 and 12, and about
+0.09 to 0.14 for period 52 on 260 bins; with weaker dependence it stayed
+within 0.02 to 0.08. Scattered missing bins lower the share of series that get
+the caveat somewhat: with 40% missing at period 12 and φ = 0.6, about 0.25 to
+0.31 of series got it, against 0.46 to 0.56 on complete series.
 
 ## Planned stationarity tests with missing bins
 
@@ -261,6 +274,14 @@ minimum. Each record's details add `span_start` and `span_end_exclusive`
 `n_bins_outside_span`, and the caveat "Tested on the longest complete span of
 bins; the result describes that span." Standard ADF and KPSS need a contiguous
 series, so the result describes that span and not the whole grid.
+
+A span shorter than 100 bins adds a caveat that ADF on a span this short
+rejects a random walk more often than its stated level. In simulation (1,000
+random walks per length, level ADF at 5%), it rejected 0.145 at 16 bins, 0.121
+at 24, 0.101 at 32, 0.099 at 48 and 0.063 at 96. Spans are often short. With
+missing bins scattered at random on a 240-bin grid, about 27% of series have no
+complete run of 16 bins at 20% missing, 57% at 25% and 81% at 30%, so above
+about 20% a series is usually refused; longer grids keep a span more often.
 
 ## Fixed-origin forecast baselines
 
