@@ -402,6 +402,24 @@ def test_fingerprint_binding_producers(tmp_path, monkeypatch):
             },
         )
     )
+    # The plan of an earlier planner, where an explicit split policy stood in for rows declared as time.
+    clockless = tmp_path / "clockless.csv"
+    clockless.write_text("x\n" + "".join(f"{i % 7}\n" for i in range(96)))
+    original = ingestion_plans.account_columns
+    with monkeypatch.context() as patch:
+        patch.setattr(ingestion_plans, "account_columns", lambda *a, **k: original(*a, **dict(k, rows_are_time=True)))
+        positional = create_ingestion_plan(
+            clockless, "imputation", roles={"feature_cols": ["x"]}, split_policy="chronological", window_size=6
+        )
+    assert positional["status"] == "ready", positional
+    pairs.add(
+        _library(
+            lambda: validate_ingestion_plan(positional, clockless),
+            "PLAN_CHANGED",
+            "time_open",
+            {"plan_kind": "ingestion", "path": "plan.json", "check": "question", "question": "CLOCK_UNDECLARED"},
+        )
+    )
     assert_producing_coverage(REGISTRY, pairs, ["fingerprints_bindings"])
 
 

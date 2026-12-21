@@ -435,8 +435,11 @@ with `PLAN_OPTIONS_INVALID`. The plan's `covariate_roles` list each covariate's 
 ### Rows that stand in for time
 
 Without a clock, nothing in the data shows that rows are in time order at a regular interval, so the temporal
-tasks (forecasting, imputation, anomaly detection) ask `CLOCK_UNDECLARED`. Name the clock with `data compose
---timestamp-column COLUMN`, or declare `--rows-are-time` on `data plan`. Positions then stand in for time in the
+tasks (forecasting, imputation, anomaly detection) ask `CLOCK_UNDECLARED`, whatever the split policy. Name the clock
+with `data compose --timestamp-column COLUMN`, or declare `--rows-are-time` on `data plan`. Only
+`--split-policy row_order` on a source without a clock also declares it, for one series. A source with a clock
+that the plan was not given asks `CLOCK_UNDECLARED` too, with that clock as the first choice (`--timestamp`) and
+`--rows-are-time` as the second, so a plan never leaves a clock unused without saying so. Positions then stand in for time in the
 split, the windows and the bootstrap, and gaps, irregular sampling and calendar effects cannot be detected.
 `--rows-are-time` with `--timestamp`, or with a time basis or grid option, is refused with
 `PLAN_OPTIONS_INVALID`. A ready plan records `request.rows_are_time: true` and `confirmation.time`, only when
@@ -448,10 +451,14 @@ A source without a clock records its value readings with `data compose --rows-ar
 every plan of it through `--result` inherits the declaration; naming `--timestamp` against it is refused with
 `PLAN_OVERRIDE_MISMATCH`. A reading question asked by a plan without a clock offers that command; a plan that
 was not given `--timestamp` while the source has one ISO clock offers `data compose --timestamp-column` with
-that clock. An explicit `--split-policy` still states that rows are in time order.
+that clock.
+
+A saved plan made without a clock under `chronological`, `entity` or `entity_chronological`, before this
+declaration was required, now asks `CLOCK_UNDECLARED` on replay and is refused with `PLAN_CHANGED`, variant
+`time_open`: plan again with `--rows-are-time`, or name the clock.
 
 `analyze plan --rows-are-time` declares the same for an analysis without a clock; the plan stores it as the
-`observation_index` time basis.
+`observation_index` time basis. It replaces `analyze plan --time-basis observation_index`, which is removed.
 
 ### Read non-ISO timestamps by a declared rule
 

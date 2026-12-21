@@ -297,7 +297,8 @@ def create_ingestion_plan(
     roles : dict or None
         Confirmed sample/time/label roles and ordered feature columns.
     split_policy : str or None
-        Explicit evaluation intent: entity, chronological, row_order or entity_chronological.
+        Explicit evaluation intent: entity, chronological, row_order or entity_chronological. For a source without a
+        clock, only row_order also declares that rows stand in for time; the others need ``rows_are_time``.
     window_size, horizon : int, str or None
         Positive observation counts or exact durations (e.g. ``24h``).
     targets : list of str or None
@@ -457,8 +458,9 @@ def create_ingestion_plan(
             roles=roles,
             composition=(derived or {}).get("composition"),
             task=task,
-            # An explicit split policy states how rows are ordered in time; only its absence is asked about.
-            row_order=split_policy is not None,
+            # Only a row_order split declares that rows stand in for time, and only for a source without a clock.
+            row_order=split_policy == "row_order",
+            planning=True,
             result=derived is not None,
             rows_are_time=rows_are_time,
             categorical_inputs=categorical,

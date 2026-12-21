@@ -230,7 +230,7 @@ def create_analysis_plan(
             require(
                 plan,
                 "TIME_BASIS_UNDECLARED",
-                "Declare a timestamp or explicitly choose observation_index",
+                "Declare a timestamp, or declare with --rows-are-time that rows are in time order at a regular interval",
                 "Without a clock, positions stand in for time and physical periods cannot be estimated.",
                 target="--timestamp",
                 choices=[
@@ -238,8 +238,8 @@ def create_analysis_plan(
                         "timestamp", label="A column is the clock", supply="timestamp", value_type="string"
                     ),
                     entries.option(
-                        "observation_index", label="Positions stand in for time",
-                        set={"time_basis": "observation_index"},
+                        "rows_are_time", label="Rows are in time order at a regular interval",
+                        set={"rows_are_time": True},
                     ),
                 ],
             )  # fmt: skip

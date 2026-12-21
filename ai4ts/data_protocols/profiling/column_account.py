@@ -144,6 +144,7 @@ def account_columns(
     composition=None,
     task=None,
     row_order=False,
+    planning=False,
     run="compose",
     readings=None,
     result=False,
@@ -155,9 +156,11 @@ def account_columns(
     RUN is the command whose declarations answer a reading question: compose, or reshape plan for a long table.
     READINGS are the ones that command already declares, ``{"timestamp_rule": rule, "value_rules": {column: rule}}``;
     a reading already declared is not asked again.
-    ROW_ORDER is True when the caller declared how rows are ordered, by an explicit split policy: no undeclared column
-    is then asked about as the clock. Declared roles are not asked about either.
+    ROW_ORDER is True when the caller's split policy is row_order: for a source without a clock, that policy declares
+    that rows stand in for time. Declared roles are not asked about.
     ROWS_ARE_TIME is True when the caller, or the composition it reads, declared that rows stand in for time.
+    PLANNING is True when the caller plans splits and windows for a temporal task: a clock it was not given is then
+    asked about, since the plan would otherwise leave it unused.
     CATEGORICAL_INPUTS are the columns a forecasting plan declared as categorical covariates; None when the caller
     does not plan model inputs, which asks nothing about categorical text.
     RESULT is True only when the caller verified the result whose data CSV_PATH holds: the cells it read once are
@@ -171,8 +174,6 @@ def account_columns(
     if frame is None:
         frame = pd.read_csv(csv_path, encoding="utf-8-sig")
     composition = composition or {}
-    # Rows stand in for time by declaration, the composition's or the caller's; an explicit policy still implies it.
-    positions = bool(rows_are_time or composition.get("rows_are_time") or row_order)
     sources = composition.get("sources", [])
     header = raw.columns.tolist()
     declared_time = roles.get("timestamp_col") or composition.get("timestamp_col")
@@ -208,11 +209,14 @@ def account_columns(
         if parsed.notna().all():
             clocks[declared_time] = parsed
     timestamp = declared_time or (next(iter(clocks)) if len(clocks) == 1 else None)
+    # Rows stand in for time only by declaration: the composition's, the caller's, or a row_order split of a source
+    # that has no clock.
+    positions = bool(rows_are_time or composition.get("rows_are_time") or (row_order and not clocks))
     clock = clocks.get(timestamp)
     keys = pd.DataFrame({"time": clock}) if clock is not None else None
     if keys is not None and roles.get("variable_col") in raw:
         keys["variable"] = raw[roles["variable_col"]]
-    # Under an explicit order and no declared clock, positions are the time: an unused clock's repeats ask nothing.
+    # When rows are declared to stand in for time, an unused clock's repeats ask nothing.
     repeated = keys is not None and not (positions and not declared_time) and keys.duplicated().any()
     distinct = raw.nunique()
     date_parts = [
@@ -444,7 +448,25 @@ def account_columns(
         questions.append(text)
         decisions.append(decision)
     unclocked = clock is None and not declared_time and not timestamp_rules and not date_parts
-    if task in TEMPORAL_TASKS and unclocked and not positions:
+    # A plan never uses a clock it was not given: a column read as one is asked about first.
+    unused = [timestamp] if planning and clock is not None and not declared_time else []
+    if task in TEMPORAL_TASKS and unused and not positions:
+        name = unused[0]
+        ask(
+            "CLOCK_UNDECLARED",
+            f"{name} reads as a clock but was not declared for {task}. Declare it with `--timestamp {name}`, or "
+            "declare that rows are in time order at a regular interval with `--rows-are-time`, which leaves it unused.",
+            "Without a declared clock, positions stand in for time, and gaps or irregular sampling go undetected.",
+            details={"task": task, "candidates": unused},
+            choices=[
+                entries.option(name, label=f"{name} is the clock", set={"timestamp": name}),
+                entries.option(
+                    "rows_are_time", label="Rows are in time order at a regular interval",
+                    set={"rows_are_time": True},
+                ),
+            ],
+        )  # fmt: skip
+    elif task in TEMPORAL_TASKS and unclocked and not positions:
         maybe = [name for name, item in columns.items() if "may be a clock" in item["reason"]]
         ask(
             "CLOCK_UNDECLARED",

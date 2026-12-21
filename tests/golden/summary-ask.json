@@ -8,7 +8,7 @@
   "data": {
     "stage": "needs_clarification",
     "plan_version": 1,
-    "plan_sha256": "7e5e0e07ab2f4cdcdd7d35e443302496545ea0c88ed560b52d2c0ee7e80393c6",
+    "plan_sha256": "69c0bf51c3cb1d8e17ff455eaaf04f900fc66eb863901fb2bb3140fb82ba23d3",
     "task": "forecasting",
     "split_policy": null,
     "source_rows": 48,
@@ -22,8 +22,8 @@
         },
         "exists": true,
         "usable": true,
-        "sha256": "52536c5e37437d94af5ad9640d517784cee3ef65553bc2e3939f3be0f7ddc9c9",
-        "bytes": 2997
+        "sha256": "8c4bf4ab9d44f829137bfcac91e14e9293c4b3d21b8810ddab6bab995890f7ac",
+        "bytes": 3850
       },
       {
         "role": "evidence",
@@ -34,8 +34,8 @@
         },
         "exists": true,
         "usable": true,
-        "sha256": "d98c66a0625e70a84f91c051b336d60edbc7b585fc8c28b8607452238efbad52",
-        "bytes": 1976
+        "sha256": "d538c4a5d9fee48a2b7c336bde0d48858f0fb0c5d460d3de1f46716107b2877c",
+        "bytes": 2885
       }
     ],
     "columns": [
@@ -94,6 +94,22 @@
     "recorded": {
       "questions": [
         {
+          "reason": "CLOCK_UNDECLARED",
+          "text": "Which column defines the clock for forecasting, or is observation order intended?",
+          "why": "Without a clock, physical gaps and sampling intervals are unknown.",
+          "details_json": "{\"task\":\"forecasting\",\"candidates\":[\"time\"],\"candidates_total\":1}",
+          "choices": [
+            {
+              "label": "time is the clock",
+              "value_json": "\"time\""
+            },
+            {
+              "label": "Rows are in time order at a regular interval",
+              "value_json": "\"rows_are_time\""
+            }
+          ]
+        },
+        {
           "reason": "ROLES_UNDECLARED",
           "text": "Which columns identify the entity/sample, clock, ordered features and label/targets?",
           "why": "Roles separate measurement, identity, clock and target.",
@@ -139,6 +155,7 @@
         }
       ],
       "unresolved": [
+        "time reads as a clock but was not declared for forecasting. Declare it with `--timestamp time`, or declare that rows are in time order at a regular interval with `--rows-are-time`, which leaves it unused.",
         "Confirm sample/entity, time, ordered feature and label/target roles; see column candidates",
         "Confirm independent/new-entity evaluation versus the same entities' future",
         "Confirm history/window length",

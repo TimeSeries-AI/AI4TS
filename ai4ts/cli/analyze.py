@@ -59,11 +59,6 @@ def capabilities():
 @click.option("--period-range", help="Two physical durations, for example 30min,120min")
 @click.option("--expected-frequency", help="Declared fixed schedule within the observed span")
 @click.option(
-    "--time-basis",
-    type=click.Choice(["observation_index"]),
-    help="Use observation positions when there is no timestamp column",
-)
-@click.option(
     "--rows-are-time",
     is_flag=True,
     help="Declare that rows are in time order at a regular interval, without a clock",
@@ -170,8 +165,7 @@ def plan(**args):
             "period_range": period_range if period_range is not None else previous.get("period_range"),
             "expected_frequency": args["expected_frequency"] or previous.get("expected_frequency"),
             # Rows declared to stand in for time keep the stored observation_index basis.
-            "time_basis": ("observation_index" if args["rows_are_time"] else args["time_basis"])
-            or previous.get("time_basis"),
+            "time_basis": ("observation_index" if args["rows_are_time"] else None) or previous.get("time_basis"),
             "timezone": args["timezone"] or previous.get("timezone"),
             "scope": args["scope"],
             "scope_plan": read_ingestion_plan(Path(args["scope_plan"])) if args["scope_plan"] else None,

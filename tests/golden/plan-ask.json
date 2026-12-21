@@ -8,7 +8,7 @@
   "data": {
     "stage": "needs_clarification",
     "plan_version": 1,
-    "plan_sha256": "7e5e0e07ab2f4cdcdd7d35e443302496545ea0c88ed560b52d2c0ee7e80393c6",
+    "plan_sha256": "69c0bf51c3cb1d8e17ff455eaaf04f900fc66eb863901fb2bb3140fb82ba23d3",
     "task": "forecasting",
     "split_policy": null,
     "source_rows": 48,
@@ -22,8 +22,8 @@
         },
         "exists": true,
         "usable": true,
-        "sha256": "52536c5e37437d94af5ad9640d517784cee3ef65553bc2e3939f3be0f7ddc9c9",
-        "bytes": 2997
+        "sha256": "8c4bf4ab9d44f829137bfcac91e14e9293c4b3d21b8810ddab6bab995890f7ac",
+        "bytes": 3850
       },
       {
         "role": "preview",
@@ -34,8 +34,8 @@
         },
         "exists": true,
         "usable": true,
-        "sha256": "c092c5d72838eb85ba1602924b6f216b46129fb7f05ba171e774c951fe8074b4",
-        "bytes": 686
+        "sha256": "7a0354aad7f3371d6e76213baf421dad954ffac30b9eea823443db63a9ea2443",
+        "bytes": 903
       },
       {
         "role": "evidence",
@@ -46,8 +46,8 @@
         },
         "exists": true,
         "usable": true,
-        "sha256": "d98c66a0625e70a84f91c051b336d60edbc7b585fc8c28b8607452238efbad52",
-        "bytes": 1976
+        "sha256": "d538c4a5d9fee48a2b7c336bde0d48858f0fb0c5d460d3de1f46716107b2877c",
+        "bytes": 2885
       }
     ],
     "columns": [
@@ -130,6 +130,55 @@
     {
       "id": "q1",
       "origin": "ai4ts-cli",
+      "reason": "CLOCK_UNDECLARED",
+      "question": "Which column defines the clock for forecasting, or is observation order intended?",
+      "why": "Without a clock, physical gaps and sampling intervals are unknown.",
+      "details": {
+        "task": "forecasting",
+        "candidates": [
+          "time"
+        ],
+        "candidates_total": 1
+      },
+      "choices": [
+        {
+          "id": "c1",
+          "value": "time",
+          "label": "time is the clock",
+          "args": [
+            "--timestamp",
+            "time"
+          ]
+        },
+        {
+          "id": "c2",
+          "value": "rows_are_time",
+          "label": "Rows are in time order at a regular interval",
+          "args": [
+            "--rows-are-time"
+          ]
+        }
+      ],
+      "answer": {
+        "form": "choose",
+        "command": "ai4ts-cli data plan --input source.csv --task forecasting --output out-2 --json",
+        "argv": [
+          "ai4ts-cli",
+          "data",
+          "plan",
+          "--input",
+          "source.csv",
+          "--task",
+          "forecasting",
+          "--output",
+          "out-2",
+          "--json"
+        ]
+      }
+    },
+    {
+      "id": "q2",
+      "origin": "ai4ts-cli",
       "reason": "ROLES_UNDECLARED",
       "question": "Which columns identify the entity/sample, clock, ordered features and label/targets?",
       "why": "Roles separate measurement, identity, clock and target.",
@@ -154,7 +203,7 @@
       }
     },
     {
-      "id": "q2",
+      "id": "q3",
       "origin": "ai4ts-cli",
       "reason": "SPLIT_POLICY_UNDECLARED",
       "question": "Which evaluation partition policy matches the application?",
@@ -162,7 +211,7 @@
       "target": "--split-policy",
       "choices": [
         {
-          "id": "c1",
+          "id": "c3",
           "value": "entity",
           "args": [
             "--split-policy",
@@ -170,7 +219,7 @@
           ]
         },
         {
-          "id": "c2",
+          "id": "c4",
           "value": "chronological",
           "args": [
             "--split-policy",
@@ -178,7 +227,7 @@
           ]
         },
         {
-          "id": "c3",
+          "id": "c5",
           "value": "row_order",
           "args": [
             "--split-policy",
@@ -186,7 +235,7 @@
           ]
         },
         {
-          "id": "c4",
+          "id": "c6",
           "value": "entity_chronological",
           "args": [
             "--split-policy",
@@ -212,7 +261,7 @@
       }
     },
     {
-      "id": "q3",
+      "id": "q4",
       "origin": "ai4ts-cli",
       "reason": "WINDOW_UNDECLARED",
       "question": "What history/window length is intended?",
@@ -238,7 +287,7 @@
       }
     },
     {
-      "id": "q4",
+      "id": "q5",
       "origin": "ai4ts-cli",
       "reason": "HORIZON_UNDECLARED",
       "question": "How far ahead should forecasts be scored?",
@@ -264,7 +313,7 @@
       }
     },
     {
-      "id": "q5",
+      "id": "q6",
       "origin": "ai4ts-cli",
       "reason": "TARGETS_UNDECLARED",
       "question": "Which ordered features are forecast targets?",

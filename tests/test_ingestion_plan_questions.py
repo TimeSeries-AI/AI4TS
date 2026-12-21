@@ -77,12 +77,12 @@ DECLARED = {
         {"timestamp_col": "time", "feature_cols": ["x"]},
         {"split_policy": "chronological", "anomaly_rate": 0.1},
     ),
-    "two clocks under declared row order": (
+    "two clocks under rows declared as time": (
         "time,time2,x",
         lambda h, t: f"{t},{t},{h % 7}",
         "imputation",
         {"feature_cols": ["x"]},
-        {"split_policy": "row_order"},
+        {"split_policy": "row_order", "rows_are_time": True},
     ),
     "an unused clock that is not ISO": (
         "time,other,x",
@@ -98,12 +98,12 @@ DECLARED = {
         {"feature_cols": ["x"]},
         {"split_policy": "row_order"},
     ),
-    "a repeating unused clock under declared row order": (
+    "a repeating unused clock under rows declared as time": (
         "time,key,x",
         lambda h, t: f"{HOURS[h // 2]},{'ab'[h % 2]},{h % 7}",
         "imputation",
         {"feature_cols": ["x"]},
-        {"split_policy": "row_order"},
+        {"split_policy": "row_order", "rows_are_time": True},
     ),
 }
 
@@ -126,6 +126,8 @@ def cli_plan(path, task, roles, options, output):
     ):
         if value is not None:
             args += [option, str(value)]
+    if options.get("rows_are_time"):
+        args.append("--rows-are-time")
     reply = CliRunner().invoke(cli, args)
     assert reply.exit_code == 0, reply.output
     return json.loads(reply.stdout), json.loads((output / "plan.json").read_text())
@@ -326,9 +328,9 @@ CLOCKLESS = {"sample_id_col": None, "timestamp_col": None, "label_col": None, "f
 
 def test_rows_as_time_is_recorded_only_when_declared(clockless):
     """A plan made without the declaration keeps its bytes; with it, the request and the confirmation record it."""
-    before = create_ingestion_plan(clockless, roles=CLOCKLESS, split_policy="chronological", **FORECAST)
+    before = create_ingestion_plan(clockless, roles=CLOCKLESS, split_policy="row_order", **FORECAST)
     declared = create_ingestion_plan(
-        clockless, roles=CLOCKLESS, split_policy="chronological", rows_are_time=True, **FORECAST
+        clockless, roles=CLOCKLESS, split_policy="row_order", rows_are_time=True, **FORECAST
     )
     assert before["status"] == declared["status"] == "ready"
     assert "rows_are_time" not in before["request"] and "time" not in before["confirmation"]
@@ -362,7 +364,7 @@ def test_a_clockless_reading_is_composed_with_rows_as_time_and_inherited(clockle
     from ai4ts.data_protocols.preparation.composition import compose_sources, verify_composition
 
     roles = dict(CLOCKLESS, feature_cols=["load", "other"])
-    asked = create_ingestion_plan(clockless, roles=roles, split_policy="chronological", **FORECAST)
+    asked = create_ingestion_plan(clockless, roles=roles, split_policy="chronological", rows_are_time=True, **FORECAST)
     (question,) = asked["questions"]
     assert (question["reason"], question["target"]) == ("VALUE_READING_UNDECLARED", "other")
     root = tmp_path / "composed"
@@ -459,3 +461,23 @@ def test_a_covariate_rule_that_is_not_an_object_is_refused(directed, tmp_path):
     assert reply.exit_code == 2, reply.output
     (refused,) = json.loads(reply.stdout)["diagnostics"]
     assert (refused["reason"], refused["details"]) == ("PLAN_OPTIONS_INVALID", {"check": "covariate"})
+
+
+def test_a_saved_clockless_plan_that_relied_on_its_split_policy_is_planned_again(clockless, monkeypatch):
+    """A ready plan of an earlier library, where chronological stood in for rows as time, is refused on replay."""
+    from ai4ts.data_protocols.preparation import ingestion_plans
+
+    original = ingestion_plans.account_columns
+    with monkeypatch.context() as patch:
+        # The earlier reader: an explicit split policy declared that rows stand in for time.
+        patch.setattr(ingestion_plans, "account_columns", lambda *a, **k: original(*a, **dict(k, rows_are_time=True)))
+        earlier = create_ingestion_plan(clockless, roles=CLOCKLESS, split_policy="chronological", **FORECAST)
+    assert earlier["status"] == "ready" and "rows_are_time" not in earlier["request"], earlier
+    with pytest.raises(ValueError) as caught:
+        validate_ingestion_plan(earlier, clockless)
+    details = {"plan_kind": "ingestion", "path": "plan.json", "check": "question", "question": "CLOCK_UNDECLARED"}
+    assert_produced(from_error(caught.value, "ai4ts-cli"), REGISTRY, "PLAN_CHANGED", "time_open", details=details)
+    again = create_ingestion_plan(
+        clockless, roles=CLOCKLESS, split_policy="chronological", rows_are_time=True, **FORECAST
+    )
+    assert validate_ingestion_plan(again, clockless) == again

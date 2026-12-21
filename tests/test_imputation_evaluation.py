@@ -37,6 +37,7 @@ def source_plan(tmp_path):
         split_policy="entity_chronological",
         window_size=4,
         missing_rate=0.5,
+        rows_are_time=True,
     )
     assert plan["status"] == "ready", plan
     return source, plan

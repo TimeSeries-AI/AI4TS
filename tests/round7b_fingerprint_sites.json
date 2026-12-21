@@ -115,6 +115,13 @@
       "PLAN_CHANGED",
       "64ecec02f1057ef37d11",
       1
+    ],
+    [
+      "refuse_replay",
+      "refusal",
+      "PLAN_CHANGED",
+      "7a54a1ceb283c065dd06",
+      1
     ]
   ],
   "data_protocols/metadata/feature_semantics.py": [

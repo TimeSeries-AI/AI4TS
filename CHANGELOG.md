@@ -56,10 +56,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/).
   `--readings FILE`. Standard missing spellings (`NaN`, `NA`, `NULL` and the like) stay missing without a question.
 - Plans now refuse features holding infinities or numbers too large for a float (`ARRAY_VALUES_INVALID` with the column,
   count and spellings). Declare those spellings missing in `data compose`, or correct the source.
-- Forecasting, imputation and anomaly-detection plans without a confirmed clock return `needs_input` instead of
-  proceeding. Name the clock with `--timestamp`, or confirm that rows are in time order with an explicit
-  `--split-policy`. An undeclared 0/1 column is asked about as a possible label for classification and anomaly
-  detection; declare it with `--label` or `--features`.
+- Forecasting, imputation and anomaly-detection plans without a confirmed clock return `needs_input`
+  (`CLOCK_UNDECLARED`) instead of proceeding, whatever the split policy. Name the clock with `--timestamp`, or declare
+  with `--rows-are-time` that rows are in time order at a regular interval; for one series without a clock,
+  `--split-policy row_order` also declares it. `chronological`, `entity` and `entity_chronological` no longer do, and a
+  source with a clock that the plan was not given is asked about with that clock as the first choice instead of being
+  left unused. A saved plan that relied on its split policy is refused on replay as `PLAN_CHANGED` (`time_open`): plan
+  again with `--rows-are-time`, or name the clock. An undeclared 0/1 column is asked about as a possible label for
+  classification and anomaly detection; declare it with `--label` or `--features`.
+- `analyze plan --time-basis observation_index` is removed. Use `--rows-are-time`; the plan stores the same
+  `observation_index` time basis, and saved analysis plans replay unchanged.
 - A saved result's `data.csv` is no longer read as raw data. Commands that take `--result` treat it as that result (with
   a notice), and commands that read original sources (`data compose`, `data export-tsfm`, `data reshape plan`,
   `data convert`, and `prepare_for_pypots` without a plan) refuse it as `RESULT_INPUT_UNSUPPORTED`. To use the table as

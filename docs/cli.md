@@ -116,9 +116,6 @@ Options:
   --period INTEGER                Diagnostic period in observations (at least 2)
   --period-range TEXT             Two physical durations, for example 30min,120min
   --expected-frequency TEXT       Declared fixed schedule within the observed span
-  --time-basis [observation_index]
-                                  Use observation positions when there is no timestamp
-                                  column
   --rows-are-time                 Declare that rows are in time order at a regular
                                   interval, without a clock
   --timezone TEXT                 UTC, when the clock's naive timestamps are UTC;

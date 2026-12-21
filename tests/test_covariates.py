@@ -563,6 +563,7 @@ def test_cli_plan_covariates_match_api_and_validate_declaration(tmp_path, error)
             "y,promo,zone",
             "--split-policy",
             "chronological",
+            "--rows-are-time",
             "--window-size",
             "2",
             "--n-pred-steps",
@@ -597,6 +598,7 @@ def test_cli_plan_covariates_match_api_and_validate_declaration(tmp_path, error)
         horizon="2",
         targets=["y"],
         covariates=declaration,
+        rows_are_time=True,
     )
     assert plan == expected and plan["request"]["covariates"] == declaration
     declared.unlink()

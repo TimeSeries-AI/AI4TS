@@ -960,3 +960,72 @@ def test_benign_text_outside_declared_features_asks_nothing(tmp_path, name):
     profile = _run("data", "profile", "--input", path)
     (item,) = [row for row in profile["data"]["columns"] if row["column"] == column]
     assert ("categorical" in item["evidence"]) == (name in ("two-level-text", "status-runs")), item
+
+
+def _clock_source(tmp_path, *, clocked=True, entities=False):
+    path = tmp_path / "series.csv"
+    units = ("u1", "u2", "u3") if entities else ("u1",)
+    with path.open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.writer(stream)
+        writer.writerow([*(["time"] if clocked else []), *(["unit"] if entities else []), "y"])
+        for unit in units:
+            for i in range(ROWS):
+                writer.writerow([*([TIMES[i]] if clocked else []), *([unit] if entities else []), str(i % 13)])
+    return path
+
+
+def _forecast(path, out, *extra):
+    return _run(
+        "data", "plan", "--input", path, "--task", "forecasting", "--features", "y", "--target-features", "y",
+        "--window-size", "2", "--n-pred-steps", "1", *extra, "--output", out,
+    )  # fmt: skip
+
+
+def _follow_choice(question, index, out):
+    argv = question["answer"]["argv"][1:-1] + question["choices"][index]["args"]
+    argv[argv.index("--output") + 1] = str(out)
+    return _run(*argv)
+
+
+@pytest.mark.parametrize("policy", ["chronological", "row_order", "entity"])
+def test_an_unused_clock_is_asked_about_first(tmp_path, policy):
+    """clock-unused: a plan never leaves a clock it was not given unused without asking, whatever its split."""
+    tmp_path = tmp_path.resolve()
+    path = _clock_source(tmp_path, entities=policy == "entity")
+    entity = ("--sample-id", "unit") if policy == "entity" else ()
+    response = _forecast(path, tmp_path / "out", "--split-policy", policy, *entity)
+    (question,) = [item for item in response["questions"] if item["reason"] == "CLOCK_UNDECLARED"]
+    assert [choice["value"] for choice in question["choices"]] == ["time", "rows_are_time"], question
+    assert question["details"]["candidates"] == ["time"]
+    clocked = _follow_choice(question, 0, tmp_path / "clocked")
+    assert clocked["status"] == "ok", clocked
+    assert json.loads(Path(_plan_path(clocked)).read_text())["roles"]["timestamp_col"] == "time"
+    rows = _follow_choice(question, 1, tmp_path / "rows")
+    assert rows["status"] == "ok", rows
+    plan = json.loads(Path(_plan_path(rows)).read_text())
+    assert plan["roles"]["timestamp_col"] is None and plan["request"]["rows_are_time"] is True
+
+
+@pytest.mark.parametrize("policy", ["entity", "entity_chronological"])
+def test_clockless_entities_need_rows_declared_as_time(tmp_path, policy):
+    """clockless-entity: an entity split no longer stands in for the declaration that rows are time."""
+    tmp_path = tmp_path.resolve()
+    path = _clock_source(tmp_path, clocked=False, entities=True)
+    response = _forecast(path, tmp_path / "out", "--sample-id", "unit", "--split-policy", policy)
+    (question,) = [item for item in response["questions"] if item["reason"] == "CLOCK_UNDECLARED"]
+    assert [choice["value"] for choice in question["choices"]] == ["other_column", "rows_are_time"], question
+    declared = _follow_choice(question, 1, tmp_path / "rows")
+    assert declared["status"] == "ok", declared
+    assert json.loads(Path(_plan_path(declared)).read_text())["request"]["rows_are_time"] is True
+
+
+def test_row_order_alone_declares_a_clockless_series(tmp_path):
+    """row-order-clockless: for one series without a clock, a row_order split is the declaration, unrecorded."""
+    tmp_path = tmp_path.resolve()
+    path = _clock_source(tmp_path, clocked=False)
+    response = _forecast(path, tmp_path / "out", "--split-policy", "row_order")
+    assert response["status"] == "ok" and not response.get("questions"), response
+    plan = json.loads(Path(_plan_path(response)).read_text())
+    assert plan["split"]["policy"] == "row_order" and "rows_are_time" not in plan["request"]
+    chronological = _forecast(path, tmp_path / "again", "--split-policy", "chronological")
+    assert [item["reason"] for item in chronological["questions"]] == ["CLOCK_UNDECLARED"], chronological

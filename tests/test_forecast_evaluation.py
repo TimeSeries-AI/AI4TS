@@ -55,6 +55,7 @@ def plan_and_source(tmp_path):
         horizon=2,
         targets=["y"],
         allow_irregular=True,
+        rows_are_time=True,
     )
     assert plan["status"] == "ready", plan
     return plan, source

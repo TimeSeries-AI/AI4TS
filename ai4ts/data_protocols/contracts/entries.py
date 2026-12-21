@@ -134,6 +134,18 @@ def refuse_replay(rebuilt, kind, plan, files):
     open_readings = [item for item in questions if item.get("reason") in READING_QUESTIONS]
     if not open_readings:
         asked = questions[0].get("reason")
+        if asked == "CLOCK_UNDECLARED":
+            # Before rows had to be declared as time, an explicit split policy stood in for that declaration.
+            raise refusal(
+                ValueError(
+                    f"This {kind} plan was made before rows had to be declared to stand in for time; plan again "
+                    "with --rows-are-time if rows are in time order at a regular interval, or name the clock."
+                ),
+                "PLAN_CHANGED",
+                variant="time_open",
+                message=f"The {kind} plan predates the declaration that rows stand in for time.",
+                details={"plan_kind": kind, "path": "plan.json", "check": "question", "question": asked},
+            )
         raise refusal(
             ValueError(
                 f"This {kind} plan was made before its planner asked {asked}; "
