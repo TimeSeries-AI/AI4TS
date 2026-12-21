@@ -142,7 +142,7 @@ def test_inspect_and_compose_never_take_a_silent_default(tmp_path, name):
 
 
 READINGS = [name for name in CLASSES if name not in ("label-flag", "row-index")]
-WINDOW = ("--window_size", "4", "--n_pred_steps", "2", "--split_policy", "chronological")
+WINDOW = ("--window-size", "4", "--n-pred-steps", "2", "--split-policy", "chronological")
 
 
 def _long_source(tmp_path, name):
@@ -216,7 +216,7 @@ def _declared(reader, tmp_path, name):
             "--task",
             "forecasting",
             *roles,
-            "--target_features",
+            "--target-features",
             "y",
             *WINDOW,
             "--output",
@@ -523,7 +523,7 @@ def test_following_the_answer_reads_the_column_by_it_and_replays(tmp_path, name)
     args = list(args)
     args[args.index("--input") : args.index("--input") + 2] = ["--result", root]
     args[args.index("--output") + 1] = tmp_path / "plan"
-    args[args.index("--window_size") + 1], args[args.index("--n_pred_steps") + 1] = "2", "1"  # 48 rows split in time
+    args[args.index("--window-size") + 1], args[args.index("--n-pred-steps") + 1] = "2", "1"  # 48 rows split in time
     planned = _run(*args)
     assert planned["status"] == "ok", planned
     plan = json.loads(Path(_plan_path(planned)).read_text(encoding="utf-8"))
@@ -574,7 +574,7 @@ def test_benign_look_alikes_are_read_without_questions(tmp_path, name):
             "--task",
             "forecasting",
             *roles,
-            "--target_features",
+            "--target-features",
             "y",
             *WINDOW,
             "--output",

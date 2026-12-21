@@ -35,7 +35,7 @@ def test_the_python_plan_asks_the_reading_the_cli_plan_asks(coded, tmp_path):
     planned = create_ingestion_plan(coded, "imputation", roles=ROLES, split_policy="chronological", window_size=4)
     reply = CliRunner().invoke(cli, [
         "data", "plan", "--input", str(coded), "--task", "imputation", "--timestamp", "time", "--features", "x",
-        "--split_policy", "chronological", "--window_size", "4", "--output", str(tmp_path / "p"), "--json",
+        "--split-policy", "chronological", "--window-size", "4", "--output", str(tmp_path / "p"), "--json",
     ])  # fmt: skip
     assert reply.exit_code == 0, reply.output
     saved = json.loads((tmp_path / "p" / "plan.json").read_text())
@@ -118,11 +118,11 @@ def cli_plan(path, task, roles, options, output):
     args = ["data", "plan", "--input", str(path), "--task", task, "--output", str(output), "--json"]
     for option, value in (
         ("--timestamp", roles.get("timestamp_col")),
-        ("--sample_id", roles.get("sample_id_col")),
+        ("--sample-id", roles.get("sample_id_col")),
         ("--features", ",".join(roles.get("feature_cols") or ()) or None),
-        ("--split_policy", options.get("split_policy")),
-        ("--anomaly_rate", options.get("anomaly_rate")),
-        ("--window_size", 6),
+        ("--split-policy", options.get("split_policy")),
+        ("--anomaly-rate", options.get("anomaly_rate")),
+        ("--window-size", 6),
     ):
         if value is not None:
             args += [option, str(value)]
@@ -205,7 +205,7 @@ def test_answering_that_a_flag_is_an_input_declares_the_features(tmp_path):
     roles = {"timestamp_col": "time"}
     reply = CliRunner().invoke(cli, [
         "data", "plan", "--input", str(path), "--task", "anomaly_detection", "--timestamp", "time",
-        "--split_policy", "chronological", "--anomaly_rate", "0.1", "--window_size", "6",
+        "--split-policy", "chronological", "--anomaly-rate", "0.1", "--window-size", "6",
         "--output", str(tmp_path / "p"), "--json",
     ])  # fmt: skip
     asked = {question["reason"]: question for question in json.loads(reply.stdout)["questions"]}
@@ -222,7 +222,7 @@ def test_a_split_role_shorter_than_one_forecast_window_names_the_role(tmp_path):
     path.write_text("time,x\n" + "".join(f"2024-01-01T{h:02}:00:00Z,{h % 7}\n" for h in range(20)))
     reply = CliRunner().invoke(cli, [
         "data", "plan", "--input", str(path), "--task", "forecasting", "--timestamp", "time", "--features", "x",
-        "--target_features", "x", "--split_policy", "chronological", "--window_size", "4", "--n_pred_steps", "2",
+        "--target-features", "x", "--split-policy", "chronological", "--window-size", "4", "--n-pred-steps", "2",
         "--output", str(tmp_path / "p"), "--json",
     ])  # fmt: skip
     assert reply.exit_code == 1, reply.output
@@ -270,7 +270,7 @@ def test_a_declared_measurement_does_not_settle_which_series_each_source_is(tmp_
     )
     assert [question["reason"] for question in planned["questions"]] == ["SOURCE_SEGMENTS_AMBIGUOUS"]
     args = ["data", "plan", "--result", str(composed), "--task", "imputation", "--timestamp", "time", "--features",
-            "x,y", "--split_policy", "chronological", "--window_size", "6", "--output", str(tmp_path / "p"), "--json"]  # fmt: skip
+            "x,y", "--split-policy", "chronological", "--window-size", "6", "--output", str(tmp_path / "p"), "--json"]  # fmt: skip
     reply = json.loads(CliRunner().invoke(cli, args).stdout)
     assert [question["reason"] for question in reply["questions"]] == ["SOURCE_SEGMENTS_AMBIGUOUS"]
 
@@ -282,8 +282,8 @@ def test_the_input_answer_keeps_a_flag_the_account_took_for_an_entity(tmp_path):
         "time,site,x,flag\n" + "".join(f"{HOURS[h]},{s},{h % 7},{int(s == 'b')}\n" for h in range(144) for s in "ab")
     )
     reply = CliRunner().invoke(cli, [
-        "data", "plan", "--input", str(path), "--task", "anomaly_detection", "--timestamp", "time", "--sample_id",
-        "site", "--split_policy", "entity_chronological", "--window_size", "6", "--anomaly_rate", "0.1",
+        "data", "plan", "--input", str(path), "--task", "anomaly_detection", "--timestamp", "time", "--sample-id",
+        "site", "--split-policy", "entity_chronological", "--window-size", "6", "--anomaly-rate", "0.1",
         "--output", str(tmp_path / "p"), "--json",
     ])  # fmt: skip
     asked = {question["reason"]: question for question in json.loads(reply.stdout)["questions"]}
@@ -296,12 +296,12 @@ def test_the_input_answer_keeps_a_flag_the_account_took_for_an_entity(tmp_path):
 
 
 def test_a_declared_binary_entity_is_not_asked_about_as_a_label(tmp_path):
-    """Entity ids 0 and 1 declared with --sample_id are not a flag; supplying the features makes the plan ready."""
+    """Entity ids 0 and 1 declared with --sample-id are not a flag; supplying the features makes the plan ready."""
     path = tmp_path / "sites.csv"
     path.write_text("time,site,x\n" + "".join(f"{HOURS[h]},{s},{h % 7}\n" for h in range(144) for s in (0, 1)))
     reply = CliRunner().invoke(cli, [
-        "data", "plan", "--input", str(path), "--task", "anomaly_detection", "--timestamp", "time", "--sample_id",
-        "site", "--split_policy", "entity_chronological", "--window_size", "6", "--anomaly_rate", "0.1",
+        "data", "plan", "--input", str(path), "--task", "anomaly_detection", "--timestamp", "time", "--sample-id",
+        "site", "--split-policy", "entity_chronological", "--window-size", "6", "--anomaly-rate", "0.1",
         "--output", str(tmp_path / "p"), "--json",
     ])  # fmt: skip
     assert [question["reason"] for question in json.loads(reply.stdout)["questions"]] == ["ROLES_UNDECLARED"]

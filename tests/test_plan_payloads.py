@@ -42,8 +42,8 @@ SOURCES = {
     ]
 }
 READY = (
-    "--input source.csv --task forecasting --timestamp time --features y,x --split_policy chronological "
-    "--window_size 2 --n_pred_steps 1 --target_features y"
+    "--input source.csv --task forecasting --timestamp time --features y,x --split-policy chronological "
+    "--window-size 2 --n-pred-steps 1 --target-features y"
 )
 GRID = (
     "--time-basis regular_grid --frequency 2h --grid-mode aggregate --reducers y=mean,x=mean --timezone UTC "
@@ -67,7 +67,7 @@ CHANGED = {
 CASES = {
     "plan-ready": ("plan", "ok", SERIES, READY + " --output out"),
     "plan-ask": ("plan", "needs_input", SERIES, "--input source.csv --task forecasting --output out"),
-    "plan-blocked": ("plan", "error", SERIES, READY.replace("--window_size 2", "--window_size 20") + " --output out"),
+    "plan-blocked": ("plan", "error", SERIES, READY.replace("--window-size 2", "--window-size 20") + " --output out"),
     "plan-preparation": ("plan", "error", SERIES, f"{READY} {GRID} --output out"),
     "plan-preparation-manual": (
         "plan",
@@ -109,7 +109,7 @@ CASES = {
 SAVED = {
     "summary-ready": READY,
     "summary-ask": "--input source.csv --task forecasting",
-    "summary-blocked": READY.replace("--window_size 2", "--window_size 20"),
+    "summary-blocked": READY.replace("--window-size 2", "--window-size 20"),
     "summary-preparation": f"{READY} {GRID}",
     "summary-changed": READY,
     "summary-binding": READY,

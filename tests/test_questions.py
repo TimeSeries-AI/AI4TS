@@ -41,12 +41,12 @@ def test_plan_questions_are_saved_without_actions_and_answered_with_fresh_output
     asked = {item["reason"]: item for item in response["questions"]}
     assert {"SPLIT_POLICY_UNDECLARED", "WINDOW_UNDECLARED", "HORIZON_UNDECLARED", "TARGETS_UNDECLARED"} <= set(asked)
     window = asked["WINDOW_UNDECLARED"]["answer"]
-    assert (window["form"], window["option"], window["value_type"]) == ("supply", "--window_size", "integer")
+    assert (window["form"], window["option"], window["value_type"]) == ("supply", "--window-size", "integer")
     assert window["argv"][window["argv"].index("--output") + 1] == f"{output}-2"
     assert "--detail-output" not in window["argv"] and window["argv"][-1] == "--json"
     split = asked["SPLIT_POLICY_UNDECLARED"]
-    assert split["answer"]["form"] == "choose" and "--split_policy" not in split["answer"]["argv"]
-    assert {tuple(item["args"]) for item in split["choices"]} >= {("--split_policy", "chronological")}
+    assert split["answer"]["form"] == "choose" and "--split-policy" not in split["answer"]["argv"]
+    assert {tuple(item["args"]) for item in split["choices"]} >= {("--split-policy", "chronological")}
 
     saved = json.loads((output / "plan.json").read_text())
     stored = {item["reason"]: item for item in saved["questions"]}
@@ -64,8 +64,8 @@ def test_a_ready_plan_gains_no_keys(tmp_path):
     output = tmp_path / "plan"
     code, response = invoke(
         tmp_path, "data", "plan", "--input", source(tmp_path), "--task", "forecasting", "--timestamp", "timestamp",
-        "--features", "load", "--target_features", "load", "--split_policy", "chronological", "--window_size", "4",
-        "--n_pred_steps", "2", "--output", output,
+        "--features", "load", "--target-features", "load", "--split-policy", "chronological", "--window-size", "4",
+        "--n-pred-steps", "2", "--output", output,
     )  # fmt: skip
     assert code == 0 and response["status"] == "ok" and response["questions"] == []
     saved = json.loads((output / "plan.json").read_text())
@@ -254,7 +254,7 @@ def test_a_nested_time_selection_asks_its_decision(tmp_path):
     path.write_text("id,time,x\n" + "".join(f"a,2024-01-02 {hour:02}:00:00,{hour}\n" for hour in range(20)))
     code, response = invoke(
         tmp_path, "data", "plan", "--input", path, "--task", "imputation", "--sample-id", "id", "--timestamp", "time",
-        "--features", "x", "--split_policy", "chronological", "--window_size", "2", "--time-basis",
+        "--features", "x", "--split-policy", "chronological", "--window-size", "2", "--time-basis",
         "observation_index", "--time-confirmation", "User accepts positions", "--output", tmp_path / "selection",
     )  # fmt: skip
     assert code == 0 and response["status"] == "needs_input"
@@ -283,8 +283,8 @@ def test_an_inspected_clock_is_answered_through_compose(tmp_path, monkeypatch):
 def test_a_blocked_plan_exits_alike_in_both_modes_and_is_displayed_read_only(tmp_path):
     path = source(tmp_path)
     args = ["data", "plan", "--input", path, "--task", "forecasting", "--timestamp", "bogus", "--features", "load",
-            "--target_features", "load",
-            "--split_policy", "chronological", "--window_size", "2", "--n_pred_steps", "1"]  # fmt: skip
+            "--target-features", "load",
+            "--split-policy", "chronological", "--window-size", "2", "--n-pred-steps", "1"]  # fmt: skip
     code, response = invoke(tmp_path, *args, "--output", tmp_path / "machine")
     assert code == 1 and response["status"] == "error" and response["data"]["stage"] == "blocked"
     human = CliRunner().invoke(cli, [*map(str, args), "--output", str(tmp_path / "human")])

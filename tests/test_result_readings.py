@@ -113,7 +113,7 @@ def test_a_data_plan_of_a_result_asks_only_what_its_result_did_not_read(made, tm
     wide.write_text("time,v,w\n" + "".join(f"{HOURS[h]},{CELL[h]},{CELL[h]}\n" for h in range(24)))
     run("data", "compose", "--input", wide, "--timestamp-column", "time", "--single-series", "--reading", "v",
         NO_CODES, "--output", tmp_path / "partial")  # fmt: skip
-    task = ("--task", "imputation", "--timestamp", "time", "--split_policy", "chronological", "--window_size", "4")
+    task = ("--task", "imputation", "--timestamp", "time", "--split-policy", "chronological", "--window-size", "4")
     for parent, features, open_columns in (
         (made / "rr", "x,y", []),
         (made / "cc", "v", []),
@@ -132,7 +132,7 @@ def test_a_regular_grid_preview_of_a_result_reads_it_as_recorded(made, tmp_path,
                     "--frequency", "1h")  # fmt: skip
     assert previewed["status"] == "ok" and asked(previewed) == [], previewed
     planned = run("data", "plan", "--result", made / parent, "--task", "imputation", "--timestamp", "time",
-                  "--features", features, "--split_policy", "chronological", "--window_size", "4", "--time-basis",
+                  "--features", features, "--split-policy", "chronological", "--window-size", "4", "--time-basis",
                   "regular_grid", "--frequency", "1h", "--time-confirmation", "Confirmed hourly grid", "--output",
                   tmp_path / "p")  # fmt: skip
     assert "VALUE_READING_UNDECLARED" not in asked(planned), planned

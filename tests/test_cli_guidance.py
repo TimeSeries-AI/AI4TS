@@ -26,8 +26,8 @@ def test_recoveries_are_stated_where_refusals_are_raised():
 @pytest.mark.parametrize(
     ("command", "reason", "expected"),
     [
-        (["data", "plan", "--task", "forecasting"], "HORIZON_UNDECLARED", "--n_pred_steps"),
-        (["data", "plan", "--task", "forecasting"], "TARGETS_UNDECLARED", "--target_features"),
+        (["data", "plan", "--task", "forecasting"], "HORIZON_UNDECLARED", "--n-pred-steps"),
+        (["data", "plan", "--task", "forecasting"], "TARGETS_UNDECLARED", "--target-features"),
         (["data", "temporal", "plan", "--mode", "regularize"], "ROLES_UNDECLARED", "--features"),
         (["data", "reshape", "plan"], "ROLES_UNDECLARED", None),
         (["analyze", "plan"], "ROLES_UNDECLARED", "--features"),
@@ -49,6 +49,35 @@ def test_open_declarations_are_questions_without_editing_saved_plans(tmp_path, c
         assert question["answer"]["option"] == expected
     saved = json.loads((output / "plan.json").read_text())
     assert reason in {item["reason"] for item in saved["questions"]} and saved["unresolved"]
+
+
+@pytest.mark.parametrize(
+    "old",
+    [
+        "--sample_id",
+        "--split_policy",
+        "--window_size",
+        "--n_pred_steps",
+        "--target_features",
+        "--n_clusters",
+        "--clustering_model",
+        "--anomaly_rate",
+        "--allow_irregular",
+    ],
+)
+def test_underscore_plan_options_are_refused_with_the_hyphen_spelling(tmp_path, old):
+    source = tmp_path / "source.csv"
+    source.write_text("time,x\n2024-01-01T00:00:00Z,1\n")
+    value = [] if old == "--allow_irregular" else ["2"]
+    args = ["data", "plan", "--input", str(source), "--task", "forecasting", "--output", str(tmp_path / "p")]
+    result = CliRunner().invoke(cli, ["--json", *args, old, *value])
+    assert result.exit_code == 2, result.output
+    response = json.loads(result.stdout)
+    assert (response["schema"], response["command"], response["status"]) == ("tsa-cli/1", "data plan", "error")
+    (diagnostic,) = response["diagnostics"]
+    assert diagnostic["category"] == "USAGE"
+    assert old.replace("_", "-") in diagnostic["message"]
+    assert not (tmp_path / "p").exists()
 
 
 @pytest.mark.parametrize(
@@ -129,9 +158,9 @@ def test_temporal_preparation_suggests_an_executable_plan_command(tmp_path):
             "time",
             "--features",
             "x",
-            "--split_policy",
+            "--split-policy",
             "chronological",
-            "--window_size",
+            "--window-size",
             "2",
             "--time-basis",
             "regular_grid",

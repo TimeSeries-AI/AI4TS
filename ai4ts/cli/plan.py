@@ -62,34 +62,34 @@ class TimePlanCommand(OptionalJsonCommand):
     ),
     help="Select the task for data preparation",
 )
-@click.option("--sample_id", "--sample-id", default=None, help="Confirmed entity column")
+@click.option("--sample-id", default=None, help="Confirmed entity column")
 @click.option("--timestamp", default=None, help="Confirmed timestamp column")
 @click.option("--features", default=None, help="Confirmed comma-separated ordered numeric features")
 @click.option("--label", default=None, help="Confirmed label column")
 @click.option(
-    "--split_policy",
+    "--split-policy",
     type=click.Choice(["entity", "chronological", "row_order", "entity_chronological"]),
     help="Choose how to divide rows or entities into data splits",
 )
-@click.option("--window_size", default=None, help="Positive observation count or exact duration, e.g. 24h")
+@click.option("--window-size", default=None, help="Positive observation count or exact duration, e.g. 24h")
 @click.option("--window-stride", type=click.IntRange(min=1), help="Forecast start interval in observations (default 1)")
 @click.option("--window-phase", type=click.Choice(["split", "aligned"]), help="Forecast start grid (default split)")
-@click.option("--n_pred_steps", default=None, help="Forecast horizon in observations or an exact duration, e.g. 24h")
-@click.option("--target_features", default=None, help="Comma-separated ordered forecast targets from --features")
+@click.option("--n-pred-steps", default=None, help="Forecast horizon in observations or an exact duration, e.g. 24h")
+@click.option("--target-features", default=None, help="Comma-separated ordered forecast targets from --features")
 @click.option(
     "--covariates", type=click.Path(exists=True, dir_okay=False), help="JSON declaration of forecast covariates"
 )
-@click.option("--n_clusters", type=int, default=None, help="Number of clusters (at least 2)")
+@click.option("--n-clusters", type=int, default=None, help="Number of clusters (at least 2)")
 @click.option(
-    "--clustering_model",
+    "--clustering-model",
     type=click.Choice(["VaDER", "CRLI"]),
     default="VaDER",
     help="Choose the clustering model for the plan (default VaDER)",
 )
 @click.option(
-    "--anomaly_rate", type=float, default=None, help="Expected fraction of anomalies, strictly between 0 and 1"
+    "--anomaly-rate", type=float, default=None, help="Expected fraction of anomalies, strictly between 0 and 1"
 )
-@click.option("--allow_irregular", is_flag=True, help="Allow irregular timestamps for observation-based windows")
+@click.option("--allow-irregular", is_flag=True, help="Allow irregular timestamps for observation-based windows")
 @derived_result_option("temporal_result", "reshape_result", "merge_result")
 @click.option(
     "--time-basis",

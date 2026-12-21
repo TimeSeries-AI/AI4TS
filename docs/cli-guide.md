@@ -279,8 +279,8 @@ ai4ts-cli data inspect --result clock
 ai4ts-cli data time-basis --result clock \
   --sample-id sensor --features temperature,pressure --json
 ai4ts-cli data plan --result clock --task forecasting \
-  --sample_id sensor --features temperature,pressure --split_policy entity_chronological \
-  --window_size 24h --n_pred_steps 6h --target_features temperature --output forecast-plan --json
+  --sample-id sensor --features temperature,pressure --split-policy entity_chronological \
+  --window-size 24h --n-pred-steps 6h --target-features temperature --output forecast-plan --json
 ```
 
 The forecasting plan needs every split of each sensor to hold at least one
@@ -394,7 +394,7 @@ Each column in the account also states the `origin` of its role: `declared`,
 What a plan declares is not asked about. Once `--features` is declared, a 0/1 column is not
 asked about as a possible label, whether it is a feature or left out. A declared column, such
 as an entity whose ids are 0 and 1, is never asked about as a label, nor offered as an entity
-candidate. Once `--timestamp` or an explicit `--split_policy` is declared, no
+candidate. Once `--timestamp` or an explicit `--split-policy` is declared, no
 other column is asked about as the clock: not several clocks, date parts, the format of an
 unused clock column, or layouts and entities inferred from its repeated timestamps. The
 declared clock's own reading is still asked about.
@@ -475,8 +475,8 @@ for training, validation, and test windows of eight records.
 
 ```sh
 ai4ts-cli data plan --input source.csv --task imputation \
-  --timestamp time --features temperature --split_policy chronological \
-  --window_size 8 --output intake
+  --timestamp time --features temperature --split-policy chronological \
+  --window-size 8 --output intake
 ```
 
 Read `intake/preview.md` and use `intake/plan.json` once the plan is ready.
@@ -491,7 +491,7 @@ any other zone given here without a time-grid option is `TIMEZONE_INVALID`
 and offset timestamps is refused as `LOCAL_TIME_INVALID`. A plan made by an
 earlier version of a naive clock is refused as `PLAN_CHANGED` with
 `check: reading`: plan again and answer the question.
-For multiple devices, declare `--sample_id` and choose a split that matches
+For multiple devices, declare `--sample-id` and choose a split that matches
 the evaluation goal. For transformed data, pass the result directory
 with `--result`; its kind is read from its `result.json`. When both `--result`
 and `--input` are supplied, the input must point to that result's `data.csv`.

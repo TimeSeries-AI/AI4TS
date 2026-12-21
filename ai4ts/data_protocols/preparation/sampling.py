@@ -52,14 +52,14 @@ def _steps(value, sampling, allow_irregular, *, _description=None):
     if not isinstance(value, str):
         raise stated(
             ValueError("History/window and horizon require positive steps or an exact duration"),
-            "Use a positive integer or exact duration for --window_size and --n_pred_steps.",
+            "Use a positive integer or exact duration for --window-size and --n-pred-steps.",
             requires_approval=False,
         )
     match = re.fullmatch(r"([0-9]+(?:\.[0-9]+)?)(s|min|h|d)", value)
     if not match:
         raise stated(
             ValueError("Use positive steps or a duration such as 30min, 24h, 2d"),
-            "Correct --window_size or --n_pred_steps using one of those forms.",
+            "Correct --window-size or --n-pred-steps using one of those forms.",
             requires_approval=False,
         )
     frequencies = {item["regular_step_seconds"] for item in sampling}
@@ -70,7 +70,7 @@ def _steps(value, sampling, allow_irregular, *, _description=None):
             ValueError(
                 "Duration requires one confirmed regular frequency; use explicit observation steps or preprocess"
             ),
-            "Rerun the draft with integer --window_size and --n_pred_steps for observation counts, or inspect the physical cadence with data time-basis before declaring physical durations.",
+            "Rerun the draft with integer --window-size and --n-pred-steps for observation counts, or inspect the physical cadence with data time-basis before declaring physical durations.",
             requires_approval=False,
         )
     seconds = float(match[1]) * {"s": 1, "min": 60, "h": 3600, "d": 86400}[match[2]]
@@ -78,7 +78,7 @@ def _steps(value, sampling, allow_irregular, *, _description=None):
     if count <= 0 or not math.isfinite(count) or not count.is_integer():
         raise stated(
             ValueError("Duration must be an exact positive multiple of the sampling interval"),
-            "Rerun the draft with --window_size or --n_pred_steps representable as an exact number of observed steps.",
+            "Rerun the draft with --window-size or --n-pred-steps representable as an exact number of observed steps.",
             requires_approval=False,
         )
     return int(count)

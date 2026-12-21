@@ -126,9 +126,9 @@ def test_plan_bound_roles_keep_the_confirmed_units_of_their_training_state(tmp_p
          "--units", tmp_path / "units.json", "--output", tmp_path / "tp"],
         ["data", "temporal", "run", "--input", tmp_path / "source.csv", "--plan", tmp_path / "tp" / "plan.json",
          "--output", tmp_path / "result"],
-        ["data", "plan", "--result", tmp_path / "result", "--task", "forecasting", "--sample_id", "id", "--timestamp",
-         "time", "--features", "x,y", "--target_features", "x", "--split_policy", "entity_chronological",
-         "--window_size", "4", "--n_pred_steps", "2", "--output", tmp_path / "fp"],
+        ["data", "plan", "--result", tmp_path / "result", "--task", "forecasting", "--sample-id", "id", "--timestamp",
+         "time", "--features", "x,y", "--target-features", "x", "--split-policy", "entity_chronological",
+         "--window-size", "4", "--n-pred-steps", "2", "--output", tmp_path / "fp"],
     ):  # fmt: skip
         reply = CliRunner().invoke(cli, [*map(str, args), "--json"])
         assert reply.exit_code == 0, reply.output

@@ -53,8 +53,8 @@ ai4ts-cli data inspect source.csv
 ai4ts-cli data profile --input source.csv --json
 ai4ts-cli data time-basis --input source.csv --timestamp time --features temperature
 ai4ts-cli data plan --input source.csv --task imputation \
-  --timestamp time --features temperature --split_policy chronological \
-  --window_size 8 --output intake
+  --timestamp time --features temperature --split-policy chronological \
+  --window-size 8 --output intake
 ai4ts-cli analyze capabilities --json
 ```
 

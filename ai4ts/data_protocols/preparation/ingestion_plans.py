@@ -426,7 +426,7 @@ def create_ingestion_plan(
                 "SPLIT_POLICY_UNDECLARED",
                 "Confirm independent/new-entity evaluation versus the same entities' future",
                 "The split decides whether evaluation measures new entities or the future of the same entities.",
-                target="--split_policy",
+                target="--split-policy",
                 choices=[
                     entries.option(policy, set={"split_policy": policy})
                     for policy in ("entity", "chronological", "row_order", "entity_chronological")
@@ -438,7 +438,7 @@ def create_ingestion_plan(
                 "WINDOW_UNDECLARED",
                 "Confirm history/window length",
                 "The window length decides how much history each sample sees.",
-                target="--window_size",
+                target="--window-size",
                 answer={"supply": "window_size", "value_type": "integer"},
             )
         if task == "forecasting" and (horizon is None or not targets):
@@ -451,7 +451,7 @@ def create_ingestion_plan(
                         "HORIZON_UNDECLARED",
                         "Confirm the forecast horizon",
                         "The horizon decides how far ahead every forecast is scored.",
-                        target="--n_pred_steps",
+                        target="--n-pred-steps",
                         answer={"supply": "n_pred_steps", "value_type": "integer"},
                     )
                 )
@@ -461,7 +461,7 @@ def create_ingestion_plan(
                         "TARGETS_UNDECLARED",
                         "Confirm the ordered forecast targets",
                         "The targets decide which features are forecast and scored, in order.",
-                        target="--target_features",
+                        target="--target-features",
                         answer={"supply": "target_features", "value_type": "string"},
                     )
                 )
@@ -471,7 +471,7 @@ def create_ingestion_plan(
                 "CLUSTER_COUNT_UNDECLARED",
                 "Confirm cluster count >=2",
                 "The cluster count decides how the series are partitioned.",
-                target="--n_clusters",
+                target="--n-clusters",
                 answer={"supply": "n_clusters", "value_type": "integer"},
             )
         if task == "anomaly_detection" and anomaly_rate is None:
@@ -480,7 +480,7 @@ def create_ingestion_plan(
                 "ANOMALY_RATE_UNDECLARED",
                 "Confirm validation calibration anomaly_rate",
                 "The anomaly rate calibrates the detection threshold on validation data.",
-                target="--anomaly_rate",
+                target="--anomaly-rate",
                 answer={"supply": "anomaly_rate", "value_type": "number"},
             )
         if plan["unresolved"]:
@@ -525,7 +525,7 @@ def create_ingestion_plan(
         ):
             raise stated(
                 ValueError("Forecast targets must be an ordered numeric feature subset, not a label"),
-                "Use --target_features with unique numeric columns from --features and omit --label.",
+                "Use --target-features with unique numeric columns from --features and omit --label.",
                 requires_approval=False,
             )
         if clustering_model not in ("VaDER", "CRLI"):
@@ -533,7 +533,7 @@ def create_ingestion_plan(
         if task == "anomaly_detection" and (not np.isfinite(anomaly_rate) or not 0 < anomaly_rate < 1):
             raise stated(
                 ValueError("anomaly_rate must be in (0,1)"),
-                "Use --anomaly_rate with a confirmed rate strictly between 0 and 1.",
+                "Use --anomaly-rate with a confirmed rate strictly between 0 and 1.",
                 requires_approval=False,
             )
         sampling = _sampling(source, roles)

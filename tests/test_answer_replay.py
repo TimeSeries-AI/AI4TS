@@ -47,7 +47,7 @@ def test_reading_choice_keeps_other_flag_shaped_columns(tmp_path):
 
 def test_only_the_answered_option_is_replaced_not_its_spelling_in_values():
     plan = cli.commands["data"].commands["plan"]
-    argv = ["--features", "--sample-id", "--sample_id=entity", "--label", "--", "--sample-id", "old",
+    argv = ["--features", "--sample-id", "--sample-id=entity", "--label", "--", "--sample-id", "old",
             "--", "--sample-id", "operand"]  # fmt: skip
     assert _without(argv, plan, ["sample_id"]) == [
         "--features", "--sample-id", "--label", "--", "--", "--sample-id", "operand"

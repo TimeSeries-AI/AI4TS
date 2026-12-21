@@ -74,9 +74,9 @@ def test_time_plan_states_and_old_default_compatibility(tmp_path):
         "time",
         "--features",
         "x",
-        "--split_policy",
+        "--split-policy",
         "chronological",
-        "--window_size",
+        "--window-size",
         "2",
     ]
     runner = CliRunner()
@@ -105,7 +105,7 @@ def test_time_plan_states_and_old_default_compatibility(tmp_path):
         ],
     )
     assert result.exit_code == 1 and json.loads(result.output)["status"] == "needs_preparation", result.output
-    result = runner.invoke(data, [*common, "--output", str(tmp_path / "old"), "--allow_irregular"])
+    result = runner.invoke(data, [*common, "--output", str(tmp_path / "old"), "--allow-irregular"])
     assert result.exit_code == 0
     assert json.loads((tmp_path / "old/plan.json").read_text())["version"] == 1
     result = runner.invoke(data, [*common, "--output", str(tmp_path / "v2"), *args])

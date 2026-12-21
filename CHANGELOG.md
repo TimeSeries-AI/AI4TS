@@ -31,6 +31,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/).
 - The per-kind options `--temporal-result`, `--reshape-result` and `--merge-result` are removed from `data plan`,
   `data time-basis`, `data temporal plan` and `analyze plan`. Pass the result directory once as `--result DIR`; its kind
   is read from its `result.json`.
+- `data plan` spells its options with hyphens, like every other option, and the underscore spellings are refused:
+  `--sample_id` is `--sample-id`, `--split_policy` is `--split-policy`, `--window_size` is `--window-size`,
+  `--n_pred_steps` is `--n-pred-steps`, `--target_features` is `--target-features`, `--n_clusters` is `--n-clusters`,
+  `--clustering_model` is `--clustering-model`, `--anomaly_rate` is `--anomaly-rate` and `--allow_irregular` is
+  `--allow-irregular`. Keys in saved plans and results keep their underscores. A needs-input plan saved before this
+  change still shows the old spellings in its questions; planning again gives the new ones.
 - `data convert` no longer turns a CSV into 3D samples: `--mode samples` for CSV input, `--context-len`, `--scaler` and
   `--missing-value-strategy` are removed, and a CSV always converts to a 2D float table. Build samples with
   `ai4ts-cli data plan` followed by `pypots-cli data prepare`. A text clock column is refused as
@@ -52,7 +58,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/).
   count and spellings). Declare those spellings missing in `data compose`, or correct the source.
 - Forecasting, imputation and anomaly-detection plans without a confirmed clock return `needs_input` instead of
   proceeding. Name the clock with `--timestamp`, or confirm that rows are in time order with an explicit
-  `--split_policy`. An undeclared 0/1 column is asked about as a possible label for classification and anomaly
+  `--split-policy`. An undeclared 0/1 column is asked about as a possible label for classification and anomaly
   detection; declare it with `--label` or `--features`.
 - A saved result's `data.csv` is no longer read as raw data. Commands that take `--result` treat it as that result (with
   a notice), and commands that read original sources (`data compose`, `data export-tsfm`, `data reshape plan`,

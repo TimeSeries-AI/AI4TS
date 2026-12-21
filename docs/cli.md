@@ -422,28 +422,28 @@ Options:
   --output PATH                   New directory for the plan and preview  [required]
   --task [imputation|classification|forecasting|clustering|anomaly_detection|representation]
                                   Select the task for data preparation  [required]
-  --sample_id, --sample-id TEXT   Confirmed entity column
+  --sample-id TEXT                Confirmed entity column
   --timestamp TEXT                Confirmed timestamp column
   --features TEXT                 Confirmed comma-separated ordered numeric features
   --label TEXT                    Confirmed label column
-  --split_policy [entity|chronological|row_order|entity_chronological]
+  --split-policy [entity|chronological|row_order|entity_chronological]
                                   Choose how to divide rows or entities into data splits
-  --window_size TEXT              Positive observation count or exact duration, e.g. 24h
+  --window-size TEXT              Positive observation count or exact duration, e.g. 24h
   --window-stride INTEGER RANGE   Forecast start interval in observations (default 1)
                                   [x>=1]
   --window-phase [split|aligned]  Forecast start grid (default split)
-  --n_pred_steps TEXT             Forecast horizon in observations or an exact duration,
+  --n-pred-steps TEXT             Forecast horizon in observations or an exact duration,
                                   e.g. 24h
-  --target_features TEXT          Comma-separated ordered forecast targets from
+  --target-features TEXT          Comma-separated ordered forecast targets from
                                   --features
   --covariates FILE               JSON declaration of forecast covariates
-  --n_clusters INTEGER            Number of clusters (at least 2)
-  --clustering_model [VaDER|CRLI]
+  --n-clusters INTEGER            Number of clusters (at least 2)
+  --clustering-model [VaDER|CRLI]
                                   Choose the clustering model for the plan (default
                                   VaDER)
-  --anomaly_rate FLOAT            Expected fraction of anomalies, strictly between 0 and
+  --anomaly-rate FLOAT            Expected fraction of anomalies, strictly between 0 and
                                   1
-  --allow_irregular               Allow irregular timestamps for observation-based
+  --allow-irregular               Allow irregular timestamps for observation-based
                                   windows
   --result DIRECTORY              Verified result directory to use as the source; its
                                   kind is read from result.json

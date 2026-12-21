@@ -394,7 +394,7 @@ def account_columns(
             f"`{COMPOSE_TIME_COMMAND} --timestamp-column COLUMN`"
             + (f" (possible clocks: {', '.join(maybe)})" if maybe else "")
             + ", or confirm that rows are in time order at a regular interval by planning with an explicit "
-            "`--split_policy` (row_order, chronological or entity_chronological). Positions then stand in for time, "
+            "`--split-policy` (row_order, chronological or entity_chronological). Positions then stand in for time, "
             "and gaps, irregular sampling and calendar effects cannot be detected.",
             "Without a clock, positions stand in for time, and gaps or irregular sampling go undetected.",
             details={"task": task, "candidates": maybe},

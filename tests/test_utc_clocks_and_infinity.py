@@ -30,7 +30,7 @@ def wide(folder, clock=NAIVE, cells=None):
 
 def data_plan(path, folder, *extra, code=0):
     return run("data", "plan", "--input", path, "--task", "imputation", "--timestamp", "time", "--features", "v",
-               "--split_policy", "chronological", "--window_size", "6", "--output", folder, *extra, code=code)  # fmt: skip
+               "--split-policy", "chronological", "--window-size", "6", "--output", folder, *extra, code=code)  # fmt: skip
 
 
 def analyze_plan(path, folder, *extra, code=0):
@@ -171,7 +171,7 @@ def test_the_infinity_fix_names_no_column_text(tmp_path, header):
     rows = [f"{stamp},{'inf' if h % 8 == 0 else h % 5}\n" for h, stamp in enumerate(AWARE)]
     path.write_text(f'time,"{header}"\n' + "".join(rows))
     refused = run("data", "plan", "--input", path, "--task", "imputation", "--timestamp", "time", "--features",
-                  header, "--split_policy", "chronological", "--window_size", "6", "--output", tmp_path / "p",
+                  header, "--split-policy", "chronological", "--window-size", "6", "--output", tmp_path / "p",
                   code=1)  # fmt: skip
     details = {"check": "finite", "column": header, "count": 12, "spellings": ["inf"], "spellings_total": 1}
     assert_produced(refused, REGISTRY, "ARRAY_VALUES_INVALID", "non_finite", details=details)
@@ -193,8 +193,8 @@ def test_a_class_label_spelled_inf_is_not_a_measurement(tmp_path):
                    tmp_path / "composed")  # fmt: skip
     assert composed["data"]["unstable"]["column_account"]["non_finite"] == {"label": 120}
     planned = run("data", "plan", "--input", tmp_path / "composed" / "data.csv", "--task", "classification",
-                  "--sample_id", "id", "--timestamp", "time", "--features", "v", "--label", "label",
-                  "--split_policy", "entity", "--window_size", "12", "--output", tmp_path / "plan")  # fmt: skip
+                  "--sample-id", "id", "--timestamp", "time", "--features", "v", "--label", "label",
+                  "--split-policy", "entity", "--window-size", "12", "--output", tmp_path / "plan")  # fmt: skip
     assert planned["status"] == "ok", planned
 
 

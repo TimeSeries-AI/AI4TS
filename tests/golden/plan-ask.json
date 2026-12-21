@@ -8,7 +8,7 @@
   "data": {
     "stage": "needs_clarification",
     "plan_version": 1,
-    "plan_sha256": "65dfdcd8aec9aef90cf137af51e361a7f90d00d4a3de04db94b77ec3b9da907f",
+    "plan_sha256": "7e5e0e07ab2f4cdcdd7d35e443302496545ea0c88ed560b52d2c0ee7e80393c6",
     "task": "forecasting",
     "split_policy": null,
     "source_rows": 48,
@@ -22,7 +22,7 @@
         },
         "exists": true,
         "usable": true,
-        "sha256": "794f95ccfb04ba2ee3fa5de6260ef1dd7a0e22a62b0a84639a59fb9de808f384",
+        "sha256": "52536c5e37437d94af5ad9640d517784cee3ef65553bc2e3939f3be0f7ddc9c9",
         "bytes": 2997
       },
       {
@@ -46,7 +46,7 @@
         },
         "exists": true,
         "usable": true,
-        "sha256": "7d21739bf493746a6e940564084ba66ce266a4086fdfe5caa49f131d59746b48",
+        "sha256": "d98c66a0625e70a84f91c051b336d60edbc7b585fc8c28b8607452238efbad52",
         "bytes": 1976
       }
     ],
@@ -159,13 +159,13 @@
       "reason": "SPLIT_POLICY_UNDECLARED",
       "question": "Which evaluation partition policy matches the application?",
       "why": "The split determines whether judgment concerns new entities or future observations.",
-      "target": "--split_policy",
+      "target": "--split-policy",
       "choices": [
         {
           "id": "c1",
           "value": "entity",
           "args": [
-            "--split_policy",
+            "--split-policy",
             "entity"
           ]
         },
@@ -173,7 +173,7 @@
           "id": "c2",
           "value": "chronological",
           "args": [
-            "--split_policy",
+            "--split-policy",
             "chronological"
           ]
         },
@@ -181,7 +181,7 @@
           "id": "c3",
           "value": "row_order",
           "args": [
-            "--split_policy",
+            "--split-policy",
             "row_order"
           ]
         },
@@ -189,7 +189,7 @@
           "id": "c4",
           "value": "entity_chronological",
           "args": [
-            "--split_policy",
+            "--split-policy",
             "entity_chronological"
           ]
         }
@@ -217,7 +217,7 @@
       "reason": "WINDOW_UNDECLARED",
       "question": "What history/window length is intended?",
       "why": "History length determines what each sample sees.",
-      "target": "--window_size",
+      "target": "--window-size",
       "answer": {
         "form": "supply",
         "command": "ai4ts-cli data plan --input source.csv --task forecasting --output out-2 --json",
@@ -233,7 +233,7 @@
           "out-2",
           "--json"
         ],
-        "option": "--window_size",
+        "option": "--window-size",
         "value_type": "integer"
       }
     },
@@ -243,7 +243,7 @@
       "reason": "HORIZON_UNDECLARED",
       "question": "How far ahead should forecasts be scored?",
       "why": "The horizon defines the predicted future steps.",
-      "target": "--n_pred_steps",
+      "target": "--n-pred-steps",
       "answer": {
         "form": "supply",
         "command": "ai4ts-cli data plan --input source.csv --task forecasting --output out-2 --json",
@@ -259,7 +259,7 @@
           "out-2",
           "--json"
         ],
-        "option": "--n_pred_steps",
+        "option": "--n-pred-steps",
         "value_type": "integer"
       }
     },
@@ -269,7 +269,7 @@
       "reason": "TARGETS_UNDECLARED",
       "question": "Which ordered features are forecast targets?",
       "why": "Targets determine what predictions are scored and their order.",
-      "target": "--target_features",
+      "target": "--target-features",
       "answer": {
         "form": "supply",
         "command": "ai4ts-cli data plan --input source.csv --task forecasting --output out-2 --json",
@@ -285,7 +285,7 @@
           "out-2",
           "--json"
         ],
-        "option": "--target_features",
+        "option": "--target-features",
         "value_type": "string"
       }
     }

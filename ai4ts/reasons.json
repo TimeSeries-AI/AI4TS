@@ -1248,7 +1248,7 @@
       "fix_variants": {
         "inherit": {
           "when": "conflicting current override",
-          "fix": "omit the conflicting override and use the original --plan, --confirmed-plan or --result. For split inheritance omit --split_policy/--split-policy; for composition entities use the bound --sample-id.",
+          "fix": "omit the conflicting override and use the original --plan, --confirmed-plan or --result. For split inheritance omit --split-policy; for composition entities use the bound --sample-id.",
           "requires_approval": false
         }
       },
@@ -1580,7 +1580,7 @@
       "fix_variants": {
         "rerun": {
           "when": "condition at this site",
-          "fix": "Rerun the draft with a supported ts_context_len, or --window_size/--n_pred_steps on data plan; do not amend a confirmed plan.",
+          "fix": "Rerun the draft with a supported ts_context_len, or --window-size/--n-pred-steps on data plan; do not amend a confirmed plan.",
           "requires_approval": false
         }
       },
@@ -1784,7 +1784,7 @@
         "choice": {
           "when": "condition at this site",
           "requires_approval": true,
-          "fix": "ask whether to supply more observations or amend --window_size, --n_pred_steps or --window-stride via data plan; preserve partition isolation."
+          "fix": "ask whether to supply more observations or amend --window-size, --n-pred-steps or --window-stride via data plan; preserve partition isolation."
         }
       },
       "protects": "Scores compare complete forecast windows to observed truth within the intended role."
@@ -2547,7 +2547,7 @@
         "choice": {
           "when": "condition at this site",
           "requires_approval": true,
-          "fix": "user identifies actual independent sample column/provenance, or confirms a supported dependent design in data plan (--sample_id) or sample manifest; no guessed independence."
+          "fix": "user identifies actual independent sample column/provenance, or confirms a supported dependent design in data plan (--sample-id) or sample manifest; no guessed independence."
         }
       },
       "protects": "Resampling and splitting preserve dependent observations together."
@@ -3800,7 +3800,7 @@
         "rerun": {
           "when": "condition at this site",
           "requires_approval": false,
-          "fix": "Rerun data plan with valid --features/--target_features or data reshape plan with distinct valid role flags."
+          "fix": "Rerun data plan with valid --features/--target-features or data reshape plan with distinct valid role flags."
         }
       }
     },

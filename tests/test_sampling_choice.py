@@ -30,16 +30,16 @@ def test_sampling_choice_separate_from_syntax_and_saved_diagnostic(tmp_path, ver
         "time",
         "--features",
         "load",
-        "--split_policy",
+        "--split-policy",
         "chronological",
-        "--window_size",
+        "--window-size",
         duration,
         "--output",
         str(output),
         "--json",
     ]
     if version == 1:
-        args.append("--allow_irregular")
+        args.append("--allow-irregular")
     else:
         args.extend(["--time-basis", "observation_index", "--time-confirmation", "Use record counts."])
     reply = CliRunner().invoke(cli, args)

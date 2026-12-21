@@ -177,7 +177,7 @@
       "command": "data plan",
       "outcome": "needs_input",
       "substitutions": [],
-      "sha256": "066e4b7d41552573cdcc861b858f32024fcd2e965a76d062d704bd6d9a7b870d"
+      "sha256": "5c9b4d768c8b76d8fb2c5ec8923020a1c74d01f233a47359fe6e60ce8a2f3b1b"
     },
     "plan-blocked.json": {
       "family": "plan",
@@ -211,7 +211,7 @@
       "command": "data profile",
       "outcome": "needs_input",
       "substitutions": [],
-      "sha256": "b1525b52ef5c0d0edff5c979871bf3456d7d152cc3bf4cf2dff6a4b81f95352f"
+      "sha256": "f129ad42686a44a33fd0d72cfbaf8b04420dfbcb0f4a7cc5e09782617cfb58d5"
     },
     "profile-error.json": {
       "family": "query",
@@ -485,7 +485,7 @@
       "command": "data plan-summary",
       "outcome": "ok",
       "substitutions": [],
-      "sha256": "c2f9c849f7194c16067bab20b83d5ebe52a6e6af7eb6988aea5fd1693e85a0a9"
+      "sha256": "6f1fcae31142e06c18326b1cc470ad175034dd36f3c1fea8a29699102e1e0eb1"
     },
     "summary-changed.json": {
       "family": "plan",
