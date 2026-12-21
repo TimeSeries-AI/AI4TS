@@ -51,16 +51,18 @@ Options:
   --help                Show this message and exit.
 
 Commands:
-  capabilities
-  inspect
-  plan
-  run
+  capabilities  List supported analysis methods and installed dependency versions.
+  inspect       Verify a saved analysis and show the requested view.
+  plan          Write an analysis plan and preview.
+  run           Run a saved analysis plan and write the results and report.
 ```
 
 #### `ai4ts-cli analyze capabilities`
 
 ```text
 Usage: ai4ts-cli analyze capabilities [OPTIONS]
+
+  List supported analysis methods and installed dependency versions.
 
 Options:
   --json                Return a bounded JSON summary
@@ -74,16 +76,21 @@ Options:
 ```text
 Usage: ai4ts-cli analyze inspect [OPTIONS]
 
+  Verify a saved analysis and show the requested view.
+
 Options:
   --json                          Return a bounded JSON summary
   --record-output FILE            Write the command's full result record to this new
                                   file
-  --analysis DIRECTORY            [required]
+  --analysis DIRECTORY            Saved analysis directory to verify  [required]
   --view [summary|feature|entity|method]
-  --feature TEXT
-  --entity TEXT
-  --method TEXT
-  --output PATH
+                                  Select a summary or filter records by feature, entity
+                                  or method
+  --feature TEXT                  Exact feature name for the feature view
+  --entity TEXT                   Exact entity identifier for the entity view
+  --method TEXT                   Exact method name for the method view
+  --output PATH                   New directory outside the analysis for view.json and
+                                  view.md
   --detail-output FILE            Also write the full JSON response to this new file.
   --help                          Show this message and exit.
 ```
@@ -93,29 +100,37 @@ Options:
 ```text
 Usage: ai4ts-cli analyze plan [OPTIONS]
 
+  Write an analysis plan and preview.
+
 Options:
   --json                          Return a bounded JSON summary
-  --input FILE
-  --output PATH                   [required]
+  --input FILE                    Input CSV file path
+  --output PATH                   New directory for the plan and preview  [required]
   --kind [diagnostics|forecast-baselines]
-  --sample-id TEXT
-  --timestamp TEXT
+                                  Choose diagnostics or forecast baselines
+  --sample-id TEXT                Confirmed entity column
+  --timestamp TEXT                Confirmed timestamp column
   --features TEXT                 Comma-separated confirmed measurement columns
   --methods TEXT                  Comma-separated diagnostic methods; default is profile
                                   only
-  --period INTEGER
+  --period INTEGER                Diagnostic period in observations (at least 2)
   --period-range TEXT             Two physical durations, for example 30min,120min
   --expected-frequency TEXT       Declared fixed schedule within the observed span
   --time-basis [observation_index]
+                                  Use observation positions when there is no timestamp
+                                  column
   --timezone TEXT                 UTC, when the clock's naive timestamps are UTC;
                                   compose any other zone first
   --scope [descriptive_all|train|val|test]
-  --scope-plan FILE
+                                  Select all rows or a split for diagnostics
+  --scope-plan FILE               Ingestion plan JSON defining the selected split
   --confirmed-plan FILE           Reuse source-matching confirmed fields
   --rows TEXT                     Explicit original row range START:STOP, stop exclusive
-  --targets TEXT
+  --targets TEXT                  Comma-separated ordered forecast target columns
   --split-policy [chronological|entity_chronological]
-  --seasonal-period INTEGER
+                                  Choose how to split the series for forecast baselines
+  --seasonal-period INTEGER       Cycle length for seasonal-naive in observations (at
+                                  least 2)
   --candidates TEXT               last-value,seasonal-naive; a single declared reference
                                   is allowed
   --units FILE                    Optional explicitly confirmed unit JSON
@@ -130,11 +145,13 @@ Options:
 ```text
 Usage: ai4ts-cli analyze run [OPTIONS]
 
+  Run a saved analysis plan and write the results and report.
+
 Options:
   --json                Return a bounded JSON summary
-  --input FILE          [required]
-  --plan FILE           [required]
-  --output PATH         [required]
+  --input FILE          Input CSV file path  [required]
+  --plan FILE           Saved analysis plan JSON file  [required]
+  --output PATH         New analysis directory  [required]
   --detail-output FILE  Also write the full JSON response to this new file.
   --help                Show this message and exit.
 ```
@@ -250,7 +267,7 @@ Usage: ai4ts-cli data compose [OPTIONS]
 Options:
   --json                     Return a bounded JSON summary
   --record-output FILE       Write the command's full result record to this new file
-  --input FILE               [required]
+  --input FILE               Input CSV file path (repeat for each source)  [required]
   --date-parts TEXT          Column names in year,month,day,hour[,minute[,second]] order
   --timestamp-column TEXT    Existing timestamp column to normalize
   --sample-id TEXT           Confirmed entity column for duplicate checks
@@ -266,7 +283,7 @@ Options:
   --timezone TEXT            IANA timezone for naive timestamps and date parts
   --timestamp TEXT           Output column name (defaults to the existing timestamp
                              column or 'timestamp')
-  --output PATH              [required]
+  --output PATH              New result directory  [required]
   --detail-output FILE       Also write the full JSON response to this new file.
   --help                     Show this message and exit.
 ```
@@ -298,18 +315,20 @@ Usage: ai4ts-cli data export-tsfm [OPTIONS]
 
 Options:
   --json                  Return a bounded JSON summary
-  --input FILE            [required]
-  --future FILE
+  --input FILE            Input CSV file path  [required]
+  --future FILE           CSV file with future timestamps and any known future
+                          covariates
   --sample-id TEXT        Entity column. Omit for a single series with no entity column.
-  --timestamp TEXT        [required]
+  --timestamp TEXT        Confirmed timestamp column  [required]
   --features TEXT         Comma-separated ordered context features, including targets.
                           [required]
   --targets TEXT          Comma-separated ordered target features.  [required]
-  --n-pred-steps INTEGER  [required]
+  --n-pred-steps INTEGER  Forecast horizon as a positive number of steps  [required]
   --frequency TEXT        Pandas offset alias or fixed duration, inferred from history
                           if omitted.
-  --covariates FILE
-  --output DIRECTORY      [required]
+  --covariates FILE       JSON declaration of forecast covariates
+  --output DIRECTORY      New directory for context.csv, future.csv and manifest.json
+                          [required]
   --detail-output FILE    Also write the full JSON response to this new file.
   --help                  Show this message and exit.
 ```
@@ -348,8 +367,8 @@ Options:
   --help                Show this message and exit.
 
 Commands:
-  plan
-  run
+  plan  Write a plan and preview for merging sources at matching timestamps.
+  run   Merge the planned sources and write the merged CSV and result record.
 ```
 
 ##### `ai4ts-cli data merge plan`
@@ -357,17 +376,19 @@ Commands:
 ```text
 Usage: ai4ts-cli data merge plan [OPTIONS]
 
+  Write a plan and preview for merging sources at matching timestamps.
+
 Options:
   --json                 Return a bounded JSON summary
   --sources FILE         Bounded JSON object with ordered "sources" declarations
                          [required]
-  --join [left|outer]
-  --primary TEXT
+  --join [left|outer]    Keep keys from the primary source (left) or all sources (outer)
+  --primary TEXT         Primary source_id from --sources (defaults to the first source)
   --entity-meaning TEXT  Confirmed common entity identifier meaning
   --single-series        Confirm that all sources without entity roles describe one
                          series
   --preserve-split       Unsupported intent, rejected before production
-  --output PATH          [required]
+  --output PATH          New directory for the plan and preview  [required]
   --detail-output FILE   Also write the full JSON response to this new file.
   --help                 Show this message and exit.
 ```
@@ -377,11 +398,13 @@ Options:
 ```text
 Usage: ai4ts-cli data merge run [OPTIONS]
 
+  Merge the planned sources and write the merged CSV and result record.
+
 Options:
   --json                Return a bounded JSON summary
-  --plan FILE           [required]
-  --output PATH         [required]
-  --seconds FLOAT       [default: 60.0]
+  --plan FILE           Saved merge plan JSON file  [required]
+  --output PATH         New result directory  [required]
+  --seconds FLOAT       Worker time limit in seconds  [default: 60.0]
   --detail-output FILE  Also write the full JSON response to this new file.
   --help                Show this message and exit.
 ```
@@ -395,38 +418,50 @@ Usage: ai4ts-cli data plan [OPTIONS]
 
 Options:
   --json                          Return a bounded JSON summary
-  --input PATH
-  --output PATH                   [required]
+  --input PATH                    Input CSV file path
+  --output PATH                   New directory for the plan and preview  [required]
   --task [imputation|classification|forecasting|clustering|anomaly_detection|representation]
-                                  [required]
-  --sample_id, --sample-id TEXT
-  --timestamp TEXT
+                                  Select the task for data preparation  [required]
+  --sample_id, --sample-id TEXT   Confirmed entity column
+  --timestamp TEXT                Confirmed timestamp column
   --features TEXT                 Confirmed comma-separated ordered numeric features
-  --label TEXT
+  --label TEXT                    Confirmed label column
   --split_policy [entity|chronological|row_order|entity_chronological]
+                                  Choose how to divide rows or entities into data splits
   --window_size TEXT              Positive observation count or exact duration, e.g. 24h
   --window-stride INTEGER RANGE   Forecast start interval in observations (default 1)
                                   [x>=1]
   --window-phase [split|aligned]  Forecast start grid (default split)
-  --n_pred_steps TEXT
-  --target_features TEXT
+  --n_pred_steps TEXT             Forecast horizon in observations or an exact duration,
+                                  e.g. 24h
+  --target_features TEXT          Comma-separated ordered forecast targets from
+                                  --features
   --covariates FILE               JSON declaration of forecast covariates
-  --n_clusters INTEGER
+  --n_clusters INTEGER            Number of clusters (at least 2)
   --clustering_model [VaDER|CRLI]
-  --anomaly_rate FLOAT
-  --allow_irregular
+                                  Choose the clustering model for the plan (default
+                                  VaDER)
+  --anomaly_rate FLOAT            Expected fraction of anomalies, strictly between 0 and
+                                  1
+  --allow_irregular               Allow irregular timestamps for observation-based
+                                  windows
   --result DIRECTORY              Verified result directory to use as the source; its
                                   kind is read from result.json
   --time-basis [observation_index|regular_grid]
-  --time-selection FILE
+                                  Define steps by observation order or a regular time
+                                  grid
+  --time-selection FILE           JSON file containing a time selection declaration or
+                                  saved time_selection object
   --time-confirmation TEXT        Brief confirmed choice and understood consequences
   --timezone TEXT                 UTC, when the clock's naive timestamps are UTC; with a
                                   time-grid option, the zone of naive timestamps
-  --frequency TEXT
-  --origin TEXT
+  --frequency TEXT                Positive integer seconds/minutes/hours, e.g. 5min
+  --origin TEXT                   Grid anchor as epoch or a timestamp with a UTC offset
   --grid-mode [regularize|aggregate]
-  --reducers TEXT
-  --drop-columns TEXT
+                                  Place readings on a regular grid or aggregate them
+                                  into intervals
+  --reducers TEXT                 Explicit feature=mean|sum|last pairs, comma separated
+  --drop-columns TEXT             Comma-separated non-role metadata columns to exclude
   --detail-output FILE            Also write the full JSON response to this new file.
   --help                          Show this message and exit.
 ```
@@ -440,7 +475,7 @@ Usage: ai4ts-cli data plan-summary [OPTIONS]
 
 Options:
   --json                Return a bounded JSON summary
-  --plan FILE           [required]
+  --plan FILE           Saved ingestion plan JSON file  [required]
   --detail-output FILE  Also write the full JSON response to this new file.
   --help                Show this message and exit.
 ```
@@ -481,8 +516,8 @@ Options:
   --help                Show this message and exit.
 
 Commands:
-  plan
-  run
+  plan  Write a plan and preview for reshaping long data into feature columns.
+  run   Reshape the input and write the wide CSV and result record.
 ```
 
 ##### `ai4ts-cli data reshape plan`
@@ -490,24 +525,26 @@ Commands:
 ```text
 Usage: ai4ts-cli data reshape plan [OPTIONS]
 
+  Write a plan and preview for reshaping long data into feature columns.
+
 Options:
   --json                          Return a bounded JSON summary
-  --input FILE                    [required]
-  --output PATH                   [required]
-  --sample-id TEXT
-  --timestamp TEXT
+  --input FILE                    Input CSV file path  [required]
+  --output PATH                   New directory for the plan and preview  [required]
+  --sample-id TEXT                Confirmed entity column
+  --timestamp TEXT                Confirmed timestamp column
   --variable TEXT                 Confirmed column containing measurement names
   --value TEXT                    Confirmed numeric reading column
-  --unit-column TEXT
-  --label TEXT
+  --unit-column TEXT              Column containing the unit of each reading
+  --label TEXT                    Confirmed label column
   --feature TEXT                  Selected variable, repeated in output order; commas
                                   are literal
   --timezone TEXT                 Explicit interpretation of naive clocks
   --duplicate-policy [error|keep-first|keep-last]
                                   Defaults to error
   --drop-column TEXT              Explicit non-role metadata projection
-  --units FILE
-  --confirmed-plan FILE
+  --units FILE                    Optional explicitly confirmed unit JSON
+  --confirmed-plan FILE           Reuse source-matching confirmed fields
   --timestamp-format TEXT         strftime format of the --timestamp column, for non-ISO
                                   timestamps
   --epoch-unit [s|ms|us|ns]       Unit of Unix timestamps
@@ -524,12 +561,14 @@ Options:
 ```text
 Usage: ai4ts-cli data reshape run [OPTIONS]
 
+  Reshape the input and write the wide CSV and result record.
+
 Options:
   --json                Return a bounded JSON summary
-  --input FILE          [required]
-  --plan FILE           [required]
-  --output PATH         [required]
-  --seconds FLOAT       [default: 60.0]
+  --input FILE          Input CSV file path  [required]
+  --plan FILE           Saved reshape plan JSON file  [required]
+  --output PATH         New result directory  [required]
+  --seconds FLOAT       Worker time limit in seconds  [default: 60.0]
   --detail-output FILE  Also write the full JSON response to this new file.
   --help                Show this message and exit.
 ```
@@ -543,7 +582,7 @@ Usage: ai4ts-cli data select-entities [OPTIONS]
 
 Options:
   --json                  Return a bounded JSON summary
-  --input FILE
+  --input FILE            Input CSV file path
   --result DIRECTORY      Use a verified parent instead of --input.
   --sample-id TEXT        Confirmed entity column  [required]
   --timestamp TEXT        Confirmed timestamp column  [required]
@@ -568,8 +607,8 @@ Options:
   --help                Show this message and exit.
 
 Commands:
-  plan
-  run
+  plan  Write a temporal preprocessing plan and preview.
+  run   Apply the temporal plan and write the processed CSV and result record.
 ```
 
 ##### `ai4ts-cli data temporal plan`
@@ -577,25 +616,32 @@ Commands:
 ```text
 Usage: ai4ts-cli data temporal plan [OPTIONS]
 
+  Write a temporal preprocessing plan and preview.
+
 Options:
   --json                          Return a bounded JSON summary
-  --input FILE
-  --output PATH                   [required]
+  --input FILE                    Input CSV file path
+  --output PATH                   New directory for the plan and preview  [required]
   --mode [normalize|regularize|aggregate]
-                                  [required]
-  --sample-id TEXT
-  --timestamp TEXT
+                                  Normalize timestamps, regularize readings or aggregate
+                                  readings by interval  [required]
+  --sample-id TEXT                Confirmed entity column
+  --timestamp TEXT                Confirmed timestamp column
   --features TEXT                 Confirmed ordered measurement columns, comma separated
-  --label TEXT
+  --label TEXT                    Confirmed label column
   --frequency TEXT                Positive integer seconds/minutes/hours, e.g. 5min
   --timezone TEXT                 Explicit interpretation of naive timestamps
-  --origin TEXT                   [default: epoch]
+  --origin TEXT                   Grid anchor as epoch or a timestamp with a UTC offset
+                                  [default: epoch]
   --duplicate-policy [error|keep-first|keep-last]
+                                  Resolve duplicate timestamps within each series
+                                  (default error)
   --reducers TEXT                 Explicit feature=mean|sum|last pairs, comma separated
   --drop-columns TEXT             Explicitly exclude non-role metadata columns
-  --units FILE
-  --confirmed-plan FILE
-  --split-plan FILE
+  --units FILE                    Optional explicitly confirmed unit JSON
+  --confirmed-plan FILE           Reuse source-matching confirmed fields
+  --split-plan FILE               Preserve split boundaries from this ingestion plan
+                                  JSON file
   --result DIRECTORY              Verified result directory to use as the source; its
                                   kind is read from result.json
   --detail-output FILE            Also write the full JSON response to this new file.
@@ -607,12 +653,14 @@ Options:
 ```text
 Usage: ai4ts-cli data temporal run [OPTIONS]
 
+  Apply the temporal plan and write the processed CSV and result record.
+
 Options:
   --json                Return a bounded JSON summary
-  --input FILE          [required]
-  --plan FILE           [required]
-  --output PATH         [required]
-  --seconds FLOAT       [default: 60.0]
+  --input FILE          Input CSV file path  [required]
+  --plan FILE           Saved temporal plan JSON file  [required]
+  --output PATH         New result directory  [required]
+  --seconds FLOAT       Worker time limit in seconds  [default: 60.0]
   --detail-output FILE  Also write the full JSON response to this new file.
   --help                Show this message and exit.
 ```
@@ -628,17 +676,19 @@ Options:
   --json                          Return a bounded JSON summary
   --record-output FILE            Write the command's full result record to this new
                                   file
-  --input FILE
-  --sample-id TEXT
-  --timestamp TEXT
-  --features TEXT
-  --label TEXT
-  --timezone TEXT
-  --frequency TEXT
-  --origin TEXT
+  --input FILE                    Input CSV file path
+  --sample-id TEXT                Confirmed entity column
+  --timestamp TEXT                Confirmed timestamp column
+  --features TEXT                 Comma-separated confirmed measurement columns
+  --label TEXT                    Confirmed label column
+  --timezone TEXT                 IANA timezone for naive timestamps
+  --frequency TEXT                Positive integer seconds/minutes/hours, e.g. 5min
+  --origin TEXT                   Grid anchor as epoch or a timestamp with a UTC offset
   --grid-mode [regularize|aggregate]
-  --reducers TEXT
-  --drop-columns TEXT
+                                  Place readings on a regular grid or aggregate them
+                                  into intervals
+  --reducers TEXT                 Explicit feature=mean|sum|last pairs, comma separated
+  --drop-columns TEXT             Comma-separated non-role metadata columns to exclude
   --result DIRECTORY              Verified result directory to use as the source; its
                                   kind is read from result.json
   --detail-output FILE            Also write the full JSON response to this new file.

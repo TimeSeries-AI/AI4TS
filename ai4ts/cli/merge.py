@@ -46,13 +46,19 @@ def merge():
     type=click.Path(exists=True, dir_okay=False),
     help='Bounded JSON object with ordered "sources" declarations',
 )
-@click.option("--join", type=click.Choice(["left", "outer"]))
-@click.option("--primary")
+@click.option(
+    "--join",
+    type=click.Choice(["left", "outer"]),
+    help="Keep keys from the primary source (left) or all sources (outer)",
+)
+@click.option("--primary", help="Primary source_id from --sources (defaults to the first source)")
 @click.option("--entity-meaning", help="Confirmed common entity identifier meaning")
 @click.option("--single-series", is_flag=True, help="Confirm that all sources without entity roles describe one series")
 @click.option("--preserve-split", is_flag=True, help="Unsupported intent, rejected before production")
-@click.option("--output", required=True, type=click.Path())
+@click.option("--output", required=True, type=click.Path(), help="New directory for the plan and preview")
 def plan(sources, join, primary, entity_meaning, single_series, preserve_split, output):
+    """Write a plan and preview for merging sources at matching timestamps."""
+
     def action():
         from ai4ts.data_protocols.preparation.ingestion_plans import inspect_csv
         from ai4ts.data_protocols.tabular.merge import create_merge_plan
@@ -118,10 +124,18 @@ def plan(sources, join, primary, entity_meaning, single_series, preserve_split, 
 
 @merge.command("run")
 @json_option
-@click.option("--plan", "plan_path", required=True, type=click.Path(exists=True, dir_okay=False))
-@click.option("--output", required=True, type=click.Path())
-@click.option("--seconds", default=60.0, type=float, show_default=True)
+@click.option(
+    "--plan",
+    "plan_path",
+    required=True,
+    type=click.Path(exists=True, dir_okay=False),
+    help="Saved merge plan JSON file",
+)
+@click.option("--output", required=True, type=click.Path(), help="New result directory")
+@click.option("--seconds", default=60.0, type=float, show_default=True, help="Worker time limit in seconds")
 def run(plan_path, output, seconds):
+    """Merge the planned sources and write the merged CSV and result record."""
+
     def action():
         from .resource_options import validate_worker_seconds
 

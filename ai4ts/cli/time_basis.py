@@ -150,22 +150,23 @@ def reducers_from_option(value):
 )
 @json_option
 @record_option
-@click.option("--input", "input_path", type=click.Path(exists=True, dir_okay=False))
-@click.option("--sample-id")
-@click.option("--timestamp")
-@click.option("--features")
-@click.option("--label")
-@click.option("--timezone")
-@click.option("--frequency")
-@click.option("--origin", default="epoch")
+@click.option("--input", "input_path", type=click.Path(exists=True, dir_okay=False), help="Input CSV file path")
+@click.option("--sample-id", help="Confirmed entity column")
+@click.option("--timestamp", help="Confirmed timestamp column")
+@click.option("--features", help="Comma-separated confirmed measurement columns")
+@click.option("--label", help="Confirmed label column")
+@click.option("--timezone", help="IANA timezone for naive timestamps")
+@click.option("--frequency", help="Positive integer seconds/minutes/hours, e.g. 5min")
+@click.option("--origin", default="epoch", help="Grid anchor as epoch or a timestamp with a UTC offset")
 @click.option(
     "--grid-mode",
     "mode",
     type=click.Choice(["regularize", "aggregate"]),
     default="regularize",
+    help="Place readings on a regular grid or aggregate them into intervals",
 )
-@click.option("--reducers")
-@click.option("--drop-columns")
+@click.option("--reducers", help="Explicit feature=mean|sum|last pairs, comma separated")
+@click.option("--drop-columns", help="Comma-separated non-role metadata columns to exclude")
 @derived_result_option("temporal_result", "reshape_result", "merge_result")
 def time_basis(**args):
     """Show time structure and coverage for a candidate grid."""

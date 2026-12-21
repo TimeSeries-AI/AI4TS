@@ -64,7 +64,14 @@ def temporal():
 )
 @json_option
 @record_option
-@click.option("--input", "sources", multiple=True, required=True, type=click.Path(exists=True, dir_okay=False))
+@click.option(
+    "--input",
+    "sources",
+    multiple=True,
+    required=True,
+    type=click.Path(exists=True, dir_okay=False),
+    help="Input CSV file path (repeat for each source)",
+)
 @click.option("--date-parts", help="Column names in year,month,day,hour[,minute[,second]] order")
 @click.option("--timestamp-column", help="Existing timestamp column to normalize")
 @click.option("--sample-id", help="Confirmed entity column for duplicate checks")
@@ -87,7 +94,7 @@ def temporal():
 )
 @click.option("--timezone", help="IANA timezone for naive timestamps and date parts")
 @click.option("--timestamp", help="Output column name (defaults to the existing timestamp column or 'timestamp')")
-@click.option("--output", required=True, type=click.Path())
+@click.option("--output", required=True, type=click.Path(), help="New result directory")
 def compose(
     sources,
     date_parts,
@@ -176,24 +183,44 @@ def compose(
 
 @temporal.command("plan")
 @json_option
-@click.option("--input", "input_path", type=click.Path(exists=True, dir_okay=False))
-@click.option("--output", required=True, type=click.Path())
-@click.option("--mode", required=True, type=click.Choice(["normalize", "regularize", "aggregate"]))
-@click.option("--sample-id")
-@click.option("--timestamp")
+@click.option("--input", "input_path", type=click.Path(exists=True, dir_okay=False), help="Input CSV file path")
+@click.option("--output", required=True, type=click.Path(), help="New directory for the plan and preview")
+@click.option(
+    "--mode",
+    required=True,
+    type=click.Choice(["normalize", "regularize", "aggregate"]),
+    help="Normalize timestamps, regularize readings or aggregate readings by interval",
+)
+@click.option("--sample-id", help="Confirmed entity column")
+@click.option("--timestamp", help="Confirmed timestamp column")
 @click.option("--features", help="Confirmed ordered measurement columns, comma separated")
-@click.option("--label")
+@click.option("--label", help="Confirmed label column")
 @click.option("--frequency", help="Positive integer seconds/minutes/hours, e.g. 5min")
 @click.option("--timezone", help="Explicit interpretation of naive timestamps")
-@click.option("--origin", default="epoch", show_default=True)
-@click.option("--duplicate-policy", default="error", type=click.Choice(["error", "keep-first", "keep-last"]))
+@click.option(
+    "--origin", default="epoch", show_default=True, help="Grid anchor as epoch or a timestamp with a UTC offset"
+)
+@click.option(
+    "--duplicate-policy",
+    default="error",
+    type=click.Choice(["error", "keep-first", "keep-last"]),
+    help="Resolve duplicate timestamps within each series (default error)",
+)
 @click.option("--reducers", help="Explicit feature=mean|sum|last pairs, comma separated")
 @click.option("--drop-columns", help="Explicitly exclude non-role metadata columns")
-@click.option("--units", type=click.Path(exists=True, dir_okay=False))
-@click.option("--confirmed-plan", type=click.Path(exists=True, dir_okay=False))
-@click.option("--split-plan", type=click.Path(exists=True, dir_okay=False))
+@click.option("--units", type=click.Path(exists=True, dir_okay=False), help="Optional explicitly confirmed unit JSON")
+@click.option(
+    "--confirmed-plan", type=click.Path(exists=True, dir_okay=False), help="Reuse source-matching confirmed fields"
+)
+@click.option(
+    "--split-plan",
+    type=click.Path(exists=True, dir_okay=False),
+    help="Preserve split boundaries from this ingestion plan JSON file",
+)
 @derived_result_option("temporal_result", "reshape_result", "merge_result")
 def plan(**args):
+    """Write a temporal preprocessing plan and preview."""
+
     def action():
         from ai4ts.data_protocols.temporal.plan_files import write_temporal_plan
         from ai4ts.data_protocols.temporal.plans import create_temporal_plan
@@ -270,11 +297,21 @@ def plan(**args):
 
 @temporal.command("run")
 @json_option
-@click.option("--input", "input_path", required=True, type=click.Path(exists=True, dir_okay=False))
-@click.option("--plan", "plan_path", required=True, type=click.Path(exists=True, dir_okay=False))
-@click.option("--output", required=True, type=click.Path())
-@click.option("--seconds", default=60.0, type=float, show_default=True)
+@click.option(
+    "--input", "input_path", required=True, type=click.Path(exists=True, dir_okay=False), help="Input CSV file path"
+)
+@click.option(
+    "--plan",
+    "plan_path",
+    required=True,
+    type=click.Path(exists=True, dir_okay=False),
+    help="Saved temporal plan JSON file",
+)
+@click.option("--output", required=True, type=click.Path(), help="New result directory")
+@click.option("--seconds", default=60.0, type=float, show_default=True, help="Worker time limit in seconds")
 def run(input_path, plan_path, output, seconds):
+    """Apply the temporal plan and write the processed CSV and result record."""
+
     def action():
         from .resource_options import validate_worker_seconds
 

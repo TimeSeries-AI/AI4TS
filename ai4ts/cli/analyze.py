@@ -35,6 +35,7 @@ def analyze():
 @json_option
 @record_option
 def capabilities():
+    """List supported analysis methods and installed dependency versions."""
     from ai4ts.analysis import available_methods
 
     emit_json_result(available_methods)
@@ -42,31 +43,53 @@ def capabilities():
 
 @analyze.command("plan")
 @json_option
-@click.option("--input", "input_path", type=click.Path(exists=True, dir_okay=False))
-@click.option("--output", required=True, type=click.Path())
-@click.option("--kind", type=click.Choice(["diagnostics", "forecast-baselines"]), default="diagnostics")
-@click.option("--sample-id")
-@click.option("--timestamp")
+@click.option("--input", "input_path", type=click.Path(exists=True, dir_okay=False), help="Input CSV file path")
+@click.option("--output", required=True, type=click.Path(), help="New directory for the plan and preview")
+@click.option(
+    "--kind",
+    type=click.Choice(["diagnostics", "forecast-baselines"]),
+    default="diagnostics",
+    help="Choose diagnostics or forecast baselines",
+)
+@click.option("--sample-id", help="Confirmed entity column")
+@click.option("--timestamp", help="Confirmed timestamp column")
 @click.option("--features", help="Comma-separated confirmed measurement columns")
 @click.option("--methods", help="Comma-separated diagnostic methods; default is profile only")
-@click.option("--period", type=int)
+@click.option("--period", type=int, help="Diagnostic period in observations (at least 2)")
 @click.option("--period-range", help="Two physical durations, for example 30min,120min")
 @click.option("--expected-frequency", help="Declared fixed schedule within the observed span")
-@click.option("--time-basis", type=click.Choice(["observation_index"]))
+@click.option(
+    "--time-basis",
+    type=click.Choice(["observation_index"]),
+    help="Use observation positions when there is no timestamp column",
+)
 @click.option("--timezone", help="UTC, when the clock's naive timestamps are UTC; compose any other zone first")
-@click.option("--scope", type=click.Choice(["descriptive_all", "train", "val", "test"]), default="descriptive_all")
-@click.option("--scope-plan", type=click.Path(exists=True, dir_okay=False))
+@click.option(
+    "--scope",
+    type=click.Choice(["descriptive_all", "train", "val", "test"]),
+    default="descriptive_all",
+    help="Select all rows or a split for diagnostics",
+)
+@click.option(
+    "--scope-plan", type=click.Path(exists=True, dir_okay=False), help="Ingestion plan JSON defining the selected split"
+)
 @click.option(
     "--confirmed-plan", type=click.Path(exists=True, dir_okay=False), help="Reuse source-matching confirmed fields"
 )
 @click.option("--rows", help="Explicit original row range START:STOP, stop exclusive")
-@click.option("--targets")
-@click.option("--split-policy", type=click.Choice(["chronological", "entity_chronological"]))
-@click.option("--seasonal-period", type=int)
+@click.option("--targets", help="Comma-separated ordered forecast target columns")
+@click.option(
+    "--split-policy",
+    type=click.Choice(["chronological", "entity_chronological"]),
+    help="Choose how to split the series for forecast baselines",
+)
+@click.option("--seasonal-period", type=int, help="Cycle length for seasonal-naive in observations (at least 2)")
 @click.option("--candidates", help="last-value,seasonal-naive; a single declared reference is allowed")
 @click.option("--units", type=click.Path(exists=True, dir_okay=False), help="Optional explicitly confirmed unit JSON")
 @derived_result_option("temporal_result", "reshape_result", "merge_result")
 def plan(**args):
+    """Write an analysis plan and preview."""
+
     def action():
         from pathlib import Path
 
@@ -183,10 +206,20 @@ def plan(**args):
 
 @analyze.command("run")
 @json_option
-@click.option("--input", "input_path", required=True, type=click.Path(exists=True, dir_okay=False))
-@click.option("--plan", "plan_path", required=True, type=click.Path(exists=True, dir_okay=False))
-@click.option("--output", required=True, type=click.Path())
+@click.option(
+    "--input", "input_path", required=True, type=click.Path(exists=True, dir_okay=False), help="Input CSV file path"
+)
+@click.option(
+    "--plan",
+    "plan_path",
+    required=True,
+    type=click.Path(exists=True, dir_okay=False),
+    help="Saved analysis plan JSON file",
+)
+@click.option("--output", required=True, type=click.Path(), help="New analysis directory")
 def run(input_path, plan_path, output):
+    """Run a saved analysis plan and write the results and report."""
+
     def action():
         from ai4ts.analysis import compare_baselines, diagnose
         from ai4ts.analysis.artifacts import read_json
@@ -204,13 +237,25 @@ def run(input_path, plan_path, output):
 @analyze.command("inspect")
 @json_option
 @record_option
-@click.option("--analysis", required=True, type=click.Path(exists=True, file_okay=False))
-@click.option("--view", type=click.Choice(["summary", "feature", "entity", "method"]), default="summary")
-@click.option("--feature")
-@click.option("--entity")
-@click.option("--method")
-@click.option("--output", type=click.Path())
+@click.option(
+    "--analysis",
+    required=True,
+    type=click.Path(exists=True, file_okay=False),
+    help="Saved analysis directory to verify",
+)
+@click.option(
+    "--view",
+    type=click.Choice(["summary", "feature", "entity", "method"]),
+    default="summary",
+    help="Select a summary or filter records by feature, entity or method",
+)
+@click.option("--feature", help="Exact feature name for the feature view")
+@click.option("--entity", help="Exact entity identifier for the entity view")
+@click.option("--method", help="Exact method name for the method view")
+@click.option("--output", type=click.Path(), help="New directory outside the analysis for view.json and view.md")
 def inspect(analysis, view, feature, entity, method, output):
+    """Verify a saved analysis and show the requested view."""
+
     def action():
         from pathlib import Path
 
