@@ -79,6 +79,7 @@ The inspection reports one missing cell in `temperature`. The profile returns a 
 - [Forecasting](forecast-evaluation.md) covers forecast origins, horizons and scoring.
 - [Imputation](imputation-evaluation.md) explains which values to hide and score.
 - [Anomaly detection](anomaly-evaluation.md) covers threshold selection and evaluation.
+- [Classification](classification-evaluation.md) covers sample splits, metrics and paired intervals.
 
 ### Statistical analysis
 
