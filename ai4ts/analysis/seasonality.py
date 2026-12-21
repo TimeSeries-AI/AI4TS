@@ -22,10 +22,11 @@ LISTED = 64
 CAVEATS = [
     (
         "Tests a stable seasonal pattern (fixed phase means) around a smooth trend; "
-        "seasonality that changes over time is partly left in the residual."
+        "seasonality whose phase or shape drifts over the series can go undetected."
     ),
     "Phase 0 is the first bin of the grid.",
 ]
+NO_VARIATION = "No variation around the trend; nothing to test."
 
 
 def trend_basis(n_grid, period):
@@ -76,7 +77,9 @@ def seasonality(x, period):
         )
     values = x[positions]
     if np.ptp(values) == 0:
-        raise ValueError("seasonality needs complete finite and nonconstant observations.")
+        raise ValueError(
+            f"seasonality needs nonconstant observed values; all {n_observed} observed bins equal {values[0]:g}."
+        )
     counts = np.bincount(positions % period, minlength=period)
     thin = _listed(np.flatnonzero(counts < PHASE_MINIMUM))
     if thin["total"]:
@@ -96,18 +99,23 @@ def seasonality(x, period):
             },
         )
     basis = trend_basis(n, period)[positions]
-    design = np.hstack([basis, phase_dummies(n, period)[positions]])
     functions = basis.shape[1]
+    # A function whose support lies inside a gap, such as the first or last one under an edge gap, is zero on every
+    # observed bin. It cannot be estimated and leaves no trend to remove there, so it is dropped before both fits.
+    supported = basis.any(axis=0)
+    basis = basis[:, supported]
+    kept = basis.shape[1]
+    design = np.hstack([basis, phase_dummies(n, period)[positions]])
     trend_rank = int(np.linalg.matrix_rank(basis))
-    if trend_rank < functions:
+    if trend_rank < kept:
         raise refusal(
             ValueError(
-                f"seasonality needs observations under every trend basis function; the {functions} functions have "
-                f"rank {trend_rank} on the observed bins, so a gap leaves part of the trend without support."
+                f"seasonality needs the trend basis functions with observations to be separable; the {kept} "
+                f"functions kept of {functions} have rank {trend_rank} on the observed bins."
             ),
             "STATISTICAL_SUPPORT_TOO_SHORT",
             variant="choice",
-            details={"parameter": "trend_basis_rank", "minimum": functions, "available": trend_rank},
+            details={"parameter": "trend_basis_rank", "minimum": kept, "available": trend_rank},
         )
     columns = design.shape[1]
     full_rank = int(np.linalg.matrix_rank(design))
@@ -137,19 +145,22 @@ def seasonality(x, period):
     full = sm.OLS(values, design).fit()
     numerator_df = full_rank - trend_rank
     total = float(np.sum((values - values.mean()) ** 2))
-    statistic = p_value = None
+    statistic = p_value = lag_one = None
     strength = 0.0
-    # With no variation around the trend there is nothing to test, as on a constant detrended series.
+    caveats = list(CAVEATS)
+    pairs = int(np.count_nonzero(observed[:-1] & observed[1:]))
+    # Residuals that are numerically zero (the values are exactly a spline) leave nothing to test.
     if restricted.ssr > np.finfo(float).eps * n_observed * total:
         statistic, p_value, _ = full.compare_f_test(restricted)
         strength = max(0.0, 1 - full.ssr / restricted.ssr)
-    residuals = np.full(n, np.nan)
-    residuals[positions] = full.resid
-    pairs = int(np.count_nonzero(observed[:-1] & observed[1:]))
-    lag_one = float(acf(residuals, nlags=1, missing="conservative", fft=False)[1]) if pairs else None
-    if lag_one is not None and not np.isfinite(lag_one):
-        lag_one = None
-    caveats = list(CAVEATS)
+        residuals = np.full(n, np.nan)
+        residuals[positions] = full.resid
+        # adjusted=True divides the lag-1 sum by the observed adjacent pairs, so gaps do not shrink the value.
+        if pairs:
+            lag_one = float(acf(residuals, nlags=1, missing="conservative", adjusted=True, fft=False)[1])
+            lag_one = lag_one if np.isfinite(lag_one) else None
+    else:
+        caveats.append(NO_VARIATION)
     if lag_one is not None and lag_one >= STRONG_AUTOCORRELATION:
         caveats.append(
             f"The residuals are strongly autocorrelated (lag-1 r = {lag_one:.2f}); under such dependence the test "
@@ -185,6 +196,8 @@ def seasonality(x, period):
             check("residual lag-1 autocorrelation", "recorded", value=lag_one, pairs=pairs),
         ],
         trend_basis_functions=int(functions),
+        trend_basis_dropped=int(functions - kept),
+        trend_basis_kept=int(kept),
         numerator_df=int(numerator_df),
         residual_df=int(residual_df),
         fewest_phase_observations=int(counts.min()),

@@ -61,12 +61,15 @@ def test_complete_series_evidence():
     assert record["effect_size"]["name"] == EFFECT and record["effect_size"]["unit"] == "fraction"
     assert set(details) == {
         "trend_basis_functions",
+        "trend_basis_dropped",
+        "trend_basis_kept",
         "numerator_df",
         "residual_df",
         "fewest_phase_observations",
         "caveats",
     }
-    assert details["trend_basis_functions"] == 7 and details["numerator_df"] == 11
+    assert details["trend_basis_functions"] == details["trend_basis_kept"] == 7 and details["numerator_df"] == 11
+    assert details["trend_basis_dropped"] == 0
     assert details["residual_df"] == 120 - 18 and details["fewest_phase_observations"] == 10
     assert details["caveats"] == module.CAVEATS
     assert [item["check"] for item in record["assumption_checks"]] == [
@@ -104,6 +107,39 @@ def test_block_and_edge_gaps(missing):
     assert record["p_value"] < 1e-10
 
 
+@pytest.mark.parametrize("period", [4, 12, 24])
+@pytest.mark.parametrize("edge", ["leading", "trailing"])
+def test_three_missing_cycles_at_an_edge_drop_the_unsupported_trend_functions(period, edge):
+    # On ten cycles, three missing cycles at one edge cover the first or last trend function entirely.
+    n = 10 * period
+    x = _seasonal(11, n=n, period=period)
+    if edge == "leading":
+        x[: 3 * period] = np.nan
+    else:
+        x[-3 * period :] = np.nan
+    record = run_test("seasonality", x, period=period)[0]
+    details = record["details"]
+    functions = max(4, ceil(n / (1.5 * period)))
+    assert details["trend_basis_functions"] == functions
+    assert details["trend_basis_dropped"] >= 1
+    assert details["trend_basis_kept"] == functions - details["trend_basis_dropped"]
+    supported = module.trend_basis(n, period)[~np.isnan(x)].any(axis=0)
+    assert details["trend_basis_kept"] == int(supported.sum())
+    assert details["residual_df"] == 7 * period - details["trend_basis_kept"] - (period - 1)
+    assert record["p_value"] < 1e-6
+
+
+def test_an_outage_longer_than_a_knot_interval_is_tested_on_the_supported_trend():
+    x = np.sin(2 * np.pi * np.arange(240) / 12) + np.random.default_rng(1).normal(size=240)
+    # 14 functions on 240 bins put the interior knots about 24 bins apart; this outage covers four intervals.
+    x[60:156] = np.nan
+    record = run_test("seasonality", x, period=12)[0]
+    details = record["details"]
+    assert details["trend_basis_functions"] == 14 and details["trend_basis_dropped"] == 1
+    assert details["trend_basis_kept"] == 13
+    assert record["p_value"] < 1e-6
+
+
 @pytest.mark.parametrize("share", [0.0, 0.2])
 def test_the_statistic_is_the_nested_f_test_of_the_specification(share):
     x = _scattered(_seasonal(5, n=168, period=24, amplitude=0.3), share, 6)
@@ -139,6 +175,29 @@ def test_strongly_autocorrelated_residuals_add_a_caveat_with_their_value():
     assert record["details"]["caveats"] == [*module.CAVEATS, warning]
 
 
+def test_strong_autocorrelation_with_scattered_gaps_still_adds_the_caveat():
+    # Lag 1 is the mean product over observed adjacent pairs, so 30% missing bins do not shrink it.
+    noise = np.random.default_rng(0).normal(size=340)
+    x = _scattered(signal.lfilter([1], [1, -0.8], noise)[100:], 0.3, 1)
+    record = run_test("seasonality", x, period=24)[0]
+    lag_one = record["assumption_checks"][-1]["value"]
+    assert lag_one >= module.STRONG_AUTOCORRELATION
+    assert record["details"]["caveats"][-1].startswith(
+        f"The residuals are strongly autocorrelated (lag-1 r = {lag_one:.2f})"
+    )
+
+
+def test_values_that_are_exactly_a_spline_trend_leave_nothing_to_test():
+    x = module.trend_basis(96, 12) @ np.random.default_rng(0).normal(size=6)
+    x[[5, 40, 41, 70]] = np.nan
+    record = run_test("seasonality", x, period=12)[0]
+    assert record["statistic"] is None and record["p_value"] is None
+    assert record["effect_size"]["value"] == 0
+    assert record["assumption_checks"][-1]["value"] is None
+    assert record["details"]["caveats"] == [*module.CAVEATS, module.NO_VARIATION]
+    assert module.NO_VARIATION == "No variation around the trend; nothing to test."
+
+
 def test_white_noise_residuals_add_no_caveat():
     record = run_test("seasonality", np.random.default_rng(1).normal(size=240), period=24)[0]
     assert record["assumption_checks"][-1]["value"] < module.STRONG_AUTOCORRELATION
@@ -162,6 +221,8 @@ def test_the_rule_states_one_method():
     rule = TEST_RULES["seasonality"]
     assert "B-spline" in rule and "phase dummies" in rule
     assert "gap" not in rule.lower() and "Ljung" not in rule and "STL" not in rule
+    assert "no observed bin are dropped" in rule and "no variation around the trend" in rule
+    assert "observed adjacent pairs" in rule
 
 
 def test_almost_all_missing_is_refused_with_its_numbers():
@@ -170,11 +231,13 @@ def test_almost_all_missing_is_refused_with_its_numbers():
     assert _refusal(x, 24) == {"parameter": "observed_bins", "minimum": 8, "available": 4}
 
 
-def test_constant_values_keep_todays_refusal():
-    for x in (np.ones(240), np.r_[np.ones(200), [np.nan] * 40]):
+def test_constant_values_are_refused_with_their_count_and_value():
+    for x, observed in ((np.ones(240), 240), (np.r_[np.ones(200), [np.nan] * 40], 200)):
         with pytest.raises(ValueError) as caught:
             run_test("seasonality", x, period=24)
-        assert str(caught.value) == "seasonality needs complete finite and nonconstant observations."
+        assert str(caught.value) == (
+            f"seasonality needs nonconstant observed values; all {observed} observed bins equal 1."
+        )
 
 
 def test_two_cycles_on_the_grid_are_required():
@@ -196,10 +259,15 @@ def test_a_phase_without_two_observations_is_named():
     }
 
 
-def test_a_long_outage_that_leaves_trend_basis_functions_without_support_is_refused():
-    x = np.sin(2 * np.pi * np.arange(240) / 12) + np.random.default_rng(1).normal(size=240)
-    x[60:156] = np.nan
-    assert _refusal(x, 12) == {"parameter": "trend_basis_rank", "minimum": 14, "available": 13}
+def test_trend_functions_that_cannot_be_separated_are_refused(monkeypatch):
+    # Dropping unsupported functions leaves a full-rank basis on every gap tried; this guard is kept for the rest.
+    original = module.trend_basis
+    monkeypatch.setattr(module, "trend_basis", lambda n, period: np.hstack([original(n, period)] * 2))
+    assert _refusal(_seasonal(8, n=120, period=12), 12) == {
+        "parameter": "trend_basis_rank",
+        "minimum": 14,
+        "available": 7,
+    }
 
 
 def test_phase_terms_that_the_trend_absorbs_are_refused(monkeypatch):
@@ -213,12 +281,16 @@ def test_too_few_residual_degrees_of_freedom_are_refused():
     assert _refusal(x, 8) == {"parameter": "residual_df", "minimum": 10, "available": 5}
 
 
-def test_infinity_and_other_families_keep_the_complete_grid_guard():
+def test_infinity_is_refused_with_its_count_and_positions():
     x = _seasonal(9)
     x[3] = np.nan
-    x[9] = np.inf
-    with pytest.raises(ValueError, match="needs complete finite and nonconstant observations"):
+    x[[9, 30, 31, 40, 50, 60]] = [np.inf, -np.inf, np.inf, np.inf, np.inf, np.inf]
+    with pytest.raises(ValueError) as caught:
         run_test("seasonality", x, period=24)
+    assert (
+        str(caught.value)
+        == "seasonality needs finite values; 6 bins are infinite, at positions 9, 30, 31, 40, 50 and 1 more."
+    )
 
 
 # Size and power with 20% scattered gaps, seeded, a few seconds. Refused series are not counted.

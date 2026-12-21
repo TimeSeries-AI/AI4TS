@@ -48,7 +48,7 @@
     ["run_test", "ValueError", "RESOURCE_LIMIT_EXCEEDED", 1],
     ["run_test", "ValueError", "STATISTICAL_PARAMETER_INVALID", 6],
     ["run_test", "ValueError", "STATISTICAL_SUPPORT_TOO_SHORT", 4],
-    ["run_test", "ValueError", "none", 3]
+    ["run_test", "ValueError", "none", 4]
   ],
   "analysis/verify.py": [
     ["_baselines", "ValueError", "CONFIRMATORY_RESULT_MISSING", 1],

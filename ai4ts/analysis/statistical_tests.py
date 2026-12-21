@@ -14,7 +14,8 @@ TEST_RULES = {
     "stationarity": (
         "ADF (AIC, max lag min(12, n//4-1)) and KPSS (auto lags), with intercept and linear trend pairs. "
         "With gaps, test the longest run of consecutive observed bins (the earliest on a tie), "
-        "which must hold at least 16 bins, and report that span."
+        "which must hold at least 16 bins, and report that span. "
+        "A span shorter than 100 bins adds a caveat that ADF then rejects more often than its stated level."
     ),
     "trend": (
         "Two-sided Mann–Kendall with tie and continuity corrections. Hamed–Rao weights on significant "
@@ -30,8 +31,11 @@ TEST_RULES = {
         "last bin with equally spaced interior knots, both models fitted on the observed bins at their grid "
         "positions. Require at least 8 observed bins, two cycles on the grid, 2 observations at every phase, "
         "full column rank and at least 10 residual degrees of freedom. "
+        "Basis functions with no observed bin are dropped before both fits. "
         "Seasonal strength is 1 - RSS(full) / RSS(trend), at least zero. "
-        "When the lag-1 autocorrelation of the full model's residuals is at least 0.5, a caveat warns that the test "
+        "With no variation around the trend, the statistic and p-value are null and a caveat says so. "
+        "When the lag-1 autocorrelation of the full model's residuals, from observed adjacent pairs, is at least 0.5, "
+        "a caveat warns that the test "
         "rejects somewhat more often than its stated level."
     ),
     "autocorrelation": "Ljung–Box omnibus test through the stated lag.",
@@ -48,6 +52,7 @@ TEST_RULES = {
 }
 # The families that accept missing bins in run_test; the others require complete grids.
 GAP_FAMILIES = ("seasonality", "stationarity")
+INFINITE_LISTED = 5
 
 
 def check(name, outcome, **details):
@@ -516,7 +521,16 @@ def run_test(
     for column in columns:
         if column.ndim != 1 or len(column) != len(x) or len(column) < minimum:
             raise ValueError(f"{family} needs aligned one-dimensional series with at least {minimum} observations.")
-        if family != "trend" and not gaps and (not np.all(np.isfinite(column)) or np.ptp(column) == 0):
+        if family in GAP_FAMILIES and np.isinf(column).any():
+            infinite = np.flatnonzero(np.isinf(column))
+            first = ", ".join(str(position) for position in infinite[:INFINITE_LISTED])
+            more = f" and {len(infinite) - INFINITE_LISTED} more" if len(infinite) > INFINITE_LISTED else ""
+            raise ValueError(
+                f"{family} needs finite values; {len(infinite)} bins are infinite, at positions {first}{more}."
+            )
+        # Seasonality states its own refusal for constant values, with the observed count and the value.
+        constant = family != "seasonality" and np.ptp(column) == 0
+        if family != "trend" and not gaps and (not np.all(np.isfinite(column)) or constant):
             raise ValueError(f"{family} needs complete finite and nonconstant observations.")
     n = len(x)
     if family == "stationarity":

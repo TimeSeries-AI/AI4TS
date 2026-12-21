@@ -1,9 +1,13 @@
 """Complete grids keep the evidence of the release before gap-aware statistics.
 
 The fixture was captured at aad7d56. The seasonality entries were captured again when that test became an F-test of
-phase effects around a spline trend; the stationarity and trend entries are unchanged. Library versions are masked,
-and floats are compared to ten significant digits so that platform rounding in the last bits does not count as a
-change. Every key, string, integer and order must match exactly.
+phase effects around a spline trend, and again when it dropped unsupported trend functions and used the adjusted lag-1
+autocorrelation; the stationarity and trend entries are unchanged. Library versions are masked, and floats are compared
+to 10 significant digits so that platform rounding in the last bits does not count as a change. Every key, string,
+integer and order must match exactly.
+
+With AI4TS_WRITE_BASELINE set, the test rewrites the fixture and then fails, so that a rewrite is never mistaken for a
+pass.
 """
 
 # Created by Wenjie Du <wdu@time-series.ai>
@@ -14,6 +18,7 @@ import os
 from pathlib import Path
 
 import numpy as np
+import pytest
 from scipy import signal
 
 from ai4ts.analysis.statistical_tests import run_test
@@ -69,6 +74,7 @@ def test_complete_series_keep_the_released_evidence():
     actual = {name: _normalize(_outcome(*case)) for name, case in _cases().items()}
     if os.environ.get("AI4TS_WRITE_BASELINE"):
         FIXTURE.write_text(json.dumps(actual, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+        pytest.fail(f"AI4TS_WRITE_BASELINE is set: {FIXTURE.name} was rewritten; review the diff and rerun without it.")
     expected = json.loads(FIXTURE.read_text(encoding="utf-8"))
     assert list(actual) == list(expected)
     for name in expected:

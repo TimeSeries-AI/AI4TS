@@ -6,7 +6,7 @@
 import numpy as np
 import pytest
 
-from ai4ts.analysis.gap_statistics import longest_complete_span
+from ai4ts.analysis.gap_statistics import SHORT_SPAN_BINS, longest_complete_span
 from ai4ts.analysis.statistical_tests import run_test
 
 SPAN_CAVEAT = "Tested on the longest complete span of bins; the result describes that span."
@@ -14,6 +14,13 @@ SPAN_CAVEAT = "Tested on the longest complete span of bins; the result describes
 
 def _noise(seed, n=200):
     return np.random.default_rng(seed).normal(size=n)
+
+
+def _short_span_caveat(bins):
+    return (
+        f"The span has {bins} bins, fewer than 100: on spans this short, ADF rejects a random walk more often than its "
+        "stated level (at 5%, about 0.15 at 16 bins, 0.10 at 32 to 48 bins and 0.06 at 96 bins in simulation)."
+    )
 
 
 def _span_details(records, x, start, stop):
@@ -27,7 +34,8 @@ def _span_details(records, x, start, stop):
         assert details["n_bins_used"] == stop - start
         assert details["n_bins_missing"] == int(np.isnan(x).sum())
         assert details["n_bins_outside_span"] == len(x) - (stop - start)
-        assert details["caveats"][-1] == SPAN_CAVEAT
+        short = [] if stop - start >= SHORT_SPAN_BINS else [_short_span_caveat(stop - start)]
+        assert details["caveats"][-1 - len(short) :] == [SPAN_CAVEAT, *short]
         assert (
             details["joint_interpretation_before_adjustment"]
             == (complete["details"]["joint_interpretation_before_adjustment"])
@@ -68,6 +76,25 @@ def test_a_tie_keeps_the_earliest_run():
     _span_details(run_test("stationarity", x), x, 0, 20)
 
 
+@pytest.mark.parametrize(("stop", "short"), [(99, True), (100, False)])
+def test_a_span_under_one_hundred_bins_adds_the_short_span_caveat(stop, short):
+    x = _noise(12, 150)
+    x[stop] = np.nan
+    records = run_test("stationarity", x)
+    assert SHORT_SPAN_BINS == 100
+    for record in records:
+        assert (record["details"]["span_start"], record["details"]["span_end_exclusive"]) == (0, stop)
+        assert (_short_span_caveat(stop) in record["details"]["caveats"]) is short
+        assert record["details"]["caveats"][-1 if not short else -2] == SPAN_CAVEAT
+
+
+def test_complete_series_get_no_span_caveats():
+    for record in run_test("stationarity", _noise(13, 60)):
+        assert "caveats" not in record["details"] or not any(
+            "span" in caveat for caveat in record["details"]["caveats"]
+        )
+
+
 def test_a_span_shorter_than_sixteen_bins_is_refused_with_its_numbers():
     x = _noise(6, 60)
     x[::15] = np.nan
@@ -101,16 +128,19 @@ def test_almost_all_missing_is_refused():
     assert caught.value.details["available"] == 0
 
 
-def test_constant_observed_values_keep_todays_refusal():
+def test_a_constant_span_is_refused_with_its_bins_and_value():
     x = np.ones(200)
     x[50] = np.nan
     with pytest.raises(ValueError) as caught:
         run_test("stationarity", x)
-    assert str(caught.value) == "stationarity needs complete finite and nonconstant observations."
+    assert str(caught.value) == (
+        "stationarity needs nonconstant values on the tested span; all 149 bins from bin 51 to bin 200 equal 1."
+    )
 
 
-def test_infinity_keeps_the_complete_grid_guard():
+def test_infinity_is_refused_with_its_count_and_positions():
     x = _noise(7)
     x[[3, 9]] = [np.nan, np.inf]
-    with pytest.raises(ValueError, match="needs complete finite and nonconstant observations"):
+    with pytest.raises(ValueError) as caught:
         run_test("stationarity", x)
+    assert str(caught.value) == "stationarity needs finite values; 1 bins are infinite, at positions 9."

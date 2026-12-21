@@ -40,7 +40,7 @@
     {
      "check": "residual lag-1 autocorrelation",
      "outcome": "recorded",
-     "value": -0.08336418899,
+     "value": -0.08406472839,
      "pairs": 119
     }
    ],
@@ -51,11 +51,13 @@
    },
    "details": {
     "trend_basis_functions": 7,
+    "trend_basis_dropped": 0,
+    "trend_basis_kept": 7,
     "numerator_df": 11,
     "residual_df": 102,
     "fewest_phase_observations": 10,
     "caveats": [
-     "Tests a stable seasonal pattern (fixed phase means) around a smooth trend; seasonality that changes over time is partly left in the residual.",
+     "Tests a stable seasonal pattern (fixed phase means) around a smooth trend; seasonality whose phase or shape drifts over the series can go undetected.",
      "Phase 0 is the first bin of the grid."
     ]
    }
@@ -102,7 +104,7 @@
     {
      "check": "residual lag-1 autocorrelation",
      "outcome": "recorded",
-     "value": -0.1120566217,
+     "value": -0.1139558864,
      "pairs": 59
     }
    ],
@@ -113,11 +115,13 @@
    },
    "details": {
     "trend_basis_functions": 6,
+    "trend_basis_dropped": 0,
+    "trend_basis_kept": 6,
     "numerator_df": 6,
     "residual_df": 48,
     "fewest_phase_observations": 8,
     "caveats": [
-     "Tests a stable seasonal pattern (fixed phase means) around a smooth trend; seasonality that changes over time is partly left in the residual.",
+     "Tests a stable seasonal pattern (fixed phase means) around a smooth trend; seasonality whose phase or shape drifts over the series can go undetected.",
      "Phase 0 is the first bin of the grid."
     ]
    }
@@ -164,7 +168,7 @@
     {
      "check": "residual lag-1 autocorrelation",
      "outcome": "recorded",
-     "value": 0.5673235079,
+     "value": 0.5732953343,
      "pairs": 95
     }
    ],
@@ -175,11 +179,13 @@
    },
    "details": {
     "trend_basis_functions": 4,
+    "trend_basis_dropped": 0,
+    "trend_basis_kept": 4,
     "numerator_df": 23,
     "residual_df": 69,
     "fewest_phase_observations": 4,
     "caveats": [
-     "Tests a stable seasonal pattern (fixed phase means) around a smooth trend; seasonality that changes over time is partly left in the residual.",
+     "Tests a stable seasonal pattern (fixed phase means) around a smooth trend; seasonality whose phase or shape drifts over the series can go undetected.",
      "Phase 0 is the first bin of the grid.",
      "The residuals are strongly autocorrelated (lag-1 r = 0.57); under such dependence the test rejects somewhat more often than its stated level."
     ]
@@ -198,7 +204,7 @@
  },
  "seasonality-constant": {
   "error": "ValueError",
-  "message": "seasonality needs complete finite and nonconstant observations.",
+  "message": "seasonality needs nonconstant observed values; all 30 observed bins equal 1.",
   "reason": null,
   "details": null
  },
