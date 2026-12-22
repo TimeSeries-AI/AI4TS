@@ -16,23 +16,32 @@ concurrency:
 
 jobs:
     CI-testing:
-        name: tests / ubuntu-latest / Python ${{ matrix.python }}
+        name: tests / ${{ matrix.os }} / Python ${{ matrix.python }}
         strategy:
             fail-fast: false
             matrix:
+                os: [ubuntu-latest]
                 python: ['3.10', '3.13']
-        runs-on: ubuntu-latest
-        timeout-minutes: 30
+                include:
+                    - os: windows-latest
+                      python: '3.13'
+        runs-on: ${{ matrix.os }}
+        timeout-minutes: 45
         env:
             OMP_NUM_THREADS: '1'
             MKL_NUM_THREADS: '1'
             OPENBLAS_NUM_THREADS: '1'
             MPLBACKEND: Agg
             PYTHONUNBUFFERED: '1'
-            PYTHONUTF8: '1'
+            # Windows keeps its own default encoding, as users have it.
+            PYTHONUTF8: ${{ matrix.os == 'windows-latest' && '0' || '1' }}
             PIP_INDEX_URL: https://pypi.org/simple
 
         steps:
+            - name: Check out files byte for byte
+              if: runner.os == 'Windows'
+              run: git config --global core.autocrlf false
+
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   persist-credentials: false
@@ -57,6 +66,7 @@ jobs:
               run: python -m pytest tests -q -rfE
 
             - name: Check the built wheel and sdist contents
+              if: runner.os == 'Linux'
               run: |
                   python -m pip install build
                   python scripts/check_package_contents.py
