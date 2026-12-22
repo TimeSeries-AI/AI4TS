@@ -15,6 +15,7 @@ and result contracts used by the corresponding CLI workflows.
 | `ai4ts.data_protocols.preparation.forecast_inputs` | `categorical_columns`, `entity_groups`, `forecast_sample`, `input_layout`, `prepare_live_future` |
 | `ai4ts.data_protocols.preparation.ingestion_plans` | `create_ingestion_plan`, `validate_ingestion_plan`, `plan_clock`: each row's entity, as text, and clock, as UTC instants with the offsets written, as every reader of a ready plan reads them |
 | `ai4ts.data_protocols.profiling.analysis_plans` | `create_analysis_plan`, `validate_analysis_plan`, `analysis_rows`: the rows of a ready analysis plan, read in place as the plan read them (numbers, entity text, UTC instants). A plan made with `snapshot=False` keeps no copy of the source, takes the general CSV bound, and is refused by `diagnose` and `compare_baselines` |
+| `ai4ts.data_protocols.profiling.analysis_source` | `read_analysis_source`: the source table as read for analysis, with features as numbers and other columns as text, never sorted or repaired, plus the normalized roles and the source inspection. It refuses a file over its size limit, invalid roles, unreadable or infinite measurements, empty entity IDs and a file that changes during the read, and asks how to read values that need a declared reading |
 | `ai4ts.data_protocols.preparation.ingestion_preview` | `render_ingestion_preview` |
 | `ai4ts.data_protocols.preparation.plan_files` | `write_ingestion_plan`, `read_ingestion_plan` |
 | `ai4ts.data_protocols.preparation.pipeline` | `prepare_for_pypots` |
