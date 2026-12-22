@@ -1,8 +1,9 @@
-# Local diagnostics and forecast baselines
+# General analysis
 
 `ai4ts.data_protocols.profiling.analysis_plans.create_analysis_plan` creates a
 source-bound preview for `diagnostics` or `forecast-baselines`. It imports no
 statistical backends, prepares no model tensors and never repairs the input.
+Plans and analyses run locally, on your machine.
 
 ```python
 from ai4ts.data_protocols.profiling.analysis_plans import create_analysis_plan, validate_analysis_plan

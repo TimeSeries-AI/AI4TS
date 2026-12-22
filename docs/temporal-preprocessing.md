@@ -1,6 +1,7 @@
-# Explicit temporal preprocessing
+# Temporal preprocessing
 
 This local API prepares physical time before diagnostics or model input preparation.
+You declare the mode, and any frequency or timezone it needs, in a plan before anything runs.
 It uses pandas/NumPy, never an estimator, model, provider, or cloud converter.
 Time alignment does not prove IID, remove distribution shift, or establish that a
 previous model/scaler applies to the derived data.

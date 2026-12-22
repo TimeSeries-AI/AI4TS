@@ -1,4 +1,4 @@
-# Forecast evaluation protocol
+# Forecasting evaluation
 
 The forecast protocol decides how a forecast is scored, so that two methods are compared on the same footing and
 anyone can recompute the result later.

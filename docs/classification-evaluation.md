@@ -1,4 +1,4 @@
-# Classification evaluation protocol
+# Classification evaluation
 
 The classification protocol scores predicted classes for fixed-shape samples against their labels.
 

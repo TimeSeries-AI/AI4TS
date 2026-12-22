@@ -1,4 +1,4 @@
-# Anomaly evaluation
+# Anomaly detection evaluation
 
 The anomaly protocol scores the continuous anomaly scores of each method against binary labels.
 

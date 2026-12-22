@@ -1,4 +1,4 @@
-# Time-series CLI contract
+# JSON contract
 
 Pass `--json` to `ai4ts-cli`, `pypots-cli` or `agentictsa` for one JSON document on stdout. Progress, notices and other
 console output go to stderr. The response follows [the tsa-cli/1 JSON Schema](tsa-cli-1.schema.json). The examples below

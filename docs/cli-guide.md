@@ -1,4 +1,4 @@
-# ai4ts-cli Guidance
+# CLI guide
 
 Install AI4TS and check the available commands.
 
@@ -655,7 +655,7 @@ what stays open is asked. A saved result keeps the entity it
 recorded when `--sample-id` is omitted. The forecast grid accepts fixed and calendar
 offsets such as `1h`, `MS`, and `W-MON`. Omit `--sample-id` to generate
 an entity ID for a single series. Generated grids use the 10 million cell limit.
-See the declaration format, grid rules, and command example in [forecasting covariate roles](covariate-roles.md).
+See the declaration format, grid rules, and command example in [covariate roles](covariate-roles.md).
 With `--json`, `data.artifacts` lists the two tables (role `data`, `part`
 `context` or `future`) and the manifest (role `result`), and the other fields
 repeat the manifest's: keys, ordered features and targets, `covariate_roles`
@@ -679,7 +679,7 @@ ai4ts-cli analyze inspect --analysis diagnosis
 ```
 
 For multiple devices, add `--sample-id` to the plan command to keep their
-time series separate. See [local diagnostics and forecast baselines](general-analysis.md)
+time series separate. See [general analysis](general-analysis.md)
 for method assumptions and interpreting saved results.
 
 ## Sign in to Time-Series.AI

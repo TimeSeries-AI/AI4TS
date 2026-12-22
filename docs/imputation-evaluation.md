@@ -1,4 +1,4 @@
-# Imputation evaluation protocol
+# Imputation evaluation
 
 The imputation protocol hides observed values, asks each method to fill them in, and scores the filled values against
 the hidden truth.

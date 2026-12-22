@@ -1,4 +1,4 @@
-# Explicit long-to-wide ingestion
+# Long-format ingestion
 
 The source has one measurement per row, with confirmed timestamp, variable-name
 and numeric value columns, optional entity/unit/label columns. A variable list

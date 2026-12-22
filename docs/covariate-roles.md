@@ -1,4 +1,4 @@
-# Forecasting covariate roles
+# Covariate roles
 
 Declare which inputs are available at prediction time. A column's values alone
 cannot establish whether it was known at the forecast origin. For example, a

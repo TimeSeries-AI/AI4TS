@@ -1,9 +1,10 @@
-# Source-bound feature units
+# Feature units
 
 `prepare_for_pypots` accepts optional `feature_units`, independently of the
 column-role mapping and `standard-v1` numerical preprocessing. A plain mapping
 is an explicit caller/user confirmation; omitted features remain `unknown`.
 No unit is inferred from a name or value, and no values are converted.
+Declared units are bound to the source file and its ordered features.
 
 ```python
 from ai4ts.data_protocols.preparation.pipeline import prepare_for_pypots

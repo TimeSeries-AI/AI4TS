@@ -1,7 +1,8 @@
-# Local PyPOTS bridge
+# PyPOTS bridge
 
 AI4TS owns the source roles, split and window plan, and prepared array
-semantics. PyPOTS consumes the plan and matching CSV and writes its model H5
+semantics. AI4TS prepares them on your machine, without calling a service.
+PyPOTS consumes the plan and matching CSV and writes its model H5
 input. See the [CLI plan example](cli-guide.md#prepare-a-model-input-plan),
 [task data and exports](task-data-and-exports.md), and
 [PyPOTS CLI guide](https://docs.pypots.com/en/latest/pypots_cli.html#pypots-cli-preparation).

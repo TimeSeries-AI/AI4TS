@@ -1,11 +1,11 @@
-# Explicit time representation
+# Time basis
 
 `ai4ts.data_protocols.preview_time_basis(csv_path, roles, ...)` works on one raw
 wide CSV or a verified composition, reshape, temporal or merge result. Supply the result
 directory with `--result` to use that result's `data.csv` and bind its lineage. The preview reports physical
 timestamps, original row indices, per-entity positive interval min/median/max, duplicate and reversed
 rows, and finite measurement counts. Without a sampling declaration, missing
-time points remain unknown.
+time points remain unknown. AI4TS guesses no frequency or timezone; you declare them when needed.
 
 ```sh
 ai4ts-cli data time-basis --input sensors.csv --timestamp time \

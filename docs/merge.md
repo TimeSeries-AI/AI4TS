@@ -1,4 +1,4 @@
-# Exact multi-source time-series ingestion
+# Merge
 
 Join wide CSV sources by exact timestamps and, when present, common entity IDs.
 The example below assumes `temperature.csv` has columns `time,temperature` and
