@@ -220,9 +220,9 @@ def _legacy_candidates(frame, columns, date_parts):
     return candidates
 
 
-def _options_invalid(message, check):
+def _options_invalid(message, check, **details):
     """A plan option that cannot apply to this request, whatever the data hold (PLAN_OPTIONS_INVALID)."""
-    return refusal(ValueError(message), "PLAN_OPTIONS_INVALID", variant=check, details={"check": check})
+    return refusal(ValueError(message), "PLAN_OPTIONS_INVALID", variant=check, details={"check": check, **details})
 
 
 def _refuse_text_features(account, frame, roles, task, targets, categorical):

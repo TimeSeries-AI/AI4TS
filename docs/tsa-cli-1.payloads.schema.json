@@ -5820,6 +5820,38 @@
                 "type": "integer",
                 "x-unit": "rows"
               },
+              "increments": {
+                "items": {
+                  "properties": {
+                    "column": {
+                      "type": "string"
+                    },
+                    "corrections": {
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-unit": "readings"
+                    },
+                    "missing_increments": {
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-unit": "cells"
+                    },
+                    "resets": {
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-unit": "readings"
+                    }
+                  },
+                  "required": [
+                    "column",
+                    "resets",
+                    "corrections",
+                    "missing_increments"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
               "input_rows": {
                 "minimum": 0,
                 "type": "integer",

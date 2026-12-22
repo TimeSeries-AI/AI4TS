@@ -158,7 +158,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/).
 - The column account hints, without changing a role: boolean text read as true and false (any task's label question
   now asks in the same run), 0/1 flags with empty cells, categorical text (`evidence.categorical`) and cumulative
   counters or trends (`evidence.non_decreasing`). `REDUCERS_UNDECLARED` names counters in `details.counters` and says
-  that `last` keeps a counter's level and `sum` adds its levels.
+  that `last` keeps a counter's level and `sum` adds its levels. A counter's hint names `data temporal plan
+  --increments`.
+- `data temporal plan --increments COLUMNS` adds each counter's increments beside its level as `NAME@increment`, in
+  `normalize`, `regularize` and `aggregate`. A reading below half of the one before it is a reset, which
+  `--counter-resets restart|missing` reads; a reset without it asks `COUNTER_RESET_UNDECLARED`. The plan's preview and
+  the result count each counter's resets, corrections and missing increments, every increment cell records its rows
+  and reason in the lineage, and `data inspect --result` recomputes it. Python: `create_temporal_plan(...,
+  increments=..., counter_resets=...)`.
 - `PLAN_OPTIONS_INVALID` (usage) refuses incompatible plan options, such as `--rows-are-time` with `--timestamp`, a
   covariate declared twice, covariates outside forecasting or a duration without a clock, which were reasonless errors.
 

@@ -274,6 +274,13 @@ def test_categorical_input_question(tmp_path):
     witness(plan, "CATEGORICAL_INPUT_UNDECLARED", {"column": "direction", "levels": 4})
 
 
+def test_counter_reset_question(tmp_path):
+    p = tmp_path / "meter.csv"
+    p.write_text("timestamp,load\n" + "".join(f"2024-01-01T{h:02}:00:00Z,{(h % 12) * 10 + 5}\n" for h in range(24)))
+    plan = create_temporal_plan(p, roles=ROLES, mode="normalize", increments=["load"])
+    witness(plan, "COUNTER_RESET_UNDECLARED", {"columns": ["load"], "columns_total": 1, "resets": 1})
+
+
 def test_all_question_reasons_have_witnesses():
     # The parametrized producer tests above cover exactly these registry entries.
     assert_producing_coverage(
@@ -286,6 +293,7 @@ def test_all_question_reasons_have_witnesses():
                 "CLOCK_AMBIGUOUS",
                 "CLOCK_UNDECLARED",
                 "CLUSTER_COUNT_UNDECLARED",
+                "COUNTER_RESET_UNDECLARED",
                 "DATE_PARTS_UNDECLARED",
                 "ENTITY_AMBIGUOUS",
                 "ENTITY_MEANING_UNDECLARED",

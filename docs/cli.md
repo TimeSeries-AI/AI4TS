@@ -642,6 +642,11 @@ Options:
                                   Resolve duplicate timestamps within each series
                                   (default error)
   --reducers TEXT                 Explicit feature=mean|sum|last pairs, comma separated
+  --increments TEXT               Counters among the features whose increments are added
+                                  beside them, comma separated
+  --counter-resets [restart|missing]
+                                  At a reset, the counter restarted from zero (restart)
+                                  or the increment of that step is missing
   --drop-columns TEXT             Explicitly exclude non-role metadata columns
   --units FILE                    Optional explicitly confirmed unit JSON
   --confirmed-plan FILE           Reuse source-matching confirmed fields

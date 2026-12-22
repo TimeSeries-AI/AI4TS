@@ -305,6 +305,13 @@
     [
       "create_temporal_plan",
       "Clarification",
+      "COUNTER_RESET_UNDECLARED",
+      "4a7923e6393742468af7",
+      1
+    ],
+    [
+      "create_temporal_plan",
+      "Clarification",
       "GRID_FREQUENCY_UNDECLARED",
       "3750d8989207ceb79f0c",
       1

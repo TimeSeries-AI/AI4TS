@@ -423,10 +423,13 @@ reason with one evidence key, and asks only where the answer changes the analysi
 - **Counters.** A numeric column that, in time order inside each entity, never decreases except at rare resets
   to its floor and a few small corrections carries `evidence.non_decreasing` (`resets`, `corrections`, and
   `order`: `time` for a clock, `rows` when rows stand in for time) and the reason "Never decreases except at
-  resets: a cumulative counter or a trend." A noise-free trend looks the same, so nothing is asked. Equal rises
+  resets: a cumulative counter or a trend. If it accumulates, data temporal plan --increments adds its increments."
+  A noise-free trend looks the same, so nothing is asked. Equal rises
   (an index, an hour counter) are not hinted. When a temporal or grid aggregation asks `REDUCERS_UNDECLARED`,
   its `details.counters` names the counters among the features, and the question says that `last` keeps a
-  counter's level and `sum` adds its levels. AI4TS does not turn levels into increments.
+  counter's level and `sum` adds its levels. `data temporal plan --increments COLUMNS` adds a counter's increments
+  beside its level, and `--counter-resets restart|missing` says how a reset is read (see
+  [temporal preprocessing](temporal-preprocessing.md)).
 
 `data plan --covariate COLUMN RULE` declares one covariate on the command line, with the same JSON object as a
 `--covariates` file entry; it is repeatable and merges with `--covariates`. A column declared in both is refused

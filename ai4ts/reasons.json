@@ -829,6 +829,41 @@
       "question": "Which reducer (mean, sum or last) applies to each selected feature {features}?",
       "why": "Reducers determine how observations within a grid step become one value."
     },
+    "COUNTER_RESET_UNDECLARED": {
+      "form": "question",
+      "definition": "A counter whose increments are planned falls below half of its previous reading, and how such a reset is read is not declared.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "columns": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "maxLength": 256
+            }
+          },
+          "columns_total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "resets": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/temporal/plans.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "At a reset of {columns}, did the counter restart from zero, or is the increment of that step missing?",
+      "why": "A reset decides whether the increment of its step is the reading after it or missing."
+    },
     "UNIT_AMBIGUOUS": {
       "form": "question",
       "definition": "Some records of a variable have no unit while others declare one.",
@@ -5106,6 +5141,10 @@
           "check": {
             "type": "string",
             "maxLength": 80
+          },
+          "column": {
+            "type": "string",
+            "maxLength": 256
           }
         }
       },
@@ -5137,6 +5176,26 @@
           "when": "a duration for --window-size or --n-pred-steps in a plan without a clock",
           "requires_approval": false,
           "fix": "Without a clock, steps count rows: declare --window-size and --n-pred-steps as observation counts, or compose a clock first and inspect its cadence with ai4ts-cli data time-basis."
+        },
+        "increments": {
+          "when": "an --increments column that is not one of --features, or is named twice",
+          "requires_approval": false,
+          "fix": "Name {column} in --increments once, and only if --features lists it."
+        },
+        "counter_resets_alone": {
+          "when": "--counter-resets without --increments",
+          "requires_approval": false,
+          "fix": "Add --increments naming the counters whose resets --counter-resets reads, or remove --counter-resets."
+        },
+        "increment_column": {
+          "when": "a source column already named like the increment of a counter in --increments",
+          "requires_approval": false,
+          "fix": "Rename the source column {column}@increment, or remove {column} from --increments."
+        },
+        "counter_resets": {
+          "when": "a counter_resets mapping that does not give each increments column restart or missing",
+          "requires_approval": false,
+          "fix": "Map each column of increments to restart or missing, for example {{\"meter\": \"restart\"}}."
         }
       }
     },

@@ -16,7 +16,10 @@ from ..contracts import entries
 from ..preparation import values as value_readings
 
 FLAG_REASON = "Two values, 0 and 1: a label or event flag, or an input."
-COUNTER_REASON = "Never decreases except at resets: a cumulative counter or a trend."
+COUNTER_REASON = (
+    "Never decreases except at resets: a cumulative counter or a trend. "
+    "If it accumulates, data temporal plan --increments adds its increments."
+)
 # The most levels a categorical candidate may have, and the fewest times each level recurs on average.
 MAX_LEVELS = 50
 MIN_RECURRENCE = 5

@@ -652,11 +652,16 @@
     ["utc_clock", "ValueError", "LOCAL_TIME_INVALID", 1],
     ["utc_clock", "ValueError", "TIMEZONE_INVALID", 2]
   ],
+  "data_protocols/temporal/increments.py": [
+    ["counter_increments", "ValueError", "none", 1]
+  ],
   "data_protocols/temporal/plan_files.py": [
     ["write_temporal_plan", "FileExistsError", "OUTPUT_OCCUPIED", 1]
   ],
   "data_protocols/temporal/plans.py": [
+    ["_increment_columns", "_options_invalid", "none", 4],
     ["create_temporal_plan", "<bare>", "none", 1],
+    ["create_temporal_plan", "Clarification", "COUNTER_RESET_UNDECLARED", 1],
     ["create_temporal_plan", "Clarification", "GRID_FREQUENCY_UNDECLARED", 1],
     ["create_temporal_plan", "Clarification", "REDUCERS_UNDECLARED", 1],
     ["create_temporal_plan", "Clarification", "ROLES_UNDECLARED", 1],

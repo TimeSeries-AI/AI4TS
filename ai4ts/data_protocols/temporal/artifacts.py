@@ -26,6 +26,7 @@ from .artifact_files import LIMITATIONS as LIMITATIONS
 from .artifact_files import _json as _json
 from .artifact_files import _read as _read
 from .artifact_files import _require as _require
+from .increments import SUFFIX, counter_increments
 from .plans import RESULT_SCHEMA, TEMPORAL_SEMANTICS, validate_temporal_plan
 from .sources import _role, _source, iso
 from .verification import _verify_data as _verify_data
@@ -63,6 +64,27 @@ def _rows(plan):
             number += 1
 
 
+def _increments(plan, source):
+    """Each counter's increment cell by output row number, and its counts, as the plan's mode places the rows."""
+    counters = plan["request"].get("increments") or []
+    by_entity = {}
+    for number, group, _, _, rows in _rows(plan):
+        by_entity.setdefault(group["entity"], []).append((number, rows))
+    cells, counts = {}, []
+    for name in counters:
+        found = {"column": name, "resets": 0, "corrections": 0, "missing_increments": 0}
+        for positions in by_entity.values():
+            values, tally = counter_increments(
+                [rows for _, rows in positions], source[name], (plan["request"]["counter_resets"] or {}).get(name)
+            )
+            for (number, _), cell in zip(positions, values, strict=True):
+                cells[number, name] = cell
+            for key, value in tally.items():
+                found[key] += value
+        counts.append(found)
+    return counters, cells, counts
+
+
 def _produce(source_path, plan, root):
     validate_temporal_plan(plan, source_path)
     shutil.copyfile(source_path, root / "source.csv")
@@ -74,6 +96,7 @@ def _produce(source_path, plan, root):
         root / "source.csv", plan["roles"], plan["request"]["timezone"], readings=plan_readings(plan)
     )
     features, mode = roles["feature_cols"], plan["request"]["mode"]
+    counters, increments, counts = _increments(plan, source)
     summary = {
         "output_missing": 0,
         "empty_buckets": 0,
@@ -165,6 +188,14 @@ def _produce(source_path, plan, root):
                     "selected_row": selected,
                     "unknown_reason": reason,
                 }
+            for name in counters:
+                value, contributors, reason = increments[number, name]
+                record[name + SUFFIX] = "" if reason else format(value, ".17g")
+                item["cells"][name + SUFFIX] = {
+                    "method": "increment",
+                    "contributors": contributors,
+                    "unknown_reason": reason,
+                }
             writer.writerow(record)
             lineage.write(json.dumps(item, ensure_ascii=False, allow_nan=False) + "\n")
     derived_sha = file_sha256(root / "data.csv")
@@ -180,6 +211,10 @@ def _produce(source_path, plan, root):
         }
         write_json(root / "split.json", split_record)
     semantics = prepare_feature_semantics(None, features, derived_sha, unit_state=plan["feature_semantics"])
+    if semantics and counters:
+        # An increment has the unit of its level.
+        semantics["feature_columns"] = features + [name + SUFFIX for name in counters]
+        semantics["units"].update({name + SUFFIX: semantics["units"][name] for name in counters})
     if semantics:
         write_json(root / "feature-semantics.json", semantics)
     report = [
@@ -193,6 +228,7 @@ def _produce(source_path, plan, root):
         f"Timezone: {plan['request']['timezone'] or 'source offsets'}",
         f"Frequency: {plan['request']['frequency']}; origin: {iso(plan['origin_ns'])}",
         f"Reducers: {json.dumps(plan['request']['reducers'])}",
+        *([f"Increments: {json.dumps(counts)}"] if counters else []),
         "",
         *LIMITATIONS,
     ]
@@ -221,10 +257,12 @@ def _produce(source_path, plan, root):
         "producer": producer_provenance(),
         "files": files,
         "summary": summary,
-        "roles": roles,
+        "roles": dict(roles, feature_cols=features + [name + SUFFIX for name in counters]) if counters else roles,
         "split_status": "inherited" if split_record else "unsplit",
         "limitations": LIMITATIONS,
     }
+    if counters:
+        result["increments"] = counts
     for parent in ("temporal_result", "reshape_result", "merge_result"):
         if plan.get(parent):
             result[parent] = plan[parent]

@@ -215,6 +215,14 @@ def compose(
     help="Resolve duplicate timestamps within each series (default error)",
 )
 @click.option("--reducers", help="Explicit feature=mean|sum|last pairs, comma separated")
+@click.option(
+    "--increments", help="Counters among the features whose increments are added beside them, comma separated"
+)
+@click.option(
+    "--counter-resets",
+    type=click.Choice(["restart", "missing"]),
+    help="At a reset, the counter restarted from zero (restart) or the increment of that step is missing",
+)
 @click.option("--drop-columns", help="Explicitly exclude non-role metadata columns")
 @click.option("--units", type=click.Path(exists=True, dir_okay=False), help="Optional explicitly confirmed unit JSON")
 @click.option(
@@ -254,6 +262,10 @@ def plan(**args):
                     requires_approval=False,
                 )
             reducers = dict(pairs)
+        increments = args["increments"].split(",") if args["increments"] is not None else None
+        # One policy for every counter, recorded per counter.
+        policy = args["counter_resets"]
+        counter_resets = None if policy is None else {name: policy for name in increments or ()}
         value = create_temporal_plan(
             input_path,
             mode=args["mode"],
@@ -267,6 +279,11 @@ def plan(**args):
             feature_units=declaration(args["units"]) if args["units"] else None,
             confirmed_plan=prior,
             split_plan=args["split_plan"],
+            **(
+                {"increments": increments, "counter_resets": counter_resets}
+                if increments is not None or policy is not None
+                else {}
+            ),
             **{key: path for key, path in results.items() if path is not None},
         )
         output = write_temporal_plan(value, args["output"])

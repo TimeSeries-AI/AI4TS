@@ -26,10 +26,11 @@ from ..contracts.limits import (
 )
 from ..metadata.feature_semantics import prepare_feature_semantics
 from ..metadata.semantic_identity import preparation_plan_identity, producer_provenance
-from ..preparation.ingestion_plans import inspect_csv
+from ..preparation.ingestion_plans import _options_invalid, inspect_csv
 from ..preparation.registry import file_sha256
 from ..profiling import column_hints
 from . import formats
+from .increments import POLICIES, SUFFIX, counter_increments, output_members
 from .results import (
     inspect_temporal_result as inspect_temporal_result,
 )
@@ -80,6 +81,31 @@ def _counters(source, roles, times):
     ]
 
 
+def _increment_columns(increments, counter_resets, features, columns):
+    """The new increment columns, in the order of INCREMENTS, after refusing options that cannot apply."""
+    if increments is None:
+        if counter_resets is not None:
+            raise _options_invalid("counter_resets requires increments", "counter_resets_alone")
+        return []
+    names = increments if isinstance(increments, list) else []
+    wrong = [name for name in names if name not in features or names.count(name) > 1]
+    if wrong or not names:
+        column = str(wrong[0]) if wrong else ""
+        raise _options_invalid(f"increments must name declared features once each: {column!r}", "increments",
+                               column=column)  # fmt: skip
+    for name in increments:
+        if name + SUFFIX in columns:
+            raise _options_invalid(f"The source already has a column {name + SUFFIX!r}", "increment_column",
+                                   column=name)  # fmt: skip
+    if counter_resets is not None and (
+        not isinstance(counter_resets, dict)
+        or set(counter_resets) != set(increments)
+        or any(value not in POLICIES for value in counter_resets.values())
+    ):
+        raise _options_invalid("counter_resets must map each increment column to restart or missing", "counter_resets")
+    return [name + SUFFIX for name in increments]
+
+
 def create_temporal_plan(
     csv_path,
     mode=None,
@@ -97,6 +123,8 @@ def create_temporal_plan(
     reshape_result=None,
     merge_result=None,
     temporal_result=None,
+    increments=None,
+    counter_resets=None,
     *,
     _preview_temporal_result=None,
     _preview_readings=None,
@@ -133,6 +161,10 @@ def create_temporal_plan(
         Unique verified unsplit merge parent, preserved by the temporal result.
     temporal_result : str, dict or None
         Verified composition parent. A temporal run result is refused: plan its original source once instead.
+    increments : list of str or None
+        Counters among the features whose increments are added beside their levels, as ``NAME@increment``.
+    counter_resets : dict or None
+        Each counter's reading of a reset: restart (from zero) or missing. Asked when a reset is found.
 
     Returns
     -------
@@ -153,6 +185,8 @@ def create_temporal_plan(
         "split_plan": declaration(split_plan) if split_plan is not None else None,
         "execution_identity": copy.deepcopy(execution_identity),
     }
+    if increments is not None or counter_resets is not None:
+        request.update(increments=copy.deepcopy(increments), counter_resets=copy.deepcopy(counter_resets))
     plan = dict(
         schema=PLAN_SCHEMA,
         status="needs_clarification",
@@ -309,7 +343,10 @@ def create_temporal_plan(
                 "Remove role columns from --drop-columns; retain the declared role mapping.",
                 requires_approval=False,
             )
-        output_columns = [c for c in source.columns if c not in dropped]
+        added = _increment_columns(increments, counter_resets, roles["feature_cols"], list(source.columns))
+        width = len(roles["feature_cols"]) + len(added)
+        counts = {name: {"resets": 0, "corrections": 0, "missing_increments": 0} for name in increments or ()}
+        output_columns = [c for c in source.columns if c not in dropped] + added
         metadata = [c for c in source.columns if c not in special + roles["feature_cols"] + dropped]
         if roles["label_col"]:
             metadata.append(roles["label_col"])
@@ -364,16 +401,19 @@ def create_temporal_plan(
                 raise ValueError("Bucket end overflows supported physical time")
             total += count
             refs += len(retained) * len(roles["feature_cols"])
+            if counts:
+                members = output_members(mode, retained, times, first, count, step, anchor)
+                for name in increments:
+                    policy = counter_resets[name] if counter_resets else None
+                    cells, found = counter_increments(members, source[name], policy)
+                    refs += sum(len(cell[1]) for cell in cells)
+                    for key, value in found.items():
+                        counts[name][key] += value
             metadata_size = sum(
                 max(len(str(source.at[i, c]).encode("utf-8")) for i in retained) * 2 + 3 for c in metadata
             )
             estimated_bytes += count * (
-                64
-                + 27 * len(roles["feature_cols"])
-                + metadata_size
-                + 2 * len(str(entity).encode("utf-8"))
-                + len(source.columns)
-                + 4
+                64 + 27 * width + metadata_size + 2 * len(str(entity).encode("utf-8")) + len(source.columns) + 4
             )
             # Omitting the grid skips these projections, not the input guards.
             # The projected CSV and the raw CSV share the source_cells budget.
@@ -382,7 +422,7 @@ def create_temporal_plan(
                     total, LIMITS["output_rows"], "Temporal output", "rows", grid_remedy, budget="output_rows"
                 )
                 enforce_limit(
-                    total * len(roles["feature_cols"]),
+                    total * width,
                     LIMITS["feature_cells"],
                     "Temporal feature output",
                     "cells",
@@ -451,6 +491,23 @@ def create_temporal_plan(
                     rows_by_role[role].append(total - count + offset)
         if donor and not all(rows_by_role.values()):
             raise ValueError("Temporal operation emptied an inherited split")
+        reset = [name for name in counts if counts[name]["resets"]]
+        if reset and counter_resets is None:
+            raise Clarification(
+                f"Declare how a reset of {', '.join(reset)} is read: --counter-resets restart or missing",
+                reason="COUNTER_RESET_UNDECLARED",
+                why="A reset decides whether the increment of its step is the reading after it or missing.",
+                target="--counter-resets",
+                details={"columns": reset, "resets": sum(counts[name]["resets"] for name in reset)},
+                choices=[
+                    entries.option(
+                        "restart", label="the counter restarted from zero", set={"counter_resets": "restart"}
+                    ),
+                    entries.option(
+                        "missing", label="leave the increment of that step missing", set={"counter_resets": "missing"}
+                    ),
+                ],
+            )
         units = feature_units
         if units is None and prior and prior.get("feature_semantics"):
             unit_state = prior["feature_semantics"]
@@ -494,7 +551,7 @@ def create_temporal_plan(
             preview={
                 "input_rows": len(source),
                 "output_rows": total,
-                "feature_cells": total * len(roles["feature_cols"]),
+                "feature_cells": total * width,
                 "estimated_csv_bytes_upper_bound": estimated_bytes,
                 "contribution_references": refs,
                 "original_missing": int(source[roles["feature_cols"]].isna().sum().sum()),
@@ -504,6 +561,7 @@ def create_temporal_plan(
                 "dropped_columns": dropped,
                 "split_status": "inherited" if donor else "unsplit",
                 "bucket_rule": "[start,end), labelled end" if mode == "aggregate" else None,
+                **({"increments": [{"column": name, **counts[name]} for name in increments]} if counts else {}),
             },
             status="ready",
         )

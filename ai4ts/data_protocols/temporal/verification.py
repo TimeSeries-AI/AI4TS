@@ -16,8 +16,55 @@ from ..metadata.semantic_identity import verified_result_identity
 from ..preparation.registry import file_sha256
 from . import formats
 from .artifact_files import LIMITATIONS, _json, _read, _require
+from .increments import SUFFIX
 from .plans import RESULT_SCHEMA, TEMPORAL_RESULT_VERSIONS, validate_temporal_plan
 from .sources import _role, _source, iso
+
+
+def _expected_increments(plan, source, times, numbers, rows):
+    """Recompute every increment cell from the source readings, pair by pair, keyed by (output row, counter).
+
+    NUMBERS maps each retained source row to the number of the output row that holds it; ROWS counts the output
+    rows. Each difference between consecutive present readings of an entity belongs to the row of its later reading.
+    """
+    cells, counts = {}, []
+    restarts = plan["request"].get("counter_resets") or {}
+    for name in plan["request"].get("increments") or []:
+        tally = {"column": name, "resets": 0, "corrections": 0, "missing_increments": 0}
+        for group in plan["groups"]:
+            present = [
+                row
+                for row in sorted(group["retained"], key=lambda row: (times[row], row))
+                if math.isfinite(float(source.at[row, name]))
+            ]
+            pairs = {}
+            for before, after in zip([None, *present], present):
+                pairs.setdefault(numbers[after], []).append((before, after))
+            for number, found in pairs.items():
+                differences, reason = [], None
+                if found[0][0] is None:
+                    reason = "first-reading"
+                elif numbers[found[0][0]] != number - 1:
+                    reason = "gap"
+                for before, after in found:
+                    if before is None:
+                        continue
+                    low, high = float(source.at[before, name]), float(source.at[after, name])
+                    if high < low / 2 and high < low:
+                        tally["resets"] += 1
+                        if restarts.get(name) != "restart":
+                            reason = reason or "reset"
+                        differences.append(high)
+                    else:
+                        tally["corrections"] += high < low
+                        differences.append(high - low)
+                read = ([found[0][0]] if found[0][0] is not None else []) + [after for _, after in found]
+                cells[number, name] = (math.nan if reason else math.fsum(differences), read, reason)
+        for number in range(rows):
+            cells.setdefault((number, name), (math.nan, [], "no-reading"))
+            tally["missing_increments"] += math.isnan(cells[number, name][0])
+        counts.append(tally)
+    return cells, counts
 
 
 def _verify_data(root):
@@ -104,14 +151,17 @@ def _verify_data(root):
     require_binding(
         file_sha256(root / "data.csv") == saved["derived_sha256"], "Derived source identity differs", "derived_identity"
     )
+    counters = plan["request"].get("increments") or []
+    added = [name + SUFFIX for name in counters]
+    result_roles = dict(roles, feature_cols=roles["feature_cols"] + added) if added else roles
     require_binding(
         saved["source_sha256"] == plan["source"]["sha256"]
         and saved["plan_sha256"] == plan["sha256"]
-        and saved["roles"] == roles,
+        and saved["roles"] == result_roles,
         "Result identity/roles differ",
         "identity_roles",
     )
-    require_typed(saved["roles"], roles, "roles")
+    require_typed(saved["roles"], result_roles, "roles")
     mode, step, origin = plan["request"]["mode"], plan["frequency_ns"], plan["origin_ns"]
     group_by_entity = {g["entity"]: g for g in plan["groups"]}
     expected_members = {}
@@ -119,6 +169,16 @@ def _verify_data(root):
         for row in group["retained"]:
             tick = times[row] if mode != "aggregate" else origin + (times[row] - origin) // step * step
             expected_members.setdefault((group["entity"], tick), []).append(row)
+    expected_order = []
+    for group in plan["groups"]:
+        points = (
+            [times[i] for i in group["retained"]]
+            if mode == "normalize"
+            else range(group["first"], group["last"] + 1, step)
+        )
+        expected_order.extend((group["entity"], point) for point in points)
+    numbers = {row: n for n, key in enumerate(expected_order) for row in expected_members.get(key, [])}
+    increments, counts = _expected_increments(plan, source, times, numbers, len(expected_order))
     summary = {
         "output_missing": 0,
         "empty_buckets": 0,
@@ -202,8 +262,21 @@ def _verify_data(root):
                 )
                 require_binding(data.at[number, column] == value, "Metadata differs", "metadata")
             require_binding(
-                set(item["cells"]) == set(roles["feature_cols"]), "Feature support schema differs", "feature_support"
+                set(item["cells"]) == set(result_roles["feature_cols"]),
+                "Feature support schema differs",
+                "feature_support",
             )
+            for name in counters:
+                expected, read, reason = increments[number, name]
+                cell = data.at[number, name + SUFFIX]
+                require_binding(
+                    (float(cell) == expected) if cell else math.isnan(expected), "Increment differs", "increment_value"
+                )
+                expected_cell = {"method": "increment", "contributors": read, "unknown_reason": reason}
+                require_binding(
+                    item["cells"][name + SUFFIX] == expected_cell, "Increment lineage differs", "increment_lineage"
+                )
+                require_typed(item["cells"][name + SUFFIX], expected_cell, "cells", "lineage.jsonl")
             for feature in roles["feature_cols"]:
                 finite = [row for row in rows if math.isfinite(float(source.at[row, feature]))]
                 method = plan["request"]["reducers"][feature] if mode == "aggregate" else "copy"
@@ -280,20 +353,13 @@ def _verify_data(root):
             require_binding(item["split"] == role, "Inherited role differs", "inherited_role")
             if role:
                 inherited[role].append(number)
-    expected_order = []
-    for group in plan["groups"]:
-        points = (
-            [times[i] for i in group["retained"]]
-            if mode == "normalize"
-            else range(group["first"], group["last"] + 1, step)
-        )
-        expected_order.extend((group["entity"], point) for point in points)
     require_binding(
         seen == expected_order and summary == saved["summary"],
         "Output coverage/summary differs",
         "output_coverage_summary",
     )
     require_typed(saved["summary"], summary, "summary")
+    require_binding(saved.get("increments") == (counts if counters else None), "Increment counts differ", "increments")
     if plan["split"]:
         split = _json(root, "split.json")
         expected_split = {
@@ -313,6 +379,9 @@ def _verify_data(root):
     semantics = prepare_feature_semantics(
         None, roles["feature_cols"], saved["derived_sha256"], unit_state=plan["feature_semantics"]
     )
+    if semantics and counters:
+        semantics["feature_columns"] = result_roles["feature_cols"]
+        semantics["units"].update({name + SUFFIX: semantics["units"][name] for name in counters})
     if semantics:
         units = _json(root, "feature-semantics.json")
         require_binding(units == semantics, "Derived unit lineage differs", "unit_lineage")
@@ -328,7 +397,7 @@ def _verify_data(root):
         report=str(root / "report.md"),
         verification="source_semantics_and_direct_arithmetic",
         summary=summary,
-        roles=roles,
+        roles=result_roles,
         split=plan["split"],
         feature_semantics=semantics,
         derived_sha256=saved["derived_sha256"],

@@ -253,6 +253,11 @@ def test_reader_producing_coverage():
         ("PLAN_OPTIONS_INVALID", "duplicate_covariate"),
         ("PLAN_OPTIONS_INVALID", "covariate"),
         ("PLAN_OPTIONS_INVALID", "covariates"),
+        # test_temporal_increments.py: test_each_refusal_states_its_fix / test_a_policy_mapping_must_name_each_counter
+        ("PLAN_OPTIONS_INVALID", "increments"),
+        ("PLAN_OPTIONS_INVALID", "counter_resets_alone"),
+        ("PLAN_OPTIONS_INVALID", "increment_column"),
+        ("PLAN_OPTIONS_INVALID", "counter_resets"),
         # test_composition_reader_semantics / test_reshape_reader_semantics
         ("COMPOSITION_HEADERS_MISMATCH", "rerun"),
         ("OUTPUT_ROLE_OCCUPIED", "naming"),

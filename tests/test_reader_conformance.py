@@ -788,6 +788,11 @@ def _semantic(name):
             ],
             True,
         ),
+        "counter-reset": (
+            "meter",
+            [f"{(500 + 3.5 * i) if i < 20 else (1.5 * (i - 20) - (i == 30) * 2.0):.1f}" for i in range(ROWS)],
+            True,
+        ),
         "two-level-text": ("door", [("open" if i % 4 else "closed") for i in range(ROWS)], True),
         "free-text": ("note", [f"note {i}" for i in range(ROWS)], True),
         "status-runs": ("state", [["idle", "run", "stop"][i // 16] for i in range(ROWS)], True),
@@ -944,9 +949,34 @@ def test_a_counter_is_a_hint_and_never_a_question(tmp_path):
     path, column = _semantic_source(tmp_path, "counter-hint")
     response = _plan(path, tmp_path / "out", "forecasting", "--split-policy", "chronological")
     (item,) = [row for row in response["data"]["columns"] if row["column"] == column]
-    assert item["reason"] == "Never decreases except at resets: a cumulative counter or a trend.", item
+    assert item["reason"] == (
+        "Never decreases except at resets: a cumulative counter or a trend. "
+        "If it accumulates, data temporal plan --increments adds its increments."
+    ), item
     assert item["evidence"]["non_decreasing"] == {"resets": 1, "corrections": 0, "order": "time"}, item
     assert not _named(response, column), response
+
+
+def test_a_counter_reset_is_asked_before_increments_and_never_read_by_default(tmp_path):
+    """A reset is asked about, naming the counter; a small correction is not a reset; each answer gives a plan."""
+    path, column = _semantic_source(tmp_path, "counter-reset")
+    args = ("data", "temporal", "plan", "--input", path, "--mode", "normalize", "--timestamp", "time",
+            "--features", f"y,{column}", "--increments", column)  # fmt: skip
+    asked = _run(*args, "--output", tmp_path / "asked")
+    (question,) = [item for item in asked["questions"] if item["reason"] == "COUNTER_RESET_UNDECLARED"]
+    assert question["details"]["columns"] == [column], question
+    assert question["details"]["resets"] == 1 and asked["status"] == "needs_input", asked
+    for policy in ("restart", "missing"):
+        answered = _run(*args, "--counter-resets", policy, "--output", tmp_path / policy)
+        assert answered["status"] == "ok", answered
+        (counts,) = answered["data"]["impact"]["increments"]
+        assert (counts["resets"], counts["corrections"]) == (1, 1), counts
+    rising = tmp_path / "rising.csv"
+    rising.write_text("time,y,meter\n" + "".join(f"{TIMES[i]},{i % 13},{10 + i - 2 * (i == 9)}\n" for i in range(ROWS)))
+    quiet = _run("data", "temporal", "plan", "--input", rising, "--mode", "normalize", "--timestamp", "time",
+                 "--features", "y,meter", "--increments", "meter", "--output", tmp_path / "quiet")  # fmt: skip
+    assert quiet["status"] == "ok" and not quiet.get("questions"), quiet
+    assert quiet["data"]["impact"]["increments"][0]["corrections"] == 1, quiet
 
 
 @pytest.mark.parametrize("name", ["trend", "hour-of-day", "sorted-ids"])

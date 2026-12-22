@@ -2051,6 +2051,38 @@
                 "bucket_rule": {
                   "type": "string",
                   "nullable": true
+                },
+                "increments": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "column": {
+                        "type": "string"
+                      },
+                      "resets": {
+                        "type": "integer",
+                        "unit": "readings",
+                        "minimum": 0
+                      },
+                      "corrections": {
+                        "type": "integer",
+                        "unit": "readings",
+                        "minimum": 0
+                      },
+                      "missing_increments": {
+                        "type": "integer",
+                        "unit": "cells",
+                        "minimum": 0
+                      }
+                    },
+                    "required": [
+                      "column",
+                      "resets",
+                      "corrections",
+                      "missing_increments"
+                    ]
+                  }
                 }
               },
               "required": [
