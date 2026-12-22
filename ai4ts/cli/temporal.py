@@ -82,6 +82,12 @@ def temporal():
     is_flag=True,
     help="Declare, instead of a clock, that rows are in time order at a regular interval",
 )
+@click.option(
+    "--duplicate-policy",
+    type=click.Choice(["error", "keep-first", "keep-last"]),
+    default="error",
+    help="Resolve repeated times within each series (default error)",
+)
 @click.option("--timestamp-format", help="strftime format of --timestamp-column, for non-ISO timestamps")
 @click.option("--epoch-unit", type=click.Choice(["s", "ms", "us", "ns"]), help="Unit of Unix timestamps")
 @click.option(
@@ -115,6 +121,7 @@ def compose(
     timestamp,
     output,
     rows_are_time=False,
+    duplicate_policy="error",
 ):
     def action():
         from ai4ts.data_protocols.contracts.entries import Clarification, asked
@@ -146,6 +153,7 @@ def compose(
                     single_series,
                     rule,
                     rows_are_time,
+                    duplicate_policy,
                 )
             except ValueError as error:
                 if check := getattr(error, "composition_check", None):
@@ -180,6 +188,7 @@ def compose(
                 timestamp_rule=rule,
                 value_readings_by_column=readings_by_column,
                 rows_are_time=rows_are_time,
+                duplicate_policy=duplicate_policy,
             )
         except Clarification as error:
             # No result is published (a missing parent of --output may exist, as after any refusal); it is asked.
@@ -311,7 +320,12 @@ def plan(**args):
             described = bind_sources(
                 [(input_path, value["source"]["sha256"])],
                 lambda observed: describe_csv(
-                    summary, input_path, value.get("roles") or roles, result=verified, observed=observed
+                    summary,
+                    input_path,
+                    value.get("roles") or roles,
+                    result=verified,
+                    observed=observed,
+                    duplicate_policy=args["duplicate_policy"],
                 ),
             )
             return described or summary

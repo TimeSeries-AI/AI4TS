@@ -2468,6 +2468,13 @@
             ],
             "type": "object"
           },
+          "duplicate_policy": {
+            "type": "string",
+            "x-known": [
+              "keep-first",
+              "keep-last"
+            ]
+          },
           "rows": {
             "minimum": 0,
             "type": "integer",
@@ -2499,6 +2506,11 @@
               "string",
               "null"
             ]
+          },
+          "unselected_duplicates": {
+            "minimum": 0,
+            "type": "integer",
+            "x-unit": "rows"
           }
         },
         "required": [

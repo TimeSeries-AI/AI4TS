@@ -27,6 +27,7 @@ from ..contracts.limits import MAX_DECLARATION_BYTES as MAX_PLAN_BYTES
 from ..contracts.limits import MAX_DERIVED_CSV_BYTES as MAX_CSV_BYTES
 from ..metadata.semantic_identity import preparation_plan_identity, producer_provenance
 from ..preparation import values as value_readings
+from ..preparation.duplicates import check_policy, keep_row
 from ..preparation.ingestion_plans import inspect_csv
 from ..preparation.registry import file_sha256
 from ..temporal import formats
@@ -221,12 +222,7 @@ def create_reshape_plan(
                 **({"readings": readings} if readings is not None else {}),
             }
         )
-        if policy not in ("error", "keep-first", "keep-last"):
-            raise stated(
-                ValueError("Unsupported duplicate policy"),
-                "Use --duplicate-policy error, keep-first or keep-last according to the confirmed duplicate policy.",
-                requires_approval=False,
-            )
+        check_policy(policy)
         _check_readings(timestamp_rule, readings, roles)
         source, roles, facts, times = _read_long(csv_path, roles, timezone, timestamp_rule)
         if initial != facts:
@@ -357,15 +353,13 @@ def create_reshape_plan(
                         },
                         message="The source has duplicate measurement keys.",
                     )
-                chosen = indexes[-1] if policy == "keep-last" else indexes[0]
+                chosen, others = keep_row(indexes, policy)
                 measurements[variable] = {"source_rows": indexes, "selected_row": chosen}
                 retained.append(chosen)
                 present += 1
                 missing += int(pd.isna(numeric.at[chosen]))
                 finite += int(pd.notna(numeric.at[chosen]))
-                discarded.extend(
-                    {"row": i, "retained": chosen, "reason": "unselected-duplicate"} for i in indexes if i != chosen
-                )
+                discarded.extend(others)
             values = {}
             for column in metadata:
                 labels = {source.at[i, column] for i in retained}

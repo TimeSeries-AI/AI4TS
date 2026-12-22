@@ -544,7 +544,7 @@
       "_compose",
       "refusal",
       "SOURCE_TIMESTAMP_MISMATCH",
-      "befff8f07a6fd1ce4596",
+      "153f20c9ab4ec877d325",
       1
     ],
     [
@@ -650,6 +650,13 @@
       "composition_problem",
       "COMPOSITION_DECLARATION_INVALID",
       "f2b1a6cb4aa89115a52f",
+      1
+    ],
+    [
+      "composition_duplicates",
+      "composition_problem",
+      "COMPOSITION_DECLARATION_INVALID",
+      "4622f1edb6d851718cf1",
       1
     ],
     [
@@ -1667,6 +1674,13 @@
     ],
     [
       "refuse_non_finite",
+      "refusal",
+      "ARRAY_VALUES_INVALID",
+      "4f53cda18c2baa0c0354",
+      1
+    ],
+    [
+      "refuse_words",
       "refusal",
       "ARRAY_VALUES_INVALID",
       "4f53cda18c2baa0c0354",

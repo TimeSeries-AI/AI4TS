@@ -137,17 +137,20 @@ def read_analysis_source(
         except ValueError as error:
             reading = (getattr(error, "details", None) or {}).get("reading")
             of = f"{column!r}" + (f" of source {source!r}" if source else "")
+            text = column not in readings and not value_readings.any_number(raw[column])
             raise refusal(
                 ValueError(f"Values in {of} are neither numbers nor in the reading of the column: {error}"),
                 "MEASUREMENT_UNREADABLE",
                 # A merge source's reading is amended in its own --sources entry.
-                variant="source_entry" if source else "recover",
+                variant="source_entry" if source else "text_column" if text else "recover",
                 details={
                     "column": column,
                     **({"source": source} if source else {}),
                     **({"reading": reading} if reading else {}),
                 },
-                message="A measurement column holds values that its reading does not fit.",
+                message="The declared measurement column holds text, without any number."
+                if text
+                else "A measurement column holds values that its reading does not fit.",
             ) from error
     infinite = np.isinf(frame[features].to_numpy())
     if infinite.any():

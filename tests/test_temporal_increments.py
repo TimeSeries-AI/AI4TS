@@ -251,8 +251,8 @@ def test_no_reset_asks_nothing_and_a_policy_is_still_accepted(tmp_path):
 
 
 REFUSALS = {
-    "not a feature": (("--increments", "other"), "increments", "Name other in --increments once, and only if --features lists it."),
-    "named twice": (("--increments", "meter,meter"), "increments", "Name meter in --increments once, and only if --features lists it."),
+    "not a feature": (("--increments", "other"), "increments", "Name each counter once in --increments, and only if --features lists it."),
+    "named twice": (("--increments", "meter,meter"), "increments", "Name each counter once in --increments, and only if --features lists it."),
     "policy alone": (("--counter-resets", "restart"), "counter_resets_alone",
                      "Add --increments naming the counters whose resets --counter-resets reads, or remove --counter-resets."),
     "column exists": (("--increments", "meter"), "increment_column",

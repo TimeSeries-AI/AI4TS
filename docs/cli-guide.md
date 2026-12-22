@@ -305,6 +305,16 @@ separate series, or `--single-series` for segments of one timeline. If the
 result returns `needs_input`, the copied observations and row map are available
 for inspection. Recompose into a new directory with the confirmed option.
 
+A time that repeats within one series is refused. When the user has decided which
+observation counts, add `--duplicate-policy keep-first` or `keep-last` together with
+one of those three options. One whole row of each time stays: the first or the last in
+the order of the `--input` options and then of the rows. Values of two rows are never
+combined. `result.json` lists every other row under `discarded`, counted from 0 across
+the inputs, and the response counts them as `unselected_duplicates`. The policy has the
+same meaning on `data temporal plan` and `data reshape plan`; declare it on
+`data compose` when the source also needs a declared clock or value reading, because
+those two commands read recorded values only.
+
 ### Read values by a declared rule
 
 Numbers are not always written as plain numbers. A numeric code such as `-999`

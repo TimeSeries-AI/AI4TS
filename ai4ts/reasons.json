@@ -1288,6 +1288,10 @@
             "type": "string",
             "maxLength": 128
           },
+          "column": {
+            "type": "string",
+            "maxLength": 128
+          },
           "option": {
             "type": "string",
             "maxLength": 128
@@ -1301,6 +1305,11 @@
         "inherit": {
           "when": "conflicting current override",
           "fix": "omit the conflicting override and use the original --plan, --confirmed-plan or --result. For split inheritance omit --split-policy; for composition entities use the bound --sample-id.",
+          "requires_approval": false
+        },
+        "not_a_measurement": {
+          "when": "a declared feature is not a measurement of the derived result",
+          "fix": "Leave details.column out of --features: the plan of this result did not take it as a measurement. If it is one, plan the original source again with it among --features. A text column cannot pass a temporal plan.",
           "requires_approval": false
         }
       },
@@ -3399,6 +3408,11 @@
           "when": "a forecasting target holds text",
           "requires_approval": false,
           "fix": "A forecast target is numeric: choose numeric --target-features. If details.column spells numbers another way, compose it with a declared --reading and plan the composition with --result."
+        },
+        "words": {
+          "when": "a plan's declared numeric feature holds numbers and words",
+          "requires_approval": true,
+          "fix": "If the words mark missing observations, compose with --reading, giving details.column and {{\"missing\": [every word]}} (details.spellings lists up to 8), then plan with --result. Else obtain approval to correct the source. Never drop a measurement for it."
         }
       }
     },
@@ -3986,7 +4000,7 @@
         "choice": {
           "when": "condition at this site",
           "requires_approval": true,
-          "fix": "user resolves original duplicate observations, or explicitly selects --duplicate-policy on data temporal plan or data reshape plan where supported; composition itself does not deduplicate."
+          "fix": "Ask the user to correct the repeated observations, or to keep one of each time with --duplicate-policy keep-first or keep-last on data temporal plan, data reshape plan or data compose (which needs --sample-id, --source-entity or --single-series)."
         }
       }
     },
@@ -4343,6 +4357,11 @@
           "when": "a merge source's cells do not fit their reading",
           "requires_approval": true,
           "fix": "Obtain approval to repair the source cell or amend the readings in that source's --sources entry, then rerun data merge plan. Do not invent missing values."
+        },
+        "text_column": {
+          "when": "a declared measurement column holds no number",
+          "requires_approval": false,
+          "fix": "Leave details.column out of --features: it is text, and a temporal plan carries measurements only, so a forecast cannot take it through one. If it has two values, compose the source with a boolean --reading of it, then use --result."
         }
       }
     },
@@ -5180,7 +5199,7 @@
         "increments": {
           "when": "an --increments column that is not one of --features, or is named twice",
           "requires_approval": false,
-          "fix": "Name {column} in --increments once, and only if --features lists it."
+          "fix": "Name each counter once in --increments, and only if --features lists it."
         },
         "counter_resets_alone": {
           "when": "--counter-resets without --increments",

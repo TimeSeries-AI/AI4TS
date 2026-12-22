@@ -247,6 +247,9 @@ def test_reader_producing_coverage():
         # test_reader_conformance.py: test_text_in_numeric_features_is_refused_naming_the_column
         ("ARRAY_VALUES_INVALID", "text_feature"),
         ("ARRAY_VALUES_INVALID", "text_target"),
+        # test_duplicate_policy.py: words in a measurement, a text column in a temporal plan
+        ("ARRAY_VALUES_INVALID", "words"),
+        ("MEASUREMENT_UNREADABLE", "text_column"),
         # test_ingestion_plan_questions.py: rows as time, durations without a clock and covariate options
         ("PLAN_OPTIONS_INVALID", "rows_are_time"),
         ("PLAN_OPTIONS_INVALID", "duration"),

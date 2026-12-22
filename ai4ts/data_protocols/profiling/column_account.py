@@ -150,6 +150,7 @@ def account_columns(
     result=False,
     rows_are_time=False,
     categorical_inputs=None,
+    duplicate_policy=None,
 ):
     """Describe literal CSV evidence, optional confirmed roles and verified composition row ranges.
 
@@ -165,6 +166,8 @@ def account_columns(
     does not plan model inputs, which asks nothing about categorical text.
     RESULT is True only when the caller verified the result whose data CSV_PATH holds: the cells it read once are
     not asked about again. A receipt beside a CSV is not verification.
+    DUPLICATE_POLICY is the caller's declared treatment of repeated times: rows of one series that repeat are settled
+    by it, while a column that may separate several series is still asked about.
     """
     readings = readings or {}
     roles = roles if isinstance(roles, dict) else {}
@@ -412,6 +415,17 @@ def account_columns(
                 columns[name].update(role="value_col", reason="Numeric value alongside two recurring keys.")
 
     questions, decisions = [], []
+    # Repeated times may also be one series observed twice; a long table declares its policy on the reshape plan.
+    one_series = [
+        entries.option(
+            policy.replace("-", "_"),
+            label=f"One series: keep the {policy.removeprefix('keep-')} row of each time, with "
+            f"{'' if run == 'reshape plan' else 'data compose --single-series '}--duplicate-policy {policy}",
+            run=run,
+            set={"duplicate_policy": policy, **({} if run == "reshape plan" else {"single_series": True})},
+        )
+        for policy in ("keep-first", "keep-last")
+    ]
 
     def ask(reason, text, why, **fields):
         questions.append(text)
@@ -559,7 +573,13 @@ def account_columns(
                 for value in layout["value_columns"]
             ],
         )
-    elif not declared_entity and repeated and not candidates and not source_entity:
+    elif (
+        not declared_entity
+        and repeated
+        and not candidates
+        and not source_entity
+        and duplicate_policy in (None, "error")
+    ):
         ask(
             "ENTITY_UNDECLARED",
             f"Timestamps in {timestamp!r} repeat. To keep observations on the right timeline, "
@@ -571,6 +591,7 @@ def account_columns(
                 entries.option(
                     "entity_column", label="A column identifies the series", supply="sample_id", value_type="string"
                 ),
+                *one_series,
                 entries.option("resolve_in_source", label="Resolve the repeated observations in the source"),
             ],
         )
@@ -592,6 +613,7 @@ def account_columns(
                         if segments
                         else []
                     ),
+                    *(one_series if repeated else []),
                 ],
             )  # fmt: skip
         if source_entity:

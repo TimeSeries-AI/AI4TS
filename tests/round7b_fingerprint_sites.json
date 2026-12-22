@@ -252,7 +252,7 @@
       "_compose",
       "refusal",
       "SOURCE_CHANGED",
-      "0e0230da6538f5852732",
+      "05081225630f07751710",
       1
     ],
     [
@@ -330,6 +330,13 @@
       "composition_problem",
       "composition_problem",
       "f2b1a6cb4aa89115a52f",
+      1
+    ],
+    [
+      "composition_duplicates",
+      "composition_problem",
+      "composition_problem",
+      "4622f1edb6d851718cf1",
       1
     ],
     [
@@ -752,7 +759,14 @@
       "temporal_context",
       "refusal",
       "PLAN_OVERRIDE_MISMATCH",
-      "cc65cdd2f625210b1974",
+      "6a79c567ef87f38c8184",
+      1
+    ],
+    [
+      "temporal_context",
+      "refusal",
+      "PLAN_OVERRIDE_MISMATCH",
+      "bed5f4240b00abb93dd0",
       1
     ],
     [

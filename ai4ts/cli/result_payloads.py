@@ -425,6 +425,11 @@ def collect_compose(value):
         "timezone": record["timezone"],
         # Rows declared to stand in for time leave the composition without a clock.
         **({"rows_are_time": True} if record.get("rows_are_time") else {}),
+        **(
+            {"duplicate_policy": record["duplicate_policy"], "unselected_duplicates": len(record["discarded"])}
+            if record.get("duplicate_policy")
+            else {}
+        ),
     }
     return described
 

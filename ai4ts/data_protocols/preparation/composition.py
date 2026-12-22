@@ -18,6 +18,7 @@ from ..contracts.entries import forward_failure
 from ..contracts.limits import MAX_CSV_BYTES, MAX_DECLARATION_BYTES, MAX_SOURCE_CELLS, REDUCE_SOURCE, enforce_limit
 from ..temporal import formats
 from . import values as value_readings
+from .duplicates import check_policy, keep_row
 from .ingestion_plans import DATE_PARTS
 from .registry import file_sha256
 
@@ -178,6 +179,24 @@ def composition_clock(
     return columns, zone
 
 
+def composition_duplicates(policy, timeline, rows_are_time):
+    """Refuse a duplicate policy that has no timeline to apply to: it would drop rows of series nobody named."""
+    check_policy(policy)
+    if policy != "error" and (rows_are_time or not timeline):
+        raise composition_problem(
+            ValueError(
+                "--duplicate-policy keeps one row for each time of a series. "
+                + (
+                    "Remove it: rows declared to stand in for time have no times to repeat."
+                    if rows_are_time
+                    else "Say which series the rows belong to: --sample-id COLUMN, --source-entity COLUMN or "
+                    "--single-series."
+                )
+            ),
+            "duplicate_policy",
+        )
+
+
 def unique_source(path, seen):
     if path in seen:
         raise composition_problem(ValueError(f"Duplicate source CSV: {path}"), "duplicate_source")
@@ -195,8 +214,10 @@ def validate_composition_options(
     single_series,
     timestamp_rule,
     rows_are_time=False,
+    duplicate_policy="error",
 ):
     """Invocation preflight only; do not treat an unsafe source as a duplicate."""
+    composition_duplicates(duplicate_policy, sample_id or source_entity or single_series, rows_are_time)
     composition_clock(
         date_parts,
         zone_name,
@@ -231,7 +252,10 @@ def _compose(
     value_readings_by_column=None,
     verifying=False,
     rows_are_time=False,
+    duplicate_policy="error",
+    _times=None,
 ):
+    """Read the sources and EMIT each output row. _TIMES, a dict, collects the source rows of each entity and time."""
     try:
         readings = {name: value_readings.validate(rule) for name, rule in (value_readings_by_column or {}).items()}
     except ValueError as error:
@@ -257,12 +281,35 @@ def _compose(
             timestamp_rule,
             rows_are_time,
         )
+        composition_duplicates(duplicate_policy, sample_id or source_entity or single_series, rows_are_time)
     except ValueError as error:
         if getattr(error, "composition_check", None):
             raise composition_refusal(error, verifying=verifying)
         raise
+    discarded, dropped, first = [], frozenset(), None
+    if duplicate_policy != "error":
+        # The last row of a time is known only after every source is read, so the rows are chosen in a first pass.
+        times = {}
+        first = _compose(
+            sources,
+            date_parts,
+            zone_name,
+            timestamp,
+            lambda row: None,
+            timestamp_column=timestamp_column,
+            sample_id=sample_id,
+            source_entity=source_entity,
+            single_series=single_series,
+            timestamp_rule=timestamp_rule,
+            value_readings_by_column=value_readings_by_column,
+            verifying=verifying,
+            _times=times,
+        )
+        discarded = [item for rows in times.values() for item in keep_row(rows, duplicate_policy)[1]]
+        dropped = frozenset(item["row"] for item in discarded)
     bindings, header, seen = [], None, set()
     seen_times = set()
+    written = 0
     total_rows = total_bytes = 0
     for source in sources:
         path = Path(source).absolute()
@@ -380,7 +427,7 @@ def _compose(
                     details={"path": path.name},
                     message="Composition inputs differ in ordered headers.",
                 )
-            start = total_rows
+            start, output_start = total_rows, written
             for row in csv_records(reader, len(header)):
                 total_rows += 1
                 enforce_limit(
@@ -425,11 +472,16 @@ def _compose(
                                 message="The source entity value is empty.",
                             )
                         key = (entity, value)
-                        if not rows_are_time and key in seen_times:
+                        if _times is not None:
+                            _times.setdefault(key, []).append(total_rows - 1)
+                        elif total_rows - 1 in dropped:
+                            continue
+                        elif not rows_are_time and key in seen_times:
                             raise refusal(
                                 ValueError(
                                     f"Duplicate composition timestamp {value} in entity {entity!r}. "
-                                    "A timeline needs one row per instant. Resolve the listed observations in the source."
+                                    "A timeline needs one row per instant. Keep one with --duplicate-policy, or resolve "
+                                    "the listed observations in the source."
                                 ),
                                 "SOURCE_TIMESTAMP_MISMATCH",
                                 variant="choice",
@@ -455,6 +507,7 @@ def _compose(
                         )
                     raise forward_failure(contextual, {"diagnostics": [detail]}) from error
                 emit(row)
+                written += 1
         if total_rows == start:
             raise refusal(
                 ValueError(f"CSV must contain data: {path}"),
@@ -463,7 +516,8 @@ def _compose(
                 details={"path": path.name, "row_count": 0},
                 message="A composition input has no observations.",
             )
-        if file_sha256(path) != digest:
+        # The rows chosen in the first pass belong to the bytes it read.
+        if file_sha256(path) != digest or (first and first["sources"][len(bindings)]["sha256"] != digest):
             raise refusal(
                 ValueError(f"Source changed during composition: {path}"),
                 "SOURCE_CHANGED",
@@ -471,7 +525,9 @@ def _compose(
                 message="The source changed before the local read completed.",
                 details={"check": "during_read", "stage": "composition"},
             )
-        bindings.append({"path": str(path), "sha256": digest, "rows": total_rows - start, "output_start": start})
+        bindings.append(
+            {"path": str(path), "sha256": digest, "rows": written - output_start, "output_start": output_start}
+        )
     if not bindings:
         raise composition_refusal(
             composition_problem(ValueError("Provide at least one input CSV"), "source_count"), verifying=verifying
@@ -493,6 +549,8 @@ def _compose(
         clock["timestamp_rule"] = timestamp_rule
     if readings:
         clock["value_readings"] = readings
+    if duplicate_policy != "error":
+        clock.update(duplicate_policy=duplicate_policy, discarded=discarded)
     return dict(
         schema=SCHEMA,
         status="success",
@@ -500,7 +558,7 @@ def _compose(
         **clock,
         timezone=zone_name,
         timestamp_col=timestamp,
-        rows=total_rows,
+        rows=written,
     )
 
 
@@ -518,12 +576,16 @@ def compose_sources(
     timestamp_rule=None,
     value_readings_by_column=None,
     rows_are_time=False,
+    duplicate_policy="error",
 ):
     """Write a new composition result with a compact, lossless row map and its recorded readings.
 
     SOURCES are original sources: a saved result's data.csv is refused, since composing it as raw data would lose the
     lineage and readings it records. ROWS_ARE_TIME declares, instead of a clock, that rows are in time order at a
     regular interval: the result records it, and the readings of a source without a clock, once.
+    DUPLICATE_POLICY keep-first or keep-last keeps one complete row for each time of an entity, in the order of SOURCES
+    and then of their rows, and records every other one in ``discarded``, counted across the sources from 0. ``rows``
+    and ``output_start`` then describe the rows that were kept.
     """
     from ..temporal.artifacts import write_json
 
@@ -559,6 +621,7 @@ def compose_sources(
                 timestamp_rule=timestamp_rule,
                 value_readings_by_column=value_readings_by_column,
                 rows_are_time=rows_are_time,
+                duplicate_policy=duplicate_policy,
             )
         enforce_limit(data.stat().st_size, MAX_CSV_BYTES, "Composed CSV", "bytes", REDUCE_SOURCE, budget="csv_bytes")
         result["derived_sha256"] = file_sha256(data)
@@ -593,6 +656,8 @@ def _response(result, root):
                 args.extend((option, result[field]))
         if result.get("single_series"):
             args.append("--single-series")
+        if policy := result.get("duplicate_policy"):
+            args.extend(("--duplicate-policy", policy))
         response["command"] = join([*args, "--output", str(root), "--json"])
     return response
 
@@ -626,6 +691,8 @@ def verify_composition(root, data, saved):
         ("single_series", lambda v: v is True),
         ("value_readings", lambda v: isinstance(v, dict)),
         ("rows_are_time", lambda v: v is True),
+        ("duplicate_policy", text),
+        ("discarded", lambda v: isinstance(v, list)),
     ):
         if saved.get(key) is not None:
             require_record(saved, {key: check})
@@ -668,6 +735,7 @@ def verify_composition(root, data, saved):
             value_readings_by_column=saved.get("value_readings"),
             verifying=True,
             rows_are_time=saved.get("rows_are_time", False),
+            duplicate_policy=saved.get("duplicate_policy", "error"),
         )
         if next(reader, None) is not None:
             raise refusal(

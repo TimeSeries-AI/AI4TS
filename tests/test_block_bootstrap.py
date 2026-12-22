@@ -50,7 +50,7 @@ def test_block_validation_counts_complete_blocks_in_the_evaluated_span():
     from ai4ts.evaluation.bootstrap import bootstrap_settings
 
     assert bootstrap_settings(41, 2, 100, 2024)["block_count"] == 20
-    with pytest.raises(ValueError, match="20 blocks"):
+    with pytest.raises(ValueError, match="at least 20 are needed"):
         bootstrap_settings(39, 2, 100, 2024)
 
 

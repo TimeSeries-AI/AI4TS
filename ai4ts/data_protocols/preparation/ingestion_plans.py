@@ -31,6 +31,7 @@ from ..contracts.limits import (
 from ..profiling.column_account import COMPOSE_TIME_COMMAND as COMPOSE_TIME_COMMAND
 from ..profiling.column_account import account_columns
 from ..temporal import formats
+from . import values as value_readings
 from .forecast_windows import (
     validate_window_phase,
     validate_window_stride,
@@ -85,6 +86,7 @@ def inspect_csv(
     _run="compose",
     _readings=None,
     _result=False,
+    _duplicate_policy=None,
 ):
     """Inspect a UTF-8 wide CSV and return bounded role evidence without confirming it.
 
@@ -114,6 +116,7 @@ def inspect_csv(
         run=_run,
         readings=_readings,
         result=_result,
+        duplicate_policy=_duplicate_policy,
     )
     return facts
 
@@ -131,6 +134,7 @@ def _inspect_csv(
     run="compose",
     readings=None,
     result=False,
+    duplicate_policy=None,
 ):
     path = Path(csv_path)
     try:
@@ -182,7 +186,15 @@ def _inspect_csv(
         facts["candidates"] = _legacy_candidates(frame, columns, date_parts)
     else:
         account = account_columns(
-            path, frame, roles=roles, composition=composition, task=task, run=run, readings=readings, result=result
+            path,
+            frame,
+            roles=roles,
+            composition=composition,
+            task=task,
+            run=run,
+            readings=readings,
+            result=result,
+            duplicate_policy=duplicate_policy,
         )
         facts["column_account"] = account
         facts["candidates"] = {
@@ -241,6 +253,7 @@ def _refuse_text_features(account, frame, roles, task, targets, categorical):
         asked = task == "forecasting" and not target and "categorical" in columns.get(name, {}).get("evidence", {})
         if asked:
             continue
+        value_readings.refuse_words(name, frame[name])
         raise refusal(
             ValueError(
                 f"Feature {name!r} holds text, and "

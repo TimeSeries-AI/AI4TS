@@ -166,6 +166,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/).
   the result count each counter's resets, corrections and missing increments, every increment cell records its rows
   and reason in the lineage, and `data inspect --result` recomputes it. Python: `create_temporal_plan(...,
   increments=..., counter_resets=...)`.
+- `data compose --duplicate-policy keep-first|keep-last` keeps one whole row of each repeated time of a declared series,
+  with the meaning it has on `data temporal plan` and `data reshape plan`, and records the others under `discarded`. A
+  source with repeated times and a value or clock reading to declare could not be prepared before. The question
+  `ENTITY_UNDECLARED`, and `ENTITY_AMBIGUOUS` when times repeat, offer both policies. Python: `compose_sources(..., duplicate_policy=...)`.
 - `PLAN_OPTIONS_INVALID` (usage) refuses incompatible plan options, such as `--rows-are-time` with `--timestamp`, a
   covariate declared twice, covariates outside forecasting or a duration without a clock, which were reasonless errors.
 
@@ -193,6 +197,14 @@ Changelog](https://keepachangelog.com/en/1.1.0/).
 - `tomlkit` is a new required dependency.
 
 ### Fixed
+- `data temporal plan` and `data reshape plan` no longer ask which column separates the series when `--duplicate-policy`
+  already settles the repeated times of a single series.
+- A numeric feature with some words, such as `sensor off`, is refused in every `data plan` task with those words and the
+  reading that declares them missing; imputation and anomaly detection advised leaving the measurement out.
+- A text column among the features of `data temporal plan` or `analyze plan` is called text and to be left out, instead of
+  an unreadable cell to repair, and a feature that a temporal result does not hold is named.
+- The refusal of a declared `--block` with fewer than 20 complete blocks no longer advises a shorter block without its
+  cost.
 - CLI refusals identify missing columns, invalid training classes, cluster counts and anomaly rates, and point option errors to command help.
 - An anomaly, classification or clustering source that is not the expected JSON manifest, or whose arrays or labels do
   not match it, is refused as `DECLARATION_INVALID` with the format to write. Before, a CSV gave a bare JSON decoding

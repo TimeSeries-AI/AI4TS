@@ -328,6 +328,7 @@
     ["composition_clock", "<value error>", "<dynamic>", 1],
     ["composition_clock", "ValueError", "none", 9],
     ["composition_clock", "_timezone_undeclared", "none", 1],
+    ["composition_duplicates", "ValueError", "none", 1],
     ["unique_source", "ValueError", "none", 1],
     ["verify_composition", "ValueError", "ARTIFACT_DIGEST_MISMATCH", 1],
     ["verify_composition", "ValueError", "RESULT_BINDING_MISMATCH", 2],
@@ -361,6 +362,9 @@
     ["_validate_static", "ValueError", "STATIC_COVARIATE_CHANGED", 1],
     ["export_tsfm_frames", "<bare>", "none", 1],
     ["read_live_future", "_reading_open", "none", 1]
+  ],
+  "data_protocols/preparation/duplicates.py": [
+    ["check_policy", "ValueError", "none", 1]
   ],
   "data_protocols/preparation/forecast_inputs.py": [
     ["input_layout", "ValueError", "DECLARATION_INVALID", 1],
@@ -478,6 +482,7 @@
   "data_protocols/preparation/values.py": [
     ["apply", "ValueError", "MEASUREMENT_UNREADABLE", 3],
     ["refuse_non_finite", "ValueError", "ARRAY_VALUES_INVALID", 1],
+    ["refuse_words", "ValueError", "ARRAY_VALUES_INVALID", 1],
     ["validate", "ValueError", "VALUE_READING_INVALID", 3]
   ],
   "data_protocols/preparation/window_preparation.py": [
@@ -573,7 +578,7 @@
     ["create_reshape_plan", "ValueError", "SOURCE_COLUMNS_MISSING", 1],
     ["create_reshape_plan", "ValueError", "SOURCE_PATH_UNSAFE", 1],
     ["create_reshape_plan", "ValueError", "SOURCE_TIMESTAMP_MISMATCH", 1],
-    ["create_reshape_plan", "ValueError", "none", 6],
+    ["create_reshape_plan", "ValueError", "none", 5],
     ["validate_reshape_plan", "PlanNotReady", "none", 1],
     ["validate_reshape_plan", "ValueError", "PLAN_CHANGED", 1],
     ["validate_reshape_plan", "ValueError", "PLAN_KIND_MISMATCH", 1]
@@ -671,7 +676,7 @@
     ["create_temporal_plan", "ValueError", "RESULT_INPUT_UNSUPPORTED", 1],
     ["create_temporal_plan", "ValueError", "SOURCE_TIMESTAMP_MISMATCH", 1],
     ["create_temporal_plan", "ValueError", "SPLIT_POLICY_UNSUPPORTED", 1],
-    ["create_temporal_plan", "ValueError", "none", 13],
+    ["create_temporal_plan", "ValueError", "none", 12],
     ["validate_temporal_plan", "PlanNotReady", "none", 1],
     ["validate_temporal_plan", "ValueError", "PLAN_CHANGED", 1],
     ["validate_temporal_plan", "ValueError", "PLAN_KIND_MISMATCH", 1]
@@ -679,7 +684,7 @@
   "data_protocols/temporal/results.py": [
     ["temporal_context", "ValueError", "<dynamic>", 3],
     ["temporal_context", "ValueError", "COLUMN_ROLES_INVALID", 2],
-    ["temporal_context", "ValueError", "PLAN_OVERRIDE_MISMATCH", 3],
+    ["temporal_context", "ValueError", "PLAN_OVERRIDE_MISMATCH", 4],
     ["temporal_context", "ValueError", "RESULT_BINDING_MISMATCH", 3],
     ["temporal_context", "ValueError", "RESULT_INPUT_UNSUPPORTED", 1]
   ],

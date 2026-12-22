@@ -264,29 +264,36 @@ Usage: ai4ts-cli data compose [OPTIONS]
   Compose sources into one table, recording how to read time, entities and values
 
 Options:
-  --json                     Return a bounded JSON summary
-  --record-output FILE       Write the command's full result record to this new file
-  --input FILE               Input CSV file path (repeat for each source)  [required]
-  --date-parts TEXT          Column names in year,month,day,hour[,minute[,second]] order
-  --timestamp-column TEXT    Existing timestamp column to normalize
-  --sample-id TEXT           Confirmed entity column for duplicate checks
-  --source-entity TEXT       New column identifying each source as a separate series
-  --single-series            Confirm that all sources share one timeline
-  --rows-are-time            Declare, instead of a clock, that rows are in time order at
-                             a regular interval
-  --timestamp-format TEXT    strftime format of --timestamp-column, for non-ISO
-                             timestamps
-  --epoch-unit [s|ms|us|ns]  Unit of Unix timestamps
-  --readings FILE            JSON mapping of column to value reading: missing,
-                             thousands, decimal or boolean
-  --reading COLUMN RULE      Value reading of COLUMN as a JSON rule with missing,
-                             thousands, decimal or boolean; repeatable
-  --timezone TEXT            IANA timezone for naive timestamps and date parts
-  --timestamp TEXT           Output column name (defaults to the existing timestamp
-                             column or 'timestamp')
-  --output PATH              New result directory  [required]
-  --detail-output FILE       Also write the full JSON response to this new file.
-  --help                     Show this message and exit.
+  --json                          Return a bounded JSON summary
+  --record-output FILE            Write the command's full result record to this new
+                                  file
+  --input FILE                    Input CSV file path (repeat for each source)
+                                  [required]
+  --date-parts TEXT               Column names in year,month,day,hour[,minute[,second]]
+                                  order
+  --timestamp-column TEXT         Existing timestamp column to normalize
+  --sample-id TEXT                Confirmed entity column for duplicate checks
+  --source-entity TEXT            New column identifying each source as a separate
+                                  series
+  --single-series                 Confirm that all sources share one timeline
+  --rows-are-time                 Declare, instead of a clock, that rows are in time
+                                  order at a regular interval
+  --duplicate-policy [error|keep-first|keep-last]
+                                  Resolve repeated times within each series (default
+                                  error)
+  --timestamp-format TEXT         strftime format of --timestamp-column, for non-ISO
+                                  timestamps
+  --epoch-unit [s|ms|us|ns]       Unit of Unix timestamps
+  --readings FILE                 JSON mapping of column to value reading: missing,
+                                  thousands, decimal or boolean
+  --reading COLUMN RULE           Value reading of COLUMN as a JSON rule with missing,
+                                  thousands, decimal or boolean; repeatable
+  --timezone TEXT                 IANA timezone for naive timestamps and date parts
+  --timestamp TEXT                Output column name (defaults to the existing timestamp
+                                  column or 'timestamp')
+  --output PATH                   New result directory  [required]
+  --detail-output FILE            Also write the full JSON response to this new file.
+  --help                          Show this message and exit.
 ```
 
 #### `ai4ts-cli data convert`

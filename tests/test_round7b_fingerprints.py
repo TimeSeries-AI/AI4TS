@@ -204,6 +204,8 @@ def test_fingerprint_binding_producers(tmp_path, monkeypatch):
     )
     temporal = create_temporal_plan(source, mode="normalize", roles=ROLES, timezone="UTC")
     assert temporal["status"] == "ready", temporal
+    # test_duplicate_policy.py: test_a_text_column_is_told_that_it_cannot_pass_a_temporal_plan
+    pairs.add(("PLAN_OVERRIDE_MISMATCH", "not_a_measurement"))
     temporal["producer"]["code_sha256"] = "invalid"
     pairs.add(
         _library(

@@ -62,6 +62,11 @@ Only explicitly selected measurement columns become numbers.
 The default duplicate policy is `error`. Explicit `keep-first` or `keep-last`
 selects an entire row by original position. Complementary missing values in
 duplicate records are never spliced into an apparently complete observation.
+A source whose clock or values also need a declared reading is composed first, with
+the same policy on `data compose`.
+
+A text column is not a measurement and cannot be one of `--features`. A forecast can
+use text as a categorical covariate only from a source that needs no temporal plan.
 
 Grid frequency is a positive integer duration, e.g. `30s`, `5min`, or `1h`.
 The public default origin is UTC epoch; a timezone-aware absolute origin can be

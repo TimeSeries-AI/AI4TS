@@ -26,6 +26,7 @@ from ..contracts.limits import (
 )
 from ..metadata.feature_semantics import prepare_feature_semantics
 from ..metadata.semantic_identity import preparation_plan_identity, producer_provenance
+from ..preparation.duplicates import check_policy, keep_row
 from ..preparation.ingestion_plans import _options_invalid, inspect_csv
 from ..preparation.registry import file_sha256
 from ..profiling import column_hints
@@ -264,12 +265,7 @@ def create_temporal_plan(
             )
         if mode not in ("normalize", "regularize", "aggregate"):
             raise ValueError("Unsupported temporal mode")
-        if duplicate_policy not in ("error", "keep-first", "keep-last"):
-            raise stated(
-                ValueError("Unsupported duplicate policy"),
-                "Use --duplicate-policy error, keep-first or keep-last according to the confirmed duplicate policy.",
-                requires_approval=False,
-            )
+        check_policy(duplicate_policy)
         from ..preparation.values import result_readings
 
         # A grid preview of a verified result reads its cells as that result recorded; its caller verified it.
@@ -371,13 +367,9 @@ def create_temporal_plan(
                     details={"entity": str(entity)},
                     message="The entity has duplicate physical instants.",
                 )
-            retained = [rows[-1] if duplicate_policy == "keep-last" else rows[0] for rows in by_time.values()]
-            discarded = [
-                {"row": row, "retained": keep, "reason": "unselected-duplicate"}
-                for rows, keep in zip(by_time.values(), retained)
-                for row in rows
-                if row != keep
-            ]
+            selected = [keep_row(rows, duplicate_policy) for rows in by_time.values()]
+            retained = [kept for kept, _ in selected]
+            discarded = [item for _, others in selected for item in others]
             constant = {
                 c: source.loc[retained[0], c] for c in metadata if source.loc[retained, c].nunique(dropna=False) == 1
             }

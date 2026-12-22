@@ -187,11 +187,18 @@ def temporal_context(result, csv_path, roles=None):
             )
         requested = {key: copy.deepcopy(roles.get(key)) for key in ROLES}
         features = requested["feature_cols"]
+        if isinstance(features, list) and (others := [c for c in features if c not in bound_roles["feature_cols"]]):
+            raise refusal(
+                ValueError(f"Feature {others[0]!r} is not a measurement of this temporal result"),
+                "PLAN_OVERRIDE_MISMATCH",
+                variant="not_a_measurement",
+                message="A declared feature is not a measurement of the derived result.",
+                details={"check": "features", "field": "roles", "column": str(others[0])},
+            )
         if (
             not isinstance(features, list)
             or not features
             or len(set(features)) != len(features)
-            or not set(features).issubset(bound_roles["feature_cols"])
             or any(requested[k] != bound_roles[k] for k in ROLES if k != "feature_cols")
         ):
             raise refusal(

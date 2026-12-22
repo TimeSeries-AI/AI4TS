@@ -238,6 +238,24 @@ def plain_numbers(cells):
     return text.where(~missing, "nan").map(float).to_numpy(dtype=float)
 
 
+def _written_numbers(cells):
+    """Which CELLS, stripped text, are numbers as some reading writes them: plain, or with separators."""
+
+    def number(text):
+        return bool(_PLAIN.match(text)) or any(
+            _number(text, thousands, rule["decimal"]) is not None
+            for rule in SEPARATED
+            for thousands in (rule.get("thousands"), *GROUPING_SPACES)
+        )
+
+    return cells.isin([text for text in cells.unique() if number(text)])
+
+
+def any_number(cells):
+    """Whether any of CELLS, raw text, is written as a number: a column without one is text, not a measurement."""
+    return bool(_written_numbers(cells.astype(str).str.strip()).any())
+
+
 def _infinite(present):
     """Which PRESENT plain-number cells are not finite: an infinity, or a magnitude beyond a float."""
     return present.map(lambda text: math.isinf(float(text))).astype(bool)
@@ -260,6 +278,36 @@ def non_finite(frame, exclude=()):
     return counts
 
 
+def _spellings(cells):
+    """The distinct spellings of CELLS that fit a refusal's details, and how many there are."""
+    distinct = sorted(set(cells))
+    return {"spellings": [text for text in distinct if len(text) <= 64][:8], "spellings_total": len(distinct)}
+
+
+def refuse_words(column, cells):
+    """Refuse COLUMN when some of its CELLS are numbers and others are words: a measurement with a reading open.
+
+    A column without any number is text, which the caller answers.
+    """
+    cells = pd.Series(cells, dtype=object).dropna().astype(str).str.strip()
+    cells = cells[~cells.isin(STANDARD_MISSING)]
+    numbers = _written_numbers(cells)
+    if not numbers.any() or numbers.all():
+        return
+    raise refusal(
+        ValueError(f"Feature {column!r} holds numbers and {int((~numbers).sum())} cells that are not numbers."),
+        "ARRAY_VALUES_INVALID",
+        variant="words",
+        details={
+            "check": "numeric",
+            "column": str(column),
+            "count": int((~numbers).sum()),
+            **_spellings(cells[~numbers]),
+        },
+        message="A declared numeric feature holds numbers and words.",
+    )
+
+
 def refuse_non_finite(column, cells, *, source=None):
     """Refuse the measurement COLUMN whose CELLS, as written, read as infinite or overflowing numbers.
 
@@ -267,11 +315,9 @@ def refuse_non_finite(column, cells, *, source=None):
     listed while they fit the details. A merge SOURCE declares its readings in its own --sources entry.
     """
     cells = pd.Series(cells, dtype=object).astype(str).str.strip()
-    spellings = sorted(set(cells))
-    listed = [text for text in spellings if len(text) <= 64][:8]
-    variant = (
-        "non_finite_source" if source else "non_finite" if len(listed) == len(spellings) else "non_finite_unlisted"
-    )
+    found = _spellings(cells)
+    listed = len(found["spellings"]) == found["spellings_total"]
+    variant = "non_finite_source" if source else "non_finite" if listed else "non_finite_unlisted"
     raise refusal(
         ValueError(
             f"Measurement column {column!r}{f' of source {source!r}' if source else ''} holds {len(cells)} infinite "
@@ -284,8 +330,7 @@ def refuse_non_finite(column, cells, *, source=None):
             "column": str(column),
             **({"source": str(source)} if source else {}),
             "count": len(cells),
-            "spellings": listed,
-            "spellings_total": len(spellings),
+            **found,
         },
         message="A measurement column holds infinite or overflowing values.",
     )

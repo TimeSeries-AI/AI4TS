@@ -73,8 +73,8 @@ def bootstrap_settings(span, block, replicates, seed, *, require_minimum=True, r
             f"the cube root of the {span}-position test span, leaves {count} complete blocks; at least {MIN_BLOCKS} "
             "are needed. Lengthen the test span, or declare --block with its dependence reasoning."
             if rule is not None
-            else f"--block leaves {count} complete blocks in the evaluated span. Use a shorter block for at least 20 "
-            "blocks."
+            else f"--block leaves {count} complete blocks in the evaluated span; at least {MIN_BLOCKS} are needed. "
+            "Lengthen the evaluated span. A block shorter than the dependence makes the intervals too narrow."
         )
         raise refusal(
             ValueError(text),

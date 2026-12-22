@@ -140,6 +140,7 @@ def plan(**args):
                     # The effective declarations, inherited from a confirmed plan when not given again.
                     readings={"timestamp_rule": request.get("timestamp_rule"), "value_rules": request.get("readings")},
                     observed=observed,
+                    duplicate_policy=request.get("duplicate_policy"),
                 ),
             )
             return described or summary
