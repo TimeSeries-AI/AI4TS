@@ -102,8 +102,13 @@ def test_refusals_carry_their_fix_without_editing_saved_plans(tmp_path, command,
     assert result.exit_code in (1, 2), result.output
     response = json.loads(detail.read_text())
     primary = response["diagnostics"][0]
-    # The recovery is the fix, or, for an option whose message already shows its form, the message itself.
-    assert check in primary["message"] and remedy in primary.get("fix", primary["message"])
+    assert check in primary["message"]
+    if command[:2] == ["analyze", "plan"]:
+        assert primary["category"] == "USAGE"
+        assert remedy in primary["message"]
+        assert "ai4ts-cli analyze plan --help" in primary["fix"] and not primary["requires_approval"]
+    else:
+        assert remedy in primary.get("fix", primary["message"])
     plan = output / "plan.json"
     if plan.exists():
         assert remedy not in plan.read_text() and remedy not in (output / "preview.md").read_text()
