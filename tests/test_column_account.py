@@ -204,9 +204,25 @@ def test_multiple_entity_candidates_are_not_ranked_by_name(tmp_path):
     account = assert_account(pending, header)
     assert account["entity_candidates"] == ["id", "shop"]
     assert pending["questions"][0]["details"]["candidates"] == ["id", "shop"]
+    # Every time holds two rows, so keeping one of them as a single series is not offered.
+    assert [choice["value"] for choice in pending["questions"][0]["choices"]] == ["id", "shop"]
     confirmed = invoke("profile", "--input", source, "--sample-id", "shop")
     assert confirmed["status"] == "ok"
     assert confirmed["data"]["schema_mapping"]["sample_id_col"] == "shop"
+
+
+@pytest.mark.parametrize("step", [0.37, 3], ids=["decimals", "integers"])
+def test_a_counter_that_hardly_repeats_is_not_a_series_identifier(tmp_path, step):
+    """Its values are unique at every time, but a series of its own would hold a single row."""
+    path = tmp_path / "source.csv"
+    rows = [
+        f"{unit},2024-01-01T{hour:02d}:00:00Z,{100 * number + step * hour}"
+        for number, unit in enumerate("ab")
+        for hour in range(24)
+    ]
+    path.write_text("unit,time,energy\n" + "\n".join(rows) + "\n")
+    account = assert_account(invoke("profile", "--input", path), ["unit", "time", "energy"])
+    assert account["entity_candidates"] == ["unit"]
 
 
 def test_wide_account_remains_complete_in_detail(tmp_path):

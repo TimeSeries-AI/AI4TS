@@ -320,7 +320,9 @@ def account_columns(
                         break
                     first.append(values.iloc[0])
                 separates = len(set(first)) == len(sources)
-        if (pairs_unique or separates) and name not in declared_roles:
+        # Numbers that hardly repeat are a measurement or a counter: as series, most would hold a single row.
+        groups_rows = name not in numeric or distinct[name] * 2 <= len(raw)
+        if (pairs_unique and groups_rows or separates) and name not in declared_roles:
             candidates.append(name)
         evidence = {
             "dtype": str(frame[name].dtype),
@@ -613,7 +615,8 @@ def account_columns(
                         if segments
                         else []
                     ),
-                    *(one_series if repeated else []),
+                    # When most rows share their time, the table holds several series, and keeping one row would drop them.
+                    *(one_series if repeated and keys.duplicated().sum() * 2 < len(raw) else []),
                 ],
             )  # fmt: skip
         if source_entity:

@@ -170,6 +170,46 @@
         },
         {
           "id": "c2",
+          "value": "keep_first",
+          "label": "One series: keep the first row of each time, with data compose --single-series --duplicate-policy keep-first",
+          "argv": [
+            "ai4ts-cli",
+            "data",
+            "compose",
+            "--input",
+            "repeated.csv",
+            "--output",
+            "composed",
+            "--timestamp-column",
+            "time",
+            "--duplicate-policy",
+            "keep-first",
+            "--single-series",
+            "--json"
+          ]
+        },
+        {
+          "id": "c3",
+          "value": "keep_last",
+          "label": "One series: keep the last row of each time, with data compose --single-series --duplicate-policy keep-last",
+          "argv": [
+            "ai4ts-cli",
+            "data",
+            "compose",
+            "--input",
+            "repeated.csv",
+            "--output",
+            "composed",
+            "--timestamp-column",
+            "time",
+            "--duplicate-policy",
+            "keep-last",
+            "--single-series",
+            "--json"
+          ]
+        },
+        {
+          "id": "c4",
           "value": "resolve_in_source",
           "label": "Resolve the repeated observations in the source"
         }

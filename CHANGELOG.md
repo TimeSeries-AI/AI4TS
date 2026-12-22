@@ -169,7 +169,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/).
 - `data compose --duplicate-policy keep-first|keep-last` keeps one whole row of each repeated time of a declared series,
   with the meaning it has on `data temporal plan` and `data reshape plan`, and records the others under `discarded`. A
   source with repeated times and a value or clock reading to declare could not be prepared before. The question
-  `ENTITY_UNDECLARED`, and `ENTITY_AMBIGUOUS` when times repeat, offer both policies. Python: `compose_sources(..., duplicate_policy=...)`.
+  `ENTITY_UNDECLARED`, and `ENTITY_AMBIGUOUS` when few times repeat, offer both policies. Python: `compose_sources(..., duplicate_policy=...)`.
 - `PLAN_OPTIONS_INVALID` (usage) refuses incompatible plan options, such as `--rows-are-time` with `--timestamp`, a
   covariate declared twice, covariates outside forecasting or a duration without a clock, which were reasonless errors.
 
@@ -197,6 +197,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/).
 - `tomlkit` is a new required dependency.
 
 ### Fixed
+- `data profile` no longer lists a measurement or a counter whose values hardly repeat as a possible series identifier.
+  A cumulative counter now shows its counter hint instead.
 - `data temporal plan` and `data reshape plan` no longer ask which column separates the series when `--duplicate-policy`
   already settles the repeated times of a single series.
 - A numeric feature with some words, such as `sensor off`, is refused in every `data plan` task with those words and the
