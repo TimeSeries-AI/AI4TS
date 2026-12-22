@@ -349,7 +349,7 @@ def supervise(operation, source, plan, output, timeout, *, kind="temporal"):
     code = (
         "import contextlib,json,sys\nwith contextlib.redirect_stdout(sys.stderr):\n"
         f" from ai4ts.data_protocols.{worker_module} import _work\n"
-        " result=_work(json.load(sys.stdin))\nprint(json.dumps(result,ensure_ascii=False,allow_nan=False))\n"
+        " result=_work(json.load(sys.stdin))\nprint(json.dumps(result,allow_nan=False))\n"
     )
     start = time.monotonic()
     stdout = stderr = ""

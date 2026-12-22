@@ -56,6 +56,14 @@ def test_plan_is_source_bound_and_does_not_produce_data(tmp_path):
         validate_temporal_plan(plan, path)
 
 
+def test_worker_result_does_not_depend_on_the_console_encoding(tmp_path, monkeypatch):
+    monkeypatch.setenv("PYTHONIOENCODING", "cp1252")  # as a Windows console may have it
+    folder = tmp_path / "温度"
+    folder.mkdir()
+    _, root, frame, _ = execute(folder, source(folder, "001,2024-01-01T00:00:00Z,1,2,keep\n"), mode="normalize")
+    assert root.parent.name == "温度" and len(frame) == 1
+
+
 def test_confirmed_roles_wrong_source_and_invalid_roles(tmp_path):
     path = source(tmp_path, "001,2024-01-01T00:00:00Z,1,2,keep\n")
     prior = create_analysis_plan(path, roles=ROLES)

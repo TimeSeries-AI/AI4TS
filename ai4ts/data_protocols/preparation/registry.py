@@ -218,7 +218,7 @@ class WindowRegistry:
     def to_json(self, path: str | Path) -> None:
         """Save registry to a JSON file."""
         path = Path(path)
-        with open(path, "w") as f:
+        with open(path, "w", encoding="utf-8") as f:
             json.dump(self.to_dict(), f, indent=2, default=_json_serializer)
 
     @classmethod
@@ -321,7 +321,7 @@ class WindowRegistry:
         """Load registry from a JSON file."""
         path = Path(path)
         try:
-            with open(path, "r") as f:
+            with open(path, "r", encoding="utf-8") as f:
                 d = json.load(f)
         except (json.JSONDecodeError, UnicodeDecodeError) as error:
             raise refusal(

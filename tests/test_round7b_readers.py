@@ -5,6 +5,7 @@
 
 import csv
 import io
+import os
 
 import numpy as np
 import pandas as pd
@@ -190,6 +191,8 @@ def test_csv_parse_and_access_failures(tmp_path, monkeypatch):
             source.chmod(0o600)
 
     # Probe the actual filesystem, not just a fabricated exception.
+    if os.name == "nt":
+        pytest.skip("Windows permission bits cannot make a file unreadable")
     source.chmod(0)
     try:
         with pytest.raises(PermissionError):
