@@ -506,14 +506,18 @@ def account_columns(
     if task == "forecasting" and categorical_inputs is not None:
         inferred = [name for name, item in columns.items() if item["role"] == "feature_cols"]
         features = roles.get("feature_cols")
-        for name, item in columns.items():
-            levels = item["evidence"].get("categorical")
-            if not levels or name in categorical_inputs or (features is not None and name not in features):
-                continue
-            if name in declared_roles and declared_roles[name] != "feature_cols":
-                continue
-            inputs = list(features) if features is not None else [*inferred, name]
-            text, decision = hints.categorical_question(name, levels["levels"], inputs=inputs)
+        undecided = {
+            name: levels["levels"]
+            for name, item in columns.items()
+            if (levels := item["evidence"].get("categorical"))
+            and name not in categorical_inputs
+            and (features is None or name in features)
+            and declared_roles.get(name, "feature_cols") == "feature_cols"
+        }
+        # Every undecided column stays among the inputs of each answer, so answering one still asks about the others.
+        inputs = list(features) if features is not None else [*inferred, *undecided]
+        for name, levels in undecided.items():
+            text, decision = hints.categorical_question(name, levels, inputs=inputs)
             questions.append(text)
             decisions.append(decision)
     # Declared features settle which columns are inputs, and a declared column is never asked about as a label;

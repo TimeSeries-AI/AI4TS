@@ -135,7 +135,8 @@ def reducer_text(counters):
 def categorical_question(name, levels, *, inputs):
     """CATEGORICAL_INPUT_UNDECLARED for column NAME in forecasting: its display text and structured question.
 
-    INPUTS are the feature columns the plan uses with NAME among them: the declared features, or the inferred ones.
+    INPUTS are the feature columns the plan uses with NAME among them: the declared features, or the inferred ones
+    and every text column still undecided.
     """
     others = [column for column in inputs if column != name]
     rule = json.dumps(CATEGORICAL_COVARIATE, sort_keys=True)

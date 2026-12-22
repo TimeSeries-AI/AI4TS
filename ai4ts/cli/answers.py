@@ -232,7 +232,7 @@ def resolve(question, full, ctx, argv):
                 choices.append(core.choice(item["value"], argv=_with(base, _args(target, settings)), **shown, **extra))
             elif settings:
                 choices.append(core.choice(item["value"], args=_args(command, settings), **shown))
-                settled.update(dict.fromkeys(settings))
+                settled.update(settings)
             elif supply:
                 choices.append(
                     core.choice(item["value"], supply=_supply(command, supply, action["value_type"]), **shown)

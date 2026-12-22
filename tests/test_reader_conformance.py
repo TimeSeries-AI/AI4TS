@@ -898,6 +898,29 @@ def test_categorical_text_is_asked_about_in_forecasting_and_its_answer_plans(tmp
     assert left["status"] == "ok" and not _asked(left, "CATEGORICAL_INPUT_UNDECLARED", column), left
 
 
+@pytest.mark.parametrize("answers", [(0, 0), (0, 1), (1, 0), (1, 1)])
+def test_each_open_text_column_keeps_its_question_and_earlier_answers_stay(tmp_path, answers):
+    """Following one answer never settles another column, and never drops a covariate already declared."""
+    tmp_path = tmp_path.resolve()
+    path = tmp_path / "two.csv"
+    rows = [f"{TIMES[i]},{i % 13},{'NESW'[i % 4]},{('day', 'night', 'swing')[i % 3]}\n" for i in range(ROWS)]
+    path.write_text("time,y,wind,shift\n" + "".join(rows), encoding="utf-8")
+    response = _plan(path, tmp_path / "out", "forecasting", *CLOCK)
+    for position, (column, answer) in enumerate(zip(("wind", "shift"), answers, strict=True)):
+        asked = [item for item in response["questions"] if item["reason"] == "CATEGORICAL_INPUT_UNDECLARED"]
+        assert [item["target"] for item in asked] == ["wind", "shift"][position:], response
+        assert asked[0]["target"] == column
+        response = _run(*asked[0]["answer"]["argv"][1:-1], *asked[0]["choices"][answer]["args"])
+    assert response["status"] == "ok", response
+    kept = [column for column, answer in zip(("wind", "shift"), answers, strict=True) if answer == 0]
+    plan = json.loads(Path(_plan_path(response)).read_text(encoding="utf-8"))
+    # A plan whose only feature is the target records no separate inputs.
+    assert plan["parameters"].get("input_features", ["y"]) == ["y", *(f"{column}@te:y" for column in kept)]
+    assert response["data"].get("covariate_roles", []) == [
+        {"column": column, "role": "past", "kind": "categorical"} for column in kept
+    ]
+
+
 @pytest.mark.parametrize(
     ("task", "targets"), [("imputation", ()), ("anomaly_detection", ()), ("forecasting", ("--target-features",))]
 )
