@@ -2346,10 +2346,10 @@
   ],
   "evaluation/anomaly.py": [
     [
-      "_build_plan",
+      "_refused",
       "refusal",
-      "COLUMN_ROLES_INVALID",
-      "de71e071d57d09734dce",
+      "DECLARATION_INVALID",
+      "4f53cda18c2baa0c0354",
       1
     ]
   ],
@@ -2366,6 +2366,15 @@
       "refusal",
       "FILE_INACCESSIBLE",
       "4fd303ae91317ac54bf0",
+      1
+    ]
+  ],
+  "evaluation/sample_data.py": [
+    [
+      "_refused",
+      "refusal",
+      "DECLARATION_INVALID",
+      "4f53cda18c2baa0c0354",
       1
     ]
   ],

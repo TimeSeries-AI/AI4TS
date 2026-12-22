@@ -212,3 +212,88 @@ def test_composite_f1_from_point_precision_and_event_recall(tmp_path, truth, sco
     metrics = score(prediction_table(positions, scores), positions, threshold=1.0)
     assert metrics["composite_f1"] == pytest.approx(expected)
     assert metrics["legacy_event_f1"] == pytest.approx(legacy)
+
+
+def _without(*path):
+    def edit(manifest):
+        *parents, last = path
+        for key in parents:
+            manifest = manifest[key]
+        del manifest[last]
+
+    return edit
+
+
+@pytest.mark.parametrize(
+    ("edit", "check"),
+    [
+        (_without("mode"), "manifest"),
+        (_without("entities"), "manifest"),
+        (lambda m: m.update(mode="labelled"), "manifest"),
+        (lambda m: m.update(mode=["point"]), "manifest"),
+        (lambda m: m.update(entities={}), "manifest"),
+        (lambda m: m.update(entities=["0"]), "manifest"),
+        (lambda m: m["entities"].update({"0": "train.npy"}), "manifest"),
+        (_without("entities", "0", "val_truth"), "roles"),
+        (_without("entities", "0", "train", "sha256"), "reference"),
+        (_without("entities", "0", "train", "rows"), "reference"),
+        (lambda m: m["entities"]["0"].update(train="0-train.npy"), "reference"),
+        (lambda m: m["entities"]["0"]["val_truth"].update(rows=1), "rows"),
+    ],
+)
+def test_malformed_manifest_is_refused_with_its_format(tmp_path, edit, check):
+    source = source_for(tmp_path, "point")
+    manifest = json.loads(source.read_text())
+    edit(manifest)
+    source.write_text(json.dumps(manifest))
+    with pytest.raises(ValueError) as caught:
+        build_plan(source)
+    assert_source_refusal(caught.value, check)
+
+
+@pytest.mark.parametrize("text", ["time,load,label\n0,1.5,0\n", "", "[]"])
+def test_a_source_that_is_not_a_manifest_is_refused_with_its_format(tmp_path, text):
+    source = tmp_path / "source.csv"
+    source.write_text(text)
+    with pytest.raises(ValueError) as caught:
+        build_plan(source)
+    assert_source_refusal(caught.value, "manifest" if text == "[]" else "decode")
+
+
+def test_an_array_reference_to_a_csv_is_refused(tmp_path):
+    source = source_for(tmp_path, "point")
+    manifest = json.loads(source.read_text())
+    table = tmp_path / "train.csv"
+    table.write_text("load\n1.5\n")
+    manifest["entities"]["0"]["train"] = {
+        "path": table.name,
+        "rows": 1,
+        "sha256": hashlib.sha256(table.read_bytes()).hexdigest(),
+    }
+    source.write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match="not an NPY file") as caught:
+        build_positions(source, build_plan(source), "val")
+    assert_source_refusal(caught.value, "array")
+
+
+@pytest.mark.parametrize(
+    ("role", "array"),
+    [("val", np.zeros(4)), ("val", np.zeros((4, 2))), ("val_truth", np.full(4, 2)), ("val_truth", np.zeros((4, 1)))],
+)
+def test_an_array_of_the_wrong_shape_or_labels_is_refused(tmp_path, role, array):
+    source = source_for(tmp_path, "point")
+    manifest = json.loads(source.read_text())
+    path = tmp_path / "wrong.npy"
+    np.save(path, array)
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    manifest["entities"]["0"][role] = {"path": path.name, "rows": 4, "sha256": digest}
+    source.write_text(json.dumps(manifest))
+    with pytest.raises(ValueError) as caught:
+        build_positions(source, build_plan(source), "val")
+    assert_source_refusal(caught.value, "array")
+
+
+def assert_source_refusal(error, check):
+    assert (error.category, error.reason, error.details) == ("INPUT", "DECLARATION_INVALID", {"check": check})
+    for word in ('"mode"', '"entities"', '"path"', '"rows"', '"sha256"', "point", "single", "unlabelled"):
+        assert word in error.fix

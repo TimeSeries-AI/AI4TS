@@ -29,6 +29,25 @@ references.
   and every evaluation row needs at least one observed feature.
 - **Truth:** one binary label (0 or 1) per row.
 
+For example, a pump with point labels needs this manifest. Add one entry under `entities` for each further pump.
+
+```json
+{
+  "mode": "point",
+  "entities": {
+    "pump-1": {
+      "train": {"path": "pump-1-train.npy", "rows": 5000, "sha256": "..."},
+      "val": {"path": "pump-1-val.npy", "rows": 1000, "sha256": "..."},
+      "val_truth": {"path": "pump-1-val-truth.npy", "rows": 1000, "sha256": "..."},
+      "test": {"path": "pump-1-test.npy", "rows": 1000, "sha256": "..."},
+      "test_truth": {"path": "pump-1-test-truth.npy", "rows": 1000, "sha256": "..."}
+    }
+  }
+}
+```
+
+A source that does not follow this format is refused as `DECLARATION_INVALID`, and the fix states the format.
+
 Each mode needs its own roles:
 
 | Mode | Required roles | Optional roles |

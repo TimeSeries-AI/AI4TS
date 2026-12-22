@@ -38,31 +38,38 @@ class SampleSplit:
     labels: np.ndarray | None
 
 
+def _refused(error, check):
+    return refusal(error, "DECLARATION_INVALID", variant="sample_source", details={"check": check})
+
+
 def _source(source):
     source = Path(source)
-    metadata = read_json(source)
+    try:
+        metadata = read_json(source)
+    except ValueError as error:
+        raise _refused(ValueError("The sample source is not a JSON manifest."), "decode") from error
     if not isinstance(metadata, dict) or not isinstance(metadata.get("values"), str):
-        error = TypeError("An input JSON manifest must specify a values NPY file.")
-        error.category = "INPUT"
-        error.origin = "ai4ts-cli"
-        raise error
+        raise _refused(TypeError("An input JSON manifest must specify a values NPY file."), "manifest")
     values = (source.parent / metadata["values"]).resolve()
     return metadata, values
 
 
 def _array(path):
-    values = np.load(path, mmap_mode="r", allow_pickle=False)
+    try:
+        values = np.load(path, mmap_mode="r", allow_pickle=False)
+    except (EOFError, ValueError) as error:  # NumPy's own message suggests unpickling the file.
+        raise _refused(ValueError("The values file is not an NPY array."), "values") from error
     if not isinstance(values, np.memmap) or values.ndim != 3 or not all(values.shape):
-        raise ValueError("Expected a nonempty (sample, time, feature) NPY array.")
+        raise _refused(ValueError("Expected a nonempty (sample, time, feature) NPY array."), "values")
     if values.dtype.kind not in "iuf":
-        raise ValueError("Sample measurements must be real numbers.")
+        raise _refused(ValueError("Sample measurements must be real numbers."), "values")
     return values
 
 
 def _column(metadata, name, count, default=None):
     column = metadata.get(name, default)
     if column is not None and (not isinstance(column, list) or len(column) != count):
-        raise ValueError(f"{name} must have one entry per sample.")
+        raise _refused(ValueError(f"{name} must have one entry per sample."), "rows")
     return column
 
 
@@ -70,7 +77,9 @@ def _identifiers(metadata, count):
     ids = _column(metadata, "sample_ids", count, [str(i) for i in range(count)])
     entities = _column(metadata, "entities", count, ids)
     if any(type(value) is not str or not value for value in [*ids, *entities]) or len(set(ids)) != count:
-        raise ValueError("Sample IDs must be unique, and entity and sample IDs must be nonempty strings.")
+        raise _refused(
+            ValueError("Sample IDs must be unique, and entity and sample IDs must be nonempty strings."), "identifiers"
+        )
     return ids, np.asarray(entities)
 
 
@@ -79,7 +88,7 @@ def _labels(metadata, count):
     if labels is not None and not (
         all(type(value) is int for value in labels) or all(type(value) is str and value for value in labels)
     ):
-        raise ValueError("Labels must be all integers or all nonempty strings.")
+        raise _refused(ValueError("Labels must be all integers or all nonempty strings."), "labels")
     return labels
 
 
@@ -175,7 +184,7 @@ def create_plan(
         )
     labels = _labels(metadata, count)
     if task == "classification" and labels is None:
-        raise ValueError("Classification requires one label per sample.")
+        raise _refused(ValueError("Classification requires one label per sample."), "labels")
     provided = _column(metadata, "split", count)
     if provided is not None and set(provided) != {"train", "test"}:
         raise refusal(

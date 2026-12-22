@@ -4428,6 +4428,16 @@
           "when": "a merge source's clock reading is malformed",
           "requires_approval": true,
           "fix": "Obtain approval to correct that source's --sources entry: one timestamp_format (a strftime format) or one epoch_unit (s, ms, us or ns). Then rerun data merge plan."
+        },
+        "anomaly_source": {
+          "when": "an anomaly source is not the manifest its mode needs",
+          "requires_approval": false,
+          "fix": "Write a JSON manifest: {{\"mode\": MODE, \"entities\": {{NAME: {{ROLE: {{\"path\": NPY, \"rows\": N, \"sha256\": HEX}}}}}}}}. Roles: point has train, val, val_truth, test, test_truth; single has train, test, test_truth; unlabelled has train, val."
+        },
+        "sample_source": {
+          "when": "a sample source is not a manifest of one array and one entry per sample",
+          "requires_approval": false,
+          "fix": "Write a JSON manifest: {{\"values\": NPY, \"labels\": [...]}}. The array is (sample, time, feature). Every list has one entry per sample; labels are all integers or all text. For windows cut from longer series, add timelines and starts."
         }
       }
     },

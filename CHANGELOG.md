@@ -186,6 +186,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/).
 - `tomlkit` is a new required dependency.
 
 ### Fixed
+- An anomaly, classification or clustering source that is not the expected JSON manifest, or whose arrays or labels do
+  not match it, is refused as `DECLARATION_INVALID` with the format to write. Before, a CSV gave a bare JSON decoding
+  error, a missing field gave only its name, and a CSV named as an array gave NumPy's advice to unpickle it. Anomaly
+  roles that do not match the mode move from `COLUMN_ROLES_INVALID` to this reason.
 - `prepare_for_pypots` no longer fails with `ModuleNotFoundError` when `benchpots` is not installed; its artificial
   masks are unchanged and it no longer touches the global NumPy random state.
 - Malformed CSV input (for example NUL bytes) raises `ValueError` on Python 3.10, as on later versions.

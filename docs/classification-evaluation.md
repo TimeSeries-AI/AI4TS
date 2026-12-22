@@ -32,6 +32,7 @@ The source is a JSON manifest with these fields, each with one entry per sample:
 
 The values file holds a nonempty array of real numbers. Give `timelines` and `starts` together or not at all.
 Measurements may use NaN for missing values. Infinite values are refused when a role is loaded.
+A source that does not follow this format is refused as `DECLARATION_INVALID`, and the fix states the format.
 
 `evaluation.samples.create_plan(source, "classification", seed=2024, validation_fraction=0.2, test_fraction=0.2,
 embargo=None)` binds the source and its values file by their SHA-256 digests and assigns every sample to one role.

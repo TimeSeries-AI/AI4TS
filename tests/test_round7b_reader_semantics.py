@@ -287,6 +287,10 @@ def test_reader_producing_coverage():
         # test_reshape.py: test_an_unreadable_declared_clock_names_its_column_and_the_reshape_fix
         ("DECLARATION_INVALID", "source_entry"),
         ("DECLARATION_INVALID", "parent_reading"),
+        # test_anomaly_evaluation.py and test_sample_evaluation.py: test_malformed_manifest_is_refused_with_its_format,
+        # test_malformed_source_is_refused_with_its_format, test_a_source_that_is_not_a_manifest_is_refused_with_its_format
+        ("DECLARATION_INVALID", "anomaly_source"),
+        ("DECLARATION_INVALID", "sample_source"),
         ("VALUE_READING_INVALID", "source_entry"),
         ("MEASUREMENT_UNREADABLE", "source_entry"),
         ("TIMESTAMP_UNREADABLE", "source_entry"),

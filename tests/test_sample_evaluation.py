@@ -167,3 +167,42 @@ def test_plan_without_provenance_verifies_byte_for_byte(tmp_path):
     actual = tmp_path / "plan.json"
     write_json(actual, create_plan(path, "classification"))
     assert actual.read_bytes() == fixture.read_bytes()
+
+
+@pytest.mark.parametrize(
+    ("changes", "check"),
+    [
+        ({"values": None}, "manifest"),
+        ({"values": "values.csv"}, "values"),
+        ({"values": "flat.npy"}, "values"),
+        ({"values": "text.npy"}, "values"),
+        ({"labels": None}, "labels"),
+        ({"labels": [0.5, 1.5] * 12}, "labels"),
+        ({"labels": ["a", "b"]}, "rows"),
+        ({"sample_ids": ["same"] * 24}, "identifiers"),
+    ],
+)
+def test_malformed_source_is_refused_with_its_format(tmp_path, changes, check):
+    file = source(tmp_path)
+    np.save(tmp_path / "flat.npy", np.zeros((24, 2)))
+    np.save(tmp_path / "text.npy", np.full((24, 2, 1), "a"))
+    (tmp_path / "values.csv").write_text("load\n1.5\n")
+    file.write_text(json.dumps({**json.loads(file.read_text()), **changes}))
+    with pytest.raises((TypeError, ValueError)) as caught:
+        create_plan(file, "classification")
+    assert_source_refusal(caught.value, check)
+
+
+@pytest.mark.parametrize("text", ["time,load,label\n0,1.5,0\n", "", "[]"])
+def test_a_source_that_is_not_a_manifest_is_refused_with_its_format(tmp_path, text):
+    file = tmp_path / "source.csv"
+    file.write_text(text)
+    with pytest.raises((TypeError, ValueError)) as caught:
+        create_plan(file, "clustering", n_clusters=2)
+    assert_source_refusal(caught.value, "manifest" if text == "[]" else "decode")
+
+
+def assert_source_refusal(error, check):
+    assert (error.category, error.reason, error.details) == ("INPUT", "DECLARATION_INVALID", {"check": check})
+    for word in ('"values"', '"labels"', "(sample, time, feature)", "timelines", "starts"):
+        assert word in error.fix

@@ -72,6 +72,27 @@ class AnomalyPositions:
         return np.ones(len(self.frame), dtype=bool)
 
 
+def _refused(message, check):
+    return refusal(ValueError(message), "DECLARATION_INVALID", variant="anomaly_source", details={"check": check})
+
+
+def _manifest(raw):
+    """Return a source manifest's mode and entities. Anything else is refused with the format to write."""
+    try:
+        data = loads(raw)
+    except ValueError as error:
+        raise _refused("The anomaly source is not a JSON manifest.", "decode") from error
+    mode, entities = (data.get("mode"), data.get("entities")) if isinstance(data, dict) else (None, None)
+    if (
+        mode not in tuple(SOURCE_ROLES)
+        or not isinstance(entities, dict)
+        or not entities
+        or any(not name or not isinstance(refs, dict) for name, refs in entities.items())
+    ):
+        raise _refused("Provide a supported anomaly mode and named entities.", "manifest")
+    return mode, entities
+
+
 def build_plan(source, *, seed=2024, seasonal_period=None, quantile=None, anomaly_rate=None):
     """Freeze the source, role assignments and metric settings without loading arrays."""
     return _build_plan(Path(source).read_bytes(), seed, seasonal_period, quantile, anomaly_rate)
@@ -88,10 +109,7 @@ def _build_plan(
 ):
     if type(version) is not int or version not in SCHEMAS:
         raise ValueError("Unsupported anomaly protocol version.")
-    data = loads(raw)
-    mode, entities = data["mode"], data["entities"]
-    if mode not in SOURCE_ROLES or not entities or any(not name for name in entities):
-        raise ValueError("Provide a supported anomaly mode and named entities.")
+    mode, entities = _manifest(raw)
     if type(seed) is not int or seed < 0:
         raise ValueError("Seed must be a nonnegative integer.")
     if seasonal_period is not None and (type(seasonal_period) is not int or seasonal_period < 2):
@@ -105,28 +123,24 @@ def _build_plan(
     for entity, refs in entities.items():
         optional = {"train_truth", "time_grid"} if mode == "point" else set()
         if set(refs) - optional != set(SOURCE_ROLES[mode]):
-            raise refusal(
-                ValueError(f"Source roles do not match {mode} for {entity}."),
-                "COLUMN_ROLES_INVALID",
-                variant="rerun",
-                details={"check": "anomaly_source_roles"},
-                message="The source roles do not match the declared anomaly mode.",
-            )
+            raise _refused(f"Source roles do not match {mode} for {entity}.", "roles")
         for name, ref in refs.items():
             if name == "time_grid":
                 continue
-            digest = ref["sha256"]
+            path, rows, digest = map(ref.get, ("path", "rows", "sha256")) if isinstance(ref, dict) else (None,) * 3
             if (
-                type(ref["rows"]) is not int
-                or ref["rows"] < 1
-                or not ref["path"]
+                type(rows) is not int
+                or rows < 1
+                or not isinstance(path, str)
+                or not path
+                or not isinstance(digest, str)
                 or len(digest) != 64
                 or any(c not in "0123456789abcdef" for c in digest)
             ):
-                raise ValueError(f"Invalid array reference for {entity}.")
+                raise _refused(f"Invalid array reference for {entity}/{name}.", "reference")
         for role in ("train", "val", "test"):
             if role + "_truth" in refs and refs[role]["rows"] != refs[role + "_truth"]["rows"]:
-                raise ValueError(f"Observations and truth have different lengths for {entity}/{role}.")
+                raise _refused(f"Observations and truth have different lengths for {entity}/{role}.", "rows")
     if any("time_grid" in refs for refs in entities.values()):
         from .anomaly_bootstrap import declared_grid
 
@@ -166,11 +180,14 @@ def _load(root, ref):
             message="The source differs from its recorded fingerprint.",
             details={"check": "digest", "stage": "anomaly"},
         )
-    array = np.load(BytesIO(payload), allow_pickle=False)
+    try:
+        array = np.load(BytesIO(payload), allow_pickle=False)
+    except (EOFError, ValueError) as error:  # NumPy's own message suggests unpickling the file.
+        raise _refused(f"Source array is not an NPY file: {path}.", "array") from error
     if not isinstance(array, np.ndarray) or array.ndim == 0 or len(array) != ref["rows"]:
-        raise ValueError(f"Invalid source array shape for {path}.")
+        raise _refused(f"Invalid source array shape for {path}.", "array")
     if array.dtype.kind not in "biuf":
-        raise ValueError(f"Source array must be real numeric for {path}.")
+        raise _refused(f"Source array must be real numeric for {path}.", "array")
     return array.astype(float, copy=False)
 
 
@@ -210,7 +227,7 @@ def build_positions(source, plan, role):
         key = "test" if mode == "single" else role
         train, values = (_load(source.parent, refs[part]) for part in ("train", key))
         if train.ndim != 2 or values.ndim != 2 or train.shape[1] != values.shape[1]:
-            raise ValueError(f"Expected [row, feature] arrays with matching features for {entity}.")
+            raise _refused(f"Expected [row, feature] arrays with matching features for {entity}.", "array")
         if (
             np.isinf(train).any()
             or np.isinf(values).any()
@@ -222,7 +239,7 @@ def build_positions(source, plan, role):
         if mode != "unlabelled":
             truth = _load(source.parent, refs[key + "_truth"])
             if truth.ndim != 1 or not np.isin(truth, [0, 1]).all():
-                raise ValueError(f"Expected one binary label per row for {entity}.")
+                raise _refused(f"Expected one binary label per row for {entity}.", "array")
             if mode == "single" and len(_event_bounds(truth.astype(bool))[0]) != 1:
                 raise ValueError(f"Expected exactly one contiguous labelled anomaly for {entity}.")
         gap = refs["val"]["rows"] if role == "test" and mode == "point" else 0
