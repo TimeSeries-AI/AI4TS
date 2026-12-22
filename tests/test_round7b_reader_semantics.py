@@ -303,6 +303,10 @@ def test_reader_producing_coverage():
         ("ARRAY_VALUES_INVALID", "non_finite"),
         ("ARRAY_VALUES_INVALID", "non_finite_unlisted"),
         ("ARRAY_VALUES_INVALID", "non_finite_source"),
+        # test_refusal_recovery
+        ("TRAINING_CLASSES_INVALID", "correct"),
+        ("CLUSTER_COUNT_INVALID", "correct"),
+        ("ANOMALY_RATE_INVALID", "correct"),
     }
     assert_producing_coverage(REGISTRY, cases, ["reader_refusals"])
 

@@ -3817,6 +3817,18 @@
               "maxLength": 128
             },
             "maxItems": 20
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 128
+            },
+            "maxItems": 20
+          },
+          "columns_total": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },
@@ -5127,6 +5139,78 @@
           "fix": "Without a clock, steps count rows: declare --window-size and --n-pred-steps as observation counts, or compose a clock first and inspect its cadence with ai4ts-cli data time-basis."
         }
       }
+    },
+    "TRAINING_CLASSES_INVALID": {
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "Training has fewer than two classes or lacks a validation class.",
+      "protects": "Validation compares classes supported by training.",
+      "details": {
+        "type": "object",
+        "properties": {}
+      },
+      "since": "unreleased",
+      "module": "ai4ts/evaluation/sample_data.py",
+      "retired": false,
+      "fix_variants": {
+        "correct": {
+          "when": "Training has fewer than two classes or lacks a validation class.",
+          "fix": "Check the manifest labels and split. Ask for training data covering at least two classes and all validation classes. Never move held-out samples into training.",
+          "requires_approval": true
+        }
+      },
+      "origin": "ai4ts-cli",
+      "groups": [
+        "reader_refusals"
+      ]
+    },
+    "CLUSTER_COUNT_INVALID": {
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "The cluster count is missing or incompatible with the training samples or labels.",
+      "protects": "The partition must fit the training set and its declared labels.",
+      "details": {
+        "type": "object",
+        "properties": {}
+      },
+      "since": "unreleased",
+      "module": "ai4ts/evaluation/sample_data.py",
+      "retired": false,
+      "fix_variants": {
+        "correct": {
+          "when": "The cluster count is missing or incompatible with the training samples or labels.",
+          "fix": "For clustering, agree on n_clusters from two through the training sample count, matching the training class count when labelled. Omit it for classification.",
+          "requires_approval": true
+        }
+      },
+      "origin": "ai4ts-cli",
+      "groups": [
+        "reader_refusals"
+      ]
+    },
+    "ANOMALY_RATE_INVALID": {
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "An expected rate conflicts with the anomaly mode or range.",
+      "protects": "Labelled evaluation uses the supplied truth.",
+      "details": {
+        "type": "object",
+        "properties": {}
+      },
+      "since": "unreleased",
+      "module": "ai4ts/evaluation/anomaly.py",
+      "retired": false,
+      "fix_variants": {
+        "correct": {
+          "when": "An expected rate conflicts with the anomaly mode or range.",
+          "fix": "Omit anomaly_rate for labelled data. For unlabelled data supply an approved rate greater than zero and at most one.",
+          "requires_approval": true
+        }
+      },
+      "origin": "ai4ts-cli",
+      "groups": [
+        "reader_refusals"
+      ]
     }
   }
 }

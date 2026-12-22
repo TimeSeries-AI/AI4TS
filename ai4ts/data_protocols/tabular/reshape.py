@@ -263,6 +263,7 @@ def create_reshape_plan(
                 "SOURCE_COLUMNS_MISSING",
                 variant="select_columns",
                 details={"check": "column_absent", "role": "variable"},
+                missing=set(variables) - set(source[roles["variable_col"]]),
                 message="Selected measurement variables are absent.",
             )
         if not isinstance(drops, list) or len(set(drops)) != len(drops):

@@ -13,8 +13,13 @@ def refusal_details(reason, details):
     return core.bounded_refusal_details(core.load_registry(Path(__file__).with_name("reasons.json")), reason, details)
 
 
-def refusal(error, reason, *, variant=None, details=None, message=None):
+def refusal(error, reason, *, variant=None, details=None, message=None, missing=()):
     """State a registered producer refusal while preserving its exception type."""
+    if missing:
+        details = {**details, "columns": sorted(missing)[:5], "columns_total": len(missing)}
+    if reason in {"COLUMN_ROLES_INVALID", "SOURCE_COLUMNS_MISSING"} and details and details.get("columns"):
+        names = ", ".join(repr(name) for name in details["columns"] if len(name) <= 128)
+        message = f"{message or error} Missing ({details['columns_total']} total): {names or 'names too long'}."
     return core.registered_error(
         error,
         core.load_registry(Path(__file__).with_name("reasons.json")),

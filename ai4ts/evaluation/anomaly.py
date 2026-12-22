@@ -119,7 +119,11 @@ def _build_plan(
     if anomaly_rate is not None and (
         mode != "unlabelled" or isinstance(anomaly_rate, bool) or not 0 < anomaly_rate <= 1
     ):
-        raise ValueError("An expected anomaly rate in (0, 1] requires unlabelled data.")
+        raise refusal(
+            ValueError("An expected anomaly rate in (0, 1] requires unlabelled data."),
+            "ANOMALY_RATE_INVALID",
+            variant="correct",
+        )
     for entity, refs in entities.items():
         optional = {"train_truth", "time_grid"} if mode == "point" else set()
         if set(refs) - optional != set(SOURCE_ROLES[mode]):

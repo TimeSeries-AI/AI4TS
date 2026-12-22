@@ -427,6 +427,7 @@ def validate_processing_config(
                 "SOURCE_COLUMNS_MISSING",
                 variant="select_columns",
                 details={"check": "column_absent", "role": "forecasting_features"},
+                missing=unknown,
                 message="Declared forecasting features are absent.",
             )
 

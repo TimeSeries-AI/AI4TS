@@ -255,6 +255,7 @@ def analyze_dataset(
             "COLUMN_ROLES_INVALID",
             variant="rerun",
             details={"check": "source_roles"},
+            missing=set(selected) - set(df.columns),
             message="The source roles are missing, overlapping or lack measurement features.",
         )
     numeric_cols = _parse_feature_values(df, csv_path, roles, feature_cols, categorical_columns)

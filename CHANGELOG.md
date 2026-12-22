@@ -186,6 +186,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/).
 - `tomlkit` is a new required dependency.
 
 ### Fixed
+- CLI refusals identify missing columns, invalid training classes, cluster counts and anomaly rates, and point option errors to command help.
 - An anomaly, classification or clustering source that is not the expected JSON manifest, or whose arrays or labels do
   not match it, is refused as `DECLARATION_INVALID` with the format to write. Before, a CSV gave a bare JSON decoding
   error, a missing field gave only its name, and a CSV named as an array gave NumPy's advice to unpickle it. Anomaly

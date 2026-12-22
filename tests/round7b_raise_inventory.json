@@ -740,7 +740,8 @@
     ["__getattr__", "AttributeError", "none", 1]
   ],
   "evaluation/anomaly.py": [
-    ["_build_plan", "ValueError", "none", 6],
+    ["_build_plan", "ValueError", "ANOMALY_RATE_INVALID", 1],
+    ["_build_plan", "ValueError", "none", 5],
     ["_build_plan", "_refused", "none", 3],
     ["_load", "ValueError", "SOURCE_CHANGED", 1],
     ["_load", "_refused", "none", 3],
@@ -847,9 +848,11 @@
     ["_labels", "_refused", "none", 1],
     ["_source", "_refused", "none", 2],
     ["create_plan", "SampleInputError", "SPLIT_ISOLATION_INVALID", 1],
+    ["create_plan", "ValueError", "CLUSTER_COUNT_INVALID", 3],
     ["create_plan", "ValueError", "SPLIT_DECLARATION_INVALID", 1],
     ["create_plan", "ValueError", "SPLIT_ROLES_MISSING", 1],
-    ["create_plan", "ValueError", "none", 5],
+    ["create_plan", "ValueError", "TRAINING_CLASSES_INVALID", 1],
+    ["create_plan", "ValueError", "none", 1],
     ["create_plan", "_refused", "none", 1],
     ["load_split", "ValueError", "none", 1],
     ["role_keys", "ValueError", "TRAINING_CLASS_MISSING", 1],

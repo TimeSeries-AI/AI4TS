@@ -336,6 +336,7 @@ def _compose(
                         "COLUMN_ROLES_INVALID",
                         variant="rerun",
                         details={"check": "sample_id", "column": sample_id},
+                        missing=[sample_id] if sample_id not in header else (),
                         message="The declared entity role is not a distinct source column.",
                     )
                 entity_index = header.index(sample_id) if sample_id is not None else None

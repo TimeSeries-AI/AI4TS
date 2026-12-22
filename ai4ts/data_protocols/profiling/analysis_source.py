@@ -83,6 +83,9 @@ def read_analysis_source(
             "COLUMN_ROLES_INVALID",
             variant="rerun",
             details={"check": "features_special_roles"},
+            missing={c for c in features + special if isinstance(c, str)} - set(facts["columns"])
+            if isinstance(features, list)
+            else (),
             message="Feature and special roles are not unique available columns.",
         )
     column = None  # the declared column whose reading is refused

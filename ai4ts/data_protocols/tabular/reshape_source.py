@@ -72,6 +72,7 @@ def _read_long(path, roles, timezone, timestamp_rule=None):
             "SOURCE_COLUMNS_MISSING",
             variant="select_columns",
             details={"check": "column_absent", "role": "long_table"},
+            missing=set(columns) - set(facts["columns"]),
             message="Required long-table role columns are absent.",
         )
     source = pd.read_csv(path, dtype=str, keep_default_na=False, encoding="utf-8-sig")

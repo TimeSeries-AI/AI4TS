@@ -216,18 +216,30 @@ def create_plan(
     train, val = roles["train"], roles["val"]
     classes = sorted({labels[i] for i in train}) if labels is not None else []
     if task == "classification" and (len(classes) < 2 or any(labels[i] not in classes for i in val)):
-        raise ValueError("Training must include at least two classes and every validation class.")
+        raise refusal(
+            ValueError("Training must include at least two classes and every validation class."),
+            "TRAINING_CLASSES_INVALID",
+            variant="correct",
+        )
     cluster_basis = None
     if task == "clustering":
         if labels is not None:
             if n_clusters is not None and n_clusters != len(classes):
-                raise ValueError("n_clusters must agree with the number of training classes.")
+                raise refusal(
+                    ValueError("n_clusters must agree with the number of training classes."),
+                    "CLUSTER_COUNT_INVALID",
+                    variant="correct",
+                )
             n_clusters = len(classes)
         cluster_basis = "training labels" if labels is not None else "user"
         if type(n_clusters) is not int or not 2 <= n_clusters <= len(train):
-            raise ValueError("Set n_clusters between two and the number of training samples.")
+            raise refusal(
+                ValueError("Set n_clusters between two and the number of training samples."),
+                "CLUSTER_COUNT_INVALID",
+                variant="correct",
+            )
     elif n_clusters is not None:
-        raise ValueError("n_clusters applies only to clustering.")
+        raise refusal(ValueError("n_clusters applies only to clustering."), "CLUSTER_COUNT_INVALID", variant="correct")
     return {
         "protocol": task,
         "version": VERSIONS[task],

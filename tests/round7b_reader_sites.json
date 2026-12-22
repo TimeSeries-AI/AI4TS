@@ -2346,6 +2346,13 @@
   ],
   "evaluation/anomaly.py": [
     [
+      "_build_plan",
+      "refusal",
+      "ANOMALY_RATE_INVALID",
+      "fd910549f2fbfd9fa4c9",
+      1
+    ],
+    [
       "_refused",
       "refusal",
       "DECLARATION_INVALID",
@@ -2375,6 +2382,34 @@
       "refusal",
       "DECLARATION_INVALID",
       "4f53cda18c2baa0c0354",
+      1
+    ],
+    [
+      "create_plan",
+      "refusal",
+      "CLUSTER_COUNT_INVALID",
+      "a4268541bf9802837636",
+      1
+    ],
+    [
+      "create_plan",
+      "refusal",
+      "CLUSTER_COUNT_INVALID",
+      "aae5426ba3739205ce9a",
+      1
+    ],
+    [
+      "create_plan",
+      "refusal",
+      "CLUSTER_COUNT_INVALID",
+      "be22c44d6125ebc9a98a",
+      1
+    ],
+    [
+      "create_plan",
+      "refusal",
+      "TRAINING_CLASSES_INVALID",
+      "7cd7153a1000e51633bd",
       1
     ]
   ],
