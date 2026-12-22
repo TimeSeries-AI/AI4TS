@@ -99,7 +99,7 @@ def note_command(ctx):
 
 def _usage_fix(entry, path):
     fix = (
-        f"Correct the option that the message names and rerun; {TOOL}{path} --help lists the options. "
+        f"Correct what the message names and rerun; {TOOL}{path} --help lists the commands and options. "
         "Ask the user before changing a value they chose."
     )
     entry.update(fix=fix if len(fix.encode()) <= 256 else fix.replace(TOOL + path, TOOL), requires_approval=False)
