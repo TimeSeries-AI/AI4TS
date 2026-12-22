@@ -97,6 +97,14 @@ def note_command(ctx):
         response.command = ctx.command_path.removeprefix(ctx.find_root().command_path).strip() or TOOL
 
 
+def _usage_fix(entry, path):
+    fix = (
+        f"Correct the option that the message names and rerun; {TOOL}{path} --help lists the options. "
+        "Ask the user before changing a value they chose."
+    )
+    entry.update(fix=fix if len(fix.encode()) <= 256 else fix.replace(TOOL + path, TOOL), requires_approval=False)
+
+
 def diagnostic(error, *, severity="error"):
     """Convert an exception at the CLI boundary, keeping Click's message and option name."""
     if type(error) is click.ClickException and core.carries_contract(error.__cause__):
@@ -116,6 +124,15 @@ def diagnostic(error, *, severity="error"):
             target = ", ".join(target)
         target = target.strip("'") if target else None
     entry = core.from_error(error, TOOL, message=message, target=target, category=category, severity=severity)
+    if (
+        isinstance(error, click.UsageError)
+        and entry["category"] == "USAGE"
+        and not entry.get("reason")
+        and not entry.get("fix")
+    ):
+        ctx = error.ctx or click.get_current_context(silent=True)
+        path = ctx.command_path.removeprefix(ctx.find_root().command_path) if ctx else ""
+        _usage_fix(entry, path)
     if getattr(error, "vetted", False) and (response := _active.get()) is not None:
         response.evidence.setdefault("vetted", set()).add(entry.get("message"))  # fixed text, safe to publish
     return entry
@@ -307,6 +324,9 @@ def _finish(response, tree=None):
             service_payloads.present(response)
         if response.command in (*service_payloads.COMMANDS, "service", "config"):
             service_payloads.sanitize(response)  # a group's usage error can echo a key or session ID
+            for entry in response.diagnostics:
+                if entry.get("category") == "USAGE" and not entry.get("reason"):
+                    _usage_fix(entry, " " + response.command)
         steps = _settle(response, tree)
         next_steps.check_notes(response.data)
         document = core.finish(

@@ -78,7 +78,8 @@ include AI4TS-specific guidance.
   Do not infer a reason or recovery from saved error prose. Unknown failures are `INTERNAL`.
 - A diagnostic without a reason whose `cause` comes from another tool is a wrapper: the outer tool relays the cause and
   takes its category, except that a child's `USAGE` becomes the outer tool's `INTERNAL` error
-  `CHILD_INVOCATION_INVALID`.
+  `CHILD_INVOCATION_INVALID`. The wrapper may give its own fix. It requires approval if any cause requires
+  approval or omits its approval setting.
 
 ## Acting on a fix
 
@@ -89,7 +90,7 @@ include AI4TS-specific guidance.
 - `false` covers inspection, validation, regenerating an unconfirmed draft, and rerunning a local deterministic step
   into a new output. It never grants authority beyond your task. A missing or invalid flag counts as `true`.
 - Act only on the fix of the outermost diagnostic. Causes explain; their commands are never run through the outer tool.
-  When the outermost diagnostic has no fix, explain the cause to the user and stop.
+  When the outermost diagnostic has no fix, tell the user the cause and what it suggests, then stop.
 - Use only the outer error's `fix_commands[].argv` for recovery. Check `requires_approval` on the diagnostic
   and on each step. Approval for an inspection does not cover later changes. A `fix` without a vector explains
   what is needed; it is not a command.
