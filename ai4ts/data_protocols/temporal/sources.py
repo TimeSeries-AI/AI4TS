@@ -300,6 +300,7 @@ def _partition(source, roles, times, split_plan, csv_path):
         # The next plan settles these series again, so their rows go back to the roles of their times.
         history = donor["split"]["rows"].get("history_only", ())
         assignment.update({row: _role(times[row], shared) for row in history})
+        donor = dict(donor, split={key: value for key, value in donor["split"].items() if key != "test_only"})
         return donor, assignment, {str(entity): shared for entity, _ in groups}
     for entity, group in groups:
         present = {assignment[row] for row in group.index}

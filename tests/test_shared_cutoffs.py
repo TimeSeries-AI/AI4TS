@@ -11,6 +11,8 @@ from ai4ts.cli.main import cli
 from ai4ts.data_protocols import create_ingestion_plan, prepare_for_pypots
 from ai4ts.data_protocols.preparation.ingestion_plans import validate_ingestion_plan
 from ai4ts.data_protocols.preparation.ingestion_preview import render_ingestion_preview
+from ai4ts.data_protocols.temporal.plans import create_temporal_plan
+from ai4ts.data_protocols.temporal.results import run_temporal_preprocessing
 from ai4ts.evaluation.positions import build_positions, forecast_bootstrap_grid
 
 ROLES = {"sample_id_col": "unit", "timestamp_col": "time", "feature_cols": ["level"], "label_col": None}
@@ -194,9 +196,6 @@ def test_untrained_series_take_covariates_by_the_pooled_training_values(tmp_path
 
 
 def test_a_new_time_grid_keeps_the_shared_cutoffs(tmp_path):
-    from ai4ts.data_protocols.temporal.plans import create_temporal_plan
-    from ai4ts.data_protocols.temporal.results import run_temporal_preprocessing
-
     path = _table(tmp_path / "t.csv", *UNEVEN)
     donor = _plan(path, untrained_series="test-only")
     plan = create_temporal_plan(path, "regularize", roles=ROLES, frequency="1h", split_plan=donor)
@@ -224,6 +223,29 @@ def test_a_validation_period_of_untrained_series_only_is_refused(tmp_path, choic
     assert plan["status"] == "blocked"
     (found,) = plan["diagnostics"]
     assert found["reason"] == "SPLIT_SUPPORT_TOO_SHORT" and found["details"]["role"] == "val"
+
+
+def test_values_of_untrained_series_do_not_stand_in_for_training_values(tmp_path):
+    """The scaler is fitted on the training rows, which hold nothing of a series that is only tested."""
+    path = _table(tmp_path / "t.csv", ("a", 0, 400), ("b", 0, 400), ("late", 300, 100))
+    table, rows = pd.read_csv(path), _plan(path, untrained_series="test-only")["split"]["rows"]
+    table.loc[rows["train"], "level"] = np.nan
+    table.to_csv(path, index=False)
+    plan = _plan(path, untrained_series="test-only")
+    assert plan["status"] == "blocked" and "Training features must contain observed values" in str(plan["errors"])
+
+
+def test_a_series_that_can_train_on_the_new_windows_is_no_longer_only_tested(tmp_path):
+    path = _table(tmp_path / "t.csv", ("a", 0, 400), ("b", 0, 400), ("late", 300, 100))
+    donor = _plan(path, untrained_series="test-only")
+    assert donor["split"]["test_only"] == ["late"]
+    grid = create_temporal_plan(path, "regularize", roles=ROLES, frequency="1h", split_plan=donor)
+    run_temporal_preprocessing(path, grid, tmp_path / "grid")
+    options = {**OPTIONS, "window_size": 2, "horizon": 1}
+    source = tmp_path / "grid" / "data.csv"
+    plan = create_ingestion_plan(source, "forecasting", temporal_result=str(tmp_path / "grid"), **options)
+    assert plan["status"] == "ready" and not {"test_only", "left_out"} & plan["split"].keys()
+    assert "late" in set(pd.read_csv(source)["unit"].iloc[plan["split"]["rows"]["train"]])
 
 
 def test_a_role_that_no_series_fills_is_refused(tmp_path):

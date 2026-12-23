@@ -47,8 +47,8 @@ class Clock:
         windows can be bursts that lie far apart. Then LENGTH steps last from one burst to the next.
 
         Time without windows is no evidence, so windows further apart than a BLOCK stand one BLOCK apart: no block holds
-        both either way. Windows of one timeline stand no further apart than their rows, so an outage inside overlapping
-        windows does not part them.
+        both either way. When a timeline has windows at two instants in a row, these stand no further apart than their
+        rows, so an outage inside overlapping windows does not part them.
         """
         windows = defaultdict(list)
         for index in indices:
@@ -59,13 +59,17 @@ class Clock:
             apart = [] if self.regular else [right - left for left, right in pairwise(times)]
             slowest = max(slowest, median_low(self.spans[index] for index in group), median_low(apart or [0]))
         step = max(slowest // self.length, 1)
-        order = sorted(indices, key=lambda index: (self.times[index], index))
-        first, axis = self.times[order[0]], {order[0]: 0}
-        for left, right in pairwise(order):
-            gap = (self.times[right] - first) // step - (self.times[left] - first) // step
-            rows = starts[right] - starts[left] if timelines[left] == timelines[right] else block
-            axis[right] = axis[left] + min(gap, rows, block)
-        return [axis[index] for index in indices]
+        windows_at = defaultdict(dict)
+        for index in indices:
+            windows_at[self.times[index]][timelines[index]] = starts[index]
+        instants = sorted(windows_at)
+        first, axis = instants[0], {instants[0]: 0}
+        for left, right in pairwise(instants):
+            gap = (right - first) // step - (left - first) // step
+            before, after = windows_at[left], windows_at[right]
+            rows = [after[name] - before[name] for name in before.keys() & after.keys()]
+            axis[right] = axis[left] + min(gap, block, *rows)
+        return [axis[self.times[index]] for index in indices]
 
 
 def _clock_refused(message, field="start_times"):

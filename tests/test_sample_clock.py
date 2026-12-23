@@ -196,6 +196,11 @@ def test_an_outage_does_not_part_windows_that_share_rows():
         timelines=["a"] * 100 + ["b"] * 25,
     )
     assert np.diff(positions[100:]).min() >= LENGTH
+    # A window that starts together with the last one before the outage changes nothing, in whichever order they are listed.
+    for listed in (slice(None), slice(None, None, -1)):
+        clock = Clock((times + [49 * HOUR])[listed], (spans + [LENGTH * HOUR])[listed], LENGTH, regular=False)
+        together = clock.positions((["a"] * 100 + ["b"])[listed], (starts + [0])[listed], range(101), LENGTH)
+        assert together[listed] == [*starts, 49]
 
 
 def test_time_without_windows_is_no_evidence():

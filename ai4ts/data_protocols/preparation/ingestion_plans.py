@@ -644,9 +644,6 @@ def create_ingestion_plan(
         )
         validate_source_split(source, roles, split, task, split["rows"]["train"], strict=True)
         training = source.loc[source.index.isin(split["rows"]["train"])]
-        numeric = [column for column in roles["feature_cols"] if column not in categorical]
-        if training[numeric].isna().all().any():
-            raise ValueError("Training features must contain observed values")
         if not roles["timestamp_col"]:
             for option, value in (
                 ("window_size", window_size),
@@ -731,6 +728,9 @@ def create_ingestion_plan(
             raise _options_invalid(
                 "--untrained-series applies to a chronological forecasting plan of several series", "untrained_series"
             )
+        fitted = source.loc[source.index.isin(split["rows"]["train"])]
+        if fitted[[name for name in roles["feature_cols"] if name not in categorical]].isna().all().any():
+            raise ValueError("Training features must contain observed values")
         plan.update(
             roles=roles,
             parameters=parameters,
