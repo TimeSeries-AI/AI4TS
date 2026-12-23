@@ -473,6 +473,13 @@
     [
       "_compose",
       "refusal",
+      "CLOCK_CADENCE_MISMATCH",
+      "5109c4588be23f5db1cf",
+      1
+    ],
+    [
+      "_compose",
+      "refusal",
       "COLUMN_ROLES_INVALID",
       "e2462e4bd8386aa56b9b",
       1
@@ -481,7 +488,7 @@
       "_compose",
       "refusal",
       "COMPOSITION_HEADERS_MISMATCH",
-      "65f5c24e453ad8d20898",
+      "6793f0836a883ac24285",
       1
     ],
     [
@@ -515,8 +522,22 @@
     [
       "_compose",
       "refusal",
+      "OUTPUT_ROLE_OCCUPIED",
+      "d2be821346c4ee9bac47",
+      1
+    ],
+    [
+      "_compose",
+      "refusal",
       "SOURCE_COLUMNS_MISSING",
       "2c865f3286e032c30177",
+      1
+    ],
+    [
+      "_compose",
+      "refusal",
+      "SOURCE_COLUMNS_MISSING",
+      "58db69a558df1c6ba184",
       1
     ],
     [
@@ -555,24 +576,45 @@
       1
     ],
     [
-      "_normalize_timestamp",
+      "_instants",
       "refusal",
       "TIMESTAMP_UNREADABLE",
       "151ee95536eb631deafb",
       1
     ],
     [
-      "_normalize_timestamp",
+      "_instants",
       "refusal",
       "TIMESTAMP_UNREADABLE",
       "81ce9e0a7a276871fc46",
       1
     ],
     [
+      "_one",
+      "refusal",
+      "LOCAL_TIME_INVALID",
+      "34caa5f102accd0bde2b",
+      1
+    ],
+    [
+      "_renames",
+      "composition_problem",
+      "COMPOSITION_DECLARATION_INVALID",
+      "e9f77bd7f39009f62922",
+      1
+    ],
+    [
       "_to_utc",
       "refusal",
       "LOCAL_TIME_INVALID",
-      "29dc99e684caa4180ccd",
+      "e4e32602d13295db0def",
+      1
+    ],
+    [
+      "choose",
+      "refusal",
+      "LOCAL_TIME_INVALID",
+      "fa62f0e3522c8ab17a67",
       1
     ],
     [
@@ -653,17 +695,31 @@
       1
     ],
     [
-      "composition_duplicates",
-      "composition_problem",
-      "COMPOSITION_DECLARATION_INVALID",
-      "4622f1edb6d851718cf1",
-      1
-    ],
-    [
       "composition_refusal",
       "refusal",
       "COMPOSITION_DECLARATION_INVALID",
       "4f53cda18c2baa0c0354",
+      1
+    ],
+    [
+      "composition_series",
+      "composition_problem",
+      "COMPOSITION_DECLARATION_INVALID",
+      "140298ea8048a32a5ffb",
+      1
+    ],
+    [
+      "composition_series",
+      "composition_problem",
+      "COMPOSITION_DECLARATION_INVALID",
+      "a6a893573636136562b6",
+      1
+    ],
+    [
+      "composition_series",
+      "composition_problem",
+      "COMPOSITION_DECLARATION_INVALID",
+      "c98165100410606406a1",
       1
     ],
     [
@@ -1793,13 +1849,6 @@
     [
       "analyze_dataset",
       "refusal",
-      "CSV_UNREADABLE",
-      "11ac15f7e7a49d49a1e0",
-      1
-    ],
-    [
-      "analyze_dataset",
-      "refusal",
       "SOURCE_SELECTION_INVALID",
       "6c9bbdb260a47a5a179f",
       1
@@ -2075,28 +2124,21 @@
   ],
   "data_protocols/temporal/formats.py": [
     [
-      "date_parts_instant",
+      "date_parts_instants",
       "refusal",
       "LOCAL_TIME_INVALID",
-      "73f4712d4a8bb21d954b",
+      "3b993691b288922b21f4",
       1
     ],
     [
-      "date_parts_instant",
-      "refusal",
-      "LOCAL_TIME_INVALID",
-      "8af51edef0c91d80eb1c",
-      1
-    ],
-    [
-      "date_parts_instant",
+      "date_parts_instants",
       "refusal",
       "TIMESTAMP_UNREADABLE",
       "151ee95536eb631deafb",
       1
     ],
     [
-      "date_parts_instant",
+      "date_parts_instants",
       "refusal",
       "TIMESTAMP_UNREADABLE",
       "a93e3a5a49bc1efcd57a",

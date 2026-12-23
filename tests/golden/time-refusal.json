@@ -54,8 +54,8 @@
         },
         "exists": true,
         "usable": false,
-        "sha256": "895435fd9c708708cd9289abb4024913638629214027f3836c14a8634c1bb57b",
-        "bytes": 6401
+        "sha256": "0d4dd7f36ef22f72c411f84b9b3843bdc8da7ad53b721f8d6abe687b3300c5b0",
+        "bytes": 6465
       }
     ]
   },
@@ -67,7 +67,7 @@
       "message": "An observation is outside the declared grid.",
       "reason": "CLOCK_CADENCE_MISMATCH",
       "protects": "Regular-time analysis does not silently snap irregular observations or fabricate future instants.",
-      "fix": "confirm actual cadence; user chooses compatible --frequency/--origin on data temporal plan or explicitly chooses observation_index with --time-confirmation on data plan.",
+      "fix": "Confirm the cadence with the user. Add absent rows with --frequency on data compose, or on data temporal plan --mode regularize with a compatible --origin; or explicitly choose observation_index with --time-confirmation on data plan.",
       "requires_approval": true,
       "details": {
         "check": "off_grid",

@@ -430,6 +430,11 @@ def collect_compose(value):
             if record.get("duplicate_policy")
             else {}
         ),
+        **{
+            key: record[key]
+            for key in ("repeated_hour", "repeated_hour_rows", "frequency", "grid_added_rows", "sample_id_reading")
+            if key in record
+        },
     }
     return described
 

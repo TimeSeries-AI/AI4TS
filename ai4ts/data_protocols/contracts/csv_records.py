@@ -21,6 +21,8 @@ def csv_header(reader):
             details={"check": "parse"},
             message="The CSV header cannot be parsed.",
         ) from error
+    if columns and not columns[0]:
+        columns[0] = "Unnamed: 0"  # the index a table was saved with, under the name pandas and every other reader use
     if not columns or any(not c.strip() for c in columns) or len(set(columns)) != len(columns):
         raise refusal(
             ValueError("CSV must have unique nonempty columns"),

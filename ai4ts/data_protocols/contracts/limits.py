@@ -75,6 +75,9 @@ REDUCE_TIME_INPUT = f"Select fewer columns when preparing the input CSV. {SEPARA
 REDUCE_TRANSFORM = f"Select fewer features or process a smaller time range. {SEPARATE_ENTITIES}"
 
 
+ADD_ROWS_AT_SCALE = "To add only absent rows to a longer table, use ai4ts-cli data compose --frequency instead."
+
+
 def temporal_limit_remedy(remedy, temporal_result, *, grid=False):
     """Order row and cell remedies for a time preview or an ingestion plan."""
     root = temporal_result.get("path") if isinstance(temporal_result, dict) else temporal_result

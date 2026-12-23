@@ -44,14 +44,19 @@ DEFAULT_REASONS = {
 }
 
 
-def _row_index(values, sources):
-    """Consecutive integers from 0 or 1 in row order, restarting in each composed source: a record index."""
+def _row_index(values, sources, added=False):
+    """Consecutive integers from 0 or 1 in row order, restarting in each composed source: a record index.
+
+    With ADDED, a composition added rows for absent times: their cells are empty, and the count skips them.
+    """
     numbers = pd.to_numeric(values, errors="coerce")
-    if numbers.isna().any() or len(numbers) < 3 or not (numbers == numbers.round()).all():
+    read = numbers.dropna() if added else numbers
+    if read.isna().any() or len(read) < 3 or not (read == read.round()).all():
         return False
     spans = [(s["output_start"], s["rows"]) for s in sources] if len(sources) > 1 else [(0, len(numbers))]
     for start, rows in spans:
-        part = numbers.iloc[start : start + rows].to_numpy()
+        part = numbers.iloc[start : start + rows]
+        part = (part.dropna() if added else part).to_numpy()
         if len(part) and not (part[0] in (0, 1) and (part[1:] - part[:-1] == 1).all()):
             return False
     return True
@@ -178,6 +183,7 @@ def account_columns(
         frame = pd.read_csv(csv_path, encoding="utf-8-sig")
     composition = composition or {}
     sources = composition.get("sources", [])
+    added = bool(composition.get("grid_added_rows"))
     header = raw.columns.tolist()
     declared_time = roles.get("timestamp_col") or composition.get("timestamp_col")
     bound_entity = composition.get("sample_id_col")
@@ -273,7 +279,7 @@ def account_columns(
         and name not in (readings.get("value_rules") or {})
         and (rules := value_readings.candidate_rules(raw[name]))
     }
-    consecutive = {name for name in header if name in numeric and _row_index(raw[name], sources)}
+    consecutive = {name for name in header if name in numeric and _row_index(raw[name], sources, added)}
     row_indices = {name for name in consecutive if _INDEX_NAMES.match(name.strip())}
     declared_readings = readings.get("value_rules") or {}
     # A flag reads as exactly 0 and 1, by itself or by its one boolean reading, declared or candidate; gaps are allowed.

@@ -218,6 +218,27 @@ def test_answering_that_a_flag_is_an_input_declares_the_features(tmp_path):
     assert (reply["status"], saved["status"]) == ("ok", "ready")
 
 
+def test_every_series_too_short_for_a_window_is_named(tmp_path):
+    path = tmp_path / "short.csv"
+    sizes = {"a": 200, "b": 20, "c": 200, "d": 22}
+    path.write_text(
+        "time,unit,x\n"
+        + "".join(
+            f"2024-01-{1 + h // 24:02}T{h % 24:02}:00:00Z,{unit},{h % 7}\n"
+            for unit in sizes
+            for h in range(sizes[unit])
+        )
+    )
+    reply = CliRunner().invoke(cli, [
+        "data", "plan", "--input", str(path), "--task", "forecasting", "--timestamp", "time", "--sample-id", "unit",
+        "--features", "x", "--target-features", "x", "--split-policy", "entity_chronological", "--window-size", "4",
+        "--n-pred-steps", "2", "--output", str(tmp_path / "p"), "--json",
+    ])  # fmt: skip
+    (refused,) = json.loads(reply.stdout)["diagnostics"]
+    assert refused["reason"] == "SPLIT_SUPPORT_TOO_SHORT"
+    assert (refused["details"]["entities"], refused["details"]["entities_total"]) == (["b", "d"], 2)
+
+
 def test_a_split_role_shorter_than_one_forecast_window_names_the_role(tmp_path):
     """The refusal names the role, the entity and the rows it needs, with a fix that changes one of them."""
     path = tmp_path / "short.csv"

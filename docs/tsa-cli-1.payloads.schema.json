@@ -2475,6 +2475,45 @@
               "keep-last"
             ]
           },
+          "frequency": {
+            "type": "string"
+          },
+          "grid_added_rows": {
+            "minimum": 0,
+            "type": "integer",
+            "x-unit": "rows"
+          },
+          "repeated_hour": {
+            "type": "string",
+            "x-known": [
+              "in-order"
+            ]
+          },
+          "repeated_hour_rows": {
+            "properties": {
+              "assumed_first": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "rows"
+              },
+              "first": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "rows"
+              },
+              "second": {
+                "minimum": 0,
+                "type": "integer",
+                "x-unit": "rows"
+              }
+            },
+            "required": [
+              "first",
+              "second",
+              "assumed_first"
+            ],
+            "type": "object"
+          },
           "rows": {
             "minimum": 0,
             "type": "integer",
@@ -2487,6 +2526,13 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "sample_id_reading": {
+            "type": "string",
+            "x-known": [
+              "number",
+              "text"
             ]
           },
           "stage": {

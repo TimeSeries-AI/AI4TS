@@ -320,7 +320,7 @@ def valid_timeout(timeout, operation):
     return math.isfinite(timeout) and 0 < timeout <= maximum
 
 
-def timeout_refusal(message, seconds, limit):
+def timeout_refusal(message, seconds, limit, *, variant="rerun"):
     """A worker stopped at its time limit (LIMIT seconds) after SECONDS: never retried, never a result."""
     details = {"limit_seconds": float(limit)}
     if isinstance(seconds, float) and math.isfinite(seconds):
@@ -328,7 +328,7 @@ def timeout_refusal(message, seconds, limit):
     return refusal(
         TimeoutError(message),
         "WORKER_TIME_LIMIT_EXCEEDED",
-        variant="rerun",
+        variant=variant,
         message="The worker was stopped at its time limit; nothing was retried.",
         details=details,
     )
@@ -425,7 +425,9 @@ def supervise(operation, source, plan, output, timeout, *, kind="temporal"):
         result = {"status": "failed", "error": f"{type(error).__name__}: {error}"}
     elapsed = time.monotonic() - start
     if operation == "inspect" and result["status"] == "failed" and not result.get("diagnostics"):
-        failure = timeout_refusal(result["error"], elapsed, timeout) if result.get("timed_out") else None
+        failure = (
+            timeout_refusal(result["error"], elapsed, timeout, variant="check") if result.get("timed_out") else None
+        )
         result.update(verifier_entry(failure or RuntimeError(result["error"])))
     result["worker_seconds"] = elapsed
     if root:

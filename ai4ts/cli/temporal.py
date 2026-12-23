@@ -88,6 +88,25 @@ def temporal():
     default="error",
     help="Resolve repeated times within each series (default error)",
 )
+@click.option(
+    "--repeated-hour",
+    type=click.Choice(["in-order"]),
+    help="Tell the two passes of an hour that the clock repeats apart: rows of each series are in time order",
+)
+@click.option("--frequency", help="Regular step, e.g. 1h: add a row with empty cells for each absent time of a series")
+@click.option(
+    "--sample-id-reading",
+    type=click.Choice(["number", "text"]),
+    help="Read --sample-id values such as 0049 and 49 as one number, or as different text",
+)
+@click.option(
+    "--rename",
+    "renames",
+    nargs=2,
+    multiple=True,
+    metavar="OLD NEW",
+    help="Read the source column OLD as NEW, the name that every other option then uses; repeatable",
+)
 @click.option("--timestamp-format", help="strftime format of --timestamp-column, for non-ISO timestamps")
 @click.option("--epoch-unit", type=click.Choice(["s", "ms", "us", "ns"]), help="Unit of Unix timestamps")
 @click.option(
@@ -122,6 +141,10 @@ def compose(
     output,
     rows_are_time=False,
     duplicate_policy="error",
+    repeated_hour=None,
+    frequency=None,
+    sample_id_reading=None,
+    renames=(),
 ):
     def action():
         from ai4ts.data_protocols.contracts.entries import Clarification, asked
@@ -133,6 +156,15 @@ def compose(
         for source in sources:
             refuse_saved_result(source, "original_source")
 
+        if len({old for old, _ in renames}) != len(renames):
+            raise click.UsageError("Give each source column at most one --rename.")
+        added = {
+            "duplicate_policy": duplicate_policy,
+            "repeated_hour": repeated_hour,
+            "frequency": frequency,
+            "sample_id_reading": sample_id_reading,
+            "rename": dict(renames) or None,
+        }
         parts = [part.strip() for part in date_parts.split(",")] if date_parts is not None else None
         rule = {
             **({"format": timestamp_format} if timestamp_format is not None else {}),
@@ -153,7 +185,7 @@ def compose(
                     single_series,
                     rule,
                     rows_are_time,
-                    duplicate_policy,
+                    **added,
                 )
             except ValueError as error:
                 if check := getattr(error, "composition_check", None):
@@ -188,7 +220,7 @@ def compose(
                 timestamp_rule=rule,
                 value_readings_by_column=readings_by_column,
                 rows_are_time=rows_are_time,
-                duplicate_policy=duplicate_policy,
+                **added,
             )
         except Clarification as error:
             # No result is published (a missing parent of --output may exist, as after any refusal); it is asked.

@@ -3416,6 +3416,52 @@
               "type": "integer",
               "unit": "rows",
               "minimum": 0
+            },
+            "repeated_hour": {
+              "type": "string",
+              "known": [
+                "in-order"
+              ]
+            },
+            "repeated_hour_rows": {
+              "type": "object",
+              "properties": {
+                "first": {
+                  "type": "integer",
+                  "unit": "rows",
+                  "minimum": 0
+                },
+                "second": {
+                  "type": "integer",
+                  "unit": "rows",
+                  "minimum": 0
+                },
+                "assumed_first": {
+                  "type": "integer",
+                  "unit": "rows",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "first",
+                "second",
+                "assumed_first"
+              ]
+            },
+            "frequency": {
+              "type": "string"
+            },
+            "grid_added_rows": {
+              "type": "integer",
+              "unit": "rows",
+              "minimum": 0
+            },
+            "sample_id_reading": {
+              "type": "string",
+              "known": [
+                "number",
+                "text"
+              ]
             }
           },
           "required": [

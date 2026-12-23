@@ -21,6 +21,7 @@ import numpy as np
 import pandas as pd
 
 from ...refusals import refusal
+from ..contracts.csv_records import csv_header
 from ..temporal import formats
 from .column_account import protocol_profile_roles
 
@@ -215,21 +216,13 @@ def analyze_dataset(
         context = temporal_context(temporal_result, csv_path, roles)
         schema_mapping = context["roles"]
 
-    # Check raw names before pandas silently renames duplicate or empty headers.
+    # Check raw names before pandas silently renames repeated ones.
     with (
         io.TextIOWrapper(_fresh(csv_path), encoding="utf-8-sig", newline="")
         if isinstance(csv_path, _ObservedCSV)
         else open(csv_path, encoding="utf-8-sig", newline="")
     ) as source:
-        columns = next(csv.reader(source), [])
-    if not columns or len(set(columns)) != len(columns) or any(not name.strip() for name in columns):
-        raise refusal(
-            ValueError("CSV must have unique nonempty columns"),
-            "CSV_UNREADABLE",
-            variant="repair_csv",
-            details={"check": "header"},
-            message="The source header has missing or repeated names.",
-        )
+        csv_header(csv.reader(source))
     df = pd.read_csv(_fresh(csv_path))
     if df.empty:
         raise refusal(

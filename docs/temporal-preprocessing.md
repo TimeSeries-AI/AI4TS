@@ -65,6 +65,9 @@ duplicate records are never spliced into an apparently complete observation.
 A source whose clock or values also need a declared reading is composed first, with
 the same policy on `data compose`.
 
+A temporal result holds at most 100,000 rows. To add only the absent rows of a longer
+table, use `data compose --frequency`, whose rows must be in time order.
+
 A text column is not a measurement and cannot be one of `--features`. A forecast can
 use text as a categorical covariate only from a source that needs no temporal plan.
 

@@ -315,6 +315,39 @@ same meaning on `data temporal plan` and `data reshape plan`; declare it on
 `data compose` when the source also needs a declared clock or value reading, because
 those two commands read recorded values only.
 
+Four more options read what exports of one source often differ in. Each is recorded in
+`result.json` and replayed on inspection.
+
+- **Column names.** The inputs need the same columns, in any order. When a later file
+  spells one differently, `--rename OLD NEW` reads it as `NEW`, the name that every other
+  option then uses. A first column without a name, as pandas writes an index, is read as
+  `Unnamed: 0`.
+- **Identifiers.** Values of `--sample-id` stay text. When some are the same number in
+  different spellings, such as `0049`, `49` and `49.0`, the command asks
+  (`ENTITY_SPELLING_UNDECLARED`). `--sample-id-reading number` reads them as one series,
+  written `49`; `--sample-id-reading text` keeps one series for each spelling.
+- **The repeated hour.** When clocks go back, a local time without an offset occurs twice,
+  and the command asks (`REPEATED_HOUR_UNDECLARED`). If the rows of each series are in time
+  order within each file, `--repeated-hour in-order` tells the two passes apart: the second
+  starts where the clock of that series goes back. The response counts the rows of each pass
+  in `repeated_hour_rows`. Its `assumed_first` counts rows of series whose clock never goes
+  back in that hour, because readings are missing; they are read as the first pass, and may
+  belong to the second. Rows that are not in time order in that hour are refused.
+- **Absent rows.** `--frequency 1h` adds a row for each time that a series skips between two
+  of its rows, with its time and identifier and otherwise empty cells, and counts them in
+  `grid_added_rows`. The rows of each series must be in time order across the inputs, and a
+  whole number of steps apart. This takes sources up to the composition limits, while
+  `data temporal plan --mode regularize`, which also sorts rows and records the origin of
+  every cell, writes at most 100,000 rows.
+
+The last two need a declared series: `--sample-id`, `--source-entity` or `--single-series`.
+
+```sh
+ai4ts-cli data compose --input spring.csv --input autumn.csv --timestamp-column clock \
+  --timezone Europe/Berlin --sample-id sensor --sample-id-reading number \
+  --rename "Flow (m3/h)" flow --repeated-hour in-order --frequency 1h --output clock
+```
+
 ### Read values by a declared rule
 
 Numbers are not always written as plain numbers. A numeric code such as `-999`
@@ -501,8 +534,8 @@ declares `timestamp_format` or `epoch_unit` in its `--sources` entry. Other
 commands that read a source timestamp column directly accept only ISO 8601 and
 name the compose command otherwise.
 
-Invalid calendar values, missing declared parts, and ambiguous or nonexistent
-local times fail. The result records each input's SHA-256, output start position,
+Invalid calendar values, missing declared parts, and local times that the clock
+skips fail, and an hour that the clock repeats needs `--repeated-hour`. The result records each input's SHA-256, output start position,
 and row count. Subtract the output start from a derived row position to get that
 file's zero-based record position. Keep the original files at their recorded
 paths for independent verification. `--result clock` uses

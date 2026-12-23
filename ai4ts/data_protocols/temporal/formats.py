@@ -371,10 +371,11 @@ def iso_clock(raw, rule, *, run="compose", source=None):
     return pd.Series([stamp.isoformat() for stamp in stamps], index=raw.index, name=raw.name)
 
 
-def date_parts_instant(values, zone):
-    """One row's date parts, (part, text) pairs, read as a wall time in ZONE: its UTC instant, ISO with Z.
+def date_parts_instants(values, zone):
+    """One row's date parts, (part, text) pairs, read as a wall time in ZONE: its UTC instants, ISO with Z.
 
-    A part that is not an integer, an impossible date, and a wall time that falls in a fold or a gap are refused.
+    There are two, the first pass first, when the clock repeats that hour. A part that is not an integer, an impossible
+    date, and a wall time that the clock skips are refused.
     """
     parts = {}
     for part, value in values:
@@ -399,22 +400,15 @@ def date_parts_instant(values, zone):
             message="The supplied calendar components do not form a valid date and time.",
         ) from error
     first, second = wall_time.replace(tzinfo=zone, fold=0), wall_time.replace(tzinfo=zone, fold=1)
-    instant = first.astimezone(timezone.utc)
+    instants = [first.astimezone(timezone.utc)]
     if first.utcoffset() != second.utcoffset():
-        alternate = second.astimezone(timezone.utc)
-        if all(t.astimezone(zone).replace(tzinfo=None) == wall_time for t in (instant, alternate)):
+        instants.append(second.astimezone(timezone.utc))
+        if any(t.astimezone(zone).replace(tzinfo=None) != wall_time for t in instants):
             raise refusal(
-                ValueError(f"Ambiguous local time {wall_time} in {zone.key}"),
+                ValueError(f"Nonexistent local time {wall_time} in {zone.key}"),
                 "LOCAL_TIME_INVALID",
                 variant="resolve_local_time",
-                details={"check": "fold", "timezone": zone.key},
-                message="The local timestamp is ambiguous.",
+                details={"check": "gap", "timezone": zone.key},
+                message="The local timestamp does not exist.",
             )
-        raise refusal(
-            ValueError(f"Nonexistent local time {wall_time} in {zone.key}"),
-            "LOCAL_TIME_INVALID",
-            variant="resolve_local_time",
-            details={"check": "gap", "timezone": zone.key},
-            message="The local timestamp does not exist.",
-        )
-    return instant.isoformat(timespec="seconds").removesuffix("+00:00") + "Z"
+    return [t.isoformat(timespec="seconds").removesuffix("+00:00") + "Z" for t in instants]

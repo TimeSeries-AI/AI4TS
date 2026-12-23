@@ -102,7 +102,7 @@ def test_composition_reader_semantics(tmp_path):
     b.write_text("clock,y\n2025-01-01T01:00:00Z,2\n")
     opts = {"timestamp_column": "clock", "timezone": "UTC", "single_series": True}
     _library(
-        lambda: compose_sources([a, b], output=tmp_path / "headers", **opts), "COMPOSITION_HEADERS_MISMATCH", "rerun"
+        lambda: compose_sources([a, b], output=tmp_path / "headers", **opts), "COMPOSITION_HEADERS_MISMATCH", "rename"
     )
     _library(
         lambda: compose_sources([a], output=tmp_path / "role", timestamp="x", **opts), "OUTPUT_ROLE_OCCUPIED", "naming"
@@ -129,7 +129,7 @@ def test_composition_reader_semantics(tmp_path):
         "repair_clock",
         1,
     )
-    a.write_text("clock,x\n2025-11-02 01:30:00,1\n")
+    a.write_text("clock,x\n2025-03-09 02:30:00,1\n")
     _cli(
         [
             "data",
@@ -137,7 +137,7 @@ def test_composition_reader_semantics(tmp_path):
             "--input",
             a,
             "--output",
-            tmp_path / "fold",
+            tmp_path / "gap",
             "--timestamp-column",
             "clock",
             "--timezone",
@@ -262,7 +262,12 @@ def test_reader_producing_coverage():
         ("PLAN_OPTIONS_INVALID", "increment_column"),
         ("PLAN_OPTIONS_INVALID", "counter_resets"),
         # test_composition_reader_semantics / test_reshape_reader_semantics
-        ("COMPOSITION_HEADERS_MISMATCH", "rerun"),
+        ("COMPOSITION_HEADERS_MISMATCH", "rename"),
+        # test_compose_exports.py: a column that one input lacks, rows that do not follow the declared step or order
+        ("COMPOSITION_HEADERS_MISMATCH", "separate"),
+        ("CLOCK_CADENCE_MISMATCH", "compose_step"),
+        ("CLOCK_CADENCE_MISMATCH", "compose_order"),
+        ("LOCAL_TIME_INVALID", "repeated_hour_order"),
         ("OUTPUT_ROLE_OCCUPIED", "naming"),
         ("SOURCE_PATH_UNSAFE", "rerun"),
         ("TIMESTAMP_UNREADABLE", "repair_clock"),

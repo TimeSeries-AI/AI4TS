@@ -281,6 +281,15 @@ Options:
   --duplicate-policy [error|keep-first|keep-last]
                                   Resolve repeated times within each series (default
                                   error)
+  --repeated-hour [in-order]      Tell the two passes of an hour that the clock repeats
+                                  apart: rows of each series are in time order
+  --frequency TEXT                Regular step, e.g. 1h: add a row with empty cells for
+                                  each absent time of a series
+  --sample-id-reading [number|text]
+                                  Read --sample-id values such as 0049 and 49 as one
+                                  number, or as different text
+  --rename OLD NEW                Read the source column OLD as NEW, the name that every
+                                  other option then uses; repeatable
   --timestamp-format TEXT         strftime format of --timestamp-column, for non-ISO
                                   timestamps
   --epoch-unit [s|ms|us|ns]       Unit of Unix timestamps

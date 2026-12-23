@@ -40,7 +40,8 @@ def setup(case):
     )
     source = ["--input", "series.csv"]
     if case.endswith("result"):
-        compose_sources(["series.csv"], timestamp_column="t", sample_id="id", output="composed")
+        compose_sources(["series.csv"], timestamp_column="t", sample_id="id", sample_id_reading="text",
+                        output="composed")  # fmt: skip
         source = ["--result", "composed"]
     if case.startswith("inspect") or case == "select-stacked":
         select_entities("series.csv", "chosen", sample_id_col="id", timestamp_col="t", max_entities=2, seed=1)

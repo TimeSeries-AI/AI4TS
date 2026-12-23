@@ -1,6 +1,20 @@
 {
   "data_protocols/preparation/composition.py": [
     [
+      "_repeated_hour_undeclared",
+      "Clarification",
+      "REPEATED_HOUR_UNDECLARED",
+      "4f53cda18c2baa0c0354",
+      1
+    ],
+    [
+      "_spelling_undeclared",
+      "Clarification",
+      "ENTITY_SPELLING_UNDECLARED",
+      "4f53cda18c2baa0c0354",
+      1
+    ],
+    [
       "_timezone_undeclared",
       "Clarification",
       "TIMEZONE_UNDECLARED",

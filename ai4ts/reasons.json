@@ -2198,6 +2198,18 @@
           "entity": {
             "type": "string",
             "maxLength": 256
+          },
+          "entities": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "maxLength": 256
+            }
+          },
+          "entities_total": {
+            "type": "integer",
+            "minimum": 0
           }
         },
         "required": [
@@ -2211,7 +2223,7 @@
         "window": {
           "when": "a split role holds fewer rows than one forecast window and its horizon",
           "requires_approval": true,
-          "fix": "A split role (details.role) holds fewer rows than one forecast window and its horizon (details.minimum). Supply more observations, or shorten the window or the horizon; ask before changing the study design."
+          "fix": "Ask the user what to do with a series (details.entity, or details.entities) shorter than one window and its horizon (details.minimum rows): leave it out of a copy of the source, forecast it apart, supply more data, or shorten the window or horizon."
         },
         "choice": {
           "when": "condition at this site",
@@ -3676,7 +3688,17 @@
         "choice": {
           "when": "condition at this site",
           "requires_approval": true,
-          "fix": "confirm actual cadence; user chooses compatible --frequency/--origin on data temporal plan or explicitly chooses observation_index with --time-confirmation on data plan."
+          "fix": "Confirm the cadence with the user. Add absent rows with --frequency on data compose, or on data temporal plan --mode regularize with a compatible --origin; or explicitly choose observation_index with --time-confirmation on data plan."
+        },
+        "compose_step": {
+          "when": "a time is between the steps declared to data compose",
+          "requires_approval": true,
+          "fix": "Confirm the actual step with the user and rerun data compose with that --frequency, or without it. To combine readings between steps, use ai4ts-cli data temporal plan --mode aggregate."
+        },
+        "compose_order": {
+          "when": "rows are not in time order for data compose --frequency",
+          "requires_approval": false,
+          "fix": "Give the --input files in time order. If the rows inside a file are out of order, omit --frequency and add the absent times with ai4ts-cli data temporal plan --mode regularize, which sorts them."
         }
       }
     },
@@ -4098,8 +4120,8 @@
       "origin": "ai4ts-cli",
       "form": "diagnostic",
       "category": "INPUT",
-      "definition": "Composition inputs do not have identical ordered headers.",
-      "protects": "Concatenation does not silently align different measurement meanings or orders.",
+      "definition": "Composition inputs do not have the same columns.",
+      "protects": "Concatenation aligns columns by name and never merges measurements whose names differ without a declaration.",
       "groups": [
         "reader_refusals"
       ],
@@ -4140,10 +4162,15 @@
       "module": "ai4ts/data_protocols/preparation/composition.py",
       "retired": false,
       "fix_variants": {
-        "rerun": {
-          "when": "condition at this site",
+        "rename": {
+          "when": "each of two inputs has columns the other lacks",
           "requires_approval": false,
-          "fix": "Rerun data compose with the intended existing CSV inputs having identical ordered headers; do not edit the CSVs."
+          "fix": "If details.columns name the same quantities, in the same units, as details.expected_columns, rerun with --rename OLD NEW for each pair; ask the user when a name leaves this open. Else compose these inputs separately."
+        },
+        "separate": {
+          "when": "one input only has more or fewer columns",
+          "requires_approval": true,
+          "fix": "Only one of the inputs has these columns, so no reading aligns them. Ask the user whether to compose the inputs with the same columns separately, or to supply this file with the same columns."
         }
       }
     },
@@ -4306,12 +4333,17 @@
         "resolve_local_time": {
           "when": "source local-time interpretation invalid",
           "requires_approval": true,
-          "fix": "obtain actual offset-aware instants or approval to correct the source clock, then normalize with data compose. Never silently choose a fold, shift a gap or mix interpretations."
+          "fix": "For an hour the clock repeats, use data compose --repeated-hour in-order if the user confirms that rows are in time order. Else get offset-aware times, or approval to correct the clock or --timezone. Never silently choose a fold or shift a gap."
         },
         "source_entry": {
           "when": "a merge source's local times are invalid under its declared timezone",
           "requires_approval": true,
           "fix": "Obtain offset-aware instants, or approval to correct the clock or timezone of details.source in its --sources entry; rerun data merge plan. Never silently choose a fold, shift a gap or mix interpretations."
+        },
+        "repeated_hour_order": {
+          "when": "rows declared in time order are not, in an hour the clock repeats",
+          "requires_approval": true,
+          "fix": "The rows of details.row's series are not in time order in this hour, or a time comes a third time. Obtain offset-aware times, or approval to correct or remove the rows; never choose a pass by hand."
         }
       }
     },
@@ -5027,6 +5059,11 @@
           "when": "the worker reached its time limit",
           "requires_approval": true,
           "fix": "Rerun into a new --output with a larger --seconds within the command's maximum, or reduce the input; nothing was retried."
+        },
+        "check": {
+          "when": "the check of a saved result reached its time limit",
+          "requires_approval": true,
+          "fix": "The check of a saved result was stopped, so nothing is known about it. Repeat the command when no other heavy program runs. If it stops again, ask the user for a smaller source: fewer series, columns or a shorter time range."
         }
       }
     },
@@ -5289,6 +5326,72 @@
       "groups": [
         "reader_refusals"
       ]
+    },
+    "REPEATED_HOUR_UNDECLARED": {
+      "form": "question",
+      "definition": "Local times fall in an hour that the clock repeats, and how to tell its two passes apart is not declared.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "time": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "timezone": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "column": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/preparation/composition.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "The clock repeats the hour of {time}: are the rows of each series in time order there, in each file?",
+      "why": "A row placed in the wrong pass is one hour from its actual instant."
+    },
+    "ENTITY_SPELLING_UNDECLARED": {
+      "form": "question",
+      "definition": "Identifiers of the declared entity column are the same number in different spellings, such as 0049 and 49.",
+      "details": {
+        "type": "object",
+        "properties": {
+          "column": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "spellings": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "string",
+              "maxLength": 256
+            }
+          },
+          "spellings_total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "since": "unreleased",
+      "module": "ai4ts/data_protocols/preparation/composition.py",
+      "origin": "ai4ts-cli",
+      "groups": [
+        "questions"
+      ],
+      "fix_variants": {},
+      "retired": false,
+      "question": "Do these spellings in {column} name one series each: {spellings}?",
+      "why": "One series read as two loses part of its history in each; two series read as one mix their values."
     }
   }
 }

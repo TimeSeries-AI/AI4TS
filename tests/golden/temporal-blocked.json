@@ -42,7 +42,7 @@
       "message": "An observation is outside the declared grid.",
       "reason": "CLOCK_CADENCE_MISMATCH",
       "protects": "Regular-time analysis does not silently snap irregular observations or fabricate future instants.",
-      "fix": "confirm actual cadence; user chooses compatible --frequency/--origin on data temporal plan or explicitly chooses observation_index with --time-confirmation on data plan.",
+      "fix": "Confirm the cadence with the user. Add absent rows with --frequency on data compose, or on data temporal plan --mode regularize with a compatible --origin; or explicitly choose observation_index with --time-confirmation on data plan.",
       "requires_approval": true,
       "details": {
         "check": "off_grid",

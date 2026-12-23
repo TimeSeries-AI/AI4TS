@@ -118,7 +118,6 @@ def test_date_parts_compose_keeps_row_identity_and_ingestion_roles(tmp_path):
         ("2024,2,1,,1", "UTC", "integer hour"),
         ("2024,2,1,24,1", "UTC", "Invalid date parts"),
         ("2024,3,10,2,1", "America/New_York", "Nonexistent local time"),
-        ("2024,11,3,1,1", "America/New_York", "Ambiguous local time"),
     ],
 )
 def test_date_parts_reject_invalid_local_time(tmp_path, row, timezone, message):
@@ -186,7 +185,6 @@ def test_timestamp_composition_preserves_sources_and_verifies(tmp_path):
         ("2024-01-01T06:00Z,one,1\n2024-01-01T06:00Z,one,2\n", "", (), "Duplicate composition timestamp"),
         ("bad,one,1\n", "", (), "ISO 8601"),
         ("now,one,1\n", "", ("--timezone", "UTC"), "ISO 8601"),
-        ("2024-11-03 01:00,one,1\n", "", ("--timezone", "America/New_York"), "ambiguous"),
         ("2024-03-10 02:00,one,1\n", "", ("--timezone", "America/New_York"), "nonexistent"),
     ],
 )
@@ -223,4 +221,4 @@ def test_timestamp_composition_requires_matching_headers_and_one_clock(tmp_path)
         result = invoke(*args, *clock)
         assert "exactly one of --date-parts, --timestamp-column and --rows-are-time" in result["error"]
     result = invoke(*args, "--timestamp-column", "time")
-    assert "exactly the same ordered columns" in result["error"]
+    assert "must have the same columns" in result["error"] and "--rename" in result["error"]

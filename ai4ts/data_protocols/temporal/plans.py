@@ -14,6 +14,7 @@ from ..contracts import entries
 from ..contracts.entries import PlanNotReady, blocked, refuse_replay
 from ..contracts.fingerprints import content_sha256
 from ..contracts.limits import (
+    ADD_ROWS_AT_SCALE,
     MAX_CONTRIBUTION_REFERENCES,
     MAX_DERIVED_CSV_BYTES,
     MAX_SOURCE_CELLS,
@@ -351,7 +352,8 @@ def create_temporal_plan(
         total = 0
         estimated_bytes = sum(2 * len(c.encode("utf-8")) + 3 for c in output_columns)
         refs = 0
-        grid_remedy = temporal_limit_remedy(REDUCE_TRANSFORM, _preview_temporal_result, grid=True)
+        reduce = f"{ADD_ROWS_AT_SCALE} {REDUCE_TRANSFORM}" if mode == "regularize" else REDUCE_TRANSFORM
+        grid_remedy = temporal_limit_remedy(reduce, _preview_temporal_result, grid=True)
         rows_by_role = {name: [] for name in ("train", "val", "test")}
         grouped = source.groupby(roles["sample_id_col"], sort=False) if roles["sample_id_col"] else [("0", source)]
         for entity, frame in grouped:

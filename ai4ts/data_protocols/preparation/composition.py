@@ -1,4 +1,4 @@
-"""Row-preserving UTC timestamp composition and independent lineage verification."""
+"""UTC timestamp composition that keeps every source row, and independent lineage verification."""
 
 # Created by Wenjie Du <wdu@time-series.ai>
 # SPDX-License-Identifier: Apache-2.0
@@ -17,15 +17,19 @@ from ..contracts.csv_records import csv_header, csv_records
 from ..contracts.entries import forward_failure
 from ..contracts.limits import MAX_CSV_BYTES, MAX_DECLARATION_BYTES, MAX_SOURCE_CELLS, REDUCE_SOURCE, enforce_limit
 from ..temporal import formats
+from ..temporal.sources import _duration, iso
 from . import values as value_readings
 from .duplicates import check_policy, keep_row
 from .ingestion_plans import DATE_PARTS
 from .registry import file_sha256
 
 SCHEMA = "timeseries-date-part-composition-v1"
+REPEATED_HOURS = ("in-order",)
+ID_READINGS = ("number", "text")
 
 
-def _normalize_timestamp(raw, zone, rule=None):
+def _instants(raw, zone, rule=None):
+    """The UTC instants, as text, that a source time can be: two, the first pass first, in an hour the clock repeats."""
     if rule is not None:
         try:
             stamp = formats.parse([raw], rule).iloc[0]
@@ -57,6 +61,110 @@ def _normalize_timestamp(raw, zone, rule=None):
     return _to_utc(stamp, raw, zone)
 
 
+def _normalize_timestamp(raw, zone, rule=None):
+    """The one UTC instant of a source time."""
+    return _one(_instants(raw, zone, rule), raw, zone)
+
+
+def _one(instants, raw, zone):
+    if len(instants) > 1:
+        raise refusal(
+            ValueError(f"Ambiguous local time {raw!r}: the clock repeats this hour in {zone.key}"),
+            "LOCAL_TIME_INVALID",
+            variant="resolve_local_time",
+            details={"check": "fold", "timezone": zone.key},
+            message="The local timestamp is ambiguous.",
+        )
+    return instants[0]
+
+
+def _repeated_hour_undeclared(raw, zone, column):
+    from ..contracts.entries import Clarification, option
+
+    return Clarification(
+        f"The clock repeats the hour of {raw} in {zone.key}; declare which pass each row belongs to",
+        reason="REPEATED_HOUR_UNDECLARED",
+        why="A row placed in the wrong pass is one hour from its actual instant.",
+        target="--repeated-hour",
+        details={"time": raw, "timezone": zone.key, **({"column": column} if column else {})},
+        choices=[
+            option(
+                "in-order",
+                label="the rows of each series are in time order in each file, so the second pass starts where the clock "
+                "goes back",
+                set={"repeated_hour": "in-order"},
+            )
+        ],
+    )
+
+
+class _Passes:
+    """Which pass of a repeated hour each row of one source belongs to, when its series' rows are in time order.
+
+    A time belongs to the first pass until the clock of its series goes back, then to the second.
+    """
+
+    def __init__(self, counts):
+        self.counts, self.clocks = counts, {}
+
+    def choose(self, entity, instants):
+        before, waiting = self.clocks.get(entity, (None, 0))
+        chosen = instants[0]
+        if len(instants) == 1:
+            self.counts["assumed_first"] += waiting  # the clock of this series never went back in that hour
+            waiting = 0
+        elif before is None or before[1] < chosen[1]:
+            self.counts["first"] += 1
+            waiting += 1
+        elif before[1] < instants[1][1]:
+            chosen, waiting = instants[1], 0
+            self.counts["second"] += 1
+        else:
+            raise refusal(
+                ValueError(
+                    f"The time {chosen[0]} or {instants[1][0]} of entity {entity!r} follows {before[0]}: these rows are "
+                    "not in time order, so --repeated-hour in-order cannot tell the two passes of this hour apart"
+                ),
+                "LOCAL_TIME_INVALID",
+                variant="repeated_hour_order",
+                details={"check": "repeated_hour_order"},
+                message="Rows in a repeated hour are not in time order.",
+            )
+        self.clocks[entity] = (chosen, waiting)
+        return chosen
+
+    def close(self):
+        self.counts["assumed_first"] += sum(waiting for _, waiting in self.clocks.values())
+
+
+def _number_id(value):
+    """A numeric identifier without the zeros that only its spelling adds: 0049 and 49.0 are 49. Others stay as they are."""
+    found = re.fullmatch(r"0*([0-9]+)(?:\.0+)?", value.strip())
+    return found[1] if found else value
+
+
+def _spelling_undeclared(column, groups):
+    from ..contracts.entries import Clarification, option
+
+    shown = ["/".join(sorted(group)) for group in groups[:8]]
+    return Clarification(
+        f"Some identifiers in {column} are one number in several spellings ({', '.join(shown)}); "
+        "declare whether they are one series",
+        reason="ENTITY_SPELLING_UNDECLARED",
+        why="One series read as two loses part of its history in each; two series read as one mix their values.",
+        target="--sample-id-reading",
+        details={"column": column, "spellings": shown, "spellings_total": len(groups)},
+        choices=[
+            option(
+                "number",
+                label="one series for each number, written without the extra zeros",
+                set={"sample_id_reading": "number"},
+            ),
+            option("text", label="a series for each spelling", set={"sample_id_reading": "text"}),
+        ],
+    )
+
+
 def _timezone_undeclared(text):
     from ..contracts.entries import Clarification
 
@@ -74,16 +182,21 @@ def _to_utc(stamp, raw, zone):
         if zone is None:
             raise _timezone_undeclared("Declare --timezone for naive timestamps")
         try:
-            stamp = stamp.tz_localize(zone, ambiguous="raise", nonexistent="raise")
-        except Exception as error:
-            raise refusal(
-                ValueError(f"Invalid, ambiguous or nonexistent local timestamp {raw!r}: {error}"),
-                "LOCAL_TIME_INVALID",
-                variant="resolve_local_time",
-                details={"check": "interpretation", "timezone": zone.key},
-                message="The local timestamp cannot be resolved in the declared zone.",
-            ) from error
-    return stamp.tz_convert("UTC").as_unit("ns").isoformat().removesuffix("+00:00") + "Z"
+            stamps = [stamp.tz_localize(zone, ambiguous="raise", nonexistent="raise")]
+        except Exception as error:  # noqa: BLE001 - each pandas version raises its own time zone errors
+            try:
+                stamps = [stamp.tz_localize(zone, ambiguous=first, nonexistent="raise") for first in (True, False)]
+            except Exception:  # noqa: BLE001 - the hour is skipped, not repeated
+                raise refusal(
+                    ValueError(f"Invalid or nonexistent local timestamp {raw!r}: {error}"),
+                    "LOCAL_TIME_INVALID",
+                    variant="resolve_local_time",
+                    details={"check": "interpretation", "timezone": zone.key},
+                    message="The local timestamp cannot be resolved in the declared zone.",
+                ) from error
+    else:
+        stamps = [stamp]
+    return [at.tz_convert("UTC").as_unit("ns").isoformat().removesuffix("+00:00") + "Z" for at in stamps]
 
 
 def composition_problem(error, check):
@@ -179,22 +292,52 @@ def composition_clock(
     return columns, zone
 
 
-def composition_duplicates(policy, timeline, rows_are_time):
-    """Refuse a duplicate policy that has no timeline to apply to: it would drop rows of series nobody named."""
-    check_policy(policy)
-    if policy != "error" and (rows_are_time or not timeline):
+def composition_series(
+    duplicate_policy, repeated_hour, frequency, sample_id_reading, timeline, sample_id, rows_are_time
+):
+    """Refuse an option about the times or names of series when no such series is declared."""
+    check_policy(duplicate_policy)
+    if repeated_hour not in (None, *REPEATED_HOURS):
+        raise composition_problem(ValueError("Use --repeated-hour in-order"), "repeated_hour")
+    if sample_id_reading not in (None, *ID_READINGS) or (sample_id_reading and sample_id is None):
         raise composition_problem(
-            ValueError(
-                "--duplicate-policy keeps one row for each time of a series. "
-                + (
-                    "Remove it: rows declared to stand in for time have no times to repeat."
-                    if rows_are_time
-                    else "Say which series the rows belong to: --sample-id COLUMN, --source-entity COLUMN or "
-                    "--single-series."
-                )
-            ),
-            "duplicate_policy",
+            ValueError("Use --sample-id-reading number or text together with --sample-id COLUMN"), "sample_id_reading"
         )
+    for declared, option, check in (
+        (
+            duplicate_policy != "error",
+            "--duplicate-policy keeps one row for each time of a series.",
+            "duplicate_policy",
+        ),
+        (repeated_hour is not None, "--repeated-hour follows the clock of each series.", "repeated_hour"),
+        (frequency is not None, "--frequency adds the absent times of each series.", "frequency"),
+    ):
+        if declared and (rows_are_time or not timeline):
+            raise composition_problem(
+                ValueError(
+                    f"{option} "
+                    + (
+                        "Remove it: rows declared to stand in for time have no times."
+                        if rows_are_time
+                        else "Say which series the rows belong to: --sample-id COLUMN, --source-entity COLUMN or "
+                        "--single-series."
+                    )
+                ),
+                check,
+            )
+    return None if frequency is None else _duration(frequency)
+
+
+def _renames(rename):
+    """RENAME, a mapping of OLD to NEW header names, checked."""
+    rename = dict(rename or {})
+    if not all(text(name) and name.strip() for pair in rename.items() for name in pair) or set(rename) & set(
+        rename.values()
+    ):
+        raise composition_problem(
+            ValueError("Give each --rename a header name and the different name to read it under"), "rename"
+        )
+    return rename
 
 
 def unique_source(path, seen):
@@ -215,9 +358,17 @@ def validate_composition_options(
     timestamp_rule,
     rows_are_time=False,
     duplicate_policy="error",
+    repeated_hour=None,
+    frequency=None,
+    sample_id_reading=None,
+    rename=None,
 ):
     """Invocation preflight only; do not treat an unsafe source as a duplicate."""
-    composition_duplicates(duplicate_policy, sample_id or source_entity or single_series, rows_are_time)
+    timeline = sample_id or source_entity or single_series
+    composition_series(
+        duplicate_policy, repeated_hour, frequency, sample_id_reading, timeline, sample_id, rows_are_time
+    )
+    _renames(rename)
     composition_clock(
         date_parts,
         zone_name,
@@ -253,6 +404,10 @@ def _compose(
     verifying=False,
     rows_are_time=False,
     duplicate_policy="error",
+    repeated_hour=None,
+    frequency=None,
+    sample_id_reading=None,
+    rename=None,
     _times=None,
 ):
     """Read the sources and EMIT each output row. _TIMES, a dict, collects the source rows of each entity and time."""
@@ -281,7 +436,11 @@ def _compose(
             timestamp_rule,
             rows_are_time,
         )
-        composition_duplicates(duplicate_policy, sample_id or source_entity or single_series, rows_are_time)
+        timeline = sample_id or source_entity or single_series
+        step = composition_series(
+            duplicate_policy, repeated_hour, frequency, sample_id_reading, timeline, sample_id, rows_are_time
+        )
+        rename = _renames(rename)
     except ValueError as error:
         if getattr(error, "composition_check", None):
             raise composition_refusal(error, verifying=verifying)
@@ -303,13 +462,19 @@ def _compose(
             timestamp_rule=timestamp_rule,
             value_readings_by_column=value_readings_by_column,
             verifying=verifying,
+            repeated_hour=repeated_hour,
+            sample_id_reading=sample_id_reading,
+            rename=rename,
             _times=times,
         )
         discarded = [item for rows in times.values() for item in keep_row(rows, duplicate_policy)[1]]
         dropped = frozenset(item["row"] for item in discarded)
     bindings, header, seen = [], None, set()
     seen_times = set()
-    written = 0
+    instants = {}  # each distinct source time is read once: series usually share their times
+    passes = {"first": 0, "second": 0, "assumed_first": 0}
+    identifiers, last, unread = {}, {}, set(rename)
+    written = added = 0
     total_rows = total_bytes = 0
     for source in sources:
         path = Path(source).absolute()
@@ -337,6 +502,17 @@ def _compose(
         with path.open(encoding="utf-8-sig", newline="") as stream:
             reader = csv.reader(stream, strict=True)
             current = csv_header(reader)
+            unread.difference_update(current)
+            current = [rename.get(name, name) for name in current]
+            if len(set(current)) != len(current):
+                raise refusal(
+                    ValueError(f"--rename gives two columns of {path} the same name"),
+                    "OUTPUT_ROLE_OCCUPIED",
+                    variant="naming",
+                    details={"column": next(n for n in current if current.count(n) > 1), "role": "rename"},
+                    message="A renamed column collides with another source column.",
+                )
+            order = None
             if header is None:
                 header = current
                 if timestamp is not None and timestamp in header and timestamp != timestamp_column:
@@ -419,19 +595,37 @@ def _compose(
                         )
                     output_header.append(source_entity)
                 emit(output_header)
-            elif current != header:
+                empty = [""] * len(output_header)
+                time_at = None if rows_are_time else output_header.index(timestamp)
+                entity_at = entity_index if source_entity is None else len(output_header) - 1
+            elif set(current) != set(header):
+                other = [name for name in current if name not in header]
+                absent = [name for name in header if name not in current]
                 raise refusal(
-                    ValueError(f"Composition inputs must have exactly the same ordered columns: {path}"),
+                    ValueError(
+                        f"Composition inputs must have the same columns; only {path} has {other}, and it lacks {absent}"
+                    ),
                     "COMPOSITION_HEADERS_MISMATCH",
-                    variant="rerun",
-                    details={"path": path.name},
-                    message="Composition inputs differ in ordered headers.",
+                    variant="rename" if other and absent else "separate",
+                    details={
+                        "path": path.name,
+                        "columns": other[:5],
+                        "columns_total": len(other),
+                        "expected_columns": absent[:5],
+                        "expected_columns_total": len(absent),
+                    },
+                    message="Composition inputs differ in their columns.",
                 )
+            elif current != header:
+                order = [current.index(name) for name in header]  # one name is one column, wherever the file puts it
+            clocks = _Passes(passes)
             start, output_start = total_rows, written
             for row in csv_records(reader, len(header)):
                 total_rows += 1
+                if order:
+                    row = [row[index] for index in order]
                 enforce_limit(
-                    total_rows * len(output_header),
+                    (total_rows + added) * len(output_header),
                     MAX_SOURCE_CELLS,
                     "Composition output",
                     "cells",
@@ -450,17 +644,37 @@ def _compose(
                                     detail["reason"], {**detail.get("details", {}), "column": header[index]}
                                 )
                             raise forward_failure(contextual, {"diagnostics": [detail]}) from error
-                    if rows_are_time:
-                        value = None
-                    elif timestamp_column is None:
-                        value = formats.date_parts_instant(((part, row[i]) for part, i in indices), zone)
-                        row.append(value)
-                    else:
-                        value = _normalize_timestamp(row[time_index], zone, timestamp_rule)
-                        row[time_index] = value
-                    entity = row[entity_index] if entity_index is not None else None
+                    entity = str(len(bindings) + 1) if source_entity is not None else None
+                    if entity_index is not None:
+                        entity = row[entity_index]
+                        if entity not in identifiers:
+                            identifiers[entity] = _number_id(entity)
+                        if sample_id_reading == "number":
+                            entity = row[entity_index] = identifiers[entity]
+                    value = at = None
+                    if not rows_are_time:
+                        parted = timestamp_column is None
+                        raw = tuple(row[index] for _, index in indices) if parted else row[time_index]
+                        if raw not in instants:
+                            read = (
+                                formats.date_parts_instants(zip((part for part, _ in indices), raw), zone)
+                                if parted
+                                else _instants(raw, zone, timestamp_rule)
+                            )
+                            if len(read) > 1 and repeated_hour is None:
+                                shown = "-".join(raw) if parted else raw
+                                if verifying:
+                                    _one(read, shown, zone)
+                                raise _repeated_hour_undeclared(shown, zone, timestamp_column)
+                            timed = repeated_hour or step
+                            instants[raw] = [(item, formats.instant(item).value if timed else None) for item in read]
+                        found = instants[raw]
+                        value, at = clocks.choose(entity, found) if repeated_hour else found[0]
+                        if parted:
+                            row.append(value)
+                        else:
+                            row[time_index] = value
                     if source_entity is not None:
-                        entity = str(len(bindings) + 1)
                         row.append(entity)
                     if sample_id is not None or source_entity is not None or single_series:
                         if entity == "" and not verifying:
@@ -489,6 +703,45 @@ def _compose(
                                 message="The composition contains a duplicate entity-time key.",
                             )
                         seen_times.add(key)
+                    if step and _times is None:
+                        before = last.get(entity, at - step)
+                        last[entity] = at
+                        if at <= before or (at - before) % step:
+                            raise refusal(
+                                ValueError(
+                                    f"The time {value} of entity {entity!r} "
+                                    + (
+                                        f"is before {iso(before)}, an earlier row"
+                                        if at <= before
+                                        else f"is not a whole number of steps of {frequency} after {iso(before)}"
+                                    )
+                                ),
+                                "CLOCK_CADENCE_MISMATCH",
+                                variant="compose_order" if at <= before else "compose_step",
+                                details={
+                                    "check": "order" if at <= before else "off_grid",
+                                    "entity": str(entity),
+                                    "expected_frequency": str(frequency),
+                                },
+                                message="The times of a series do not follow the declared step.",
+                            )
+                        absent = (at - before) // step - 1
+                        added += absent
+                        enforce_limit(
+                            (total_rows + added) * len(output_header),
+                            MAX_SOURCE_CELLS,
+                            "Composition output",
+                            "cells",
+                            REDUCE_SOURCE,
+                            budget="source_cells",
+                        )
+                        for number in range(1, absent + 1):
+                            blank = empty.copy()
+                            blank[time_at] = iso(before + number * step)
+                            if entity_at is not None:
+                                blank[entity_at] = entity
+                            emit(blank)
+                        written += absent
                 except (ValueError, OverflowError) as error:
                     if hasattr(error, "questions"):
                         raise  # a question for the whole column, not a refusal of one row
@@ -508,6 +761,7 @@ def _compose(
                     raise forward_failure(contextual, {"diagnostics": [detail]}) from error
                 emit(row)
                 written += 1
+        clocks.close()
         if total_rows == start:
             raise refusal(
                 ValueError(f"CSV must contain data: {path}"),
@@ -532,6 +786,20 @@ def _compose(
         raise composition_refusal(
             composition_problem(ValueError("Provide at least one input CSV"), "source_count"), verifying=verifying
         )
+    if unread:
+        raise refusal(
+            ValueError(f"--rename names columns that no input has: {sorted(unread)}"),
+            "SOURCE_COLUMNS_MISSING",
+            variant="select_columns",
+            details={"check": "column_absent", "columns": sorted(unread)[:5], "columns_total": len(unread)},
+            message="The declared column names to replace are absent from every source.",
+        )
+    if sample_id is not None and sample_id_reading is None and not verifying:
+        spelled = {}
+        for name, number in identifiers.items():
+            spelled.setdefault(number, []).append(name)
+        if groups := [names for names in spelled.values() if len(names) > 1]:
+            raise _spelling_undeclared(sample_id, groups)
     clock = (
         {"rows_are_time": True}
         if rows_are_time
@@ -551,6 +819,14 @@ def _compose(
         clock["value_readings"] = readings
     if duplicate_policy != "error":
         clock.update(duplicate_policy=duplicate_policy, discarded=discarded)
+    if repeated_hour is not None:
+        clock.update(repeated_hour=repeated_hour, repeated_hour_rows=passes)
+    if step:
+        clock.update(frequency=frequency, grid_added_rows=added)
+    if sample_id_reading is not None:
+        clock["sample_id_reading"] = sample_id_reading
+    if rename:
+        clock["renamed"] = rename
     return dict(
         schema=SCHEMA,
         status="success",
@@ -577,6 +853,10 @@ def compose_sources(
     value_readings_by_column=None,
     rows_are_time=False,
     duplicate_policy="error",
+    repeated_hour=None,
+    frequency=None,
+    sample_id_reading=None,
+    rename=None,
 ):
     """Write a new composition result with a compact, lossless row map and its recorded readings.
 
@@ -586,6 +866,12 @@ def compose_sources(
     DUPLICATE_POLICY keep-first or keep-last keeps one complete row for each time of an entity, in the order of SOURCES
     and then of their rows, and records every other one in ``discarded``, counted across the sources from 0. ``rows``
     and ``output_start`` then describe the rows that were kept.
+    REPEATED_HOUR in-order declares that the rows of each entity are in time order in each source, which tells the two
+    passes of an hour that the clock repeats apart; ``repeated_hour_rows`` counts them, and as ``assumed_first`` those
+    read as the first pass although the clock of their entity never went back. FREQUENCY, such as 1h, adds a row with
+    empty cells for each time that an entity's rows skip at that step, and counts them in ``grid_added_rows``.
+    SAMPLE_ID_READING number reads 0049, 49 and 49.0 as one entity, and text as three. RENAME maps a header name to the
+    name it is read under, which every other argument then uses; sources may order the same columns differently.
     """
     from ..temporal.artifacts import write_json
 
@@ -622,6 +908,10 @@ def compose_sources(
                 value_readings_by_column=value_readings_by_column,
                 rows_are_time=rows_are_time,
                 duplicate_policy=duplicate_policy,
+                repeated_hour=repeated_hour,
+                frequency=frequency,
+                sample_id_reading=sample_id_reading,
+                rename=rename,
             )
         enforce_limit(data.stat().st_size, MAX_CSV_BYTES, "Composed CSV", "bytes", REDUCE_SOURCE, budget="csv_bytes")
         result["derived_sha256"] = file_sha256(data)
@@ -658,6 +948,15 @@ def _response(result, root):
             args.append("--single-series")
         if policy := result.get("duplicate_policy"):
             args.extend(("--duplicate-policy", policy))
+        for option, field in (
+            ("--repeated-hour", "repeated_hour"),
+            ("--frequency", "frequency"),
+            ("--sample-id-reading", "sample_id_reading"),
+        ):
+            if field in result:
+                args.extend((option, result[field]))
+        for old, new in result.get("renamed", {}).items():
+            args.extend(("--rename", old, new))
         response["command"] = join([*args, "--output", str(root), "--json"])
     return response
 
@@ -693,6 +992,10 @@ def verify_composition(root, data, saved):
         ("rows_are_time", lambda v: v is True),
         ("duplicate_policy", text),
         ("discarded", lambda v: isinstance(v, list)),
+        ("repeated_hour", text),
+        ("frequency", text),
+        ("sample_id_reading", text),
+        ("renamed", lambda v: isinstance(v, dict)),
     ):
         if saved.get(key) is not None:
             require_record(saved, {key: check})
@@ -736,6 +1039,10 @@ def verify_composition(root, data, saved):
             verifying=True,
             rows_are_time=saved.get("rows_are_time", False),
             duplicate_policy=saved.get("duplicate_policy", "error"),
+            repeated_hour=saved.get("repeated_hour"),
+            frequency=saved.get("frequency"),
+            sample_id_reading=saved.get("sample_id_reading"),
+            rename=saved.get("renamed"),
         )
         if next(reader, None) is not None:
             raise refusal(

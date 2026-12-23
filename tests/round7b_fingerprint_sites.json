@@ -256,6 +256,13 @@
       1
     ],
     [
+      "_renames",
+      "composition_problem",
+      "composition_problem",
+      "e9f77bd7f39009f62922",
+      1
+    ],
+    [
       "compose_sources",
       "composition_problem",
       "composition_problem",
@@ -333,17 +340,31 @@
       1
     ],
     [
-      "composition_duplicates",
-      "composition_problem",
-      "composition_problem",
-      "4622f1edb6d851718cf1",
-      1
-    ],
-    [
       "composition_refusal",
       "refusal",
       "COMPOSITION_RECEIPT_INVALID",
       "4f53cda18c2baa0c0354",
+      1
+    ],
+    [
+      "composition_series",
+      "composition_problem",
+      "composition_problem",
+      "140298ea8048a32a5ffb",
+      1
+    ],
+    [
+      "composition_series",
+      "composition_problem",
+      "composition_problem",
+      "a6a893573636136562b6",
+      1
+    ],
+    [
+      "composition_series",
+      "composition_problem",
+      "composition_problem",
+      "c98165100410606406a1",
       1
     ],
     [

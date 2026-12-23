@@ -124,6 +124,7 @@ def test_readings_and_history(tmp_path, missing):
         [path],
         timestamp_column="t",
         sample_id="id",
+        sample_id_reading="text",
         output=parent,
         value_readings_by_column={"v": {"missing": missing}},
     )
@@ -307,6 +308,7 @@ def test_parent_receipt_must_be_current_at_publication(tmp_path, monkeypatch):
         [path],
         timestamp_column="t",
         sample_id="id",
+        sample_id_reading="text",
         output=parent,
         value_readings_by_column={"v": {"missing": []}, "w": {"missing": []}},
     )

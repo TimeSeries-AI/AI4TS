@@ -14,6 +14,7 @@ from ai4ts.analysis.statistical_tests import run_test
 from ai4ts.analysis.verify import _numeric_archive, verify_analysis
 from ai4ts.client import TimeSeriesAI
 from ai4ts.data_protocols.preparation import forecast_windows
+from ai4ts.data_protocols.preparation.composition import compose_sources
 from ai4ts.data_protocols.profiling.analysis_plans import create_analysis_plan
 from ai4ts.data_protocols.temporal.plans import create_temporal_plan
 from ai4ts.data_protocols.temporal.results import inspect_temporal_result
@@ -223,6 +224,11 @@ def test_resource_producers(tmp_path, monkeypatch):
         separate_output=True,
     )
     cases.add(("WORKER_TIME_LIMIT_EXCEEDED", "rerun"))
+    # The check of a saved result has no output directory to renew.
+    compose_sources([source], output=tmp_path / "saved", timestamp_column=ROLES["timestamp_col"], timezone="UTC")
+    late = inspect_temporal_result(tmp_path / "saved", timeout=0.0001)
+    assert_produced(late, REGISTRY, "WORKER_TIME_LIMIT_EXCEEDED", "check", details=None)
+    cases.add(("WORKER_TIME_LIMIT_EXCEEDED", "check"))
     client = TimeSeriesAI(api_key="synthetic-test-key")
     client.chat_session_id = "synthetic-session"
     client.max_file_size_in_mb = 0

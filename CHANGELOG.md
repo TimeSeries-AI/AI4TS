@@ -166,6 +166,16 @@ Changelog](https://keepachangelog.com/en/1.1.0/).
   the result count each counter's resets, corrections and missing increments, every increment cell records its rows
   and reason in the lineage, and `data inspect --result` recomputes it. Python: `create_temporal_plan(...,
   increments=..., counter_resets=...)`.
+- `data compose` reads ordinary exports of one source that differ from file to file, each by a recorded option (Python:
+  the same names on `compose_sources`, with `rename` as a mapping):
+  - `--rename OLD NEW` reads a column that a file spells differently, and inputs may order the same columns differently.
+    A mismatch names the columns; its advice was to pass identical headers without editing the files.
+  - `--sample-id-reading number|text` says whether `0049`, `49` and `49.0` are one series. Without it, such identifiers
+    are asked about (`ENTITY_SPELLING_UNDECLARED`); they became separate series without a notice.
+  - `--repeated-hour in-order` tells apart the two passes of an hour that the clock repeats, and reports how many rows it
+    had to assume. Without it, such an hour is asked about (`REPEATED_HOUR_UNDECLARED`); it was refused.
+  - `--frequency 1h` adds a row with empty cells for each time that a series skips, on sources beyond the 100,000 rows
+    of a temporal plan.
 - `data compose --duplicate-policy keep-first|keep-last` keeps one whole row of each repeated time of a declared series,
   with the meaning it has on `data temporal plan` and `data reshape plan`, and records the others under `discarded`. A
   source with repeated times and a value or clock reading to declare could not be prepared before. The question
@@ -199,6 +209,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 - `data profile` no longer lists a measurement or a counter whose values hardly repeat as a possible series identifier.
   A cumulative counter now shows its counter hint instead.
+- Composing and checking a table of several series that share their times is about ten times faster: each distinct time is
+  read once. A composition of a million rows took as long to check as the check may take.
+- A CSV whose first column has no name, as pandas writes an index, is read by `data compose` and `data plan` as
+  `Unnamed: 0`, the name the other commands already used, instead of being refused.
+- The refusal of series too short for one forecast window and its horizon names every such series (up to 20), and offers to
+  leave them out or forecast them apart.
+- A stopped check of a saved result no longer advises an output directory and a time limit that a check does not have.
 - `data temporal plan` and `data reshape plan` no longer ask which column separates the series when `--duplicate-policy`
   already settles the repeated times of a single series.
 - A numeric feature with some words, such as `sensor off`, is refused in every `data plan` task with those words and the

@@ -9,6 +9,8 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from ai4ts.data_protocols.contracts.entries import Clarification
+from ai4ts.data_protocols.preparation.composition import compose_sources
 from ai4ts.data_protocols.preparation.ingestion_plans import create_ingestion_plan
 from ai4ts.data_protocols.profiling.analysis_plans import create_analysis_plan
 from ai4ts.data_protocols.profiling.column_account import account_columns
@@ -281,6 +283,20 @@ def test_counter_reset_question(tmp_path):
     witness(plan, "COUNTER_RESET_UNDECLARED", {"columns": ["load"], "columns_total": 1, "resets": 1})
 
 
+def test_composition_questions(tmp_path):
+    p = tmp_path / "export.csv"
+    p.write_text("time,line,load\n2024-11-03 01:30,07,1\n2024-11-03 03:00,7,2\n")
+    options = {"timestamp_column": "time", "sample_id": "line", "timezone": "America/New_York"}
+    with pytest.raises(Clarification) as asked:
+        compose_sources([p], output=tmp_path / "out", **options)
+    details = {"time": "2024-11-03 01:30", "timezone": "America/New_York", "column": "time"}
+    witness({"questions": asked.value.questions}, "REPEATED_HOUR_UNDECLARED", details)
+    with pytest.raises(Clarification) as asked:
+        compose_sources([p], output=tmp_path / "out", repeated_hour="in-order", **options)
+    details = {"column": "line", "spellings": ["07/7"], "spellings_total": 1}
+    witness({"questions": asked.value.questions}, "ENTITY_SPELLING_UNDECLARED", details)
+
+
 def test_all_question_reasons_have_witnesses():
     # The parametrized producer tests above cover exactly these registry entries.
     assert_producing_coverage(
@@ -297,6 +313,7 @@ def test_all_question_reasons_have_witnesses():
                 "DATE_PARTS_UNDECLARED",
                 "ENTITY_AMBIGUOUS",
                 "ENTITY_MEANING_UNDECLARED",
+                "ENTITY_SPELLING_UNDECLARED",
                 "ENTITY_UNDECLARED",
                 "GRID_FREQUENCY_UNDECLARED",
                 "HORIZON_UNDECLARED",
@@ -304,6 +321,7 @@ def test_all_question_reasons_have_witnesses():
                 "LABEL_ROLE_AMBIGUOUS",
                 "LAYOUT_KEYS_AMBIGUOUS",
                 "METADATA_RETENTION_UNDECLARED",
+                "REPEATED_HOUR_UNDECLARED",
                 "PERIOD_RANGE_UNDECLARED",
                 "REDUCERS_UNDECLARED",
                 "ROLES_UNDECLARED",

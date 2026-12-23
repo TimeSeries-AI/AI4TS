@@ -17,8 +17,8 @@
         },
         "exists": true,
         "usable": false,
-        "sha256": "fdbe96de7c027233ab1bd4b0e31a6bc90a39a1567ac6dab96e581fbef0fa47fd",
-        "bytes": 2115
+        "sha256": "9d4cbc2d704d418079f29540876a1582ec6c4bb19f0177e2f9f52f8179874978",
+        "bytes": 2159
       },
       {
         "role": "preview",
@@ -29,8 +29,8 @@
         },
         "exists": true,
         "usable": false,
-        "sha256": "923576ab50bb9d879a35c1ca00716c40b974e9bf36621c5c88e7b28243086eb5",
-        "bytes": 466
+        "sha256": "b019dd3175cf530142342beeb12a606ba04bb1a0969ef913d3b76fdcda08180e",
+        "bytes": 468
       },
       {
         "role": "evidence",
@@ -41,7 +41,7 @@
         },
         "exists": true,
         "usable": true,
-        "sha256": "352e57fbeaa291d40156aeba74268ed9ff153507b994c3243d850fb22b964540",
+        "sha256": "97697feb63bd94516fc8c0d470843a692e494303810464ae37d558573fea080f",
         "bytes": 1994
       }
     ]
@@ -54,7 +54,7 @@
       "message": "A split role is shorter than one forecast window and its horizon.",
       "reason": "SPLIT_SUPPORT_TOO_SHORT",
       "protects": "Each required role has enough independent data to evaluate the agreed task.",
-      "fix": "A split role (details.role) holds fewer rows than one forecast window and its horizon (details.minimum). Supply more observations, or shorten the window or the horizon; ask before changing the study design.",
+      "fix": "Ask the user what to do with a series (details.entity, or details.entities) shorter than one window and its horizon (details.minimum rows): leave it out of a copy of the source, forecast it apart, supply more data, or shorten the window or horizon.",
       "requires_approval": true,
       "details": {
         "role": "val",
