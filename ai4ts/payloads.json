@@ -1625,6 +1625,64 @@
                 "window_size"
               ]
             },
+            "shared_split": {
+              "type": "object",
+              "properties": {
+                "validation_start": {
+                  "type": "string"
+                },
+                "test_start": {
+                  "type": "string"
+                },
+                "without_windows": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "role": {
+                        "type": "string",
+                        "known": [
+                          "train",
+                          "val",
+                          "test"
+                        ]
+                      },
+                      "series": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "series_total": {
+                        "type": "integer",
+                        "unit": "series",
+                        "minimum": 1
+                      }
+                    },
+                    "required": [
+                      "role",
+                      "series",
+                      "series_total"
+                    ]
+                  }
+                },
+                "left_out": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "left_out_total": {
+                  "type": "integer",
+                  "unit": "series",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "validation_start",
+                "test_start"
+              ]
+            },
             "covariate_roles": {
               "type": "array",
               "items": {
@@ -3187,6 +3245,64 @@
               },
               "required": [
                 "window_size"
+              ]
+            },
+            "shared_split": {
+              "type": "object",
+              "properties": {
+                "validation_start": {
+                  "type": "string"
+                },
+                "test_start": {
+                  "type": "string"
+                },
+                "without_windows": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "role": {
+                        "type": "string",
+                        "known": [
+                          "train",
+                          "val",
+                          "test"
+                        ]
+                      },
+                      "series": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "series_total": {
+                        "type": "integer",
+                        "unit": "series",
+                        "minimum": 1
+                      }
+                    },
+                    "required": [
+                      "role",
+                      "series",
+                      "series_total"
+                    ]
+                  }
+                },
+                "left_out": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "left_out_total": {
+                  "type": "integer",
+                  "unit": "series",
+                  "minimum": 1
+                }
+              },
+              "required": [
+                "validation_start",
+                "test_start"
               ]
             },
             "covariate_roles": {

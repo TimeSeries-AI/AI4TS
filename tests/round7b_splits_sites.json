@@ -36,7 +36,7 @@
       "_preview",
       "refusal",
       "SPLIT_SUPPORT_TOO_SHORT",
-      "1d26b6076f311bc781d1",
+      "c366461a7135e548de68",
       1
     ]
   ],
@@ -58,6 +58,13 @@
   ],
   "data_protocols/preparation/source_splits.py": [
     [
+      "_shared_cutoffs",
+      "refusal",
+      "SPLIT_SUPPORT_TOO_SHORT",
+      "b1f6e077c58dbc418b66",
+      1
+    ],
+    [
       "split_by_sample_id",
       "refusal",
       "SPLIT_DECLARATION_INVALID",
@@ -75,6 +82,13 @@
       "split_source_rows",
       "refusal",
       "SPLIT_POLICY_UNSUPPORTED",
+      "bebde6035611e2bc3778",
+      1
+    ],
+    [
+      "split_source_rows",
+      "refusal",
+      "SPLIT_POLICY_UNSUPPORTED",
       "c19ab71f309514253ce2",
       1
     ],
@@ -82,7 +96,7 @@
       "split_source_rows",
       "refusal",
       "SPLIT_SUPPORT_TOO_SHORT",
-      "d7b36b0c09eb4542507a",
+      "cd7ce26d530043477eec",
       1
     ],
     [
@@ -103,6 +117,13 @@
       "validate_source_split",
       "refusal",
       "SPLIT_ISOLATION_INVALID",
+      "3e283996129fe093bb8a",
+      1
+    ],
+    [
+      "validate_source_split",
+      "refusal",
+      "SPLIT_ISOLATION_INVALID",
       "930a11ca02624435a788",
       1
     ],
@@ -112,6 +133,13 @@
       "SPLIT_POLICY_UNSUPPORTED",
       "5712bf081aac1c828bcc",
       1
+    ],
+    [
+      "validate_source_split",
+      "refusal",
+      "SPLIT_POLICY_UNSUPPORTED",
+      "8bfb5fb2734d538daec0",
+      1
     ]
   ],
   "data_protocols/preparation/task_data.py": [
@@ -119,14 +147,14 @@
       "prepare_task",
       "refusal",
       "FORECAST_WINDOWS_MISSING",
-      "6444e0209f2a5ef1401d",
+      "e362434b25c5a814830f",
       1
     ],
     [
       "prepare_task",
       "refusal",
       "SPLIT_SUPPORT_TOO_SHORT",
-      "2946ee52aca70bf651b8",
+      "51fb11eb9b360d81ade0",
       1
     ],
     [
@@ -191,6 +219,13 @@
       "refusal",
       "SPLIT_COVERAGE_INVALID",
       "e67cec5f3cd107352a21",
+      1
+    ],
+    [
+      "_partition",
+      "refusal",
+      "SPLIT_POLICY_UNSUPPORTED",
+      "2735602846f2ff5b89cf",
       1
     ]
   ],

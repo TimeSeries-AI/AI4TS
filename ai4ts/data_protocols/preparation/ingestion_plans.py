@@ -33,6 +33,8 @@ from ..profiling.column_account import account_columns
 from ..temporal import formats
 from . import values as value_readings
 from .forecast_windows import (
+    clock_offsets,
+    series_without_windows,
     validate_window_phase,
     validate_window_stride,
 )
@@ -64,7 +66,14 @@ from .registry import file_sha256
 from .sampling import _sampling as _sampling
 from .sampling import _steps as _steps
 from .source_data import read_source
-from .source_splits import split_source_rows, validate_source_split
+from .source_splits import (
+    UNTRAINED,
+    is_shared_split,
+    kept_rows,
+    settle_untrained,
+    split_source_rows,
+    validate_source_split,
+)
 from .window_preparation import _determine_strategy
 
 TASKS = ("imputation", "classification", "forecasting", "clustering", "anomaly_detection", "representation")
@@ -232,6 +241,14 @@ def _legacy_candidates(frame, columns, date_parts):
     return candidates
 
 
+SPLIT_LABELS = {
+    "entity": "hold whole entities out: how well does it work for new entities",
+    "chronological": "the same cutoff times for every series: training never sees a period that is tested",
+    "row_order": "rows of one series in their order, without a clock",
+    "entity_chronological": "cut each series over its own time: one may train on a period in which another is tested",
+}
+
+
 def _options_invalid(message, check, **details):
     """A plan option that cannot apply to this request, whatever the data hold (PLAN_OPTIONS_INVALID)."""
     return refusal(ValueError(message), "PLAN_OPTIONS_INVALID", variant=check, details={"check": check, **details})
@@ -295,6 +312,7 @@ def create_ingestion_plan(
     window_stride=None,
     window_phase=None,
     timezone=None,
+    untrained_series=None,
     *,
     rows_are_time=False,
     _description=None,
@@ -310,8 +328,9 @@ def create_ingestion_plan(
     roles : dict or None
         Confirmed sample/time/label roles and ordered feature columns.
     split_policy : str or None
-        Explicit evaluation intent: entity, chronological, row_order or entity_chronological. For a source without a
-        clock, only row_order also declares that rows stand in for time; the others need ``rows_are_time``.
+        Explicit evaluation intent: entity, chronological, row_order or entity_chronological. chronological cuts
+        several series at the same times, for forecasting; entity_chronological cuts each at its own. For a source
+        without a clock, only row_order also declares that rows stand in for time; the others need ``rows_are_time``.
     window_size, horizon : int, str or None
         Positive observation counts or exact durations (e.g. ``24h``).
     targets : list of str or None
@@ -345,10 +364,12 @@ def create_ingestion_plan(
         also keeps the final unknown-future origin. Defaults to 1.
     window_phase : {"split", "aligned"} or None
         Start each role at its first row ("split", the default), or align starts
-        to the full entity's row positions ("aligned").
+        across roles and, by their clock, across series ("aligned").
     timezone : {"UTC"} or None
         Declares a naive clock UTC, as every later reader of the plan reads it. A naive clock in another zone is
         composed in that zone first.
+    untrained_series : {"test-only", "leave-out"} or None
+        Use of the series without a training window in a chronological split of several series. Asked when needed.
     rows_are_time : bool
         Declares that rows are in time order at a regular interval, without a clock: positions stand in for time in
         the split, the windows and the bootstrap. Recorded only when declared. A composition that declared it passes
@@ -386,6 +407,8 @@ def create_ingestion_plan(
     phase = "split" if window_phase is None else window_phase
     if window_phase is not None and (task != "forecasting" or phase != "split"):
         request["window_phase"] = window_phase
+    if untrained_series is not None:
+        request["untrained_series"] = untrained_series
     if time_selection is not None:
         from ..temporal.selection import create_time_selection_plan
 
@@ -414,6 +437,8 @@ def create_ingestion_plan(
         if window_phase is not None and task != "forecasting":
             raise ValueError("window_phase is only supported for forecasting")
         validate_window_phase(task, phase)
+        if untrained_series not in (None, *UNTRAINED):
+            raise _options_invalid("Use --untrained-series test-only or leave-out", "untrained_series")
         plan["source"], frame = _inspect_csv(
             csv_path,
             date_parts=False,
@@ -506,8 +531,8 @@ def create_ingestion_plan(
                 "The split decides whether evaluation measures new entities or the future of the same entities.",
                 target="--split-policy",
                 choices=[
-                    entries.option(policy, set={"split_policy": policy})
-                    for policy in ("entity", "chronological", "row_order", "entity_chronological")
+                    entries.option(policy, label=label, set={"split_policy": policy})
+                    for policy, label in SPLIT_LABELS.items()
                 ],
             )
         if task in ("forecasting", "anomaly_detection") and window_size is None:
@@ -688,6 +713,24 @@ def create_ingestion_plan(
             if length < steps and any(name != source_col and target is None for name, source_col, target in layout):
                 raise ValueError("A lead window must be at least as long as the forecast horizon")
             parameters["input_features"] = [name for name, _, _ in layout]
+        if is_shared_split(split):
+            untrained = series_without_windows(
+                _groups(source, roles),
+                set(split["rows"]["train"]),
+                length,
+                steps,
+                stride,
+                phase,
+                clock_offsets(phase, source, roles),
+            )
+            split = settle_untrained(source, roles["sample_id_col"], split, untrained, untrained_series)
+            if "left_out" in split:
+                validate_source_split(source, roles, split, task, split["rows"]["train"], strict=True)
+                source = kept_rows(source, split)
+        elif untrained_series is not None:
+            raise _options_invalid(
+                "--untrained-series applies to a chronological split of several series", "untrained_series"
+            )
         plan.update(
             roles=roles,
             parameters=parameters,

@@ -1200,13 +1200,6 @@
       "validate_task_binding",
       "refusal",
       "DECLARATION_INVALID",
-      "1618c88cada4d8b9fbe0",
-      1
-    ],
-    [
-      "validate_task_binding",
-      "refusal",
-      "DECLARATION_INVALID",
       "1e49e6ee202af9aad9f9",
       1
     ],
@@ -1222,6 +1215,13 @@
       "refusal",
       "DECLARATION_INVALID",
       "96c4f15e9696d45c3b6d",
+      1
+    ],
+    [
+      "validate_task_binding",
+      "refusal",
+      "DECLARATION_INVALID",
+      "a6592774c7b249204586",
       1
     ],
     [

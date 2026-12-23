@@ -176,6 +176,12 @@ Changelog](https://keepachangelog.com/en/1.1.0/).
     had to assume. Without it, such an hour is asked about (`REPEATED_HOUR_UNDECLARED`); it was refused.
   - `--frequency 1h` adds a row with empty cells for each time that a series skips, on sources beyond the 100,000 rows
     of a temporal plan.
+- `data plan --task forecasting --split-policy chronological` divides several series at the same two times, so none trains
+  on a period in which another is tested; it was refused. `entity_chronological` divides each series over its own time,
+  where such periods can overlap. Series that share their clock get the same rows from both. Series without a complete
+  training window are asked about (`UNTRAINED_SERIES_UNDECLARED`): `--untrained-series test-only|leave-out` answers.
+  The cutoffs, and the series that a role goes without, are in the preview and in `data.shared_split`. Python:
+  `create_ingestion_plan(..., untrained_series=...)`.
 - `data compose --duplicate-policy keep-first|keep-last` keeps one whole row of each repeated time of a declared series,
   with the meaning it has on `data temporal plan` and `data reshape plan`, and records the others under `discarded`. A
   source with repeated times and a value or clock reading to declare could not be prepared before. The question
@@ -218,6 +224,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/).
 - A stopped check of a saved result no longer advises an output directory and a time limit that a check does not have.
 - `data temporal plan` and `data reshape plan` no longer ask which column separates the series when `--duplicate-policy`
   already settles the repeated times of a single series.
+- `--window-phase aligned` places the windows of all series on one grid of times. A series that starts later counted the
+  stride from its own first record, so forecast origins of different series did not meet, and block bootstrap intervals
+  were refused as `DEPENDENCE_GRID_INVALID`. That refusal now names the command that puts such clocks on one grid.
 - A numeric feature with some words, such as `sensor off`, is refused in every `data plan` task with those words and the
   reading that declares them missing; imputation and anomaly detection advised leaving the measurement out.
 - A text column among the features of `data temporal plan` or `analyze plan` is called text and to be left out, instead of

@@ -72,6 +72,7 @@ _GENERIC = {
     "SOURCE_SEGMENTS_AMBIGUOUS": "Do the input files represent segments of one series or distinct entities?",
     "TIMESTAMP_FORMAT_AMBIGUOUS": "Which compatible reading of the timestamp column is correct?",
     "TIMESTAMP_FORMAT_UNDECLARED": "What format or epoch unit should be used to read the timestamp column?",
+    "UNTRAINED_SERIES_UNDECLARED": "Some series have no complete training window. Test on them only, or leave them out?",
     "UNIT_AMBIGUOUS": "Do blank-unit records use the declared unit?",
     "VALUE_READING_UNDECLARED": "How should the measurement column be read, including missing values?",
     "VARIABLES_UNDECLARED": "Which measurement variables should be retained, in which order?",

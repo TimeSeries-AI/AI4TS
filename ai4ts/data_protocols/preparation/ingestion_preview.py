@@ -19,10 +19,13 @@ from ..contracts.limits import (
 )
 from .forecast_windows import (
     check_forecast_budget,
+    clock_offsets,
     forecast_starts,
     forecast_window_count,
     phase_position,
+    series_without_windows,
 )
+from .source_splits import is_shared_split, kept_rows
 
 INDEPENDENT = ("classification", "clustering", "representation")
 
@@ -39,7 +42,7 @@ def _mapping_digest(entries):
     return digest.hexdigest()
 
 
-def _descriptors(groups, selected, task, length, horizon, full, stride, phase):
+def _descriptors(groups, selected, task, length, horizon, full, stride, phase, offsets):
     for sid, original in groups:
         rows = [int(i) for i in original.index if i in selected]
         if not rows:
@@ -49,7 +52,8 @@ def _descriptors(groups, selected, task, length, horizon, full, stride, phase):
         if task in INDEPENDENT:
             starts = [0]
         elif task == "forecasting":
-            starts = forecast_starts(n, length, horizon, stride, full, phase_position(phase, rows, positions))
+            position = phase_position(phase, rows, positions, offsets.get(sid, 0))
+            starts = forecast_starts(n, length, horizon, stride, full, position)
         else:
             starts = range(0, n, length)
         for start in starts:
@@ -87,7 +91,9 @@ def _preview(source, roles, task, parameters, split, temporal_result=None):
     targets = len(parameters.get("targets") or [])
     stride = parameters.get("window_stride", 1)
     phase = parameters.get("window_phase", "split")
+    source = kept_rows(source, split)
     groups = _groups(source, roles)
+    offsets = clock_offsets(phase, source, roles)
     if task == "forecasting":
         # Complete horizons in a split are a subset in count of the full source per entity.
         # The full role also keeps one terminal origin, so it bounds every role.
@@ -111,7 +117,13 @@ def _preview(source, roles, task, parameters, split, temporal_result=None):
         minimum = length + (0 if role == "full" else horizon) if task == "forecasting" else 1
         parts = [(sid, original, original.loc[original.index.isin(selected)]) for sid, original in groups]
         short = [(str(sid), len(group)) for sid, _, group in parts if 0 < len(group) < minimum]
-        if short:
+        # Shared cutoff times leave some series without a window in a role; the others carry it, and these are named.
+        without = (
+            series_without_windows(groups, selected, length, horizon, stride, phase, offsets)
+            if is_shared_split(split) and role != "full"
+            else []
+        )
+        if short and (not without or len(without) == len(groups)):
             entity, rows = short[0]
             others = f" {len(short) - 1} other entities are too short as well." if len(short) > 1 else ""
             raise refusal(
@@ -136,7 +148,7 @@ def _preview(source, roles, task, parameters, split, temporal_result=None):
                 message="A split role is shorter than one forecast window and its horizon"
                 + (f" in {len(short)} of {len(groups)} entities." if len(short) > 1 else "."),
             )
-        for _, original, group in parts:
+        for sid, original, group in parts:
             if group.empty:
                 continue
             if task in INDEPENDENT and len(group) > length:
@@ -147,7 +159,9 @@ def _preview(source, roles, task, parameters, split, temporal_result=None):
                     details={"field": "window_size", "actual": length, "minimum": len(group)},
                     message="The context would truncate a complete sample.",
                 )
-            position = original.index.get_loc(group.index[0]) if phase == "aligned" else 0
+            if sid in without:
+                continue
+            position = original.index.get_loc(group.index[0]) + offsets.get(sid, 0) if phase == "aligned" else 0
             spans.append((len(group), position))
         lengths = [n for n, _ in spans]
         windows = sum(
@@ -191,7 +205,7 @@ def _preview(source, roles, task, parameters, split, temporal_result=None):
         padding = 0 if task == "forecasting" else windows * length - sum(lengths)
         data = source.loc[source.index.isin(selected), roles["feature_cols"]]
         result[role] = {
-            "source_rows": sum(lengths),
+            "source_rows": len(data),
             "samples": len(lengths),
             "windows": windows,
             "X_shape": [windows, length, features],
@@ -204,8 +218,9 @@ def _preview(source, roles, task, parameters, split, temporal_result=None):
             "input_cells": input_cells,
             "array_bytes_estimate": input_cells * (8 * 2 + 1 * 2) + target_cells * 9,
             "mapping_sha256": _mapping_digest(
-                _descriptors(groups, selected, task, length, horizon, role == "full", stride, phase)
+                _descriptors(groups, selected, task, length, horizon, role == "full", stride, phase, offsets)
             ),
+            **({"series_without_windows": [str(sid) for sid in without]} if without else {}),
         }
     return result
 
@@ -232,6 +247,27 @@ def verify_prepared_plan(plan, role, result):
             message="The preparation evidence differs from its bound mapping.",
             details={"field": "preparation", "check": "mapping"},
         )
+
+
+def _shared_split_lines(plan):
+    """When every series is cut, and which series a role goes without."""
+    split = plan["split"]
+    if not is_shared_split(split):
+        return []
+
+    def named(names):
+        return ", ".join(names[:20]) + (f" and {len(names) - 20} more" if len(names) > 20 else "")
+
+    return [
+        "All series share these cutoffs: validation starts at {val}, test at {test}.".format(**split["cutoffs"]),
+        *(
+            f"Series without a {role} window: {named(facts['series_without_windows'])}."
+            for role, facts in plan["preview"].items()
+            if "series_without_windows" in facts
+        ),
+        *([f"Series left out of every role: {named(split['left_out'])}."] if "left_out" in split else []),
+        "",
+    ]
 
 
 def render_ingestion_preview(plan):
@@ -266,6 +302,7 @@ def render_ingestion_preview(plan):
             *([f"Window phase: {plan['parameters']['window_phase']}"] if "window_phase" in plan["parameters"] else []),
             "Default L is an engineering rule, not an inferred signal period. Duration means observation count, not endpoint span.",
             "",
+            *_shared_split_lines(plan),
             "|Split|Windows|X shape|Future shape|Padding steps|Natural missing cells|Estimated array bytes|",
             "|---|---:|---|---|---:|---:|---:|",
         ]

@@ -288,6 +288,16 @@ def _partition(source, roles, times, split_plan, csv_path):
         )
     boundaries = {}
     groups = source.groupby(roles["sample_id_col"], sort=False) if roles["sample_id_col"] else [("0", source)]
+    if cutoffs := donor["split"].get("cutoffs"):
+        if "left_out" in donor["split"]:
+            raise refusal(
+                ValueError("A split that leaves series out cannot pass to a new time grid. Plan the split after it"),
+                "SPLIT_POLICY_UNSUPPORTED",
+                variant="choice",
+                details={"operation": "time_grid", "boundary": "left_out"},
+            )
+        shared = {role: int(at) for role, at in zip(cutoffs, formats.nanos(list(cutoffs.values())))}
+        return donor, assignment, {str(entity): shared for entity, _ in groups}
     for entity, group in groups:
         present = {assignment[row] for row in group.index}
         if donor["split"]["policy"] == "entity":

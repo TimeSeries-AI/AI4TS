@@ -387,7 +387,7 @@ class WindowRegistry:
     def validate_task_binding(self, source_csv, binding, task_state) -> None:
         """Check split-aware source, training state, and task-specific positions."""
         from .forecast_inputs import categorical_columns
-        from .forecast_windows import forecast_starts, phase_position
+        from .forecast_windows import clock_offsets, forecast_starts, phase_position
         from .scaling import state_sha256
         from .task_state import validate_task_state
 
@@ -444,9 +444,12 @@ class WindowRegistry:
             )
         selected = set(self.split_info.get("rows", {}).get(self.split_info.get("role"), range(self.source_row_count)))
         from .source_data import read_source
+        from .source_splits import is_shared_split, kept_rows
 
         categorical = categorical_columns(task_state.get("covariates")) if "input_features" in task_state else []
         source, _ = read_source(source_csv, self.task_type, self.column_roles, True, categorical)
+        source = kept_rows(source, self.split_info)
+        offsets = clock_offsets(self.window_phase, source, self.column_roles)
         id_col = self.column_roles["sample_id_col"]
         original_groups = (
             {sid: list(g.index) for sid, g in source.groupby(id_col, sort=True)} if id_col else {0: list(source.index)}
@@ -469,11 +472,13 @@ class WindowRegistry:
                     self.n_pred_steps,
                     self.window_stride,
                     full,
-                    phase_position(self.window_phase, rows, positions),
+                    phase_position(self.window_phase, rows, positions, offsets.get(sid, 0)),
                 )
             ]
             actual = [(e.original_sample_id, e.start_step, e.end_step) for e in self.entries]
-            if not expected or any(len(rows) < minimum for rows in groups.values()) or actual != expected:
+            short = not is_shared_split(self.split_info) or full
+            short = short and any(len(rows) < minimum for rows in groups.values())
+            if not expected or short or actual != expected:
                 raise refusal(
                     ValueError("Invalid forecast window stride or coverage"),
                     "DECLARATION_INVALID",

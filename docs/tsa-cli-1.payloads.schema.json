@@ -4146,6 +4146,64 @@
           "rows_are_time": {
             "type": "boolean"
           },
+          "shared_split": {
+            "properties": {
+              "left_out": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "left_out_total": {
+                "minimum": 1,
+                "type": "integer",
+                "x-unit": "series"
+              },
+              "test_start": {
+                "type": "string"
+              },
+              "validation_start": {
+                "type": "string"
+              },
+              "without_windows": {
+                "items": {
+                  "properties": {
+                    "role": {
+                      "type": "string",
+                      "x-known": [
+                        "train",
+                        "val",
+                        "test"
+                      ]
+                    },
+                    "series": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "series_total": {
+                      "minimum": 1,
+                      "type": "integer",
+                      "x-unit": "series"
+                    }
+                  },
+                  "required": [
+                    "role",
+                    "series",
+                    "series_total"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "validation_start",
+              "test_start"
+            ],
+            "type": "object"
+          },
           "source_rows": {
             "minimum": 0,
             "type": [
@@ -4445,6 +4503,64 @@
           },
           "rows_are_time": {
             "type": "boolean"
+          },
+          "shared_split": {
+            "properties": {
+              "left_out": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "left_out_total": {
+                "minimum": 1,
+                "type": "integer",
+                "x-unit": "series"
+              },
+              "test_start": {
+                "type": "string"
+              },
+              "validation_start": {
+                "type": "string"
+              },
+              "without_windows": {
+                "items": {
+                  "properties": {
+                    "role": {
+                      "type": "string",
+                      "x-known": [
+                        "train",
+                        "val",
+                        "test"
+                      ]
+                    },
+                    "series": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "series_total": {
+                      "minimum": 1,
+                      "type": "integer",
+                      "x-unit": "series"
+                    }
+                  },
+                  "required": [
+                    "role",
+                    "series",
+                    "series_total"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "validation_start",
+              "test_start"
+            ],
+            "type": "object"
           },
           "source_rows": {
             "minimum": 0,

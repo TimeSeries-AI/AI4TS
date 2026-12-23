@@ -53,7 +53,7 @@ def test_dependence_producers(tmp_path):
     witness(
         lambda: bootstrap.time_grid(["2024-01-01T00:00:00Z", "2024-01-01T00:00:01Z"], 2),
         "DEPENDENCE_GRID_INVALID",
-        "choice",
+        "off_grid",
         {"field": "timestamps"},
     )
     witness(

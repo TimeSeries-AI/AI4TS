@@ -444,7 +444,12 @@ Options:
   --features TEXT                 Confirmed comma-separated ordered numeric features
   --label TEXT                    Confirmed label column
   --split-policy [entity|chronological|row_order|entity_chronological]
-                                  Choose how to divide rows or entities into data splits
+                                  Choose how to divide rows or entities into data
+                                  splits; chronological cuts all series at the same
+                                  times
+  --untrained-series [test-only|leave-out]
+                                  Use of series without a training window in a
+                                  chronological split of several series
   --window-size TEXT              Positive observation count or exact duration, e.g. 24h
   --window-stride INTEGER RANGE   Forecast start interval in observations (default 1)
                                   [x>=1]

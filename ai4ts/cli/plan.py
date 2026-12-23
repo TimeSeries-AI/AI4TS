@@ -69,7 +69,12 @@ class TimePlanCommand(OptionalJsonCommand):
 @click.option(
     "--split-policy",
     type=click.Choice(["entity", "chronological", "row_order", "entity_chronological"]),
-    help="Choose how to divide rows or entities into data splits",
+    help="Choose how to divide rows or entities into data splits; chronological cuts all series at the same times",
+)
+@click.option(
+    "--untrained-series",
+    type=click.Choice(["test-only", "leave-out"]),
+    help="Use of series without a training window in a chronological split of several series",
 )
 @click.option("--window-size", default=None, help="Positive observation count or exact duration, e.g. 24h")
 @click.option("--window-stride", type=click.IntRange(min=1), help="Forecast start interval in observations (default 1)")
@@ -162,6 +167,7 @@ def data_plan(
     covariates=None,
     covariate=(),
     rows_are_time=False,
+    untrained_series=None,
 ):
     """Write a new plan directory; aliases remain suggestions until roles are declared."""
     if window_stride is not None and task != "forecasting":
@@ -265,6 +271,7 @@ def data_plan(
             time_selection=selection,
             covariates=_covariates(covariates, covariate),
             timezone=None if time_requested else timezone,
+            untrained_series=untrained_series,
             **({"rows_are_time": True} if rows_are_time else {}),
             **results,
         )
@@ -412,6 +419,23 @@ def _plan_summary(plan, path):
         "time_selection": plan.get("time_selection"),
         "next_step": plan.get("next_step"),
     }
+    split = plan.get("split") or {}
+    if cutoffs := split.get("cutoffs"):
+        without = {role: facts.get("series_without_windows") for role, facts in plan["preview"].items()}
+        summary["shared_split"] = {
+            "validation_start": cutoffs["val"],
+            "test_start": cutoffs["test"],
+            "without_windows": [
+                {"role": role, "series": names[:20], "series_total": len(names)}
+                for role, names in without.items()
+                if names
+            ],
+            **(
+                {"left_out": split["left_out"][:20], "left_out_total": len(split["left_out"])}
+                if "left_out" in split
+                else {}
+            ),
+        }
     # A displayed plan shows its recorded entries as observations; only the invocation that asks lifts questions.
     if recorded := {key: plan[key] for key in ("diagnostics", "questions") if plan.get(key)}:
         summary["recorded"] = recorded

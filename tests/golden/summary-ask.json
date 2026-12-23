@@ -8,7 +8,7 @@
   "data": {
     "stage": "needs_clarification",
     "plan_version": 1,
-    "plan_sha256": "69c0bf51c3cb1d8e17ff455eaaf04f900fc66eb863901fb2bb3140fb82ba23d3",
+    "plan_sha256": "677c3bb071a0665b7b622151254f807d4f97eb8445763d12ebc8ab28ba9534b4",
     "task": "forecasting",
     "split_policy": null,
     "source_rows": 48,
@@ -22,8 +22,8 @@
         },
         "exists": true,
         "usable": true,
-        "sha256": "8c4bf4ab9d44f829137bfcac91e14e9293c4b3d21b8810ddab6bab995890f7ac",
-        "bytes": 3850
+        "sha256": "e63784f1cf59735e8681260b535d873a71fc5d2e521d86263773f17df3484065",
+        "bytes": 4225
       },
       {
         "role": "evidence",
@@ -34,7 +34,7 @@
         },
         "exists": true,
         "usable": true,
-        "sha256": "d538c4a5d9fee48a2b7c336bde0d48858f0fb0c5d460d3de1f46716107b2877c",
+        "sha256": "e61b77c51f19f600d71d81b9a6886647f2e91907f780c5fc5f7cc262bd592b30",
         "bytes": 2885
       }
     ],
@@ -122,15 +122,19 @@
           "target": "--split-policy",
           "choices": [
             {
+              "label": "hold whole entities out: how well does it work for new entities",
               "value_json": "\"entity\""
             },
             {
+              "label": "the same cutoff times for every series: training never sees a period that is tested",
               "value_json": "\"chronological\""
             },
             {
+              "label": "rows of one series in their order, without a clock",
               "value_json": "\"row_order\""
             },
             {
+              "label": "cut each series over its own time: one may train on a period in which another is tested",
               "value_json": "\"entity_chronological\""
             }
           ]

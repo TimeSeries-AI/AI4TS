@@ -670,14 +670,32 @@ To confirm a new choice, use `--time-basis` and `--time-confirmation` directly.
 Forecast plans accept `--window-stride K`, a positive number of observations
 between starts. The default is 1. With `--window-phase split` (the default),
 each entity's first window in each split starts at that split's first record.
-With `--window-phase aligned`, each split uses the same grid of starts as the
-full entity, anchored to its first record. Use `aligned` for daily or fixed-time
-forecasting comparisons. For example, on an hourly grid, stride 24 keeps each
-entity's train, validation, and test forecast origins at the same hour on a
-fixed-offset clock. Each window's history and complete horizon must fit in its
+With `--window-phase aligned`, every split of every entity uses one grid of
+starts, anchored to the earliest time in the source. An entity that starts later
+joins that grid instead of counting from its own first record. Use `aligned` for
+daily or fixed-time forecasting comparisons. For example, on an hourly grid,
+stride 24 keeps the train, validation, and test forecast origins of all entities
+at the same hour on a fixed-offset clock. Each window's history and complete horizon must fit in its
 split. The `full` role uses the same spacing on the complete source and adds
 one window ending at each entity's latest observation for live prediction.
 That terminal window has no observed future targets.
+
+For several entities, `--split-policy chronological` cuts all of them at the
+same two times: the ones that leave the last 20% of the rows for testing and the
+10% before them for validation. No entity then trains on a period in which
+another is tested, which matters because one model learns from all of them. With
+`entity_chronological` each entity is cut over its own time, so these periods
+can overlap when entities start or end at different times. If all entities share
+their clock, both policies give the same rows. A chronological split of several
+entities needs a timestamp column and supports forecasting.
+
+An entity that ends early has no windows in the later roles. An entity that
+starts late may have no training window at all; the plan then asks
+`UNTRAINED_SERIES_UNDECLARED`. Answer with `--untrained-series test-only` to
+test the model on entities it never trained on, or `--untrained-series leave-out`
+to remove them from every role, including `full`. The preview and
+`data.shared_split` report the cutoffs and the entities that each role goes
+without.
 
 The forecast budget is 50 million input and target cells per role. The full
 role bounds the other roles. If a plan exceeds the budget, its error gives the

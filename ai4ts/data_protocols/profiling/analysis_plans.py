@@ -16,7 +16,7 @@ from ..contracts.fingerprints import content_sha256
 from ..contracts.limits import MAX_ANALYSIS_CSV_BYTES
 from ..metadata.feature_semantics import prepare_feature_semantics
 from ..preparation import values as value_readings
-from ..preparation.ingestion_plans import inspect_csv, validate_ingestion_plan
+from ..preparation.ingestion_plans import SPLIT_LABELS, inspect_csv, validate_ingestion_plan
 from ..preparation.registry import file_sha256
 from ..preparation.source_splits import split_source_rows
 from ..temporal import formats
@@ -424,7 +424,7 @@ def create_analysis_plan(
                     "The split decides whether evaluation measures one shared future or each entity's own future.",
                     target="--split-policy",
                     choices=[
-                        entries.option(policy, set={"split_policy": policy})
+                        entries.option(policy, label=SPLIT_LABELS[policy], set={"split_policy": policy})
                         for policy in ("chronological", "entity_chronological")
                     ],
                 )

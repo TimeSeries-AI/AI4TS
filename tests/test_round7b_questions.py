@@ -276,6 +276,24 @@ def test_categorical_input_question(tmp_path):
     witness(plan, "CATEGORICAL_INPUT_UNDECLARED", {"column": "direction", "levels": 4})
 
 
+def test_untrained_series_question(tmp_path):
+    data = tmp_path / "panel.csv"
+    data.write_text(
+        "id,timestamp,load\n"
+        + "".join(
+            f"{name},2024-01-{1 + h // 24:02}T{h % 24:02}:00:00Z,{h % 7}\n"
+            for name, first in (("a", 0), ("b", 0), ("late", 180))
+            for h in range(first, 200)
+        )
+    )
+    roles = dict(ROLES, sample_id_col="id")
+    plan = create_ingestion_plan(
+        data, "forecasting", roles, "chronological", window_size=4, horizon=2, targets=["load"], timezone="UTC"
+    )
+    details = {"series": ["late"], "series_total": 1, "cutoff": "2024-01-07T03:00:00+00:00"}
+    witness(plan, "UNTRAINED_SERIES_UNDECLARED", details)
+
+
 def test_counter_reset_question(tmp_path):
     p = tmp_path / "meter.csv"
     p.write_text("timestamp,load\n" + "".join(f"2024-01-01T{h:02}:00:00Z,{(h % 12) * 10 + 5}\n" for h in range(24)))
@@ -341,6 +359,7 @@ def test_all_question_reasons_have_witnesses():
                 "TIME_CONSEQUENCES_NOT_CONFIRMED",
                 "TIME_REPRESENTATION_UNDECLARED",
                 "UNIT_AMBIGUOUS",
+                "UNTRAINED_SERIES_UNDECLARED",
                 "VALUE_READING_UNDECLARED",
                 "VARIABLES_UNDECLARED",
                 "WINDOW_UNDECLARED",

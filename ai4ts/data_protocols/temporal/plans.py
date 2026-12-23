@@ -537,11 +537,7 @@ def create_temporal_plan(
             frequency_ns=step,
             origin_ns=anchor,
             feature_semantics=semantic,
-            split=(
-                {"policy": donor["split"]["policy"], "seed": donor["split"]["seed"], "rows": rows_by_role}
-                if donor
-                else None
-            ),
+            split=(dict(donor["split"], rows=rows_by_role) if donor else None),
             preview={
                 "input_rows": len(source),
                 "output_rows": total,

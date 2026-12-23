@@ -393,7 +393,7 @@
     ["create_ingestion_plan", "ValueError", "SAMPLE_DEPENDENCE_MISSING", 1],
     ["create_ingestion_plan", "ValueError", "TRAINING_CLASS_MISSING", 1],
     ["create_ingestion_plan", "ValueError", "none", 12],
-    ["create_ingestion_plan", "_options_invalid", "none", 3],
+    ["create_ingestion_plan", "_options_invalid", "none", 5],
     ["validate_ingestion_plan", "PlanNotReady", "none", 1],
     ["validate_ingestion_plan", "ValueError", "PLAN_CHANGED", 2],
     ["validate_ingestion_plan", "ValueError", "PLAN_KIND_MISMATCH", 1]
@@ -451,16 +451,18 @@
     ["read_source", "ValueError", "TIMESTAMP_UNREADABLE", 1]
   ],
   "data_protocols/preparation/source_splits.py": [
+    ["_shared_cutoffs", "ValueError", "SPLIT_SUPPORT_TOO_SHORT", 1],
+    ["settle_untrained", "Clarification", "UNTRAINED_SERIES_UNDECLARED", 1],
     ["split_by_sample_id", "ValueError", "SPLIT_DECLARATION_INVALID", 1],
     ["split_by_sample_id", "ValueError", "SPLIT_SUPPORT_TOO_SHORT", 1],
     ["split_by_sample_id", "ValueError", "none", 2],
-    ["split_source_rows", "ValueError", "SPLIT_POLICY_UNSUPPORTED", 1],
+    ["split_source_rows", "ValueError", "SPLIT_POLICY_UNSUPPORTED", 2],
     ["split_source_rows", "ValueError", "SPLIT_SUPPORT_TOO_SHORT", 1],
     ["split_source_rows", "ValueError", "none", 2],
     ["validate_source_split", "ValueError", "SAMPLE_DEPENDENCE_MISSING", 1],
     ["validate_source_split", "ValueError", "SPLIT_COVERAGE_INVALID", 2],
-    ["validate_source_split", "ValueError", "SPLIT_ISOLATION_INVALID", 1],
-    ["validate_source_split", "ValueError", "SPLIT_POLICY_UNSUPPORTED", 1],
+    ["validate_source_split", "ValueError", "SPLIT_ISOLATION_INVALID", 2],
+    ["validate_source_split", "ValueError", "SPLIT_POLICY_UNSUPPORTED", 2],
     ["validate_source_split", "ValueError", "none", 2]
   ],
   "data_protocols/preparation/task_data.py": [
@@ -714,6 +716,7 @@
     ["_partition", "ValueError", "RECORDED_SPLIT_CHRONOLOGY_INVALID", 1],
     ["_partition", "ValueError", "RECORDED_SPLIT_ENTITY_ISOLATION_INVALID", 1],
     ["_partition", "ValueError", "SPLIT_COVERAGE_INVALID", 2],
+    ["_partition", "ValueError", "SPLIT_POLICY_UNSUPPORTED", 1],
     ["_source", "Clarification", "TIMESTAMP_UNDECLARED", 1],
     ["_source", "ValueError", "SOURCE_PATH_UNSAFE", 1],
     ["_timestamps", "Clarification", "TIMEZONE_UNDECLARED", 2],

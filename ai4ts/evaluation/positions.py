@@ -10,6 +10,7 @@ import pandas as pd
 
 from ai4ts._deprecations import warn_deprecated_import
 from ai4ts.data_protocols.preparation.forecast_inputs import categorical_columns
+from ai4ts.data_protocols.preparation.forecast_windows import clock_offsets
 from ai4ts.data_protocols.preparation.ingestion_plans import validate_ingestion_plan
 from ai4ts.data_protocols.preparation.ingestion_preview import _descriptors, _groups, registry_mapping_sha256
 from ai4ts.data_protocols.preparation.registry import WindowEntry, WindowRegistry
@@ -96,6 +97,7 @@ def build_positions(source, plan, role):
 def _forecast_registry(raw, plan, role, registry=None):
     if registry is None:
         parameters, roles = plan["parameters"], plan["roles"]
+        phase = parameters.get("window_phase", "split")
         # The validation prefix contains all earlier rows needed by validation origins.
         entries = _descriptors(
             _groups(raw, roles),
@@ -105,7 +107,8 @@ def _forecast_registry(raw, plan, role, registry=None):
             parameters["horizon"],
             False,
             parameters.get("window_stride", 1),
-            parameters.get("window_phase", "split"),
+            phase,
+            clock_offsets(phase, raw, roles),
         )
         registry = WindowRegistry(
             entries=[

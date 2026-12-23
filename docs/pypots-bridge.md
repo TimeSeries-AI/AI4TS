@@ -100,14 +100,18 @@ print(render_ingestion_preview(plan))
 ```
 
 `entity` holds out independent samples/devices (at least three entities).
-`chronological`/`row_order` apply to a single stream. Explicit
-`entity_chronological` partitions each entity's ordered original rows: validation
-=max(2,floor(0.1*n)), test=max(2,floor(0.2*n)), training is the remainder.
-It evaluates the same devices' future, not unseen-device generalization or one
-global calendar cutoff. No split borrows another split's history. Short entities
-fail rather than being dropped. Classification, clustering and representations
-require independent samples and cannot use this policy. Unspecified legacy
-policies keep their old behavior, including rejecting two independent entities.
+`row_order` applies to a single stream. `chronological` cuts one stream, or
+every entity of a forecasting source at the same two times, so that no entity
+trains on a period in which another is tested. Explicit `entity_chronological`
+partitions each entity's ordered original rows: validation =max(2,floor(0.1*n)),
+test=max(2,floor(0.2*n)), training is the remainder. It evaluates the same
+devices' future, not unseen-device generalization or one global calendar cutoff.
+No split borrows another split's history. Short entities fail rather than being
+dropped; a chronological split of several entities names those without a window
+in a role, and asks about those without a training window. Classification,
+clustering and representations require independent samples and cannot use this
+policy. Unspecified legacy policies keep their old behavior, including rejecting
+two independent entities.
 
 The preview reports history length, forecast horizon, and stride. Forecast
 windows advance one record unless a stride is declared. Imputation and anomaly

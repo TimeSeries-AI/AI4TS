@@ -13,7 +13,11 @@ import pandas as pd
 from ...refusals import refusal
 from ..contracts.constants import COL_NAME_SAMPLE_ID
 from ..profiling.dataset import SchemaMapping
+from ..temporal import formats
 from .source_data import read_source
+
+# What a chronological split of several series does with those that have no training window (--untrained-series).
+UNTRAINED = ("test-only", "leave-out")
 
 
 def split_option_problem(set_type, missing_rate):
@@ -108,6 +112,79 @@ def split_by_sample_id(
     return list(train_ids), list(val_ids), list(test_ids)
 
 
+def _shared_cutoffs(times):
+    """When validation and test start for every series: the times that leave the last tenth and fifth of the rows.
+
+    Series that share their whole clock get the rows that ``entity_chronological`` gives them.
+    """
+    counts = times.value_counts().sort_index(ascending=False)
+
+    def latest(counts, tenths):
+        return max(2, int((counts.cumsum() * 10 <= len(times) * tenths).sum()))
+
+    test = latest(counts, 2)
+    val = latest(counts.iloc[test:], 1)
+    if len(counts) - test - val < 2:
+        raise refusal(
+            ValueError("Series too short: each split requires at least two records"),
+            "SPLIT_SUPPORT_TOO_SHORT",
+            variant="choice",
+            details={"measured": len(counts), "minimum": 6, "unit": "observations"},
+        )
+    return counts.index[test + val - 1], counts.index[test - 1]
+
+
+def is_shared_split(split):
+    """Whether SPLIT cuts several series at the same times, so a series may have no rows in one of its roles."""
+    return "cutoffs" in (split or {})
+
+
+def kept_rows(source, split):
+    """The rows of SOURCE that an analysis uses: all but those of the series its user left out."""
+    left = (split or {}).get("rows", {}).get("left_out")
+    return source.loc[~source.index.isin(left)] if left else source
+
+
+def settle_untrained(source, id_col, split, untrained, choice):
+    """Apply the user's CHOICE for the series of a shared split without a training window, or ask for it.
+
+    No model learns from such a series. Whether the test should judge forecasts for it depends on the application,
+    not on the data.
+    """
+    total = source[id_col].nunique()
+    if not untrained or len(untrained) == total or choice == "test-only":
+        return split
+    if choice == "leave-out":
+        left = source.index[source[id_col].isin(untrained)].tolist()
+        dropped = set(left)
+        kept = {role: [i for i in indices if i not in dropped] for role, indices in split["rows"].items()}
+        return dict(split, rows=dict(kept, left_out=left), left_out=[str(name) for name in untrained])
+    from ..contracts.entries import Clarification, option
+
+    names = [str(name) for name in untrained]
+    cutoff = split["cutoffs"]["val"]
+    raise Clarification(
+        f"{len(names)} of {total} series have no complete training window before {cutoff}: "
+        f"{', '.join(names[:5])}{' and others' if len(names) > 5 else ''}. Test on them only, or leave them out",
+        reason="UNTRAINED_SERIES_UNDECLARED",
+        why="They have a say in the reported accuracy although no model was trained on them.",
+        target="--untrained-series",
+        details={"series": names, "cutoff": cutoff},
+        choices=[
+            option(
+                "test-only",
+                label="keep them: forecast them with the model trained on the other series, and count them in the test",
+                set={"untrained_series": "test-only"},
+            ),
+            option(
+                "leave-out",
+                label="leave them out of training, evaluation and the final forecasts",
+                set={"untrained_series": "leave-out"},
+            ),
+        ],
+    )
+
+
 def split_source_rows(
     csv_path: str | Path,
     schema_mapping: SchemaMapping | dict | None = None,
@@ -121,6 +198,8 @@ def split_source_rows(
 
     Independent entities are held out as entities. One series is partitioned
     chronologically (or by declared row order), with at least two rows per split.
+    Several series are partitioned at the same two times, so no series is trained
+    on a period that another one is tested on.
     Two entities cannot form an independent three-way comparison.
 
     Parameters
@@ -134,7 +213,8 @@ def split_source_rows(
     allow_irregular : bool
         Consent to record-index analysis.
     policy : str or None
-        Explicit ``entity_chronological`` partitions each entity in time.
+        Explicit ``chronological`` partitions all entities at shared times;
+        ``entity_chronological`` partitions each entity over its own time.
         None preserves the legacy entity/single-series policy.
     categorical_columns : tuple of str
         Declared categorical features to read as labels during split validation.
@@ -142,7 +222,8 @@ def split_source_rows(
     Returns
     -------
     dict
-        Policy, seed, and original row positions for each split.
+        Policy, seed, and original row positions for each split. Shared times
+        are recorded as ``cutoffs``: when validation and test start.
     """
     df, profile = read_source(csv_path, "imputation", schema_mapping, allow_irregular, categorical_columns)
     id_col = profile.schema_mapping.sample_id_col
@@ -164,6 +245,25 @@ def split_source_rows(
             indices = group.index.tolist()
             for name, part in zip(rows, (indices[: n - nv - nt], indices[n - nv - nt : n - nt], indices[n - nt :])):
                 rows[name].extend(part)
+    elif policy == "chronological" and len(groups) > 1:
+        clock = profile.schema_mapping.timestamp_col
+        if not clock:
+            raise refusal(
+                ValueError("Several series are divided at shared times only with a timestamp column"),
+                "SPLIT_POLICY_UNSUPPORTED",
+                variant="shared_clock",
+                details={"policy": policy, "operation": "split", "boundary": "timestamp"},
+            )
+        times = formats.strict(df[clock], clock)
+        times = times.loc[[row for _, group in groups for row in group.index]]
+        val, test = _shared_cutoffs(times)
+        rows = {
+            "train": times.index[times < val].tolist(),
+            "val": times.index[(times >= val) & (times < test)].tolist(),
+            "test": times.index[times >= test].tolist(),
+        }
+        cutoffs = {"val": val.isoformat(), "test": test.isoformat()}
+        return {"policy": policy, "seed": seed, "rows": rows, "cutoffs": cutoffs}
     elif len(groups) >= 3 and policy in (None, "entity"):
         ids = split_by_sample_id(df, seed=seed, sample_id_col=id_col)
         rows = {
@@ -196,6 +296,7 @@ def split_source_rows(
 def validate_source_split(source, roles, split_info, task, row_indices=None, set_type="train", strict=False):
     """Check source-row isolation; only explicit temporal policy shares entities."""
     rows = split_info.get("rows", {})
+    source = kept_rows(source, split_info)
     assigned = [i for role in ("train", "val", "test") for i in rows.get(role, [])]
     if (
         any(type(i) is not int for i in assigned)
@@ -203,7 +304,9 @@ def validate_source_split(source, roles, split_info, task, row_indices=None, set
         or not set(assigned).issubset(source.index)
     ):
         raise ValueError("Split rows overlap or leave source bounds")
-    temporal = split_info.get("policy") == "entity_chronological"
+    policy, id_col = split_info.get("policy"), roles.get("sample_id_col")
+    shared = is_shared_split(split_info)
+    temporal = shared or policy == "entity_chronological"
     if (strict or temporal) and (
         set(assigned) != set(source.index) or any(not rows.get(r) for r in ("train", "val", "test"))
     ):
@@ -227,16 +330,33 @@ def validate_source_split(source, roles, split_info, task, row_indices=None, set
                 "actual_rows": len(row_indices if row_indices is not None else source.index),
             },
         )
-    id_col = roles.get("sample_id_col")
     independent = task in ("classification", "clustering", "representation")
     if temporal and independent:
         raise refusal(
-            ValueError("Independent samples cannot use entity_chronological"),
+            ValueError(f"Independent samples cannot use {policy}"),
             "SPLIT_POLICY_UNSUPPORTED",
             variant="choice",
-            details={"policy": "entity_chronological", "operation": "independent_samples"},
+            details={"policy": policy, "operation": "independent_samples"},
+        )
+    if shared and task != "forecasting":
+        raise refusal(
+            ValueError(f"Shared cutoff times for several series support forecasting, not {task}"),
+            "SPLIT_POLICY_UNSUPPORTED",
+            variant="shared_task",
+            details={"policy": policy, "operation": task},
         )
     groups = [source.loc[source.index.isin(rows.get(r, []))] for r in ("train", "val", "test")]
+    if shared:
+        clock = formats.strict(source[roles["timestamp_col"]], roles["timestamp_col"])
+        spans = [clock.loc[group.index] for group in groups]
+        if any(spans[i].max() >= spans[i + 1].min() for i in range(2)):
+            raise refusal(
+                ValueError("A chronological split of several series overlaps in time between its roles"),
+                "SPLIT_ISOLATION_INVALID",
+                variant="redesign",
+                details={"check": "chronology"},
+            )
+        return
     multi = bool(id_col and source[id_col].nunique() > 1)
     if not temporal and (independent or multi):
         if not id_col:

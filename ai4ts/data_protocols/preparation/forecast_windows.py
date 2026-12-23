@@ -7,6 +7,7 @@ from itertools import chain
 
 from ...refusals import stated
 from ..contracts.limits import MAX_FORECAST_WINDOW_CELLS, enforce_limit, temporal_limit_remedy
+from ..temporal import formats
 
 
 def validate_window_stride(task, stride):
@@ -31,14 +32,33 @@ def validate_window_phase(task, phase):
         raise ValueError("window_phase is only supported for forecasting")
 
 
-def phase_position(phase, rows, positions):
-    """Return the entity position that anchors a contiguous role on the shared grid."""
+def clock_offsets(phase, source, roles):
+    """Each series' distance from the first time of SOURCE, in its own steps, so aligned windows share one clock.
+
+    Two series that start at different times would otherwise count a stride from their own first record, and their
+    forecast origins would not meet. A phase or a table without this need has no offsets.
+    """
+    entity, clock = roles.get("sample_id_col"), roles.get("timestamp_col")
+    if phase != "aligned" or not entity or not clock:
+        return {}
+    # Two records give a series' start and step, and every reader of a role holds them, so all count alike.
+    head = source.groupby(entity, sort=True).head(2)
+    times = formats.strict(head[clock], clock)
+    offsets = {}
+    for sid, pair in times.groupby(head[entity], sort=True):
+        if len(pair) == 2:
+            offsets[sid] = round((pair.iloc[0] - times.min()) / (pair.iloc[1] - pair.iloc[0]))
+    return offsets
+
+
+def phase_position(phase, rows, positions, offset=0):
+    """Return the position, on the clock that the series share, that anchors a contiguous role."""
     if phase == "split":
         return 0
     first = positions[rows[0]]
     if positions[rows[-1]] - first + 1 != len(rows):
         raise ValueError("Aligned forecast windows require contiguous rows within each entity and split")
-    return first
+    return first + offset
 
 
 def known_starts(rows, length, horizon, stride, position=0):
@@ -47,6 +67,17 @@ def known_starts(rows, length, horizon, stride, position=0):
 
 def forecast_starts(rows, length, horizon, stride, full, position=0):
     return chain(known_starts(rows, length, horizon, stride, position), (rows - length,) if full else ())
+
+
+def series_without_windows(groups, selected, length, horizon, stride, phase, offsets):
+    """The series of GROUPS that have no complete forecast window among the SELECTED rows."""
+    names = []
+    for sid, original in groups:
+        rows = [int(i) for i in original.index if i in selected]
+        position = original.index.get_loc(rows[0]) + offsets.get(sid, 0) if rows and phase == "aligned" else 0
+        if not known_starts(len(rows), length, horizon, stride, position):
+            names.append(sid)
+    return names
 
 
 def forecast_window_count(rows, length, horizon, stride, full, position=0):

@@ -74,7 +74,7 @@ def declared_grid(entities):
         steps.append(int(intervals[0]) if len(intervals) == 1 else None)
         stamps[name] = times
     step = steps[0] / 1e9 if steps[0] and len(set(steps)) == 1 else None
-    indices, _ = time_grid([item for times in stamps.values() for item in times], step)
+    indices, _ = time_grid([item for times in stamps.values() for item in times], step, off_grid="choice")
     by_entity = dict(
         zip(stamps, np.split(indices, np.cumsum([len(times) for times in stamps.values()])[:-1]), strict=True)
     )

@@ -209,7 +209,8 @@ aggregate also normalize the clock.
 ## Evaluation partitions
 
 Supply `split_plan` as a source-matching ready ingestion plan to preserve existing
-entity/chronological/entity_chronological roles. Row-order-only semantics are not
+entity/chronological/entity_chronological roles. Cutoffs shared by several series are inherited as
+they are; a plan that leaves series out cannot be inherited. Row-order-only semantics are not
 physical time. Inserted grid points inherit their entity or temporal interval.
 Aggregation requires internal split boundaries to coincide with bucket boundaries;
 cross-boundary buckets are rejected rather than discarded, clipped or reassigned.

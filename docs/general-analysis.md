@@ -295,8 +295,9 @@ ai4ts-cli analyze run --input source.csv --plan plans/baselines/plan.json \
   --output analyses/baselines
 ```
 
-The example evaluates each device on its own future. For one series, omit
-`--sample-id` and choose `--split-policy chronological`. Methods are fixed
+The example evaluates each device on its own future. `--split-policy
+chronological` cuts all devices at the same times. For one series, omit
+`--sample-id` and choose `chronological`. Methods are fixed
 NumPy last-value and seasonal-naive. `--candidates last-value` explicitly
 requests a single reference.
 The seasonal period is declared, never selected from test results.

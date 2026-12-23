@@ -256,6 +256,8 @@ def test_reader_producing_coverage():
         ("PLAN_OPTIONS_INVALID", "duplicate_covariate"),
         ("PLAN_OPTIONS_INVALID", "covariate"),
         ("PLAN_OPTIONS_INVALID", "covariates"),
+        # test_shared_cutoffs.py::test_the_untrained_choice_belongs_to_a_shared_split
+        ("PLAN_OPTIONS_INVALID", "untrained_series"),
         # test_temporal_increments.py: test_each_refusal_states_its_fix / test_a_policy_mapping_must_name_each_counter
         ("PLAN_OPTIONS_INVALID", "increments"),
         ("PLAN_OPTIONS_INVALID", "counter_resets_alone"),

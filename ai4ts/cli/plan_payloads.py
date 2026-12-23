@@ -12,7 +12,7 @@ from .query_payloads import _columns, _written
 
 COMMANDS = ("data plan", "data temporal plan", "data reshape plan", "data merge plan", "data plan-summary")
 # Facts of a plan that are measured only once it is ready.
-READY_FACTS = ("windows", "unknown_future_windows", "parameters")
+READY_FACTS = ("windows", "unknown_future_windows", "parameters", "shared_split")
 # The statuses an ingestion plan is saved with (round 8 §5.1).
 PLAN_STAGES = ("ready", "needs_clarification", "needs_preparation", "blocked")
 

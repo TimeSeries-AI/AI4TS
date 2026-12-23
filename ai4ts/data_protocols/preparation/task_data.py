@@ -28,6 +28,7 @@ from .forecast_inputs import (
 )
 from .forecast_windows import (
     check_forecast_budget,
+    clock_offsets,
     forecast_starts,
     phase_position,
     validate_window_phase,
@@ -35,6 +36,7 @@ from .forecast_windows import (
 )
 from .registry import WindowEntry, WindowRegistry, file_sha256
 from .scaling import fit_scaler, state_sha256, transform_values
+from .source_splits import is_shared_split, kept_rows, validate_source_split
 from .task_exports import (
     export_anomalies as export_anomalies,
 )
@@ -153,7 +155,8 @@ def prepare_task(
     source, profile = read_source(
         csv_path, task, schema_mapping, allow_irregular or future_csv is not None, categorical
     )
-    df = source
+    source_row_count = len(source)
+    source = df = kept_rows(source, split_info)
     if row_indices is not None:
         if not row_indices or len(set(row_indices)) != len(row_indices) or not set(row_indices).issubset(source.index):
             raise ValueError("Split rows must be nonempty, unique and in source")
@@ -169,8 +172,6 @@ def prepare_task(
     if set_type == "train" and df[numeric].isna().all().any():
         raise ValueError("Training features must contain observed values")
     if split_info:
-        from .source_splits import validate_source_split
-
         validate_source_split(source, roles, split_info, task, row_indices, set_type)
     labels = None
     if task in ("classification", "clustering", "representation"):
@@ -397,7 +398,9 @@ def prepare_task(
         history, future = [], []
         indices = [input_features.index(c) for c in target_features]
         minimum = window_size + (0 if set_type == "full" else n_pred_steps)
-        if any(len(rows) < minimum for rows in source_rows.values()):
+        # Series without a window in a role of a shared split were named by the plan; the others carry the role.
+        shared = is_shared_split(split_info) and set_type != "full"
+        if not shared and any(len(rows) < minimum for rows in source_rows.values()):
             raise refusal(
                 ValueError("Sample too short for history and future within its split"),
                 "SPLIT_SUPPORT_TOO_SHORT",
@@ -409,8 +412,10 @@ def prepare_task(
                     "unit": "observations",
                 },
             )
+        offsets = clock_offsets(window_phase, source, roles)
         phase_positions = {
-            sid: phase_position(window_phase, rows, original_positions[sid]) for sid, rows in source_rows.items()
+            sid: phase_position(window_phase, rows, original_positions[sid], offsets.get(sid, 0))
+            for sid, rows in source_rows.items()
         }
         check_forecast_budget(
             [(len(rows), phase_positions[sid]) for sid, rows in source_rows.items()],
@@ -471,7 +476,7 @@ def prepare_task(
                 target = np.full((n_pred_steps, len(indices)), np.nan)
                 target[: len(target_rows)] = sample[end : end + len(target_rows), indices]
                 future.append(target)
-        if window_phase == "aligned" and not history:
+        if not history:
             raise refusal(
                 ValueError(f"No aligned forecast windows in {set_type}; use a shorter window or smaller stride"),
                 "FORECAST_WINDOWS_MISSING",
@@ -484,7 +489,7 @@ def prepare_task(
         registry.covariates = copy.deepcopy(resolved_covariates)
         registry.covariates_sha256 = state_sha256(resolved_covariates)
     registry.n_features, registry.task_type, registry.format_version = len(input_features), task, 2
-    registry.source_sha256, registry.source_row_count = file_sha256(csv_path), len(source)
+    registry.source_sha256, registry.source_row_count = file_sha256(csv_path), source_row_count
     registry.columns, registry.column_roles, registry.feature_columns = list(df.columns), roles, input_features
     if semantics is not None:
         registry.feature_semantics, registry.feature_semantics_sha256 = semantics, state_sha256(semantics)

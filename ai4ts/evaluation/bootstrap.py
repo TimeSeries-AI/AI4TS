@@ -145,8 +145,11 @@ def paired_means(sums, counts, settings):
     return [percentile_interval(values[:, column]) for column in range(values.shape[1])]
 
 
-def time_grid(timestamps, step_seconds=None):
-    """Map timestamps to a single ordered grid, keeping gaps on a declared regular cadence."""
+def time_grid(timestamps, step_seconds=None, *, off_grid="off_grid"):
+    """Map timestamps to a single ordered grid, keeping gaps on a declared regular cadence.
+
+    OFF_GRID is the fix variant for timestamps that miss the grid: a planned table, or a manifest's own time_grid.
+    """
     values = formats.nanos(timestamps)
     if not len(values) or (values == pd.NaT.value).any():
         raise refusal(
@@ -164,7 +167,7 @@ def time_grid(timestamps, step_seconds=None):
         raise refusal(
             ValueError("Timestamps do not align on one time grid. Use aligned timestamps or a shorter stride."),
             "DEPENDENCE_GRID_INVALID",
-            variant="choice",
+            variant=off_grid,
             details={"field": "timestamps"},
         )
     return indices, int(indices.max()) + 1
