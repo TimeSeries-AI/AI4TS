@@ -81,8 +81,8 @@ def declared_times(entities):
 def period_overlap(entities, plan):
     """Name the entities that are learned from while another is tested, or None when their times are unknown.
 
-    Each entity trains its own detector, but the threshold and the selected detector are shared. They are chosen on the
-    validation scores of all entities, and those scores depend on what each detector was trained on.
+    The threshold and the selected detector are shared: they are chosen on the validation scores of all entities, and a
+    detector may be trained on all of them as well.
     """
     stamps, _ = declared_times(entities)
     if stamps is None or plan["mode"] == "unlabelled":

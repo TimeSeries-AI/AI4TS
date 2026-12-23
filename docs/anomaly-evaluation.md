@@ -25,7 +25,7 @@ references.
 - **Reference:** each reference has a `path` (absolute, or relative to the manifest), a `rows` count and the lowercase
   hexadecimal `sha256` of the array file. The protocol checks the digest and the row count before it uses an array.
 - **Observations:** real numeric arrays shaped `[row, feature]`. Training and evaluation arrays must have the same
-  features. Infinite values are refused. A value may be missing, but every feature needs at least one training value,
+  features. Give a feature the same position in every entity, because entities may share one detector. Infinite values are refused. A value may be missing, but every feature needs at least one training value,
   and every evaluation row needs at least one observed feature.
 - **Truth:** one binary label (0 or 1) per row.
 
@@ -68,9 +68,9 @@ A `time_grid` holds the real times of an entity's rows, in the order of its `tra
 every entity or for none, either as `timestamps` or as `start` with `cadence_seconds`. The timestamps must strictly
 increase. They need not be regular.
 
-Each entity trains its own detector, but one threshold and one detector are chosen on the validation scores of all
-entities, and those scores depend on what each detector was trained on. So in point mode, cut all entities at the same
-times: no entity may be trained or validated in the period in which another is tested.
+One threshold and one detector are chosen on the validation scores of all entities, and a neural detector may be trained
+on all of them as well. So in point mode, cut all entities at the same times: no entity may be trained or validated in
+the period in which another is tested.
 `evaluation.anomaly_bootstrap.period_overlap(entities, plan)` names the entities for which this fails. In single mode
 these are the validation series with any row in the period of a tested series' `test` part. It returns None without
 `time_grid`, because the times are then unknown.
