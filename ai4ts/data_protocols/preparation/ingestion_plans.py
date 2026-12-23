@@ -329,7 +329,7 @@ def create_ingestion_plan(
         Confirmed sample/time/label roles and ordered feature columns.
     split_policy : str or None
         Explicit evaluation intent: entity, chronological, row_order or entity_chronological. chronological cuts
-        several series at the same times, for forecasting; entity_chronological cuts each at its own. For a source
+        several series at the same times; entity_chronological cuts each at its own. For a source
         without a clock, only row_order also declares that rows stand in for time; the others need ``rows_are_time``.
     window_size, horizon : int, str or None
         Positive observation counts or exact durations (e.g. ``24h``).
@@ -713,7 +713,7 @@ def create_ingestion_plan(
             if length < steps and any(name != source_col and target is None for name, source_col, target in layout):
                 raise ValueError("A lead window must be at least as long as the forecast horizon")
             parameters["input_features"] = [name for name, _, _ in layout]
-        if is_shared_split(split):
+        if task == "forecasting" and is_shared_split(split):
             untrained = series_without_windows(
                 _groups(source, roles),
                 set(split["rows"]["train"]),
@@ -729,7 +729,7 @@ def create_ingestion_plan(
                 source = kept_rows(source, split)
         elif untrained_series is not None:
             raise _options_invalid(
-                "--untrained-series applies to a chronological split of several series", "untrained_series"
+                "--untrained-series applies to a chronological forecasting plan of several series", "untrained_series"
             )
         plan.update(
             roles=roles,

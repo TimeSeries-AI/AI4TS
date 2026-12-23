@@ -94,23 +94,23 @@ plan = create_ingestion_plan(
     "source.csv", "imputation",
     roles={"sample_id_col": "device_id", "timestamp_col": "time",
            "feature_cols": ["temperature"], "label_col": None},
-    split_policy="entity_chronological", window_size=8,
+    split_policy="chronological", window_size=8,
 )
 print(render_ingestion_preview(plan))
 ```
 
 `entity` holds out independent samples/devices (at least three entities).
 `row_order` applies to a single stream. `chronological` cuts one stream, or
-every entity of a forecasting source at the same two times, so that no entity
+every entity of a source at the same two times, so that no entity
 trains on a period in which another is tested. Explicit `entity_chronological`
 partitions each entity's ordered original rows: validation =max(2,floor(0.1*n)),
 test=max(2,floor(0.2*n)), training is the remainder. It evaluates the same
 devices' future, not unseen-device generalization or one global calendar cutoff.
 No split borrows another split's history. Short entities fail rather than being
 dropped; a chronological split of several entities names those without a window
-in a role, and asks about those without a training window. Classification,
-clustering and representations require independent samples and cannot use this
-policy. Unspecified legacy policies keep their old behavior, including rejecting
+in a role, and a forecasting plan asks about those without a training window.
+Classification, clustering and representations require independent samples and
+cannot use either of these two policies. Unspecified legacy policies keep their old behavior, including rejecting
 two independent entities.
 
 The preview reports history length, forecast horizon, and stride. Forecast

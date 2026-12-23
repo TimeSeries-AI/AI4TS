@@ -162,23 +162,15 @@ def test_split_producing_coverage(tmp_path, monkeypatch):
     )
     details = {"role": "val", "entity": "0", "measured": 2, "minimum": 6, "unit": "rows"}
     assert_produced(blocked, REGISTRY, "SPLIT_SUPPORT_TOO_SHORT", "window", details=details)
-    # Several series cut at the same times need a clock and a forecasting task.
-    panel = tmp_path / "panel.csv"
-    panel.write_text(
-        "id,clock,x\n"
-        + "".join(f"{i},2024-01-0{1 + h // 24}T{h % 24:02}:00:00Z,{h % 7}\n" for i in "ab" for h in range(80))
-    )
+    # Several series cut at the same times need a clock.
     clockless = tmp_path / "clockless.csv"
     clockless.write_text("id,x\n" + "".join(f"{i},{h % 7}\n" for i in "ab" for h in range(80)))
-    options = {"split_policy": "chronological", "window_size": 4}
-    named = {**ROLES, "sample_id_col": "id"}
-    forecast = {"roles": {**named, "timestamp_col": None}, "horizon": 2, "targets": ["x"], "rows_are_time": True}
-    for variant, plan in (
-        ("shared_clock", create_ingestion_plan(clockless, "forecasting", **options, **forecast)),
-        ("shared_task", create_ingestion_plan(panel, "imputation", roles=named, **options)),
-    ):
-        assert_produced(plan, REGISTRY, "SPLIT_POLICY_UNSUPPORTED", variant)
-        cases.append(("SPLIT_POLICY_UNSUPPORTED", variant))
+    named = {**ROLES, "sample_id_col": "id", "timestamp_col": None}
+    clockless = create_ingestion_plan(
+        clockless, "imputation", roles=named, split_policy="chronological", window_size=4, rows_are_time=True
+    )
+    assert_produced(clockless, REGISTRY, "SPLIT_POLICY_UNSUPPORTED", "shared_clock")
+    cases.append(("SPLIT_POLICY_UNSUPPORTED", "shared_clock"))
     cases.append(("SPLIT_SUPPORT_TOO_SHORT", "window"))
     assert_producing_coverage(REGISTRY, cases, ["splits_leakage"])
 

@@ -171,7 +171,7 @@ profile = create_analysis_plan(wide, reshape_result="new-reshape-result")
 assert profile["status"] == "ready", profile
 intake = create_ingestion_plan(
     wide, "imputation", reshape_result="new-reshape-result",
-    split_policy="entity_chronological", window_size=12, allow_irregular=True,
+    split_policy="chronological", window_size=12, allow_irregular=True,
 )
 assert intake["status"] == "ready", intake
 train = prepare_for_pypots(

@@ -74,7 +74,7 @@ class TimePlanCommand(OptionalJsonCommand):
 @click.option(
     "--untrained-series",
     type=click.Choice(["test-only", "leave-out"]),
-    help="Use of series without a training window in a chronological split of several series",
+    help="Use of series without a training window in a chronological forecasting plan of several series",
 )
 @click.option("--window-size", default=None, help="Positive observation count or exact duration, e.g. 24h")
 @click.option("--window-stride", type=click.IntRange(min=1), help="Forecast start interval in observations (default 1)")

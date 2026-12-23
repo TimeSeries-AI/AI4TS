@@ -338,13 +338,6 @@ def validate_source_split(source, roles, split_info, task, row_indices=None, set
             variant="choice",
             details={"policy": policy, "operation": "independent_samples"},
         )
-    if shared and task != "forecasting":
-        raise refusal(
-            ValueError(f"Shared cutoff times for several series support forecasting, not {task}"),
-            "SPLIT_POLICY_UNSUPPORTED",
-            variant="shared_task",
-            details={"policy": policy, "operation": task},
-        )
     groups = [source.loc[source.index.isin(rows.get(r, []))] for r in ("train", "val", "test")]
     if shared:
         clock = formats.strict(source[roles["timestamp_col"]], roles["timestamp_col"])

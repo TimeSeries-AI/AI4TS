@@ -279,7 +279,7 @@ ai4ts-cli data inspect --result clock
 ai4ts-cli data time-basis --result clock \
   --sample-id sensor --features temperature,pressure --json
 ai4ts-cli data plan --result clock --task forecasting \
-  --sample-id sensor --features temperature,pressure --split-policy entity_chronological \
+  --sample-id sensor --features temperature,pressure --split-policy chronological \
   --window-size 24h --n-pred-steps 6h --target-features temperature --output forecast-plan --json
 ```
 
@@ -687,15 +687,17 @@ another is tested, which matters because one model learns from all of them. With
 `entity_chronological` each entity is cut over its own time, so these periods
 can overlap when entities start or end at different times. If all entities share
 their clock, both policies give the same rows. A chronological split of several
-entities needs a timestamp column and supports forecasting.
+entities needs a timestamp column. Imputation and anomaly detection plans take it
+as well.
 
 An entity that ends early has no windows in the later roles. An entity that
-starts late may have no training window at all; the plan then asks
+starts late may have no training window at all; a forecasting plan then asks
 `UNTRAINED_SERIES_UNDECLARED`. Answer with `--untrained-series test-only` to
 test the model on entities it never trained on, or `--untrained-series leave-out`
 to remove them from every role, including `full`. The preview and
 `data.shared_split` report the cutoffs and the entities that each role goes
-without.
+without. Imputation and anomaly detection plans ask nothing: an entity needs only
+one row in a role, and an imputation fills the gaps of every entity.
 
 The forecast budget is 50 million input and target cells per role. The full
 role bounds the other roles. If a plan exceeds the budget, its error gives the

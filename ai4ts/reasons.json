@@ -2152,11 +2152,6 @@
           "when": "a chronological split of several series without a timestamp column",
           "requires_approval": false,
           "fix": "Name the clock with --timestamp. Only a clock can place the same cutoff in every series."
-        },
-        "shared_task": {
-          "when": "a chronological split of several series for a task other than forecasting",
-          "requires_approval": true,
-          "fix": "Ask the user: entity_chronological divides each series over its own time, entity holds whole series out. Declare the choice with --split-policy."
         }
       },
       "protects": "Transformations and sampling do not combine observations across protected role boundaries."
@@ -5304,9 +5299,9 @@
           "fix": "Map each column of increments to restart or missing, for example {{\"meter\": \"restart\"}}."
         },
         "untrained_series": {
-          "when": "--untrained-series with another value, or without a chronological split of several series",
+          "when": "--untrained-series with another value, or without a chronological forecasting plan of several series",
           "requires_approval": false,
-          "fix": "Use --untrained-series test-only or leave-out with --split-policy chronological and --sample-id. Otherwise omit it."
+          "fix": "Use --untrained-series test-only or leave-out with --task forecasting, --split-policy chronological and --sample-id. Otherwise omit it."
         }
       }
     },

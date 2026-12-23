@@ -133,13 +133,6 @@
       "SPLIT_POLICY_UNSUPPORTED",
       "5712bf081aac1c828bcc",
       1
-    ],
-    [
-      "validate_source_split",
-      "refusal",
-      "SPLIT_POLICY_UNSUPPORTED",
-      "8bfb5fb2734d538daec0",
-      1
     ]
   ],
   "data_protocols/preparation/task_data.py": [

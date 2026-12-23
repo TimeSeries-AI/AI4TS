@@ -176,10 +176,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/).
     had to assume. Without it, such an hour is asked about (`REPEATED_HOUR_UNDECLARED`); it was refused.
   - `--frequency 1h` adds a row with empty cells for each time that a series skips, on sources beyond the 100,000 rows
     of a temporal plan.
-- `data plan --task forecasting --split-policy chronological` divides several series at the same two times, so none trains
-  on a period in which another is tested; it was refused. `entity_chronological` divides each series over its own time,
-  where such periods can overlap. Series that share their clock get the same rows from both. Series without a complete
-  training window are asked about (`UNTRAINED_SERIES_UNDECLARED`): `--untrained-series test-only|leave-out` answers.
+- `data plan --split-policy chronological` divides several series at the same two times, so none trains on a period in
+  which another is tested; it was refused. `entity_chronological` divides each series over its own time, where such periods
+  can overlap. Series that share their clock get the same rows from both. A forecasting plan asks about series without a
+  complete training window (`UNTRAINED_SERIES_UNDECLARED`): `--untrained-series test-only|leave-out` answers.
   The cutoffs, and the series that a role goes without, are in the preview and in `data.shared_split`. Python:
   `create_ingestion_plan(..., untrained_series=...)`.
 - `data compose --duplicate-policy keep-first|keep-last` keeps one whole row of each repeated time of a declared series,

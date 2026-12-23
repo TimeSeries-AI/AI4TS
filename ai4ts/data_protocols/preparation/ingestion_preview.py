@@ -118,11 +118,13 @@ def _preview(source, roles, task, parameters, split, temporal_result=None):
         parts = [(sid, original, original.loc[original.index.isin(selected)]) for sid, original in groups]
         short = [(str(sid), len(group)) for sid, _, group in parts if 0 < len(group) < minimum]
         # Shared cutoff times leave some series without a window in a role; the others carry it, and these are named.
-        without = (
-            series_without_windows(groups, selected, length, horizon, stride, phase, offsets)
-            if is_shared_split(split) and role != "full"
-            else []
-        )
+        without = []
+        if is_shared_split(split) and role != "full":
+            without = (
+                series_without_windows(groups, selected, length, horizon, stride, phase, offsets)
+                if task == "forecasting"
+                else [sid for sid, _, group in parts if group.empty]  # a shorter window is padded
+            )
         if short and (not without or len(without) == len(groups)):
             entity, rows = short[0]
             others = f" {len(short) - 1} other entities are too short as well." if len(short) > 1 else ""

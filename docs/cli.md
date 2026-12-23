@@ -449,7 +449,7 @@ Options:
                                   times
   --untrained-series [test-only|leave-out]
                                   Use of series without a training window in a
-                                  chronological split of several series
+                                  chronological forecasting plan of several series
   --window-size TEXT              Positive observation count or exact duration, e.g. 24h
   --window-stride INTEGER RANGE   Forecast start interval in observations (default 1)
                                   [x>=1]

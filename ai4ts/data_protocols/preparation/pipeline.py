@@ -39,10 +39,10 @@ from .reconstruction import (
 )
 from .registry import file_sha256
 from .source_data import read_source
+from .source_splits import is_shared_split, split_option_problem
 from .source_splits import (
     split_by_sample_id as split_by_sample_id,
 )
-from .source_splits import split_option_problem
 from .source_splits import (
     split_source_rows as split_source_rows,
 )
@@ -326,7 +326,7 @@ def prepare_for_pypots(
     if scaler_state is not None and preprocessing is None:
         raise ValueError("Scaler state requires explicit standard-v1 preprocessing")
     df, profile = read_source(csv_path, task, schema_mapping, allow_irregular)
-    if split_info and split_info.get("policy") == "entity_chronological":
+    if split_info and (split_info.get("policy") == "entity_chronological" or is_shared_split(split_info)):
         validate_source_split(df, vars(profile.schema_mapping), split_info, task, row_indices, set_type)
     source_df = df
     source_row_count = len(df)

@@ -210,13 +210,59 @@ def test_a_role_that_no_series_fills_is_refused(tmp_path):
     assert plan["diagnostics"][0]["reason"] == "SPLIT_SUPPORT_TOO_SHORT"
 
 
-def test_shared_cutoffs_need_a_clock_and_a_forecast(tmp_path):
+def test_shared_cutoffs_need_a_clock(tmp_path):
     path = _table(tmp_path / "t.csv", ("a", 0, 400), ("b", 0, 400))
-    clockless = _plan(path, roles=dict(ROLES, timestamp_col=None), rows_are_time=True)
-    other = create_ingestion_plan(path, "imputation", roles=ROLES, split_policy="chronological", window_size=12)
-    for plan, variant in ((clockless, "--timestamp"), (other, "entity_chronological")):
-        assert plan["diagnostics"][0]["reason"] == "SPLIT_POLICY_UNSUPPORTED"
-        assert variant in plan["diagnostics"][0]["fix"]
+    plan = _plan(path, roles=dict(ROLES, timestamp_col=None), rows_are_time=True)
+    assert plan["diagnostics"][0]["reason"] == "SPLIT_POLICY_UNSUPPORTED"
+    assert "--timestamp" in plan["diagnostics"][0]["fix"]
+
+
+@pytest.mark.parametrize("task", ["imputation", "anomaly_detection"])
+def test_tasks_with_padded_windows_share_the_cutoffs(tmp_path, task):
+    """Any row fills a window here, so only a series without rows misses a role, and nothing is asked."""
+    path = _table(tmp_path / "t.csv", ("a", 0, 400), ("b", 150, 300), ("late", 385, 60), ("early", 0, 200))
+    options = {"roles": ROLES, "window_size": 12}
+    if task == "anomaly_detection":
+        options["anomaly_rate"] = 0.1
+    plan = create_ingestion_plan(path, task, split_policy="chronological", **options)
+    assert plan["status"] == "ready", plan
+    times = _times(path, plan)
+    assert times["train"].max() < times["val"].min() and times["val"].max() < times["test"].min()
+    without = {role: facts.get("series_without_windows") for role, facts in plan["preview"].items()}
+    assert without.pop("full", None) is None
+    assert without == {"train": ["late"], "val": ["early", "late"], "test": ["early"]}
+    state = {}
+    for role in ("train", "val", "test", *(("full",) if task == "imputation" else ())):
+        result = prepare_for_pypots(
+            path, task, set_type=role, ingestion_plan=plan, preprocessing="standard-v1", **state
+        )
+        assert len(result["X"]) == plan["preview"][role]["windows"]
+        present = {"a", "b", "late", "early"} - set(without.get(role) or ())
+        assert {entry.original_sample_id for entry in result["registry"].entries} == present
+        if role == "train":
+            key = "scaler_state" if task == "imputation" else "task_state"
+            state = {key: result[key]}
+    refused = create_ingestion_plan(path, task, split_policy="chronological", untrained_series="leave-out", **options)
+    assert refused["diagnostics"][0]["reason"] == "PLAN_OPTIONS_INVALID"
+
+
+def test_an_imputation_is_scored_on_the_shared_test_period(tmp_path):
+    from ai4ts.evaluation.imputation import build_positions as imputed_positions
+    from ai4ts.evaluation.imputation import prepare_training
+    from ai4ts.evaluation.imputation_bootstrap import plan_bootstrap
+
+    path = _table(tmp_path / "t.csv", ("a", 0, 500), ("new", 450, 50))
+    plan = create_ingestion_plan(
+        path, "imputation", roles=ROLES, split_policy="chronological", window_size=12, missing_rate=0.2
+    )
+    assert plan["preview"]["train"]["series_without_windows"] == ["new"]
+    training, _ = prepare_training(path, plan)
+    assert set(training.entities) == {"a"}
+    positions, _ = imputed_positions(path, plan, "test")
+    assert set(positions.frame["entity"]) == {"a", "new"}
+    assert set(positions.frame["time_row"]) <= set(plan["split"]["rows"]["test"])
+    settings, _ = plan_bootstrap(path, plan, replicates=200, block=2, seed=0)
+    assert settings["replicates"] == 200
 
 
 def test_the_untrained_choice_belongs_to_a_shared_split(tmp_path):

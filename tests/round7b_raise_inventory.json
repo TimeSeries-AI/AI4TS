@@ -462,7 +462,7 @@
     ["validate_source_split", "ValueError", "SAMPLE_DEPENDENCE_MISSING", 1],
     ["validate_source_split", "ValueError", "SPLIT_COVERAGE_INVALID", 2],
     ["validate_source_split", "ValueError", "SPLIT_ISOLATION_INVALID", 2],
-    ["validate_source_split", "ValueError", "SPLIT_POLICY_UNSUPPORTED", 2],
+    ["validate_source_split", "ValueError", "SPLIT_POLICY_UNSUPPORTED", 1],
     ["validate_source_split", "ValueError", "none", 2]
   ],
   "data_protocols/preparation/task_data.py": [
