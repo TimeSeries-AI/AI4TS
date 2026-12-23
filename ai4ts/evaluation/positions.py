@@ -41,6 +41,12 @@ class ForecastPositions:
     sha256: str
 
 
+def _known_rows(plan, role):
+    """The rows before the end of ROLE, also those of series that are only tested."""
+    rows = plan["split"]["rows"]
+    return rows["train"] + rows["val"] + rows.get("history_only", []) + (rows["test"] if role == "test" else [])
+
+
 def read_forecast_source(source_path, plan, role):
     """Read source rows in the order used by the forecasting registry."""
     params, roles = plan["parameters"], plan["roles"]
@@ -52,9 +58,7 @@ def read_forecast_source(source_path, plan, role):
         categorical_columns(plan["request"].get("covariates")),
     )
     columns = [name for name in (roles["sample_id_col"], roles["timestamp_col"]) if name]
-    rows = plan["split"]["rows"]
-    available = rows["train"] + rows["val"] + (rows["test"] if role == "test" else [])
-    return raw.loc[raw.index.isin(available), columns + params["targets"]]
+    return raw.loc[raw.index.isin(_known_rows(plan, role)), columns + params["targets"]]
 
 
 def seasonal_period(plan, value):
@@ -160,8 +164,7 @@ def forecast_bootstrap_grid(source, plan, *, raw=None, registry=None):
 
     if raw is None:
         raw = read_time_metadata(source, plan)
-        rows = plan["split"]["rows"]
-        raw = raw.loc[raw.index.isin(rows["train"] + rows["val"] + rows["test"])]
+        raw = raw.loc[raw.index.isin(_known_rows(plan, "test"))]
     registry = _forecast_registry(raw, plan, "test", registry)
     stride = plan["parameters"].get("window_stride", 1)
     if time_column := plan["roles"]["timestamp_col"]:

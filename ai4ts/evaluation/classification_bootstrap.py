@@ -16,7 +16,8 @@ from .verification import compare_values
 UNDECLARED = "The sample dependence structure was not declared."
 
 
-def _time_settings(plan, positions, replicates, block):
+def _time_settings(plan, place, replicates, block):
+    """Block settings and positions of the test windows; PLACE gives their positions for a block length."""
     if isinstance(block, str) and block.isdecimal():
         block = int(block)
     if block is not None and (isinstance(block, bool) or not isinstance(block, Integral) or block < 1):
@@ -26,9 +27,10 @@ def _time_settings(plan, positions, replicates, block):
             variant="declare_block",
             details={"check": "length", "unit": "sampling_steps", "minimum": 1},
         )
+    length = plan["window_length"] if block is None else int(block)
+    positions = place(length)
     first = min(positions)
     span = max(positions) - first + 1
-    length = plan["window_length"] if block is None else int(block)
     settings = bootstrap_settings(span, length, replicates, plan["seed"], require_minimum=False)
     if (count := settings["block_count"]) < 20:
         if block is not None:
@@ -86,10 +88,9 @@ def plan_bootstrap(source, plan, *, independent_samples=False, replicates=None, 
         if not declared:
             # Blocks hold what happened at one time on every timeline, so they follow the clock when it is known.
             clock, test = read_clock(metadata, provenance, plan["shape"][1]), plan["roles"]["test"]
-            positions = (
-                [provenance[1][index] for index in test] if clock is None else clock.positions(provenance[0], test)
-            )
-            return _time_settings(plan, positions, replicates, block)
+            if clock is None:
+                return _time_settings(plan, lambda _: [provenance[1][index] for index in test], replicates, block)
+            return _time_settings(plan, lambda length: clock.positions(*provenance, test, length), replicates, block)
     if isinstance(block, bool) or block not in (None, "1", 1):
         raise refusal(
             SampleInputError(

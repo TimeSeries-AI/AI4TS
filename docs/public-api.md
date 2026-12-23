@@ -92,7 +92,7 @@ per feature and across features using the training scale. `verify_intervals`
 recomputes those comparisons on the caller's replayed held-out positions.
 
 `ai4ts.evaluation.anomaly_bootstrap.period_overlap` names the entities that are
-validated while another one is tested, given the manifest's `entities` and the plan.
+trained or validated while another one is tested, given the manifest's `entities` and the plan.
 `ai4ts.evaluation.anomaly_bootstrap.plan_bootstrap` binds the anomaly
 resampling unit without reading test labels. `interval_evidence` compares
 point-label metrics at the frozen thresholds or whole-series top-1 hit rates.

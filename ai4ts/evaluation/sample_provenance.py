@@ -5,6 +5,7 @@
 
 from collections import defaultdict
 from dataclasses import dataclass
+from fractions import Fraction
 from itertools import pairwise
 from math import ceil, inf
 from statistics import median_low
@@ -39,22 +40,32 @@ class Clock:
         span = self.spans[index]
         return self.times[index] + span + -(-span * embargo // self.length)
 
-    def positions(self, timelines, indices):
+    def positions(self, timelines, starts, indices, block):
         """Starts of these windows on one time axis, on which LENGTH steps hold a window of the slowest timeline.
 
         Typical windows count, since one that spans an outage would make every block as long as the outage. Irregular
         windows can be bursts that lie far apart. Then LENGTH steps last from one burst to the next.
+
+        Time without windows is no evidence, so windows further apart than a BLOCK stand one BLOCK apart: no block holds
+        both either way. Windows of one timeline stand no further apart than their rows, so an outage inside overlapping
+        windows does not part them.
         """
         windows = defaultdict(list)
         for index in indices:
             windows[timelines[index]].append(index)
         slowest = 1
         for group in windows.values():
-            starts = sorted({self.times[index] for index in group})
-            apart = [] if self.regular else [right - left for left, right in pairwise(starts)]
+            times = sorted({self.times[index] for index in group})
+            apart = [] if self.regular else [right - left for left, right in pairwise(times)]
             slowest = max(slowest, median_low(self.spans[index] for index in group), median_low(apart or [0]))
-        step, first = max(slowest // self.length, 1), min(self.times[index] for index in indices)
-        return [(self.times[index] - first) // step for index in indices]
+        step = max(slowest // self.length, 1)
+        order = sorted(indices, key=lambda index: (self.times[index], index))
+        first, axis = self.times[order[0]], {order[0]: 0}
+        for left, right in pairwise(order):
+            gap = (self.times[right] - first) // step - (self.times[left] - first) // step
+            rows = starts[right] - starts[left] if timelines[left] == timelines[right] else block
+            axis[right] = axis[left] + min(gap, rows, block)
+        return [axis[index] for index in indices]
 
 
 def _clock_refused(message, field="start_times"):
@@ -81,64 +92,61 @@ def read_clock(metadata, provenance, length):
     windows = defaultdict(list)
     for index in sorted(range(len(starts)), key=lambda index: (starts[index], index)):
         windows[timelines[index]].append(index)
-    if "end_times" in metadata:
-        ends = _instants(metadata, "end_times", len(starts))
-        _check_order(windows, starts, times, ends, length)
-        # The last row lasts as long as the average step before it, so regular windows span LENGTH steps.
-        spans = [
-            max((end - time) * length // (length - 1), 1) if length > 1 else 1
-            for time, end in zip(times, ends, strict=True)
-        ]
-    else:
+    regular = "end_times" not in metadata
+    if regular:
         spans = _regular_spans(windows, starts, times, length)
-    return Clock(times, spans, length, "end_times" not in metadata)
+    else:
+        spans = _irregular_spans(windows, starts, times, _instants(metadata, "end_times", len(starts)), length)
+    return Clock(times, spans, length, regular)
 
 
-def _check_order(windows, starts, times, ends, length):
-    """Times must tell the same order and the same overlaps as the positions."""
-    if any(end < time or (end == time and length > 1) for time, end in zip(times, ends, strict=True)):
-        raise _clock_refused(
-            "end_times must hold the time of each window's last row, after its first one.", "end_times"
-        )
+def _irregular_spans(windows, starts, times, ends, length):
+    """The time each window takes. Its last row lasts as long as the average step before it, rounded up."""
+    spans = [0] * len(starts)
     for timeline, indices in windows.items():
-        for left, right in pairwise(indices):
-            gap = starts[right] - starts[left]
-            if (
-                (times[left], ends[left]) != (times[right], ends[right])
-                if not gap
-                else times[right] <= times[left]
-                or ends[right] <= ends[left]
-                or (times[right] > ends[left]) != (gap >= length)
-            ):
-                raise _clock_refused(
-                    f"start_times and end_times on timeline {timeline!r} disagree with the order or the overlap that "
-                    "starts gives its windows."
-                )
+        rows = {}
+        same = all(
+            rows.setdefault(row, time) == time
+            for index in indices
+            for row, time in ((starts[index], times[index]), (starts[index] + length - 1, ends[index]))
+        )
+        known = sorted(rows)
+        if not same or any(rows[right] <= rows[left] for left, right in pairwise(known)):
+            raise _clock_refused(
+                f"start_times and end_times on timeline {timeline!r} contradict starts: a row that two windows share has "
+                "one time, and a later row has a later time.",
+                "end_times",
+            )
+        if len(known) < 2:
+            raise _clock_refused(f"Timeline {timeline!r} has one row only, so its sampling step is unknown.")
+        for index in indices:
+            # A window of one row tells no step, so the average of its timeline stands in.
+            first, last = (starts[index], starts[index] + length - 1) if length > 1 else (known[0], known[-1])
+            spans[index] = -(-(rows[last] - rows[first]) * length // (last - first))
+    return spans
 
 
 def _regular_spans(windows, starts, times, length):
     """The time each window takes when its timeline is regular. Timelines may differ in their step."""
-    steps = {}
+    spans = [0] * len(starts)
     for timeline, indices in windows.items():
+        step = 0
         for left, right in pairwise(indices):
             gap, passed = starts[right] - starts[left], times[right] - times[left]
-            step = steps.setdefault(timeline, passed // gap) if gap else 0
+            if gap and not step:
+                step = passed // gap
             if passed != gap * step or (gap and step <= 0):
                 raise _clock_refused(
                     f"start_times on timeline {timeline!r} do not advance evenly with starts, so they do not tell when a "
                     "window ends. Add end_times, the time of each window's last row."
                 )
-    if len(steps) < len(windows) and len(set(steps.values())) != 1:
-        missing = next(timeline for timeline in windows if timeline not in steps)
-        raise _clock_refused(
-            f"Timeline {missing!r} has windows at one position only, so start_times do not tell when they end. Add "
-            "end_times, the time of each window's last row."
-        )
-    common = next(iter(steps.values()))
-    spans = [0] * len(starts)
-    for timeline, indices in windows.items():
+        if not step:
+            raise _clock_refused(
+                f"Timeline {timeline!r} has windows at one position only, so start_times do not tell when they end. Add "
+                "end_times, the time of each window's last row."
+            )
         for index in indices:
-            spans[index] = length * steps.get(timeline, common)
+            spans[index] = length * step
     return spans
 
 
@@ -237,7 +245,8 @@ def shared_roles(timelines, starts, clock, length, provided, validation_fraction
     order = sorted(range(len(times)), key=lambda index: (times[index], index))
 
     def cutoff(windows, fraction):
-        return times[windows[len(windows) - ceil(len(windows) * fraction)]]
+        # As a decimal, 7% of 100 windows are 7. In binary they are a little more, which would round up to 8.
+        return times[windows[len(windows) - ceil(len(windows) * Fraction(str(fraction)))]]
 
     first_test = {}
     if provided is None:

@@ -142,10 +142,24 @@ def test_series_without_a_training_window_are_asked_about(tmp_path):
 def test_the_choice_for_untrained_series_reaches_every_role(tmp_path, phase, stride):
     path = _table(tmp_path / "t.csv", *UNEVEN)
     options = {"window_phase": phase, "window_stride": stride}
-    tested = _prepared(path, _plan(path, untrained_series="test-only", **options))
+    plan = _plan(path, untrained_series="test-only", **options)
+    tested = _prepared(path, plan)
+    # The evaluation counts the same windows from the same origins, with the history of every tested series.
+    assert set(_origins(path, plan, "val")) == {"a", "b"}
+    assert set(_origins(path, plan, "test")) == {"a", "b", "brief", "late"}
+    assert forecast_bootstrap_grid(path, plan)
     names = {role: set(result["registry"].original_sample_ids) for role, result in tested.items()}
     assert names["train"] == {"a", "b", "early"} and names["test"] == {"a", "b", "brief", "late"}
     assert names["full"] == {"a", "b", "early", "brief", "late"}
+    # No row of a series that is only tested reaches what is fitted or selected on.
+    assert names["val"] == {"a", "b"}
+    history = _plan(path, untrained_series="test-only", **options)["split"]["rows"]["history_only"]
+    frame = pd.read_csv(path)
+    assert set(frame["unit"].iloc[history]) == {"brief", "late"}
+    frame.loc[history, "level"] += 10000
+    frame.to_csv(path, index=False)
+    changed = _prepared(path, _plan(path, untrained_series="test-only", **options))
+    assert changed["train"]["task_state"]["scaler_state"] == tested["train"]["task_state"]["scaler_state"]
 
     plan = _plan(path, untrained_series="leave-out", **options)
     dropped = _prepared(path, plan)
@@ -201,6 +215,15 @@ def test_a_new_time_grid_keeps_the_shared_cutoffs(tmp_path):
         path, "regularize", roles=ROLES, frequency="1h", split_plan=_plan(path, untrained_series="leave-out")
     )
     assert left["diagnostics"][0]["reason"] == "SPLIT_POLICY_UNSUPPORTED"
+
+
+@pytest.mark.parametrize("choice", ["test-only", "leave-out"])
+def test_a_validation_period_of_untrained_series_only_is_refused(tmp_path, choice):
+    path = _table(tmp_path / "t.csv", ("a", 0, 700), ("b", 750, 300))
+    plan = _plan(path, untrained_series=choice)
+    assert plan["status"] == "blocked"
+    (found,) = plan["diagnostics"]
+    assert found["reason"] == "SPLIT_SUPPORT_TOO_SHORT" and found["details"]["role"] == "val"
 
 
 def test_a_role_that_no_series_fills_is_refused(tmp_path):

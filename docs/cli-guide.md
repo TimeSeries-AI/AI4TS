@@ -694,7 +694,10 @@ An entity that ends early has no windows in the later roles. An entity that
 starts late may have no training window at all; a forecasting plan then asks
 `UNTRAINED_SERIES_UNDECLARED`. Answer with `--untrained-series test-only` to
 test the model on entities it never trained on, or `--untrained-series leave-out`
-to remove them from every role, including `full`. The preview and
+to remove them from every role, including `full`. With `test-only`, the rows of
+these entities before the test period stay out of the scaler, the category codes
+and validation; the plan lists them as `history_only`, and only the final
+forecasts read them. The preview and
 `data.shared_split` report the cutoffs and the entities that each role goes
 without. Imputation and anomaly detection plans ask nothing: an entity needs only
 one row in a role, and an imputation fills the gaps of every entity.

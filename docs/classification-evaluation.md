@@ -70,7 +70,8 @@ timeline, so none may be fitted or validated in a period in which another is tes
    windows.
 2. Of the windows before it, the validation period is found in the same way.
 3. An earlier window is purged when its end lies closer than the embargo to the start of the next period. The embargo
-   counts rows, so it lasts as long as that many rows of the window itself take on average.
+   counts rows, so it lasts as long as that many rows of the window itself take on average. Windows of one row take the
+   average step of their timeline.
 
 The plan records the times as `cutoffs`, and under `timelines_without_windows` the timelines that a role goes without,
 such as one that starts after the training period. A supplied `split` stays as it is, and only validation is cut.

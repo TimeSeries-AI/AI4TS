@@ -68,11 +68,12 @@ A `time_grid` holds the real times of an entity's rows, in the order of its `tra
 every entity or for none, either as `timestamps` or as `start` with `cadence_seconds`. The timestamps must strictly
 increase. They need not be regular.
 
-Each entity trains its own detector, but one threshold and one detector are chosen on the validation rows of all
-entities. So in point mode, cut all entities at the same times: labels from one entity's validation period must not
-come from the period in which another entity is tested. `evaluation.anomaly_bootstrap.period_overlap(entities, plan)`
-names the entities that are validated while another is tested. In single mode these are the validation series whose
-`test` part meets that of a tested series. It returns None without `time_grid`, because the times are then unknown.
+Each entity trains its own detector, but one threshold and one detector are chosen on the validation scores of all
+entities, and those scores depend on what each detector was trained on. So in point mode, cut all entities at the same
+times: no entity may be trained or validated in the period in which another is tested.
+`evaluation.anomaly_bootstrap.period_overlap(entities, plan)` names the entities for which this fails. In single mode
+these are the validation series with any row in the period of a tested series' `test` part. It returns None without
+`time_grid`, because the times are then unknown.
 
 `evaluation.anomaly.build_plan(source, seed=2024, seasonal_period=None, quantile=None, anomaly_rate=None)` freezes the
 source digest, the role assignments, the threshold rule and the optional seasonal period in observation steps (at least

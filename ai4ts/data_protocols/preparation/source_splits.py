@@ -149,16 +149,30 @@ def settle_untrained(source, id_col, split, untrained, choice):
     """Apply the user's CHOICE for the series of a shared split without a training window, or ask for it.
 
     No model learns from such a series. Whether the test should judge forecasts for it depends on the application,
-    not on the data.
+    not on the data. If it does, the earlier rows of the series are only history for the final forecasts.
     """
     total = source[id_col].nunique()
-    if not untrained or len(untrained) == total or choice == "test-only":
+    if not untrained or len(untrained) == total:
         return split
-    if choice == "leave-out":
-        left = source.index[source[id_col].isin(untrained)].tolist()
-        dropped = set(left)
-        kept = {role: [i for i in indices if i not in dropped] for role, indices in split["rows"].items()}
-        return dict(split, rows=dict(kept, left_out=left), left_out=[str(name) for name in untrained])
+    if choice:
+        series = set(source.index[source[id_col].isin(untrained)])
+        names = [str(name) for name in untrained]
+        rows = split["rows"]
+        without = {role: [i for i in rows[role] if i not in series] for role in rows}
+        # Only the test may rest on these series alone: too few rows for a window would still reach the scaler, the
+        # category codes and the choice of a model.
+        needed = ("train", "val", "test") if choice == "leave-out" else ("train", "val")
+        if empty := [role for role in needed if not without[role]]:
+            raise refusal(
+                ValueError(f"Only series without a training window have rows in the {empty[0]} period"),
+                "SPLIT_SUPPORT_TOO_SHORT",
+                variant="choice",
+                details={"role": empty[0], "measured": 0, "minimum": 1, "unit": "observations"},
+            )
+        if choice == "leave-out":
+            return dict(split, rows=dict(without, left_out=sorted(series)), left_out=names)
+        history = sorted(series.difference(rows["test"]))
+        return dict(split, rows=dict(without, test=rows["test"], history_only=history), test_only=names)
     from ..contracts.entries import Clarification, option
 
     names = [str(name) for name in untrained]
@@ -307,8 +321,11 @@ def validate_source_split(source, roles, split_info, task, row_indices=None, set
     policy, id_col = split_info.get("policy"), roles.get("sample_id_col")
     shared = is_shared_split(split_info)
     temporal = shared or policy == "entity_chronological"
+    covered = [*assigned, *rows.get("history_only", ())]
     if (strict or temporal) and (
-        set(assigned) != set(source.index) or any(not rows.get(r) for r in ("train", "val", "test"))
+        len(covered) != len(source)
+        or set(covered) != set(source.index)
+        or any(not rows.get(r) for r in ("train", "val", "test"))
     ):
         raise refusal(
             ValueError("Split must cover source rows exactly once with three nonempty roles"),

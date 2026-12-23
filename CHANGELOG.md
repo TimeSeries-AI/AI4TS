@@ -180,6 +180,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/).
   which another is tested; it was refused. `entity_chronological` divides each series over its own time, where such periods
   can overlap. Series that share their clock get the same rows from both. A forecasting plan asks about series without a
   complete training window (`UNTRAINED_SERIES_UNDECLARED`): `--untrained-series test-only|leave-out` answers.
+  With `test-only`, nothing is fitted or selected on the earlier rows of these series.
   The cutoffs, and the series that a role goes without, are in the preview and in `data.shared_split`. Python:
   `create_ingestion_plan(..., untrained_series=...)`.
 - Classification and clustering manifests take `start_times`, the real start of each window. With it, all timelines are cut at
@@ -187,8 +188,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/).
   supplied split, `period_overlap`: the timelines that are fitted or validated while another is tested. Timelines may differ in
   their sampling step. Readings that are not regular need `end_times` too, the time of each window's last row. Manifests without
   `start_times` give the same plans as before.
-- `evaluation.anomaly_bootstrap.period_overlap` names the entities of an anomaly manifest that are validated while another is
-  tested. All entities share one threshold and one selected detector, which are chosen on validation rows.
+- `evaluation.anomaly_bootstrap.period_overlap` names the entities of an anomaly manifest that are trained or validated while
+  another is tested. All entities share one threshold and one selected detector. They are chosen on validation scores, which
+  depend on what each detector was trained on.
 - Anomaly manifests take a `time_grid` in every mode. With one anomaly per series, the earlier series then choose the detector
   and the later ones test it. It was refused there, and without it the series are still assigned at random.
 - `data compose --duplicate-policy keep-first|keep-last` keeps one whole row of each repeated time of a declared series,

@@ -453,6 +453,7 @@
   "data_protocols/preparation/source_splits.py": [
     ["_shared_cutoffs", "ValueError", "SPLIT_SUPPORT_TOO_SHORT", 1],
     ["settle_untrained", "Clarification", "UNTRAINED_SERIES_UNDECLARED", 1],
+    ["settle_untrained", "ValueError", "SPLIT_SUPPORT_TOO_SHORT", 1],
     ["split_by_sample_id", "ValueError", "SPLIT_DECLARATION_INVALID", 1],
     ["split_by_sample_id", "ValueError", "SPLIT_SUPPORT_TOO_SHORT", 1],
     ["split_by_sample_id", "ValueError", "none", 2],
@@ -881,8 +882,8 @@
     ["validate_source", "ValueError", "SPLIT_COVERAGE_INVALID", 1]
   ],
   "evaluation/sample_provenance.py": [
-    ["_check_order", "_clock_refused", "none", 2],
     ["_instants", "_clock_refused", "none", 1],
+    ["_irregular_spans", "_clock_refused", "none", 2],
     ["_regular_spans", "_clock_refused", "none", 2],
     ["_require_roles", "SampleInputError", "SPLIT_SUPPORT_TOO_SHORT", 1],
     ["_supplied", "SampleInputError", "SPLIT_ISOLATION_INVALID", 2],

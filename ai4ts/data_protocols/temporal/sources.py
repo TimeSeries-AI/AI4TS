@@ -297,6 +297,9 @@ def _partition(source, roles, times, split_plan, csv_path):
                 details={"operation": "time_grid", "boundary": "left_out"},
             )
         shared = {role: int(at) for role, at in zip(cutoffs, formats.nanos(list(cutoffs.values())))}
+        # The next plan settles these series again, so their rows go back to the roles of their times.
+        history = donor["split"]["rows"].get("history_only", ())
+        assignment.update({row: _role(times[row], shared) for row in history})
         return donor, assignment, {str(entity): shared for entity, _ in groups}
     for entity, group in groups:
         present = {assignment[row] for row in group.index}

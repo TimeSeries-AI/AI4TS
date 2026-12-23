@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import json
+from fractions import Fraction
 
 import numpy as np
 import pandas as pd
@@ -13,7 +14,7 @@ from ai4ts.evaluation.anomaly import build_plan
 from ai4ts.evaluation.anomaly_bootstrap import period_overlap
 from ai4ts.evaluation.classification_bootstrap import plan_bootstrap
 from ai4ts.evaluation.periods import overlapping_series
-from ai4ts.evaluation.sample_provenance import Clock
+from ai4ts.evaluation.sample_provenance import Clock, read_clock
 from ai4ts.evaluation.samples import create_plan, validate_source
 from ai4ts.tsa_cli_core import from_error
 from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
@@ -94,6 +95,16 @@ def test_interval_blocks_follow_the_clock(tmp_path):
     assert settings["scheme"] == "shared_time_blocks" and span == np.ptp(tested) + 1
 
 
+def shifted(metadata, starts, first, last):
+    """METADATA with its first windows at these positions and seconds, and the others long after them."""
+    base = pd.Timestamp("2020-01-01T00:00:00Z")
+    count, columns = len(starts), {}
+    columns["starts"] = starts + [1000 + LENGTH * i for i in range(len(metadata["starts"]) - count)]
+    for key, seconds in (("start_times", first), ("end_times", last)):
+        columns[key] = [(base + pd.Timedelta(seconds=s)).isoformat() for s in seconds] + metadata[key][count:]
+    return columns
+
+
 def irregular(tmp_path, counts, pace, seed=0):
     """Windows of readings that come at random, on average every PACE minutes on each timeline."""
     rng = np.random.default_rng(seed)
@@ -148,31 +159,69 @@ def test_regular_end_times_change_nothing(tmp_path):
     assert all(plan[key] == again[key] for key in ("roles", "purged", "cutoffs"))
 
 
-@pytest.mark.parametrize("case", ["outage", "bursts"])
+def spaced(times, spans, starts, block=LENGTH, timelines=None):
+    count = range(len(times))
+    timelines = timelines or ["a"] * len(times)
+    return Clock(times, spans, LENGTH, regular=False).positions(timelines, starts, count, block)
+
+
+HOUR = 3600 * 10**9
+
+
+@pytest.mark.parametrize("case", ["outage inside", "outage between", "bursts"])
 def test_interval_blocks_hold_a_typical_window(case):
-    """An outage inside one window does not stretch every block, and short bursts far apart get a block each."""
-    hour = 3600 * 10**9
-    times = [LENGTH * i * hour for i in range(100)]
-    spans = [LENGTH * hour] * 100
-    if case == "outage":
-        times = times[:50] + [time + 1000 * hour for time in times[50:]]
-        spans[49] += 1000 * hour
-    else:
+    """An outage does not stretch every block, and short bursts far apart get a block each."""
+    starts = [LENGTH * i for i in range(100)]
+    times, spans = [start * HOUR for start in starts], [LENGTH * HOUR] * 100
+    if case == "bursts":
         spans = [LENGTH] * 100
-    positions = Clock(times, spans, LENGTH, regular=False).positions(["a"] * 100, range(100))
-    expected = [LENGTH * i + (1000 if case == "outage" and i >= 50 else 0) for i in range(100)]
-    assert positions == expected
+    else:
+        times = times[:50] + [time + 1000 * HOUR for time in times[50:]]
+        spans[49] += 1000 * HOUR * (case == "outage inside")
+    assert spaced(times, spans, starts) == starts
+
+
+def test_an_outage_does_not_part_windows_that_share_rows():
+    rows = [i + 100 * (i >= 50) for i in range(103)]
+    starts = list(range(100))
+    times = [rows[start] * HOUR for start in starts]
+    spans = [(rows[start + LENGTH - 1] - rows[start] + 1) * HOUR for start in starts]
+    assert spaced(times, spans, starts) == starts
+    # Another timeline that goes on during the outage keeps its own windows apart.
+    other = [(50 + LENGTH * i) * HOUR for i in range(25)]
+    positions = spaced(
+        times + other,
+        spans + [LENGTH * HOUR] * 25,
+        starts + [LENGTH * i for i in range(25)],
+        timelines=["a"] * 100 + ["b"] * 25,
+    )
+    assert np.diff(positions[100:]).min() >= LENGTH
+
+
+def test_time_without_windows_is_no_evidence():
+    """Four windows stay four blocks at most, however long the gap between them and however fine the clock."""
+    year = 365 * 24 * HOUR
+    assert spaced([0, 4, 8, 10 * year], [4] * 4, [0, 4, 8, 12]) == [0, 4, 8, 12]
+    apart = spaced([0, 1, 2, 10 * year], [4] * 4, [0, 0, 0, 0], timelines=list("abcd"))
+    assert max(apart) <= 3 * LENGTH
 
 
 @pytest.mark.parametrize(
     ("change", "message", "field"),
     [
         (lambda m: m.pop("start_times"), "end_times needs start_times", "end_times"),
+        # Rows 3 and 4 stand in no neighbouring windows' starts or ends.
+        (
+            lambda m: m.update(shifted(m, [0, 2, 4], [0, 2, 4], [5, 6, 7])),
+            "contradict starts",
+            "end_times",
+        ),
+        (lambda m: m.update(shifted(m, [0, 3], [0, 2], [3, 5])), "contradict starts", "end_times"),
         (lambda m: m.update(end_times=m["end_times"][:-1]), "one ISO 8601 text per sample", "end_times"),
-        (lambda m: m.update(end_times=m["start_times"]), "each window's last row", "end_times"),
-        (lambda m: m["end_times"].__setitem__(3, m["start_times"][5]), "order or the overlap", "start_times"),
-        (lambda m: m["starts"].reverse(), "order or the overlap", "start_times"),
-        (lambda m: m["starts"].__setitem__(1, 0), "order or the overlap", "start_times"),
+        (lambda m: m.update(end_times=m["start_times"]), "contradict starts", "end_times"),
+        (lambda m: m["end_times"].__setitem__(3, m["start_times"][5]), "contradict starts", "end_times"),
+        (lambda m: m["starts"].reverse(), "contradict starts", "end_times"),
+        (lambda m: m["starts"].__setitem__(1, 0), "contradict starts", "end_times"),
     ],
 )
 def test_window_times_that_contradict_their_positions_are_refused(tmp_path, change, message, field):
@@ -209,15 +258,34 @@ def test_malformed_start_times_are_refused_with_what_to_write(tmp_path, change, 
     assert_produced(response, REGISTRY, "DEPENDENCE_GRID_INVALID", "window_times", details=details)
 
 
-@pytest.mark.parametrize("shift", [0, 5, 100])
-def test_an_entity_validated_while_another_is_tested_is_named(shift):
+def test_a_fraction_is_read_as_the_decimal_it_is_written_as(tmp_path):
+    source, *_ = windows(tmp_path, {"a": 0}, {"a": 100})
+    assert len(create_plan(source, "classification", test_fraction=0.07)["roles"]["test"]) == 7
+
+
+@pytest.mark.parametrize("length", [1, 4])
+def test_the_embargo_lasts_as_long_as_its_rows(length):
+    """An embargo of one window takes at least the time of its rows, also for windows of one row."""
+    starts = [length * i for i in range(20)]
+    first = [2 * start + i % 2 for i, start in enumerate(starts)]
+    last = [time + (length if length > 1 else 0) for time in first]  # Four steps' time over the three between its rows.
+    base = pd.Timestamp("2031-03-01T00:00:00Z")
+    text = [[(base + pd.Timedelta(time, "ns")).isoformat() for time in column] for column in (first, last)]
+    clock = read_clock({"start_times": text[0], "end_times": text[1]}, (["a"] * 20, starts), length)
+    pace = Fraction(4, 3) if length > 1 else Fraction(first[-1], starts[-1])
+    for index in range(20):
+        assert 0 <= clock.reach(index, 2 * length) - clock.times[index] - 3 * length * pace < 3
+
+
+@pytest.mark.parametrize("shift", [0, 5, 90, 100])
+def test_an_entity_learned_from_while_another_is_tested_is_named(shift):
     def refs(first):
         grid = {"start": (pd.Timestamp("2031-03-01") + pd.Timedelta(hours=first)).isoformat(), "cadence_seconds": 3600}
         return {"train": {"rows": 60}, "val": {"rows": 20}, "test": {"rows": 20}, "time_grid": grid}
 
-    # Beyond the test of the first entity, the second one only trains its own detector in that period.
+    # Its training rows count as well: they shape the validation scores that the shared threshold is chosen on.
     plan = {"mode": "point", "roles": {"val": ["a", "b"], "test": ["a", "b"]}}
-    assert period_overlap({"a": refs(0), "b": refs(shift)}, plan) == (["b"] if shift == 5 else [])
+    assert period_overlap({"a": refs(0), "b": refs(shift)}, plan) == (["b"] if shift in (5, 90) else [])
     assert period_overlap({"a": {}, "b": {}}, plan) is None
 
 

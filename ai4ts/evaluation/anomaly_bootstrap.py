@@ -79,24 +79,25 @@ def declared_times(entities):
 
 
 def period_overlap(entities, plan):
-    """Name the entities validated in a period in which another is tested, or None when their times are unknown.
+    """Name the entities that are learned from while another is tested, or None when their times are unknown.
 
-    Every entity trains its own detector, so training rows of one entity never reach the scores of another. The threshold
-    and the selected detector are shared, and they are chosen on the validation rows of all entities.
+    Each entity trains its own detector, but the threshold and the selected detector are shared. They are chosen on the
+    validation scores of all entities, and those scores depend on what each detector was trained on.
     """
     stamps, _ = declared_times(entities)
     if stamps is None or plan["mode"] == "unlabelled":
         return None
-
-    def period(name, part):
-        refs, times = entities[name], stamps[name].asi8
-        start = sum(refs[role]["rows"] for role in PARTS[: PARTS.index(part)] if role in refs)
-        return times[start], times[start + refs[part]["rows"] - 1] + 1
-
+    test_start = {name: len(stamps[name]) - refs["test"]["rows"] for name, refs in entities.items()}
     # With one anomaly per series, validation scores the test part of the series that it holds.
-    part = "val" if plan["mode"] == "point" else "test"
-    validated = {name: period(name, part) for name in plan["roles"]["val"]}
-    return overlapping_series(validated, {name: period(name, "test") for name in plan["roles"]["test"]})
+    learned = {name: test_start[name] if plan["mode"] == "point" else len(stamps[name]) for name in entities}
+
+    def period(name, start, stop):
+        return stamps[name].asi8[start], stamps[name].asi8[stop - 1] + 1
+
+    return overlapping_series(
+        {name: period(name, 0, learned[name]) for name in plan["roles"]["val"]},
+        {name: period(name, test_start[name], len(stamps[name])) for name in plan["roles"]["test"]},
+    )
 
 
 def declared_grid(entities):
