@@ -35,38 +35,38 @@
       1
     ],
     [
-      "_pretest_length",
-      "refusal",
-      "BOOTSTRAP_LABELS_INVALID",
-      "6b37bd59c4944b4d42a0",
-      1
-    ],
-    [
-      "declared_grid",
+      "_declared_times",
       "refusal",
       "DEPENDENCE_GRID_INVALID",
       "3438c937496ea57c150d",
       1
     ],
     [
-      "declared_grid",
+      "_declared_times",
       "refusal",
       "DEPENDENCE_GRID_INVALID",
       "3f7dfdb8d54937fae2ec",
       1
     ],
     [
-      "declared_grid",
+      "_declared_times",
       "refusal",
       "DEPENDENCE_GRID_INVALID",
       "bb29e9a9de25474bc43c",
       1
     ],
     [
-      "declared_grid",
+      "_declared_times",
       "refusal",
       "DEPENDENCE_GRID_INVALID",
       "bdfbf65a1d70ed41b132",
+      1
+    ],
+    [
+      "_pretest_length",
+      "refusal",
+      "BOOTSTRAP_LABELS_INVALID",
+      "6b37bd59c4944b4d42a0",
       1
     ],
     [
@@ -235,6 +235,13 @@
     ]
   ],
   "evaluation/sample_provenance.py": [
+    [
+      "_clock_refused",
+      "refusal",
+      "DEPENDENCE_GRID_INVALID",
+      "4f53cda18c2baa0c0354",
+      1
+    ],
     [
       "read_provenance",
       "refusal",

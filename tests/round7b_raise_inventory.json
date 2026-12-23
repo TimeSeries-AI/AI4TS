@@ -776,9 +776,9 @@
   ],
   "evaluation/anomaly_bootstrap.py": [
     ["_block_length", "ValueError", "BOOTSTRAP_BLOCK_INVALID", 1],
+    ["_declared_times", "TypeError", "DEPENDENCE_GRID_INVALID", 1],
+    ["_declared_times", "ValueError", "DEPENDENCE_GRID_INVALID", 3],
     ["_pretest_length", "ValueError", "BOOTSTRAP_LABELS_INVALID", 1],
-    ["declared_grid", "TypeError", "DEPENDENCE_GRID_INVALID", 1],
-    ["declared_grid", "ValueError", "DEPENDENCE_GRID_INVALID", 3],
     ["plan_bootstrap", "ValueError", "BOOTSTRAP_BLOCK_INVALID", 1],
     ["plan_bootstrap", "ValueError", "BOOTSTRAP_OPTIONS_INVALID", 1],
     ["plan_bootstrap", "ValueError", "DEPENDENCE_GRID_INVALID", 1]
@@ -815,6 +815,7 @@
     ["plan_bootstrap", "ValueError", "BOOTSTRAP_BLOCK_REQUIRED", 1],
     ["plan_bootstrap", "ValueError", "DEPENDENCE_GRID_INVALID", 1]
   ],
+  "evaluation/periods.py": [],
   "evaluation/positions.py": [
     ["__getattr__", "AttributeError", "none", 1],
     ["_forecast_registry", "ValueError", "EVALUATION_POSITIONS_MISMATCH", 1],
@@ -880,8 +881,9 @@
     ["validate_source", "ValueError", "SPLIT_COVERAGE_INVALID", 1]
   ],
   "evaluation/sample_provenance.py": [
-    ["chronological_roles", "SampleInputError", "SPLIT_ISOLATION_INVALID", 2],
-    ["chronological_roles", "SampleInputError", "SPLIT_SUPPORT_TOO_SHORT", 1],
+    ["_require_roles", "SampleInputError", "SPLIT_SUPPORT_TOO_SHORT", 1],
+    ["_supplied", "SampleInputError", "SPLIT_ISOLATION_INVALID", 2],
+    ["read_clock", "_clock_refused", "none", 4],
     ["read_provenance", "SampleInputError", "SAMPLE_DEPENDENCE_MISSING", 2],
     ["read_provenance", "SampleInputError", "none", 2],
     ["validate_timeline_entities", "SampleInputError", "none", 1]

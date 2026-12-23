@@ -2619,6 +2619,11 @@
           "when": "forecast origins or timestamps of different series that miss one shared grid",
           "requires_approval": true,
           "fix": "Plan with --window-phase aligned if --window-stride exceeds 1. If the series' clocks still differ by part of a step, ask the user whether to put them on one grid with ai4ts-cli data temporal plan --frequency."
+        },
+        "start_times": {
+          "when": "the start times of sample windows are malformed or do not follow their positions",
+          "requires_approval": false,
+          "fix": "Write each window's real start in start_times as ISO 8601 text. Windows N positions apart in starts are N sampling steps apart in time, with one step for all timelines. Put irregular readings on a grid first: ai4ts-cli data temporal plan --frequency."
         }
       },
       "protects": "Shared-clock entities are resampled together on the same physical observations."

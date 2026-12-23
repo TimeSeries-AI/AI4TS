@@ -20,7 +20,14 @@ from ai4ts.refusals import refusal
 
 from . import CLASSIFICATION_PROTOCOL_VERSION, CLUSTERING_PROTOCOL_VERSION
 from .receipts import read_json
-from .sample_provenance import SampleInputError, chronological_roles, read_provenance, validate_timeline_entities
+from .sample_provenance import (
+    SampleInputError,
+    chronological_roles,
+    read_clock,
+    read_provenance,
+    shared_roles,
+    validate_timeline_entities,
+)
 
 _LEGACY_EMBARGO = object()
 
@@ -170,6 +177,7 @@ def create_plan(
     count = shape[0]
     _, groups = _identifiers(metadata, count)
     provenance = read_provenance(metadata, count)
+    clock = read_clock(metadata, provenance)
     gap = 0 if embargo is _LEGACY_EMBARGO else shape[1] if embargo is None else embargo
     if embargo is not _LEGACY_EMBARGO and (type(gap) is not int or gap < shape[1]):
         raise refusal(
@@ -199,14 +207,19 @@ def create_plan(
             },
         )
     split_basis = "provided train/test" if provided is not None else "entity"
-    purged = []
+    purged, shared = [], {}
     if provenance is not None and "entities" not in metadata:
-        roles, purged = chronological_roles(
-            *provenance, shape[1], provided, validation_fraction, test_fraction, embargo=gap
-        )
+        if clock is None:
+            roles, purged = chronological_roles(
+                *provenance, shape[1], provided, validation_fraction, test_fraction, embargo=gap
+            )
+        else:
+            roles, purged, shared = shared_roles(
+                *provenance, clock, shape[1], provided, validation_fraction, test_fraction, embargo=gap
+            )
         stratification = "none"
         if provided is None:
-            split_basis = "timeline chronological"
+            split_basis = "timeline chronological" if clock is None else "shared cutoff times"
     else:
         if provenance is not None:
             validate_timeline_entities(provenance[0], groups)
@@ -258,6 +271,7 @@ def create_plan(
         "has_labels": labels is not None,
         **({"window_length": shape[1], "purged": purged} if provenance is not None else {}),
         **({"embargo": gap} if provenance is not None and embargo is not _LEGACY_EMBARGO else {}),
+        **shared,
     }
 
 

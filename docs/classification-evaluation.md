@@ -29,8 +29,11 @@ The source is a JSON manifest with these fields, each with one entry per sample:
 | `entities` | Optional entity of each sample, such as the sensor or building it came from |
 | `split` | Optional supplied split, holding `train` and `test` only |
 | `timelines`, `starts` | Optional **window provenance**: each window's source timeline and start, in sampling steps |
+| `start_times` | Optional real start of each window with provenance, as ISO 8601 text |
 
 The values file holds a nonempty array of real numbers. Give `timelines` and `starts` together or not at all.
+`start_times` must follow `starts`: windows N positions apart are N sampling steps apart in time, with one step length
+for all timelines. Anything else is refused as `DEPENDENCE_GRID_INVALID`.
 Measurements may use NaN for missing values. Infinite values are refused when a role is loaded.
 A source that does not follow this format is refused as `DECLARATION_INVALID`, and the fix states the format.
 
@@ -50,7 +53,20 @@ and validation, and never for test.
 
 ## Forming the roles
 
-**With window provenance and no entities**, the split is chronological on each timeline:
+**With `start_times` and no entities**, all timelines are cut at the same two times. One model learns from every
+timeline, so none may be fitted or validated in a period in which another is tested.
+
+1. The test period starts at the latest start time from which windows make up at least the test fraction of all
+   windows.
+2. Of the windows before it, the validation period is found in the same way.
+3. An earlier window is purged when its end lies closer than the embargo to the start of the next period.
+
+The plan records the times as `cutoffs`, and under `timelines_without_windows` the timelines that a role goes without,
+such as one that starts after the training period. A supplied `split` stays as it is, and only validation is cut.
+`period_overlap` then names the timelines that are fitted or validated while another is tested.
+
+**With window provenance alone**, the tool cannot place timelines in time relative to each other, so each is split
+chronologically on its own. Timelines that start or end apart can then overlap across roles:
 
 1. The latest windows go to test. Their count is the test fraction of the timeline's windows, rounded up.
 2. Of the rest, the latest go to validation in the same way.
@@ -114,8 +130,9 @@ block=None)` resolves it from the source:
 - `independent_samples` must be a boolean. With window provenance it is refused as `BOOTSTRAP_OPTIONS_INVALID`.
   Otherwise, when the source declares entities, it is refused as `SAMPLE_DEPENDENCE_MISSING`.
 - Entity and sample draws use `block` 1. Any other block is refused as `BOOTSTRAP_BLOCK_INVALID`.
-- **Time blocks:** each test window sits on a grid at its `starts` value, counted from the earliest test start. The
-  block length is in sampling steps and defaults to the window length.
+- **Time blocks:** each test window sits on a grid at its `starts` value, or at its real start when the source gives
+  `start_times`, counted from the earliest test start. Without `start_times`, blocks hold the same moment on every
+  timeline only if the timelines start together. The block length is in sampling steps and defaults to the window length.
 - A declared block that leaves fewer than 20 complete blocks is refused as `BOOTSTRAP_SUPPORT_TOO_SHORT`. A default
   block that leaves fewer than 20 produces no interval, and the run records the reason.
 - The default is 1,000 replicates. The draws use the plan's seed.

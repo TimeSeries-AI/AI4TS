@@ -63,6 +63,12 @@ Each mode needs its own roles:
   validation and the rest to test.
 - **`unlabelled`:** there is no test role and no accuracy. The protocol ranks scores instead.
 
+Each entity trains its own detector, but one threshold and one detector are chosen on the validation rows of all
+entities. So in point mode, cut all entities at the same times: labels from one entity's validation period must not
+come from the period in which another entity is tested. `evaluation.anomaly_bootstrap.period_overlap(entities)` names
+the entities that are validated while another is tested. It returns None without `time_grid`, because the times are
+then unknown.
+
 `evaluation.anomaly.build_plan(source, seed=2024, seasonal_period=None, quantile=None, anomaly_rate=None)` freezes the
 source digest, the role assignments, the threshold rule and the optional seasonal period in observation steps (at least
 2). A threshold `quantile` between 0 and 1 needs point labels. An expected `anomaly_rate` in (0, 1] needs unlabelled

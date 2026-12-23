@@ -10,7 +10,7 @@ from ai4ts.refusals import refusal
 
 from .bootstrap import SHARED_TIME_BLOCKS, bootstrap_settings, percentile_interval, resampled_groups, resampled_sums
 from .sample_data import _identifiers, _source
-from .sample_provenance import SampleInputError, read_provenance
+from .sample_provenance import SampleInputError, read_clock, read_provenance
 from .verification import compare_values
 
 UNDECLARED = "The sample dependence structure was not declared."
@@ -85,7 +85,9 @@ def plan_bootstrap(source, plan, *, independent_samples=False, replicates=None, 
                 details={"field": "independent_samples", "task": "classification"},
             )
         if not declared:
-            return _time_settings(plan, provenance[1], replicates, block)
+            # Blocks hold what happened at one time on every timeline, so they follow the clock when it is known.
+            clock = read_clock(metadata, provenance)
+            return _time_settings(plan, provenance[1] if clock is None else clock.positions, replicates, block)
     if isinstance(block, bool) or block not in (None, "1", 1):
         raise refusal(
             SampleInputError(

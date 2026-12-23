@@ -14,6 +14,7 @@ from ai4ts.refusals import refusal
 from ..data_protocols.temporal import formats
 from .anomaly import _event_bounds, _load, _point_metrics
 from .bootstrap import block_edges, bootstrap_settings, default_block, percentile_interval, resampled_groups, time_grid
+from .periods import overlapping_series
 from .receipts import read_json
 from .verification import compare_values
 
@@ -22,8 +23,8 @@ SERIES = "series_bootstrap"
 UNDECLARED = "The time grid and entity independence were not declared."
 
 
-def declared_grid(entities):
-    """Resolve an optional chronology for each entity's concatenated train, val and test rows."""
+def _declared_times(entities):
+    """Read the optional clock of each entity's concatenated train, val and test rows, and its regular step."""
     if not any("time_grid" in refs for refs in entities.values()):
         return None, None
     stamps, steps = {}, []
@@ -73,6 +74,32 @@ def declared_grid(entities):
         intervals = np.unique(np.diff(times.asi8))
         steps.append(int(intervals[0]) if len(intervals) == 1 else None)
         stamps[name] = times
+    return stamps, steps
+
+
+def period_overlap(entities):
+    """Name the entities validated in a period in which another is tested, or None when their times are unknown.
+
+    Every entity trains its own detector, so training rows of one entity never reach the scores of another. The threshold
+    and the selected detector are shared, and they are chosen on the validation rows of all entities.
+    """
+    stamps, _ = _declared_times(entities)
+    if stamps is None:
+        return None
+    validated, tested = {}, {}
+    for name, refs in entities.items():
+        start = refs["train"]["rows"]
+        end = start + refs["val"]["rows"]
+        validated[name] = (stamps[name].asi8[start], stamps[name].asi8[end - 1] + 1)
+        tested[name] = (stamps[name].asi8[end], stamps[name].asi8[-1] + 1)
+    return overlapping_series(validated, tested)
+
+
+def declared_grid(entities):
+    """Resolve an optional chronology for each entity's concatenated train, val and test rows."""
+    stamps, steps = _declared_times(entities)
+    if stamps is None:
+        return None, None
     step = steps[0] / 1e9 if steps[0] and len(set(steps)) == 1 else None
     indices, _ = time_grid([item for times in stamps.values() for item in times], step, off_grid="choice")
     by_entity = dict(
