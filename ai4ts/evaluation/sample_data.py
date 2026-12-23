@@ -177,7 +177,7 @@ def create_plan(
     count = shape[0]
     _, groups = _identifiers(metadata, count)
     provenance = read_provenance(metadata, count)
-    clock = read_clock(metadata, provenance)
+    clock = read_clock(metadata, provenance, shape[1])
     gap = 0 if embargo is _LEGACY_EMBARGO else shape[1] if embargo is None else embargo
     if embargo is not _LEGACY_EMBARGO and (type(gap) is not int or gap < shape[1]):
         raise refusal(

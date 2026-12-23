@@ -53,21 +53,26 @@ Each mode needs its own roles:
 | Mode | Required roles | Optional roles |
 | --- | --- | --- |
 | `point` | `train`, `val`, `val_truth`, `test`, `test_truth` | `train_truth`, `time_grid` |
-| `single` | `train`, `test`, `test_truth` | |
-| `unlabelled` | `train`, `val` | |
+| `single` | `train`, `test`, `test_truth` | `time_grid` |
+| `unlabelled` | `train`, `val` | `time_grid` |
 
 - **`point`:** the labelled tail of each entity is split in time order, and the producer supplies the role files in
   source order. Validation and test use the same training segment.
 - **`single`:** each series trains on its own `train` array, and its `test_truth` holds exactly one contiguous anomaly.
   The protocol needs at least two series. A seeded permutation of the sorted entity names assigns the first half to
-  validation and the rest to test.
+  validation and the rest to test. With a `time_grid`, the series whose `test` part starts earlier go to validation, and
+  the permutation decides between equal times only.
 - **`unlabelled`:** there is no test role and no accuracy. The protocol ranks scores instead.
+
+A `time_grid` holds the real times of an entity's rows, in the order of its `train`, `val` and `test` roles. Give it for
+every entity or for none, either as `timestamps` or as `start` with `cadence_seconds`. The timestamps must strictly
+increase. They need not be regular.
 
 Each entity trains its own detector, but one threshold and one detector are chosen on the validation rows of all
 entities. So in point mode, cut all entities at the same times: labels from one entity's validation period must not
-come from the period in which another entity is tested. `evaluation.anomaly_bootstrap.period_overlap(entities)` names
-the entities that are validated while another is tested. It returns None without `time_grid`, because the times are
-then unknown.
+come from the period in which another entity is tested. `evaluation.anomaly_bootstrap.period_overlap(entities, plan)`
+names the entities that are validated while another is tested. In single mode these are the validation series whose
+`test` part meets that of a tested series. It returns None without `time_grid`, because the times are then unknown.
 
 `evaluation.anomaly.build_plan(source, seed=2024, seasonal_period=None, quantile=None, anomaly_rate=None)` freezes the
 source digest, the role assignments, the threshold rule and the optional seasonal period in observation steps (at least
@@ -137,9 +142,7 @@ without reading test labels. The default is 1,000 replicates, and the draws use 
 
 Point-label intervals need a declared dependence structure. Declare exactly one of:
 
-- **A common time grid:** a `time_grid` for every entity. It covers the entity's `train`, `val` and `test` rows, given
-  either as `timestamps` or as `start` with `cadence_seconds`. The timestamps must strictly increase. Blocks then run
-  over shared time.
+- **A common time grid:** a `time_grid` for every entity. Blocks then run over shared time.
 - **Independent entities:** `independent_entities=True`. Each entity is then resampled in its own blocks.
 
 Declaring both is refused as `DEPENDENCE_GRID_INVALID`. Declaring neither produces no interval. The run records that

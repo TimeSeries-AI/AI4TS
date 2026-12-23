@@ -7,6 +7,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from itertools import pairwise
 from math import ceil, inf
+from statistics import median_low
 
 import pandas as pd
 
@@ -26,50 +27,119 @@ class SampleInputError(ValueError):
 
 @dataclass(frozen=True)
 class Clock:
-    """The real start of every window and the length of one sampling step, in nanoseconds."""
+    """The real start of every window and how long it lasts, in nanoseconds, from its first row to after its last."""
 
     times: list
-    step: int
+    spans: list
+    length: int
+    regular: bool
 
-    @property
-    def positions(self):
-        """Window starts in sampling steps from the earliest one, on a clock that all timelines share."""
-        first = min(self.times)
-        return [(time - first) // self.step for time in self.times]
+    def reach(self, index, embargo):
+        """When a window has ended and its embargo, given in rows, has passed at the window's own pace."""
+        span = self.spans[index]
+        return self.times[index] + span + -(-span * embargo // self.length)
+
+    def positions(self, timelines, indices):
+        """Starts of these windows on one time axis, on which LENGTH steps hold a window of the slowest timeline.
+
+        Typical windows count, since one that spans an outage would make every block as long as the outage. Irregular
+        windows can be bursts that lie far apart. Then LENGTH steps last from one burst to the next.
+        """
+        windows = defaultdict(list)
+        for index in indices:
+            windows[timelines[index]].append(index)
+        slowest = 1
+        for group in windows.values():
+            starts = sorted({self.times[index] for index in group})
+            apart = [] if self.regular else [right - left for left, right in pairwise(starts)]
+            slowest = max(slowest, median_low(self.spans[index] for index in group), median_low(apart or [0]))
+        step, first = max(slowest // self.length, 1), min(self.times[index] for index in indices)
+        return [(self.times[index] - first) // step for index in indices]
 
 
-def _clock_refused(message):
-    return refusal(
-        ValueError(message), "DEPENDENCE_GRID_INVALID", variant="start_times", details={"field": "start_times"}
-    )
+def _clock_refused(message, field="start_times"):
+    return refusal(ValueError(message), "DEPENDENCE_GRID_INVALID", variant="window_times", details={"field": field})
 
 
-def read_clock(metadata, provenance):
-    """Read the optional real start of each window, which must advance with its position on the timeline."""
+def _instants(metadata, field, count):
+    column = metadata[field]
+    if not isinstance(column, list) or len(column) != count or any(type(value) is not str for value in column):
+        raise _clock_refused(f"{field} must have one ISO 8601 text per sample.", field)
+    return [int(time) for time in formats.time_index(formats.strict(pd.Series(column), field), unit="ns").asi8]
+
+
+def read_clock(metadata, provenance, length):
+    """Read the optional real start of each window, and its end where the readings are not regular."""
     if "start_times" not in metadata:
+        if "end_times" in metadata:
+            raise _clock_refused("end_times needs start_times, the real start of each window.", "end_times")
         return None
     if provenance is None:
         raise _clock_refused("start_times needs the timelines and starts of the windows.")
     timelines, starts = provenance
-    column = metadata["start_times"]
-    if not isinstance(column, list) or len(column) != len(starts) or any(type(value) is not str for value in column):
-        raise _clock_refused("start_times must have one ISO 8601 text per sample.")
-    times = [int(time) for time in formats.time_index(formats.strict(pd.Series(column), "start_times"), unit="ns").asi8]
-    windows, step = defaultdict(list), None
-    for timeline, start, time in zip(timelines, starts, times, strict=True):
-        windows[timeline].append((start, time))
-    for timeline, pairs in windows.items():
-        for (start, time), (later, later_time) in pairwise(sorted(pairs)):
-            if step is None and later > start:
-                step = (later_time - time) // (later - start)
-            if later_time - time != (later - start) * (step or 0) or (step is not None and step <= 0):
+    times = _instants(metadata, "start_times", len(starts))
+    windows = defaultdict(list)
+    for index in sorted(range(len(starts)), key=lambda index: (starts[index], index)):
+        windows[timelines[index]].append(index)
+    if "end_times" in metadata:
+        ends = _instants(metadata, "end_times", len(starts))
+        _check_order(windows, starts, times, ends, length)
+        # The last row lasts as long as the average step before it, so regular windows span LENGTH steps.
+        spans = [
+            max((end - time) * length // (length - 1), 1) if length > 1 else 1
+            for time, end in zip(times, ends, strict=True)
+        ]
+    else:
+        spans = _regular_spans(windows, starts, times, length)
+    return Clock(times, spans, length, "end_times" not in metadata)
+
+
+def _check_order(windows, starts, times, ends, length):
+    """Times must tell the same order and the same overlaps as the positions."""
+    if any(end < time or (end == time and length > 1) for time, end in zip(times, ends, strict=True)):
+        raise _clock_refused(
+            "end_times must hold the time of each window's last row, after its first one.", "end_times"
+        )
+    for timeline, indices in windows.items():
+        for left, right in pairwise(indices):
+            gap = starts[right] - starts[left]
+            if (
+                (times[left], ends[left]) != (times[right], ends[right])
+                if not gap
+                else times[right] <= times[left]
+                or ends[right] <= ends[left]
+                or (times[right] > ends[left]) != (gap >= length)
+            ):
                 raise _clock_refused(
-                    f"start_times on timeline {timeline!r} do not advance by one sampling step per position in starts, "
-                    "with the same step on every timeline."
+                    f"start_times and end_times on timeline {timeline!r} disagree with the order or the overlap that "
+                    "starts gives its windows."
                 )
-    if step is None:
-        raise _clock_refused("start_times needs a timeline with two windows to tell the length of a sampling step.")
-    return Clock(times, step)
+
+
+def _regular_spans(windows, starts, times, length):
+    """The time each window takes when its timeline is regular. Timelines may differ in their step."""
+    steps = {}
+    for timeline, indices in windows.items():
+        for left, right in pairwise(indices):
+            gap, passed = starts[right] - starts[left], times[right] - times[left]
+            step = steps.setdefault(timeline, passed // gap) if gap else 0
+            if passed != gap * step or (gap and step <= 0):
+                raise _clock_refused(
+                    f"start_times on timeline {timeline!r} do not advance evenly with starts, so they do not tell when a "
+                    "window ends. Add end_times, the time of each window's last row."
+                )
+    if len(steps) < len(windows) and len(set(steps.values())) != 1:
+        missing = next(timeline for timeline in windows if timeline not in steps)
+        raise _clock_refused(
+            f"Timeline {missing!r} has windows at one position only, so start_times do not tell when they end. Add "
+            "end_times, the time of each window's last row."
+        )
+    common = next(iter(steps.values()))
+    spans = [0] * len(starts)
+    for timeline, indices in windows.items():
+        for index in indices:
+            spans[index] = length * steps.get(timeline, common)
+    return spans
 
 
 def read_provenance(metadata, count):
@@ -163,7 +233,7 @@ def shared_roles(timelines, starts, clock, length, provided, validation_fraction
     One model learns from every timeline, so none may be fitted or validated in a period in which another is tested. A
     supplied test split stays as it is: only validation is cut, and the timelines that overlap a test are named.
     """
-    times, step = clock.times, clock.step
+    times = clock.times
     order = sorted(range(len(times)), key=lambda index: (times[index], index))
 
     def cutoff(windows, fraction):
@@ -189,7 +259,7 @@ def shared_roles(timelines, starts, clock, length, provided, validation_fraction
     for index in pool:
         role = "train" if times[index] < cutoffs["val"] else "val"
         boundary = min(first_test.get(timelines[index], inf), cutoffs["val"] if role == "train" else inf)
-        kept = times[index] + (length + embargo) * step <= boundary
+        kept = clock.reach(index, embargo) <= boundary
         (roles[role] if kept else purged).append(index)
     _require_roles(roles, length, embargo)
 
@@ -201,17 +271,17 @@ def shared_roles(timelines, starts, clock, length, provided, validation_fraction
         },
     }
     if provided is not None:
-        judged = _periods(timelines, clock, length, roles["train"] + roles["val"])
-        facts["period_overlap"] = overlapping_series(judged, _periods(timelines, clock, length, roles["test"]))
+        judged = _periods(timelines, clock, roles["train"] + roles["val"])
+        facts["period_overlap"] = overlapping_series(judged, _periods(timelines, clock, roles["test"]))
     return {role: sorted(indices) for role, indices in roles.items()}, sorted(purged), facts
 
 
-def _periods(timelines, clock, length, indices):
+def _periods(timelines, clock, indices):
     """From the first to after the last observation of each timeline's windows."""
     periods = {}
     for index in indices:
         start = clock.times[index]
-        end = start + length * clock.step
+        end = start + clock.spans[index]
         first, last = periods.get(timelines[index], (start, end))
         periods[timelines[index]] = (min(first, start), max(last, end))
     return periods

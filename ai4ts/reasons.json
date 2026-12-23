@@ -2620,10 +2620,10 @@
           "requires_approval": true,
           "fix": "Plan with --window-phase aligned if --window-stride exceeds 1. If the series' clocks still differ by part of a step, ask the user whether to put them on one grid with ai4ts-cli data temporal plan --frequency."
         },
-        "start_times": {
-          "when": "the start times of sample windows are malformed or do not follow their positions",
+        "window_times": {
+          "when": "the times of sample windows are malformed or disagree with their positions",
           "requires_approval": false,
-          "fix": "Write each window's real start in start_times as ISO 8601 text. Windows N positions apart in starts are N sampling steps apart in time, with one step for all timelines. Put irregular readings on a grid first: ai4ts-cli data temporal plan --frequency."
+          "fix": "Write each window's real start in start_times and, unless its timeline is regular, the time of its last row in end_times, as ISO 8601 text. Both follow the order and overlap of the positions in starts."
         }
       },
       "protects": "Shared-clock entities are resampled together on the same physical observations."

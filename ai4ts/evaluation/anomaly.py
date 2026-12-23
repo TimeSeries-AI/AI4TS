@@ -125,7 +125,7 @@ def _build_plan(
             variant="correct",
         )
     for entity, refs in entities.items():
-        optional = {"train_truth", "time_grid"} if mode == "point" else set()
+        optional = {"train_truth", "time_grid"} if mode == "point" else {"time_grid"}
         if set(refs) - optional != set(SOURCE_ROLES[mode]):
             raise _refused(f"Source roles do not match {mode} for {entity}.", "roles")
         for name, ref in refs.items():
@@ -145,16 +145,23 @@ def _build_plan(
         for role in ("train", "val", "test"):
             if role + "_truth" in refs and refs[role]["rows"] != refs[role + "_truth"]["rows"]:
                 raise _refused(f"Observations and truth have different lengths for {entity}/{role}.", "rows")
+    times = None
     if any("time_grid" in refs for refs in entities.values()):
-        from .anomaly_bootstrap import declared_grid
+        from .anomaly_bootstrap import declared_grid, declared_times
 
-        declared_grid(entities)
+        if mode == "point":  # Only point labels are resampled over a grid that all entities share.
+            declared_grid(entities)
+        else:
+            times, _ = declared_times(entities)
     names = sorted(entities)
     roles = {"val": names, "test": names if mode == "point" else []}
     if mode == "single":
         if len(names) < 2:
             raise ValueError("Single-anomaly evaluation needs at least two separate series.")
         shuffled = np.random.default_rng(seed).permutation(names).tolist()
+        if times is not None:
+            # The detector is chosen on the earlier series and tested on the later ones. Equal times stay shuffled.
+            shuffled.sort(key=lambda name: times[name].asi8[entities[name]["train"]["rows"]])
         half = len(names) // 2
         roles = {"val": sorted(shuffled[:half]), "test": sorted(shuffled[half:])}
     return {

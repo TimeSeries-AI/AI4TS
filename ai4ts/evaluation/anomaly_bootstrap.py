@@ -20,16 +20,17 @@ from .verification import compare_values
 
 INDEPENDENT_BLOCKS = "independent_entity_blocks"
 SERIES = "series_bootstrap"
+PARTS = ("train", "val", "test")
 UNDECLARED = "The time grid and entity independence were not declared."
 
 
-def _declared_times(entities):
-    """Read the optional clock of each entity's concatenated train, val and test rows, and its regular step."""
+def declared_times(entities):
+    """Read the optional clock of each entity's rows, in the order train, val and test, and its regular step."""
     if not any("time_grid" in refs for refs in entities.values()):
         return None, None
     stamps, steps = {}, []
     for name, refs in entities.items():
-        total = sum(refs[role]["rows"] for role in ("train", "val", "test"))
+        total = sum(refs[role]["rows"] for role in PARTS if role in refs)
         grid = refs.get("time_grid")
         if not isinstance(grid, dict):
             raise refusal(
@@ -77,27 +78,30 @@ def _declared_times(entities):
     return stamps, steps
 
 
-def period_overlap(entities):
+def period_overlap(entities, plan):
     """Name the entities validated in a period in which another is tested, or None when their times are unknown.
 
     Every entity trains its own detector, so training rows of one entity never reach the scores of another. The threshold
     and the selected detector are shared, and they are chosen on the validation rows of all entities.
     """
-    stamps, _ = _declared_times(entities)
-    if stamps is None:
+    stamps, _ = declared_times(entities)
+    if stamps is None or plan["mode"] == "unlabelled":
         return None
-    validated, tested = {}, {}
-    for name, refs in entities.items():
-        start = refs["train"]["rows"]
-        end = start + refs["val"]["rows"]
-        validated[name] = (stamps[name].asi8[start], stamps[name].asi8[end - 1] + 1)
-        tested[name] = (stamps[name].asi8[end], stamps[name].asi8[-1] + 1)
-    return overlapping_series(validated, tested)
+
+    def period(name, part):
+        refs, times = entities[name], stamps[name].asi8
+        start = sum(refs[role]["rows"] for role in PARTS[: PARTS.index(part)] if role in refs)
+        return times[start], times[start + refs[part]["rows"] - 1] + 1
+
+    # With one anomaly per series, validation scores the test part of the series that it holds.
+    part = "val" if plan["mode"] == "point" else "test"
+    validated = {name: period(name, part) for name in plan["roles"]["val"]}
+    return overlapping_series(validated, {name: period(name, "test") for name in plan["roles"]["test"]})
 
 
 def declared_grid(entities):
     """Resolve an optional chronology for each entity's concatenated train, val and test rows."""
-    stamps, steps = _declared_times(entities)
+    stamps, steps = declared_times(entities)
     if stamps is None:
         return None, None
     step = steps[0] / 1e9 if steps[0] and len(set(steps)) == 1 else None

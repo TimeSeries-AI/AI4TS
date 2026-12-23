@@ -184,10 +184,13 @@ Changelog](https://keepachangelog.com/en/1.1.0/).
   `create_ingestion_plan(..., untrained_series=...)`.
 - Classification and clustering manifests take `start_times`, the real start of each window. With it, all timelines are cut at
   the same two times, and interval blocks follow the clock. The plan records `cutoffs`, `timelines_without_windows` and, for a
-  supplied split, `period_overlap`: the timelines that are fitted or validated while another is tested. Manifests without
+  supplied split, `period_overlap`: the timelines that are fitted or validated while another is tested. Timelines may differ in
+  their sampling step. Readings that are not regular need `end_times` too, the time of each window's last row. Manifests without
   `start_times` give the same plans as before.
 - `evaluation.anomaly_bootstrap.period_overlap` names the entities of an anomaly manifest that are validated while another is
   tested. All entities share one threshold and one selected detector, which are chosen on validation rows.
+- Anomaly manifests take a `time_grid` in every mode. With one anomaly per series, the earlier series then choose the detector
+  and the later ones test it. It was refused there, and without it the series are still assigned at random.
 - `data compose --duplicate-policy keep-first|keep-last` keeps one whole row of each repeated time of a declared series,
   with the meaning it has on `data temporal plan` and `data reshape plan`, and records the others under `discarded`. A
   source with repeated times and a value or clock reading to declare could not be prepared before. The question

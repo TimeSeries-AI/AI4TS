@@ -30,10 +30,20 @@ The source is a JSON manifest with these fields, each with one entry per sample:
 | `split` | Optional supplied split, holding `train` and `test` only |
 | `timelines`, `starts` | Optional **window provenance**: each window's source timeline and start, in sampling steps |
 | `start_times` | Optional real start of each window with provenance, as ISO 8601 text |
+| `end_times` | Optional time of each window's last row, for readings that are not regular. It needs `start_times` |
 
 The values file holds a nonempty array of real numbers. Give `timelines` and `starts` together or not at all.
-`start_times` must follow `starts`: windows N positions apart are N sampling steps apart in time, with one step length
-for all timelines. Anything else is refused as `DEPENDENCE_GRID_INVALID`.
+
+**Real times.** A split needs to know when each window ends:
+
+- With `start_times` alone, each timeline must be regular: its start times advance evenly with its `starts`. Timelines
+  may differ in their sampling step.
+- With `end_times`, readings may come at any time. Both columns must follow the order of `starts`, and windows overlap
+  in time exactly where they overlap in position.
+
+Anything else is refused as `DEPENDENCE_GRID_INVALID`. The times place windows in roles and in interval blocks. A model
+still sees rows only: add the time since the last reading as a feature when the gaps carry meaning.
+
 Measurements may use NaN for missing values. Infinite values are refused when a role is loaded.
 A source that does not follow this format is refused as `DECLARATION_INVALID`, and the fix states the format.
 
@@ -59,7 +69,8 @@ timeline, so none may be fitted or validated in a period in which another is tes
 1. The test period starts at the latest start time from which windows make up at least the test fraction of all
    windows.
 2. Of the windows before it, the validation period is found in the same way.
-3. An earlier window is purged when its end lies closer than the embargo to the start of the next period.
+3. An earlier window is purged when its end lies closer than the embargo to the start of the next period. The embargo
+   counts rows, so it lasts as long as that many rows of the window itself take on average.
 
 The plan records the times as `cutoffs`, and under `timelines_without_windows` the timelines that a role goes without,
 such as one that starts after the training period. A supplied `split` stays as it is, and only validation is cut.
@@ -133,6 +144,9 @@ block=None)` resolves it from the source:
 - **Time blocks:** each test window sits on a grid at its `starts` value, or at its real start when the source gives
   `start_times`, counted from the earliest test start. Without `start_times`, blocks hold the same moment on every
   timeline only if the timelines start together. The block length is in sampling steps and defaults to the window length.
+  With `start_times`, a step is the sampling step of the slowest timeline. With `end_times`, one window length of steps
+  lasts as long as a typical window of the slowest timeline, or as the typical time between its windows if that is
+  longer.
 - A declared block that leaves fewer than 20 complete blocks is refused as `BOOTSTRAP_SUPPORT_TOO_SHORT`. A default
   block that leaves fewer than 20 produces no interval, and the run records the reason.
 - The default is 1,000 replicates. The draws use the plan's seed.

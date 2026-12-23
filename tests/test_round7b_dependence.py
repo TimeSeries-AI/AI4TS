@@ -63,9 +63,9 @@ def test_dependence_producers(tmp_path):
         {"field": "timelines/starts", "sample_count": 1},
     )
     witness(
-        lambda: read_clock({"start_times": ["2024-01-01T00:00:00Z"]}, None),
+        lambda: read_clock({"start_times": ["2024-01-01T00:00:00Z"]}, None, 2),
         "DEPENDENCE_GRID_INVALID",
-        "start_times",
+        "window_times",
         {"field": "start_times"},
     )
 
