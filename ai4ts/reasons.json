@@ -1120,6 +1120,11 @@
           "when": "condition at this site",
           "fix": "Use an unused --output outside the existing result for the same local step.",
           "requires_approval": false
+        },
+        "record": {
+          "when": "the file named for the full record exists",
+          "requires_approval": false,
+          "fix": "Pass a new path to --record-output. The existing record stays unchanged."
         }
       },
       "protects": "Existing artifacts are not overwritten by a new output."
@@ -4394,6 +4399,11 @@
           "when": "rows declared in time order are not, in an hour the clock repeats",
           "requires_approval": true,
           "fix": "The rows of details.row's series are not in time order in this hour, or a time comes a third time. Obtain offset-aware times, or approval to correct or remove the rows; never choose a pass by hand."
+        },
+        "skipped_hour": {
+          "when": "the source shows a local time that the declared zone skips",
+          "requires_approval": true,
+          "fix": "The clock shows a time that this zone skips, so it does not follow this zone. Correct --timezone if it was only a guess. Otherwise ask the user for the zone, for offset-aware times, or for approval to correct the clock. Never shift the times."
         }
       }
     },

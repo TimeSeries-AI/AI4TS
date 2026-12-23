@@ -190,8 +190,8 @@ def _to_utc(stamp, raw, zone):
                 raise refusal(
                     ValueError(f"Invalid or nonexistent local timestamp {raw!r}: {error}"),
                     "LOCAL_TIME_INVALID",
-                    variant="resolve_local_time",
-                    details={"check": "interpretation", "timezone": zone.key},
+                    variant="skipped_hour",
+                    details={"check": "gap", "timezone": zone.key},
                     message="The local timestamp cannot be resolved in the declared zone.",
                 ) from error
     else:

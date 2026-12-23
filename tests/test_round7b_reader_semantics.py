@@ -145,7 +145,7 @@ def test_composition_reader_semantics(tmp_path):
             "--single-series",
         ],
         "LOCAL_TIME_INVALID",
-        "resolve_local_time",
+        "skipped_hour",
         1,
     )
 
@@ -273,7 +273,9 @@ def test_reader_producing_coverage():
         ("OUTPUT_ROLE_OCCUPIED", "naming"),
         ("SOURCE_PATH_UNSAFE", "rerun"),
         ("TIMESTAMP_UNREADABLE", "repair_clock"),
+        # test_utc_clocks_and_infinity.py::test_a_clock_that_mixes_naive_and_aware_times_is_refused
         ("LOCAL_TIME_INVALID", "resolve_local_time"),
+        ("LOCAL_TIME_INVALID", "skipped_hour"),
         # test_merge.py::test_a_merge_source_local_time_refusal_names_its_sources_entry
         ("LOCAL_TIME_INVALID", "source_entry"),
         ("UNIT_MISMATCH", "choice"),

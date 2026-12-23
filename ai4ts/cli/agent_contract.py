@@ -13,6 +13,7 @@ import click
 
 from .. import decisions
 from .. import tsa_cli_core as core
+from ..refusals import refusal
 from . import answers, next_steps
 from .argv import option_spans
 from .summaries import MAX_STDOUT_BYTES
@@ -377,6 +378,14 @@ class ContractContext(click.Context):
         if response is not None and leaf and not response.ran:
             response.leaf_context = self
             response.ran = True  # the parsed command reached its leaf: not a control response
+        record = self.meta.get("record_output")
+        if leaf and record and Path(record).exists():
+            raise refusal(
+                CommandError(f"The record {record} already exists.", target="--record-output"),
+                "OUTPUT_OCCUPIED",
+                variant="record",
+                details={"output_kind": "record"},
+            )
         if response is not None and response.detail_output and callback is getattr(self.command, "callback", None):
             outputs = [value for name, value in self.params.items() if "output" in name and isinstance(value, str)]
             outputs.append(self.meta.get("record_output"))

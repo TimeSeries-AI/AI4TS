@@ -214,14 +214,19 @@ def _timestamps(values, timezone, *, run="compose", source=None):
                 target="--timezone",
                 answer={"supply": "timezone", "value_type": "timezone"},
             )
+        if not source:
+            formats.check_zone(timezone)
         try:
             stamps = [stamp.tz_localize(timezone, ambiguous="raise", nonexistent="raise") for stamp in stamps]
         except Exception as error:
+            gap = not source and any(
+                pd.isna(stamp.tz_localize(timezone, ambiguous=True, nonexistent="NaT")) for stamp in stamps
+            )
             raise refusal(
                 ValueError(f"Invalid/ambiguous/nonexistent timezone interpretation: {error}"),
                 "LOCAL_TIME_INVALID",
-                variant=local,
-                details={"check": "interpretation", "timezone": str(timezone), **named},
+                variant="skipped_hour" if gap else local,
+                details={"check": "gap" if gap else "interpretation", "timezone": str(timezone), **named},
                 message="The local timestamps cannot be resolved under the declared timezone.",
             ) from error
     return [int(stamp.tz_convert("UTC").as_unit("ns").value) for stamp in stamps]

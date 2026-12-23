@@ -73,6 +73,7 @@
   ],
   "cli/agent_contract.py": [
     ["ContractContext.invoke", "CommandError", "<dynamic>", 1],
+    ["ContractContext.invoke", "CommandError", "OUTPUT_OCCUPIED", 1],
     ["ContractGroup.main", "SystemExit", "none", 1],
     ["_finish", "RuntimeError", "none", 1],
     ["_settle", "ValueError", "none", 2]
@@ -655,6 +656,7 @@
     ["selection_parent", "ValueError", "<dynamic>", 1]
   ],
   "data_protocols/temporal/formats.py": [
+    ["check_zone", "ValueError", "TIMEZONE_INVALID", 1],
     ["date_parts_instants", "ValueError", "LOCAL_TIME_INVALID", 1],
     ["date_parts_instants", "ValueError", "TIMESTAMP_UNREADABLE", 2],
     ["iso_clock", "Clarification", "none", 1],
@@ -664,7 +666,7 @@
     ["strict", "ValueError", "none", 1],
     ["utc_clock", "Clarification", "TIMEZONE_UNDECLARED", 1],
     ["utc_clock", "ValueError", "LOCAL_TIME_INVALID", 1],
-    ["utc_clock", "ValueError", "TIMEZONE_INVALID", 2]
+    ["utc_clock", "ValueError", "TIMEZONE_INVALID", 1]
   ],
   "data_protocols/temporal/increments.py": [
     ["counter_increments", "ValueError", "none", 1]

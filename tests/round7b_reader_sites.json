@@ -2124,6 +2124,13 @@
   ],
   "data_protocols/temporal/formats.py": [
     [
+      "check_zone",
+      "refusal",
+      "TIMEZONE_INVALID",
+      "09b2170d0ab6b7ec155d",
+      1
+    ],
+    [
       "date_parts_instants",
       "refusal",
       "LOCAL_TIME_INVALID",
@@ -2177,13 +2184,6 @@
       "refusal",
       "LOCAL_TIME_INVALID",
       "a5373e77939f685ef99e",
-      1
-    ],
-    [
-      "utc_clock",
-      "refusal",
-      "TIMEZONE_INVALID",
-      "09b2170d0ab6b7ec155d",
       1
     ],
     [

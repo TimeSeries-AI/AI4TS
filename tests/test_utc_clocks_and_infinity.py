@@ -260,3 +260,21 @@ def test_a_merge_source_counts_cells_by_their_declared_reading(tmp_path):
     details = {"check": "finite", "column": "x", "source": "a", "count": 12, "spellings": [], "spellings_total": 1}
     assert_produced(refused, REGISTRY, "ARRAY_VALUES_INVALID", "non_finite_source", details=details)
     assert merged({"decimal": ",", "missing": [overflow]})["status"] == "ready"
+
+
+def time_basis(folder, month, zone, code=1):
+    source = folder / "source.csv"
+    source.write_text("time,x\n" + "".join(f"2026-{month}T{hour:02d}:00:00,{hour}\n" for hour in range(6)))
+    args = ["data", "time-basis", "--input", str(source), "--timestamp", "time", "--features", "x", "--json"]
+    result = CliRunner().invoke(cli, [*args, "--timezone", zone])
+    assert result.exit_code == code, result.output
+    return json.loads(result.stdout)["diagnostics"][0]
+
+
+@pytest.mark.parametrize("month, variant", [("03-08", "skipped_hour"), ("11-01", "resolve_local_time")])
+def test_a_time_that_the_zone_skips_says_the_zone_is_wrong(tmp_path, month, variant):
+    """A clock that shows a skipped hour does not follow the zone; a repeated hour does not say so."""
+    assert time_basis(tmp_path, month, "Unknown/Zone", code=2)["reason"] == "TIMEZONE_INVALID"
+    refused = time_basis(tmp_path, month, "America/New_York")
+    assert_produced(refused, REGISTRY, "LOCAL_TIME_INVALID", variant)
+    assert ("does not follow this zone" in refused["fix"]) == (variant == "skipped_hour")

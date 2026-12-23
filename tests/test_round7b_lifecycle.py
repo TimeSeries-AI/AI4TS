@@ -12,6 +12,7 @@ from tests.test_tsa_cli_reasons import REGISTRY, assert_produced, assert_produci
 
 CASES = [
     ("OUTPUT_OCCUPIED", "rerun"),
+    ("OUTPUT_OCCUPIED", "record"),
     ("PLAN_KIND_MISMATCH", "matching"),
     ("PLAN_KIND_MISMATCH", "matching_run"),
     ("PLAN_NOT_READY", "bound_or_unknown"),
@@ -57,6 +58,16 @@ def test_output_occupied(tmp_path, monkeypatch):
     assert primary["message"] == "The requested output destination already exists."
     assert sentinel.read_text() == "unchanged"
     assert set(destination.iterdir()) == {sentinel}
+    assert not fix_reference_problems(document, {"ai4ts-cli": cli})
+
+
+def test_an_occupied_record_is_refused_before_the_command_runs(tmp_path):
+    source, record = tmp_path / "source.csv", tmp_path / "record.json"
+    source.write_text("x\n1\n2\n")
+    record.write_text("unchanged")
+    document = invoke("data", "profile", "--input", source, "--record-output", record)
+    assert_produced(document, REGISTRY, "OUTPUT_OCCUPIED", "record", details={"output_kind": "record"})
+    assert record.read_text() == "unchanged"
     assert not fix_reference_problems(document, {"ai4ts-cli": cli})
 
 

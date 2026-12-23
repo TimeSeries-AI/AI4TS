@@ -185,16 +185,9 @@ def written_offsets(values):
     return series.map(lambda value: pd.Timedelta(instant(value).utcoffset() or 0))
 
 
-def utc_clock(raw, column, timezone, *, command):
-    """Let COMMAND read the ISO clock RAW as UTC: a naive clock only once TIMEZONE declares it UTC.
-
-    Offsets decide the instants of an aware clock, whatever zone is declared. Time zones of naive clocks are read
-    by compose alone: a naive clock in another zone is composed in it first, and the composition is planned through
-    --result.
-    """
+def check_zone(timezone):
+    """Refuse a declared zone name that no clock follows."""
     from zoneinfo import ZoneInfo
-
-    from ..contracts.entries import Clarification, option
 
     if timezone is not None and timezone != "UTC":
         try:
@@ -207,6 +200,18 @@ def utc_clock(raw, column, timezone, *, command):
                 details={"option": "--timezone", "timezone": str(timezone)},
                 message="The explicitly supplied timezone is unsupported.",
             ) from error
+
+
+def utc_clock(raw, column, timezone, *, command):
+    """Let COMMAND read the ISO clock RAW as UTC: a naive clock only once TIMEZONE declares it UTC.
+
+    Offsets decide the instants of an aware clock, whatever zone is declared. Time zones of naive clocks are read
+    by compose alone: a naive clock in another zone is composed in it first, and the composition is planned through
+    --result.
+    """
+    from ..contracts.entries import Clarification, option
+
+    check_zone(timezone)
     values = pd.Series(raw).dropna().astype(str).str.strip()
     values = values[values.str.match(ISO)]
     offsets = aware(values)
@@ -407,7 +412,7 @@ def date_parts_instants(values, zone):
             raise refusal(
                 ValueError(f"Nonexistent local time {wall_time} in {zone.key}"),
                 "LOCAL_TIME_INVALID",
-                variant="resolve_local_time",
+                variant="skipped_hour",
                 details={"check": "gap", "timezone": zone.key},
                 message="The local timestamp does not exist.",
             )
