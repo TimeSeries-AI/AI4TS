@@ -24,7 +24,7 @@ from ..contracts.limits import (
 from ..metadata.feature_semantics import prepare_feature_semantics
 from ..metadata.semantic_identity import preparation_plan_identity, producer_provenance
 from ..preparation.registry import file_sha256
-from ..temporal.sources import Clarification, declaration
+from ..temporal.sources import Clarification, Questions, declaration
 from .merge_sources import FIELDS as FIELDS
 from .merge_sources import LIMITS as LIMITS
 from .merge_sources import _inputs as _inputs
@@ -106,22 +106,25 @@ def _create(
                 variant="choice",
                 details={"operation": "merge"},
             )
+        ask = Questions()
         if join is None:
-            raise Clarification(
-                "Choose left or outer join",
-                reason="JOIN_UNDECLARED",
-                why="The join decides whether timestamps missing from the primary source are kept.",
-                target="--join",
-                details={
-                    "sources": [
-                        item["source_id"]
-                        for item in sources
-                        if isinstance(item, dict) and isinstance(item.get("source_id"), str)
-                    ]
-                },
-                choices=[entries.option(join, set={"join": join}) for join in ("left", "outer")],
+            ask.open.append(
+                Clarification(
+                    "Choose left or outer join",
+                    reason="JOIN_UNDECLARED",
+                    why="The join decides whether timestamps missing from the primary source are kept.",
+                    target="--join",
+                    details={
+                        "sources": [
+                            item["source_id"]
+                            for item in sources
+                            if isinstance(item, dict) and isinstance(item.get("source_id"), str)
+                        ]
+                    },
+                    choices=[entries.option(join, set={"join": join}) for join in ("left", "outer")],
+                )
             )
-        if join not in ("left", "outer") or type(single_series) is not bool:
+        if join not in ("left", "outer", None) or type(single_series) is not bool:
             raise ValueError("Unsupported join or single-series declaration")
         if any(not isinstance(s, dict) for s in sources):
             raise stated(
@@ -146,29 +149,37 @@ def _create(
                 "Obtain approval to correct --primary to the intended source_id in --sources.",
                 requires_approval=True,
             )
-        items = _inputs(sources, snapshots)
+        items = ask.read(_inputs, sources, snapshots)
+        if items is None:
+            ask.settle()
         main = next(s for s in items if s["source_id"] == primary)
         identified = [bool(s["roles"]["sample_id_col"]) for s in items]
         if any(identified) != all(identified):
             raise ValueError("Mixed entity/no-entity inputs cannot be broadcast")
         if all(identified) and (not isinstance(entity_meaning, str) or not entity_meaning.strip()):
-            raise Clarification(
-                "Confirm the common entity identifier meaning",
-                reason="ENTITY_MEANING_UNDECLARED",
-                why="Sources are joined on the entity only when its values mean the same thing in each.",
-                target="--entity-meaning",
-                answer={"supply": "entity_meaning", "value_type": "string"},
+            ask.open.append(
+                Clarification(
+                    "Confirm the common entity identifier meaning",
+                    reason="ENTITY_MEANING_UNDECLARED",
+                    why="Sources are joined on the entity only when its values mean the same thing in each.",
+                    target="--entity-meaning",
+                    answer={"supply": "entity_meaning", "value_type": "string"},
+                )
             )
         if not any(identified) and single_series is not True:
-            raise Clarification(
-                "Confirm that all inputs describe one series",
-                reason="SINGLE_SERIES_NOT_CONFIRMED",
-                why="Inputs without entities are merged onto one timeline only when they describe one series.",
-                target="--single-series",
-                choices=[
-                    entries.option("one_series", label="All inputs describe one series", set={"single_series": True}),
-                    entries.option("separate", label="The inputs describe different series"),
-                ],
+            ask.open.append(
+                Clarification(
+                    "Confirm that all inputs describe one series",
+                    reason="SINGLE_SERIES_NOT_CONFIRMED",
+                    why="Inputs without entities are merged onto one timeline only when they describe one series.",
+                    target="--single-series",
+                    choices=[
+                        entries.option(
+                            "one_series", label="All inputs describe one series", set={"single_series": True}
+                        ),
+                        entries.option("separate", label="The inputs describe different series"),
+                    ],
+                )
             )
         feature_sources, units = {}, {}
         retained = []
@@ -184,13 +195,16 @@ def _create(
                 metadata.add(label)
             keep, drop = declared.get("retain_columns"), declared.get("drop_columns")
             if keep is None or drop is None:
-                raise Clarification(
-                    f"Declare retained/excluded metadata for {sid}, including empty lists",
-                    reason="METADATA_RETENTION_UNDECLARED",
-                    why="Retained metadata becomes part of the merged result.",
-                    target="--sources",
-                    details={"source": sid},
+                ask.open.append(
+                    Clarification(
+                        f"Declare retained/excluded metadata for {sid}, including empty lists",
+                        reason="METADATA_RETENTION_UNDECLARED",
+                        why="Retained metadata becomes part of the merged result.",
+                        target="--sources",
+                        details={"source": sid},
+                    )
                 )
+                continue
             if (
                 not isinstance(keep, list)
                 or not isinstance(drop, list)
@@ -228,6 +242,7 @@ def _create(
                 request["sources"][len(source_bindings)][key] = item["derived"]["reference"]
                 binding[key] = item["derived"]["reference"]
             source_bindings.append(binding)
+        ask.settle()
         structure = [main["roles"][k] for k in ("sample_id_col", "timestamp_col") if main["roles"][k]]
         columns = [*structure, *feature_sources, *retained]
         if len(set(columns)) != len(columns):

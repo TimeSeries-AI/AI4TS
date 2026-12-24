@@ -371,7 +371,9 @@ def test_a_clock_reading_is_asked_then_recorded_and_replayed(tmp_path):
     rows = "".join(f"001,2024/01/02 {hour:02d}:00:00,a,{hour},k\n" for hour in range(4))
     path = source(tmp_path, rows)
     asked = plan(path, variables=["a"], drop_columns=["note"])
-    assert [item["reason"] for item in asked["questions"]] == ["TIMESTAMP_FORMAT_UNDECLARED"], asked
+    assert [item["reason"] for item in asked["questions"]] == ["TIMESTAMP_FORMAT_UNDECLARED", "TIMEZONE_UNDECLARED"], (
+        asked
+    )
     rule = {"format": "%Y/%m/%d %H:%M:%S"}
     _, root, records, _ = execute(
         tmp_path, path, variables=["a"], drop_columns=["note"], timezone="UTC", timestamp_rule=rule

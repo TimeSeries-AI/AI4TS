@@ -357,16 +357,17 @@ def test_a_source_reading_is_asked_naming_the_source_then_recorded_and_verified(
     def merged(**declared):
         return api().create_merge_plan(_declared_sources(tmp_path, **declared), join="left", single_series=True)
 
-    asked = []
-    for declared in ({}, {"readings": {"x": {"missing": ["-999"]}}}):
-        (question,) = merged(**declared)["questions"]
-        asked.append((question["reason"], question["details"], question["target"]))
-        # The answer is an edit of --sources, so no choice runs a command.
-        assert all("run" not in choice and "argv" not in choice for choice in question["choices"]), question
-    assert asked == [
+    expected = [
         ("VALUE_READING_UNDECLARED", {"column": "x", "source": "a"}, "--sources"),
         ("TIMESTAMP_FORMAT_UNDECLARED", {"column": "time", "source": "a"}, "--sources"),
+        ("TIMEZONE_UNDECLARED", {"column": "time", "source": "a"}, "--sources"),
     ]
+    for declared, still_open in (({}, expected), ({"readings": {"x": {"missing": ["-999"]}}}, expected[1:])):
+        questions = merged(**declared)["questions"]
+        assert [(item["reason"], item["details"], item["target"]) for item in questions] == still_open
+        # The answer is an edit of --sources, so no choice runs a command.
+        choices = [choice for item in questions for choice in item.get("choices", ())]
+        assert all("run" not in choice and "argv" not in choice for choice in choices), questions
     declared = {"readings": {"x": {"missing": ["-999"]}}, "timestamp_format": "%Y/%m/%d %H:%M:%S", "timezone": "UTC"}
     value = merged(**declared)
     assert value["status"] == "ready", value

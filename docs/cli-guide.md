@@ -151,8 +151,9 @@ If repeated timestamps leave entity boundaries unresolved, the response's
 `answer` that runs the same command again into a fresh output: a choice adds
 its `args`, such as `--sample-id store`, or runs its own `argv`, such as
 `data compose --single-series`; a supply answer appends a value the user gives.
-Answer one question per run and read the new response. For long tables, use
-`data reshape plan` to declare the entity, variable and reading columns.
+A response holds every question that is open at that point, so settle them with
+the user first, then record one answer per run and read the new response. For long
+tables, use `data reshape plan` to declare the entity, variable and reading columns.
 Saved plans that are not ready keep these questions without commands, and
 `data plan-summary` shows them under `data.recorded` with status `ok`. A plan
 command's `data.stage` is the saved plan's own status: `ready`,

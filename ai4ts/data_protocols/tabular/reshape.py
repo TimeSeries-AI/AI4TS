@@ -31,7 +31,7 @@ from ..preparation.duplicates import check_policy, keep_row
 from ..preparation.ingestion_plans import inspect_csv
 from ..preparation.registry import file_sha256
 from ..temporal import formats
-from ..temporal.sources import Clarification, declaration
+from ..temporal.sources import Clarification, Questions, declaration
 from .reshape_results import (
     inspect_reshape_result as inspect_reshape_result,
 )
@@ -224,7 +224,8 @@ def create_reshape_plan(
         )
         check_policy(policy)
         _check_readings(timestamp_rule, readings, roles)
-        source, roles, facts, times = _read_long(csv_path, roles, timezone, timestamp_rule)
+        ask = Questions()
+        source, roles, facts, times = _read_long(csv_path, roles, timezone, timestamp_rule, ask)
         if initial != facts:
             raise refusal(
                 ValueError("Source changed while planning"),
@@ -235,13 +236,16 @@ def create_reshape_plan(
             )
         if variables is None:
             plan["candidates"] = list(dict.fromkeys(source[roles["variable_col"]]))
-            raise Clarification(
-                "Confirm the selected measurement variables and their order",
-                reason="VARIABLES_UNDECLARED",
-                why="The variables become the ordered features of every series.",
-                target="--feature",
-                details={"variable_column": roles["variable_col"]},
+            ask.open.append(
+                Clarification(
+                    "Confirm the selected measurement variables and their order",
+                    reason="VARIABLES_UNDECLARED",
+                    why="The variables become the ordered features of every series.",
+                    target="--feature",
+                    details={"variable_column": roles["variable_col"]},
+                )
             )
+            ask.settle()
         if (
             not isinstance(variables, list)
             or not variables
@@ -293,7 +297,9 @@ def create_reshape_plan(
             )
         selected = source[roles["variable_col"]].isin(variables)
         rule = (readings or {}).get(roles["value_col"])
-        numeric = pd.Series(readings_of(source, roles["value_col"], rule, source.index[selected]), dtype=float)
+        cells = ask.read(readings_of, source, roles["value_col"], rule, source.index[selected])
+        ask.settle()
+        numeric = pd.Series(cells, dtype=float)
         if np.isinf(numeric).any():
             raise refusal(
                 ValueError("Nonempty readings must be finite numbers"),

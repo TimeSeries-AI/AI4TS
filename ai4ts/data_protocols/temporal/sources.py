@@ -14,7 +14,7 @@ import pandas as pd
 
 from ai4ts.refusals import refusal
 
-from ..contracts.entries import Clarification
+from ..contracts.entries import Clarification, Questions
 from ..contracts.fingerprints import content_sha256
 from ..contracts.limits import (
     MAX_DECLARATION_BYTES,
@@ -241,6 +241,23 @@ def _timestamps(values, timezone, *, run="compose", source=None):
     return [int(stamp.tz_convert("UTC").as_unit("ns").value) for stamp in stamps]
 
 
+def read_clock(raw, rule, timezone, *, run="compose", source=None):
+    """The instants of the clock RAW. Its reading and its time zone are asked about together."""
+    ask = Questions()
+    clock = ask.read(formats.iso_clock, raw, rule, run=run, source=source)
+    if clock is None:
+        # The candidate readings agree on whether the times carry a zone, so the first one tells.
+        rule = ask.open[0].questions[0]["choices"][0]["value"]
+        try:
+            ask.read(
+                _timestamps, formats.iso_clock(raw, rule, run=run, source=source), timezone, run=run, source=source
+            )
+        except ValueError:
+            pass  # refused only under a reading that is not chosen yet
+        ask.settle()
+    return _timestamps(clock, timezone, run=run, source=source)
+
+
 def iso(nanos):
     """Render a physical instant without discarding subsecond precision."""
     return formats.from_nanos(nanos).isoformat().replace("+00:00", "Z")
@@ -263,7 +280,16 @@ def _source(csv_path, roles, timezone, *, timestamp_rule=None, readings=None, ru
             details={"path": path.name, "check": "symlink"},
             message="The selected source is a symbolic link.",
         )
-    frame, roles, facts = read_analysis_source(path, roles, max_bytes=None, readings=readings, run=run, source=source)
+    ask, column = Questions(), (roles or {}).get("timestamp_col")
+    read = ask.read(read_analysis_source, path, roles, max_bytes=None, readings=readings, run=run, source=source)
+    if read is None and column and run != "compose":
+        raw = pd.read_csv(path, usecols=[column], dtype=str, keep_default_na=False, encoding="utf-8-sig")[column]
+        try:
+            ask.read(read_clock, raw, timestamp_rule, timezone, run=run, source=source)
+        except ValueError:
+            pass  # a clock that cannot be read is refused once the values have their reading
+    ask.settle()
+    frame, roles, facts = read
     if not roles["timestamp_col"]:
         raise Clarification(
             f"Confirm a physical timestamp column or use {COMPOSE_TIME_COMMAND} for date parts",
@@ -274,9 +300,8 @@ def _source(csv_path, roles, timezone, *, timestamp_rule=None, readings=None, ru
         )
     clock = frame[roles["timestamp_col"]]
     if timestamp_rule is not None or run != "compose":
-        clock = formats.iso_clock(clock, timestamp_rule, run=run, source=source)
-    times = _timestamps(clock, timezone, run=run, source=source)
-    return frame, roles, facts, times
+        return frame, roles, facts, read_clock(clock, timestamp_rule, timezone, run=run, source=source)
+    return frame, roles, facts, _timestamps(clock, timezone, run=run, source=source)
 
 
 def _partition(source, roles, times, split_plan, csv_path):

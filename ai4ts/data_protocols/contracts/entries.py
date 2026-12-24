@@ -26,6 +26,27 @@ class Clarification(ValueError):
         self.questions = list(questions)
 
 
+class Questions:
+    """The clarifications of steps that do not depend on each other, so that the user is asked once."""
+
+    def __init__(self):
+        self.open = []
+
+    def read(self, step, *args, **kwargs):
+        """The result of STEP, or None when it asks."""
+        try:
+            return step(*args, **kwargs)
+        except Clarification as error:
+            self.open.append(error)
+
+    def settle(self):
+        """Raise what is open as one clarification."""
+        if self.open:
+            raise Clarification(
+                " ".join(map(str, self.open)), questions=[item for error in self.open for item in error.questions]
+            )
+
+
 def require(plan, reason, text, why, **fields):
     """Record an open decision on a new plan: its text in ``unresolved`` and its question in ``questions``."""
     plan["unresolved"].append(text)

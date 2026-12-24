@@ -88,6 +88,31 @@
           "--json"
         ]
       }
+    },
+    {
+      "id": "q2",
+      "origin": "ai4ts-cli",
+      "reason": "ENTITY_MEANING_UNDECLARED",
+      "question": "Does the same name mean the same shop, product or sensor in every file?",
+      "why": "The files are joined by these names.",
+      "target": "--entity-meaning",
+      "answer": {
+        "form": "supply",
+        "command": "ai4ts-cli data merge plan --sources sources.json --output out-2 --json",
+        "argv": [
+          "ai4ts-cli",
+          "data",
+          "merge",
+          "plan",
+          "--sources",
+          "sources.json",
+          "--output",
+          "out-2",
+          "--json"
+        ],
+        "option": "--entity-meaning",
+        "value_type": "string"
+      }
     }
   ],
   "next_steps": []

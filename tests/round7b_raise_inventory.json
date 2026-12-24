@@ -242,6 +242,7 @@
   ],
   "data_protocols/contracts/entries.py": [
     ["Clarification.__init__", "TypeError", "none", 1],
+    ["Questions.settle", "Clarification", "none", 1],
     ["refuse_replay", "ValueError", "<dynamic>", 1],
     ["refuse_replay", "ValueError", "PLAN_CHANGED", 3]
   ],
@@ -550,10 +551,6 @@
     ["TimeSeriesConverter._prepare", "ValueError", "LOCAL_TIME_INVALID", 1]
   ],
   "data_protocols/tabular/merge.py": [
-    ["_create", "Clarification", "ENTITY_MEANING_UNDECLARED", 1],
-    ["_create", "Clarification", "JOIN_UNDECLARED", 1],
-    ["_create", "Clarification", "METADATA_RETENTION_UNDECLARED", 1],
-    ["_create", "Clarification", "SINGLE_SERIES_NOT_CONFIRMED", 1],
     ["_create", "ValueError", "COLUMN_ROLES_INVALID", 1],
     ["_create", "ValueError", "OUTPUT_ROLE_OCCUPIED", 1],
     ["_create", "ValueError", "SOURCE_CHANGED", 1],
@@ -570,7 +567,6 @@
     ["_verify", "ValueError", "ARTIFACT_DIGEST_MISMATCH", 1]
   ],
   "data_protocols/tabular/merge_sources.py": [
-    ["_inputs", "Clarification", "ROLES_UNDECLARED", 1],
     ["_inputs", "TypeError", "VALUE_READING_INVALID", 1],
     ["_inputs", "ValueError", "DECLARATION_INVALID", 2],
     ["_inputs", "ValueError", "SOURCE_TIMESTAMP_MISMATCH", 1],
@@ -586,7 +582,6 @@
     ["_check_readings", "TypeError", "VALUE_READING_INVALID", 1],
     ["_check_readings", "ValueError", "DECLARATION_INVALID", 1],
     ["_check_readings", "ValueError", "VALUE_READING_INVALID", 1],
-    ["create_reshape_plan", "Clarification", "VARIABLES_UNDECLARED", 1],
     ["create_reshape_plan", "ValueError", "ARRAY_VALUES_INVALID", 1],
     ["create_reshape_plan", "ValueError", "OUTPUT_ROLE_OCCUPIED", 1],
     ["create_reshape_plan", "ValueError", "PLAN_OVERRIDE_MISMATCH", 1],

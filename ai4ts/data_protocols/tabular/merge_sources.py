@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 
 from ...refusals import refusal, stated
+from ..contracts.entries import Questions
 from ..contracts.limits import (
     MAX_CSV_BYTES,
     MAX_DECLARATION_BYTES,
@@ -130,7 +131,7 @@ def _inputs(sources, snapshots=None):
     from ..temporal.time_basis import _derived
 
     _parents(sources)
-    prepared = []
+    prepared, ask = [], Questions()
     total_bytes = total_cells = 0
     for item in sources:
         if not isinstance(item, dict) or set(item) - FIELDS:
@@ -152,13 +153,16 @@ def _inputs(sources, snapshots=None):
         if derived:
             roles = derived["roles"]
         if not roles or not roles.get("feature_cols"):
-            raise Clarification(
-                f"Confirm roles for source {source_id}",
-                reason="ROLES_UNDECLARED",
-                why="Roles decide which columns of each source are merged as measurements.",
-                target="--sources",
-                details={"source": source_id},
+            ask.open.append(
+                Clarification(
+                    f"Confirm roles for source {source_id}",
+                    reason="ROLES_UNDECLARED",
+                    why="Roles decide which columns of each source are merged as measurements.",
+                    target="--sources",
+                    details={"source": source_id},
+                )
             )
+            continue
         rule = {
             key: item[field]
             for field, key in (("timestamp_format", "format"), ("epoch_unit", "epoch_unit"))
@@ -201,7 +205,8 @@ def _inputs(sources, snapshots=None):
                 details={"source": source_id, "field": "readings"},
                 message="The supplied readings declaration is not a JSON object.",
             )
-        frame, roles, facts, times = _source(
+        read = ask.read(
+            _source,
             path,
             roles,
             item.get("timezone"),
@@ -210,6 +215,9 @@ def _inputs(sources, snapshots=None):
             run="merge plan",
             source=source_id,
         )
+        if read is None:
+            continue
+        frame, roles, facts, times = read
         total_bytes += facts["bytes"]
         total_cells += facts["rows"] * len(facts["columns"])
         enforce_limit(
@@ -250,4 +258,5 @@ def _inputs(sources, snapshots=None):
                 "path": path,
             }
         )
+    ask.settle()
     return prepared

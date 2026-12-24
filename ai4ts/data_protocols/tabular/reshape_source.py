@@ -17,13 +17,13 @@ from ..metadata.feature_semantics import prepare_feature_semantics
 from ..preparation import values as value_readings
 from ..preparation.ingestion_plans import inspect_csv
 from ..preparation.registry import file_sha256
-from ..temporal import formats
-from ..temporal.sources import Clarification, _timestamps
+from ..temporal.sources import Clarification, read_clock
 
 ROLES = ("sample_id_col", "timestamp_col", "variable_col", "value_col", "unit_col", "label_col")
 
 
-def _read_long(path, roles, timezone, timestamp_rule=None):
+def _read_long(path, roles, timezone, timestamp_rule=None, ask=None):
+    """Read a long table and its clock. With ASK, open questions about the clock wait there and its times are None."""
     path = Path(path)
     if path.is_symlink():
         raise refusal(
@@ -92,8 +92,8 @@ def _read_long(path, roles, timezone, timestamp_rule=None):
             details={"column": roles["variable_col"]},
             message="A measurement variable name is empty.",
         )
-    clock = formats.iso_clock(source[roles["timestamp_col"]], timestamp_rule, run="reshape plan")
-    times = _timestamps(clock, timezone, run="reshape plan")
+    clock = (source[roles["timestamp_col"]], timestamp_rule, timezone)
+    times = ask.read(read_clock, *clock, run="reshape plan") if ask else read_clock(*clock, run="reshape plan")
     if file_sha256(path) != facts["sha256"]:
         raise refusal(
             ValueError("Source changed while reading"),
