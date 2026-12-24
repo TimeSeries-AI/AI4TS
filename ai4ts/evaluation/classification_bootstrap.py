@@ -8,7 +8,14 @@ import numpy as np
 
 from ai4ts.refusals import refusal
 
-from .bootstrap import SHARED_TIME_BLOCKS, bootstrap_settings, percentile_interval, resampled_groups, resampled_sums
+from .bootstrap import (
+    SHARED_TIME_BLOCKS,
+    bootstrap_settings,
+    percentile_interval,
+    resampled_groups,
+    resampled_sums,
+    unit_settings,
+)
 from .sample_data import _identifiers, _source
 from .sample_provenance import SampleInputError, read_clock, read_provenance
 from .verification import compare_values
@@ -114,9 +121,9 @@ def plan_bootstrap(source, plan, *, independent_samples=False, replicates=None, 
     heldout = plan["roles"]["test"]
     groups = entities if declared else np.asarray(ids)
     units, indices = np.unique(groups[heldout], return_inverse=True)
-    settings = bootstrap_settings(len(units), 1, replicates, plan["seed"], require_minimum=False)
-    scheme = "entity_cluster_bootstrap" if declared else "independent_sample_bootstrap"
-    return {**settings, "scheme": scheme, "independent_samples": independent_samples}, indices
+    kind = ("entity_cluster_bootstrap", "entities") if declared else ("independent_sample_bootstrap", "samples")
+    settings = unit_settings(len(units), *kind, replicates, plan["seed"])
+    return {**settings, "independent_samples": independent_samples}, indices if settings["scheme"] else None
 
 
 def paired_intervals(positions, tables, rows, selected, settings, groups):

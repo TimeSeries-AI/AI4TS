@@ -162,7 +162,8 @@ PR-AUC metric. The report also records `longest_test_event`.
 
 ### Single anomaly
 
-Single-anomaly intervals resample whole test series with replacement and compare top-1 hit rates. A block or an
+Single-anomaly intervals resample whole test series with replacement and compare top-1 hit rates. Fewer than 20 test
+series produce no interval, and the run records the reason. A block or an
 independence declaration does not apply here and is refused as `BOOTSTRAP_OPTIONS_INVALID`.
 
 Unlabelled data has no interval.

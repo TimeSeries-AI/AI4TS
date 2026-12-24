@@ -134,6 +134,11 @@ def test_single_anomaly_bootstraps_whole_series_hits(tmp_path):
     source = source_for(tmp_path, "single")
     plan = build_plan(source)
     settings = plan_bootstrap(source, plan, replicates=10)
+    assert settings["scheme"] is None and settings["declared"] == "series_bootstrap"
+    assert settings["reason"] == "The test has 2 series. An interval needs at least 20."
+    many = {**plan, "roles": {**plan["roles"], "test": [str(i) for i in range(20)]}}
+    settings = plan_bootstrap(source, many, replicates=10)
+    assert settings["scheme"] == "series_bootstrap" and settings["block_count"] == 20
     positions, _ = build_positions(source, plan, "test")
     tables = {
         "selected": prediction_table(positions, positions.truth),
@@ -141,7 +146,6 @@ def test_single_anomaly_bootstraps_whole_series_hits(tmp_path):
     }
     rows = [{"method": name, "kind": "fit_free", "metrics": score(table, positions)} for name, table in tables.items()]
     result = interval_evidence(source, plan, positions, tables, rows, "selected", settings)
-    assert settings["scheme"] == "series_bootstrap" and settings["block_count"] == 2
     assert result == {"comparison": {"baseline": {"top1_accuracy": {"interval_95": [1, 1], "valid_replicates": 10}}}}
 
 

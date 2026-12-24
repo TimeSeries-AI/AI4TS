@@ -13,7 +13,15 @@ from ai4ts.refusals import refusal
 
 from ..data_protocols.temporal import formats
 from .anomaly import _event_bounds, _load, _point_metrics
-from .bootstrap import block_edges, bootstrap_settings, default_block, percentile_interval, resampled_groups, time_grid
+from .bootstrap import (
+    block_edges,
+    bootstrap_settings,
+    default_block,
+    percentile_interval,
+    resampled_groups,
+    time_grid,
+    unit_settings,
+)
 from .periods import overlapping_series
 from .receipts import read_json
 from .verification import compare_values
@@ -172,9 +180,7 @@ def plan_bootstrap(source, plan, *, replicates=None, block=None, independent_ent
                 variant="choice",
                 details={"field": "block/independent_entities", "task": "anomaly_detection"},
             )
-        count = len(plan["roles"]["test"])
-        result = bootstrap_settings(count, 1, replicates, seed, require_minimum=False)
-        return {**result, "scheme": SERIES}
+        return unit_settings(len(plan["roles"]["test"]), SERIES, "series", replicates, seed)
 
     source = Path(source)
     entities = read_json(source)["entities"]

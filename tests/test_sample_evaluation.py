@@ -57,16 +57,18 @@ def test_classification_bootstrap_requires_declared_dependence(tmp_path):
     settings, _ = plan_bootstrap(path, plan)
     assert settings["scheme"] is None
     settings, groups = plan_bootstrap(path, plan, independent_samples=True, replicates=15)
-    assert settings["scheme"] == "independent_sample_bootstrap" and settings["block_count"] == 4
-    np.testing.assert_array_equal(groups, np.arange(4))
+    assert (settings["scheme"], settings["declared"]) == (None, "independent_sample_bootstrap") and groups is None
+    assert settings["reason"] == "The test has 4 samples. An interval needs at least 20."
 
     manifest = json.loads(path.read_text())
     manifest["entities"] = [str(i) for i in range(20)] + ["first"] * 3 + ["second"]
     path.write_text(json.dumps(manifest))
     plan = create_plan(path, "classification")
     settings, groups = plan_bootstrap(path, plan, replicates=15)
-    assert settings["scheme"] == "entity_cluster_bootstrap" and settings["block_count"] == 2
-    np.testing.assert_array_equal(groups, [0, 0, 0, 1])
+    assert (settings["scheme"], settings["declared"]) == (None, "entity_cluster_bootstrap") and groups is None
+    assert settings["reason"] == "The test has 2 entities. An interval needs at least 20."
+    # The draws themselves are checked on two entities, where they can be written out.
+    settings, groups = {**settings, "scheme": settings["declared"]}, np.array([0, 0, 0, 1])
     with pytest.raises(ValueError, match="entities"):
         plan_bootstrap(path, plan, independent_samples=True)
     positions = build_positions(path, plan, "test")

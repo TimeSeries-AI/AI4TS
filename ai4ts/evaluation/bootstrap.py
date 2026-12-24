@@ -92,6 +92,15 @@ def bootstrap_settings(span, block, replicates, seed, *, require_minimum=True, r
     return settings if rule is None else {**settings, "block_rule": rule}
 
 
+def unit_settings(count, scheme, units, replicates, seed):
+    """Settings that resample whole independent units, or the reason why too few of them give no interval."""
+    settings = {**bootstrap_settings(count, 1, replicates, seed, require_minimum=False), "scheme": scheme}
+    if count >= MIN_BLOCKS:
+        return settings
+    reason = f"The test has {count} {units}. An interval needs at least {MIN_BLOCKS}."
+    return {**settings, "scheme": None, "declared": scheme, "reason": reason}
+
+
 def block_edges(span, settings, *, rng=None):
     """Yield sampled contiguous half-open blocks for each replicate."""
     width = min(span, settings["block_length"])

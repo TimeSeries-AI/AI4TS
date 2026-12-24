@@ -245,7 +245,14 @@ def test_entity_intervals_remain_available_with_provenance(tmp_path):
     groups = [str(i // 20) for i in range(200)]
     path = window_source(tmp_path, timelines=groups, starts=list(range(200)), entities=groups)
     plan = create_plan(path, "classification")
-    assert plan_bootstrap(path, plan, block=1)[0]["scheme"] == "entity_cluster_bootstrap"
+    settings, groups = plan_bootstrap(path, plan, block=1)
+    assert (settings["scheme"], settings["declared"], groups) == (None, "entity_cluster_bootstrap", None)
+    many = {**plan, "roles": {**plan["roles"], "test": list(range(200))}}
+    metadata = json.loads(path.read_text())
+    path.write_text(json.dumps({**metadata, "entities": [str(i // 10) for i in range(200)], "timelines": ["a"] * 200}))
+    settings, groups = plan_bootstrap(path, many, block=1)
+    assert settings["scheme"] == "entity_cluster_bootstrap" and settings["block_count"] == 20 and len(groups) == 200
+    path.write_text(json.dumps(metadata))
     with pytest.raises(ValueError, match="--block 1"):
         plan_bootstrap(path, plan, block=2)
     with pytest.raises(ValueError, match="--independent-samples"):

@@ -96,9 +96,11 @@ trained or validated while another one is tested, given the manifest's `entities
 `ai4ts.evaluation.anomaly_bootstrap.plan_bootstrap` binds the anomaly
 resampling unit without reading test labels. `interval_evidence` compares
 point-label metrics at the frozen thresholds or whole-series top-1 hit rates.
+Fewer than 20 test series give no interval.
 
 `ai4ts.evaluation.classification_bootstrap.plan_bootstrap` binds entity
 clusters, blocks of window start positions, or explicitly independent samples.
+Fewer than 20 of any of these give no interval.
 `paired_intervals` sums their confusion matrices to compute accuracy and
 macro-F1 for each paired resample. See
 [classification evaluation](classification-evaluation.md).

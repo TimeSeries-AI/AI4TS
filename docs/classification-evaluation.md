@@ -141,6 +141,8 @@ block=None)` resolves it from the source:
 
 - `independent_samples` must be a boolean. With window provenance it is refused as `BOOTSTRAP_OPTIONS_INVALID`.
   Otherwise, when the source declares entities, it is refused as `SAMPLE_DEPENDENCE_MISSING`.
+- Fewer than 20 entities or independent samples in the test produce no interval: a few units show too little of how
+  different others can be. The run records the reason, and the declared scheme as `declared`.
 - Entity and sample draws use `block` 1. Any other block is refused as `BOOTSTRAP_BLOCK_INVALID`.
 - **Time blocks:** each test window sits on a grid at its `starts` value, or at its real start when the source gives
   `start_times`, counted from the earliest test start. Without `start_times`, blocks hold the same moment on every
