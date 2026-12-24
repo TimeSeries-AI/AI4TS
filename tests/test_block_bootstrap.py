@@ -5,6 +5,7 @@ import pandas as pd
 import pytest
 
 from ai4ts.data_protocols.preparation.scaling import fit_scaler
+from ai4ts.evaluation.bootstrap import bootstrap_settings, default_block
 from ai4ts.evaluation.imputation_bootstrap import paired_intervals, plan_bootstrap
 from ai4ts.evaluation.scoring import bootstrap_comparisons
 
@@ -101,21 +102,38 @@ def test_forecast_default_block_follows_the_horizon_span_and_season():
     }
     # A declared block wins and records no rule.
     assert forecast_block(plan, "2d", 400) == (8, None)
-    # Origins 6 steps apart share targets within 4 origins; the cube root of 400 origins is 8.
-    assert forecast_block(plan, None, 400) == (8, {"origin": "default", "span": 400, "floor": 4, "season": None})
-    # A daily season is 4 origins at this stride: 8 is already whole seasons.
-    assert forecast_block(plan, None, 400, 24)[0] == 8
+    # The horizon of 24 steps exceeds the cube root of the 2400-step span (14), and 24 steps are 4 origins.
+    rule = {"origin": "default", "span": 2400, "floor": 24, "season": None, "stride": 6}
+    assert forecast_block(plan, None, 400) == (4, rule)
     # A weekly season of 28 origins rounds up only while 20 blocks still fit.
     assert forecast_block(plan, None, 20 * 28, 168)[0] == 28
-    assert forecast_block(plan, None, 20 * 28 - 1, 168)[0] == 9
-    # A season that is not a whole number of origins is not used.
-    assert forecast_block(plan, None, 400, 10)[1]["season"] is None
+    assert forecast_block(plan, None, 20 * 28 - 1, 168)[0] == 4
+    # Three seasons of 10 steps cover the horizon and end within the fifth origin.
+    assert forecast_block(plan, None, 400, 10)[0] == 5
+    # The same 36 days get the same block of 24 hours at every stride.
+    for stride in (1, 2, 6, 12, 24):
+        plan["parameters"]["window_stride"] = stride
+        assert forecast_block(plan, None, 864 // stride)[0] * stride == 24
     unordered = {**plan, "roles": {"timestamp_col": None}, "split": {"policy": "entity"}}
     with pytest.raises(ValueError) as caught:
         forecast_block(unordered, None, 400)
     assert (caught.value.reason, caught.value.details) == ("BOOTSTRAP_BLOCK_REQUIRED", {"method": "forecast_bootstrap"})
     ordered = {**unordered, "split": {"policy": "chronological"}}
-    assert forecast_block(ordered, None, 400)[0] == 8
+    assert forecast_block(ordered, None, 400)[0] == 1
+
+
+def test_a_coarse_stride_is_named_when_a_finer_one_leaves_enough_blocks():
+    length, rule = default_block(11, 24, None, 48)
+    with pytest.raises(ValueError, match="A stride of 24 steps leaves enough") as caught:
+        bootstrap_settings(11, length, 100, 1, rule=rule)
+    assert caught.value.details == {"complete_blocks": 11, "minimum": 20, "block": 1, "stride": 24}
+    # The same 480 steps give 21 positions at that stride.
+    assert bootstrap_settings(21, default_block(21, 24, None, 24)[0], 100, 1)["block_count"] == 21
+    # A shorter span needs more data, whatever the stride.
+    length, rule = default_block(5, 24, None, 48)
+    with pytest.raises(ValueError) as caught:
+        bootstrap_settings(5, length, 100, 1, rule=rule)
+    assert "stride" not in caught.value.details and "A stride of" not in str(caught.value)
 
 
 @pytest.mark.parametrize("ids", [("1", "2"), ("001", "002")])

@@ -13,6 +13,7 @@ import io
 import os
 import tempfile
 from datetime import datetime
+from math import ceil
 from pathlib import Path
 
 import numpy as np
@@ -169,33 +170,35 @@ def test_the_cube_root_is_exact(n):
     assert k**3 >= n and (k == 1 or (k - 1) ** 3 < n)
 
 
-def oracle_block(span, floor, season):
-    """The default block computed afresh: the larger of FLOOR and the least k with k**3 >= SPAN, in whole SEASONs
-    when 20 such blocks fit."""
+def oracle_block(span, floor, season, stride):
+    """The default block computed afresh: the positions that cover the larger of FLOOR and the least k with k**3 steps
+    or more in the span, in whole SEASONs when 20 such blocks fit."""
     k = 1
-    while k**3 < span:
+    while k**3 < span * stride:
         k += 1
     base = max(floor, k)
     if season and season > 1:
-        rounded = -(-base // season) * season
+        rounded = ceil(ceil(base / season) * season / stride)
         if span // rounded >= MIN_BLOCKS:
             return rounded
-    return base
+    return ceil(base / stride)
 
 
 @given(
     st.integers(min_value=1, max_value=10**6),
     st.integers(min_value=1, max_value=10**3),
     st.none() | st.integers(min_value=1, max_value=10**3),
+    st.integers(min_value=1, max_value=100),
 )
-@example(27, 1, None)
-@example(1752, 24, 24)
-@example(560, 4, 28)
-@example(559, 4, 28)
-def test_the_default_block_is_the_rule_and_refuses_below_20_blocks(span, floor, season):
-    length, rule = default_block(span, floor, season)
-    assert length == oracle_block(span, floor, season)
-    assert rule == {"origin": "default", "span": span, "floor": floor, "season": season}
+@example(27, 1, None, 1)
+@example(1752, 24, 24, 1)
+@example(560, 24, 168, 6)
+@example(559, 24, 168, 6)
+def test_the_default_block_is_the_rule_and_refuses_below_20_blocks(span, floor, season, stride):
+    length, rule = default_block(span, floor, season, stride)
+    assert length == oracle_block(span, floor, season, stride)
+    spaced = {} if stride == 1 else {"stride": stride}
+    assert rule == {"origin": "default", "span": span * stride, "floor": floor, "season": season, **spaced}
     if span // length >= MIN_BLOCKS:
         assert bootstrap_settings(span, length, 10, 0, rule=rule)["block_count"] == span // length
     else:

@@ -113,14 +113,14 @@ origins, which keeps nearby, dependent errors together.
 - **Declared block:** a positive number of origins, or a duration such as `7d` on a regular clock. A duration is
   converted to origins and rounded up (`evaluation.scoring.block_steps`). Anything else is refused as
   `BOOTSTRAP_BLOCK_INVALID`.
-- **Default block** (`evaluation.scoring.forecast_block`): the larger of the horizon in origins (the horizon divided by
-  the stride, rounded up) and the cube root of the test span, rounded up. When the seasonal period is a whole number of
-  origins, the block is rounded up to whole seasons if at least 20 blocks still fit. The run records the inputs of this
-  rule as `block_rule`.
+- **Default block** (`evaluation.scoring.forecast_block`): the larger of the horizon and the cube root of the test span,
+  both in time steps, rounded up to whole seasons if at least 20 blocks still fit. The origins that cover this time make
+  the block, so the stride does not change how long a block lasts. The run records the inputs of this rule as
+  `block_rule`, in steps.
 - Without a timestamp column, a default block needs rows confirmed in time order by a `chronological`, `row_order` or
   `entity_chronological` split. Otherwise it is refused as `BOOTSTRAP_BLOCK_REQUIRED`.
 - A default block that leaves fewer than 20 complete blocks in the test span is refused as
-  `BOOTSTRAP_SUPPORT_TOO_SHORT`.
+  `BOOTSTRAP_SUPPORT_TOO_SHORT`. When only the stride is too coarse, `details.stride` holds one that leaves enough.
 
 ### Each replicate
 

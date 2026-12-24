@@ -26,16 +26,21 @@ def cube_root(n):
     return k
 
 
-def default_block(span, floor, season=None):
-    """The block a plan uses when none is declared, and the inputs that decided it, recorded with it.
+def default_block(span, floor, season=None, stride=1):
+    """The block in positions that a plan uses when none is declared, and the inputs that decided it, in steps.
 
-    The larger of the dependence the evaluation itself creates (FLOOR) and the cube root of the test SPAN, rounded up
-    to whole SEASONs when 20 blocks still fit. All three are positions on the plan's own timeline.
+    The larger of the dependence the evaluation itself creates (FLOOR) and the cube root of the test span, rounded up
+    to whole SEASONs when 20 blocks still fit. SPAN counts positions, one every STRIDE steps. The rule works in steps,
+    so a block covers the same time at every stride.
     """
-    length = max(int(floor), cube_root(int(span)))
-    if season and season > 1 and span // (rounded := -(-length // season) * season) >= MIN_BLOCKS:
-        length = rounded
-    return length, {"origin": "default", "span": int(span), "floor": int(floor), "season": season}
+    steps = max(int(floor), cube_root(int(span) * stride))
+    length = -(-steps // stride)
+    if season and season > 1:
+        rounded = -(-(-(-steps // season) * season) // stride)
+        if span // rounded >= MIN_BLOCKS:
+            length = rounded
+    rule = {"origin": "default", "span": int(span) * stride, "floor": int(floor), "season": season}
+    return length, rule if stride == 1 else {**rule, "stride": stride}
 
 
 def rows_in_time_order(plan):
@@ -68,19 +73,32 @@ def bootstrap_settings(span, block, replicates, seed, *, require_minimum=True, r
         )
     count = span // block
     if (require_minimum or rule is not None) and count < MIN_BLOCKS:
-        text = (
-            f"The default block of {block} positions, the larger of the evaluation's dependence ({rule['floor']}) and "
-            f"the cube root of the {span}-position test span, leaves {count} complete blocks; at least {MIN_BLOCKS} "
-            "are needed. Lengthen the test span, or declare --block with its dependence reasoning."
-            if rule is not None
-            else f"--block leaves {count} complete blocks in the evaluated span; at least {MIN_BLOCKS} are needed. "
-            "Lengthen the evaluated span. A block shorter than the dependence makes the intervals too narrow."
-        )
+        details = {"complete_blocks": int(count), "minimum": MIN_BLOCKS, "block": int(block)}
+        if rule is None:
+            text = (
+                f"--block leaves {count} complete blocks in the evaluated span; at least {MIN_BLOCKS} are needed. "
+                "Lengthen the evaluated span. A block shorter than the dependence makes the intervals too narrow."
+            )
+        else:
+            stride, spaced, way_out = rule.get("stride", 1), "", "Lengthen"
+            if stride > 1:
+                spaced = f", one every {stride} steps"
+                steps = max(rule["floor"], cube_root(rule["span"]))
+                # With one position per block, the span between the first and last position decides the count.
+                if (span - 1) * stride // steps + 1 >= MIN_BLOCKS:
+                    details["stride"] = steps
+                    way_out = f"A stride of {steps} steps leaves enough. If the stride must stay, lengthen"
+            text = (
+                f"The default block of {block} positions{spaced}, the larger of the evaluation's dependence "
+                f"({rule['floor']}) and the cube root of the {rule['span']}-step test span, leaves {count} complete "
+                f"blocks; at least {MIN_BLOCKS} are needed. {way_out} the test span, or declare --block with its "
+                "dependence reasoning."
+            )
         raise refusal(
             ValueError(text),
             "BOOTSTRAP_SUPPORT_TOO_SHORT",
             variant="choice",
-            details={"complete_blocks": int(count), "minimum": 20, "block": int(block)},
+            details=details,
         )
     settings = {
         "scheme": SHARED_TIME_BLOCKS,

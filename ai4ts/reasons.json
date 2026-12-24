@@ -2562,6 +2562,9 @@
           },
           "block": {
             "type": "integer"
+          },
+          "stride": {
+            "type": "integer"
           }
         },
         "required": [
