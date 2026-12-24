@@ -11,6 +11,7 @@ from ai4ts.data_protocols.preparation.scaling import validate_scaler
 from ai4ts.refusals import refusal
 
 from .bootstrap import (
+    block_wins,
     bootstrap_settings,
     default_block,
     percentile_interval,
@@ -83,7 +84,10 @@ def _declared_length(block, step):
 
 
 def paired_intervals(tables, selected, positions, scaler, settings, grid):
-    """Compare scaled absolute errors at shared held-out cells for every evaluated comparator."""
+    """Compare scaled absolute errors at shared held-out cells for every evaluated comparator.
+
+    A test too short for an interval gives the blocks that the selected method won instead.
+    """
     names = [name for name in tables if name != selected]
     if not names:
         return {}
@@ -97,6 +101,15 @@ def paired_intervals(tables, selected, positions, scaler, settings, grid):
     for index, name in enumerate(names, 1):
         other = np.abs(tables[name].values - positions.truth)
         np.add.at(stats[..., index], (times, features), (picked - other) / scales)
+    if settings["scheme"] is None:
+        by_feature, macro = block_wins(stats, settings["block_length"])
+        return {
+            name: {
+                "macro": macro[i],
+                "per_feature": {feature: by_feature[j][i] for j, feature in enumerate(positions.features)},
+            }
+            for i, name in enumerate(names)
+        }
     samples = np.asarray(list(resampled_sums(stats, settings)))
     counts = samples[..., :1]
     sums = samples[..., 1:]

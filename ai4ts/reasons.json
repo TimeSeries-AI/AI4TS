@@ -2255,6 +2255,18 @@
           "entities_total": {
             "type": "integer",
             "minimum": 0
+          },
+          "series_rows": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "series_rows_needed": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "longest_horizon": {
+            "type": "integer",
+            "minimum": 0
           }
         },
         "required": [
@@ -2268,7 +2280,7 @@
         "window": {
           "when": "a split role holds fewer rows than one forecast window and its horizon",
           "requires_approval": true,
-          "fix": "Ask the user what to do with a series (details.entity, or details.entities) shorter than one window and its horizon (details.minimum rows): leave it out of a copy of the source, forecast it apart, supply more data, or shorten the window or horizon."
+          "fix": "Ask the user what to do with each short series (details.entity or details.entities): supply more data (details.series_rows_needed), shorten the window or horizon (details.longest_horizon), leave it out of a copy of the source, or forecast it apart."
         },
         "choice": {
           "when": "condition at this site",
@@ -2542,47 +2554,6 @@
         }
       },
       "protects": "The resampling or holdout procedure matches the task and declared independence."
-    },
-    "BOOTSTRAP_SUPPORT_TOO_SHORT": {
-      "origin": "ai4ts-cli",
-      "form": "diagnostic",
-      "category": "INPUT",
-      "definition": "The evaluated span contains fewer than the required complete blocks.",
-      "groups": [
-        "dependence"
-      ],
-      "details": {
-        "type": "object",
-        "properties": {
-          "complete_blocks": {
-            "type": "integer"
-          },
-          "minimum": {
-            "type": "integer"
-          },
-          "block": {
-            "type": "integer"
-          },
-          "stride": {
-            "type": "integer"
-          }
-        },
-        "required": [
-          "complete_blocks",
-          "minimum"
-        ]
-      },
-      "since": "unreleased",
-      "retired": false,
-      "module": "ai4ts/evaluation/bootstrap.py",
-      "fix_variants": {
-        "choice": {
-          "when": "condition at this site",
-          "requires_approval": true,
-          "fix": "ask whether more evaluation data or a scientifically defensible shorter block is permitted; otherwise report no interval."
-        }
-      },
-      "protects": "The interval is not reported from insufficient resampling support."
     },
     "DEPENDENCE_GRID_INVALID": {
       "origin": "ai4ts-cli",

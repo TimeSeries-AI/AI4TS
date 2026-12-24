@@ -161,6 +161,7 @@ def test_split_producing_coverage(tmp_path, monkeypatch):
         short, "forecasting", roles=ROLES, split_policy="chronological", window_size=4, horizon=2, targets=["x"]
     )
     details = {"role": "val", "entity": "0", "measured": 2, "minimum": 6, "unit": "rows"}
+    details |= {"series_rows": 20, "series_rows_needed": 60, "longest_horizon": 0}
     assert_produced(blocked, REGISTRY, "SPLIT_SUPPORT_TOO_SHORT", "window", details=details)
     # Several series cut at the same times need a clock.
     clockless = tmp_path / "clockless.csv"

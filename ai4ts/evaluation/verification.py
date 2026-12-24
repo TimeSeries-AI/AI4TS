@@ -297,7 +297,7 @@ def _verify_test(
     bootstrap = attempt["bootstrap"]
     grid = None
     if "scheme" in bootstrap:
-        if bootstrap["scheme"] != SHARED_TIME_BLOCKS:
+        if bootstrap["scheme"] not in (SHARED_TIME_BLOCKS, None):
             raise refusal(
                 ValueError(f"Unknown forecast bootstrap scheme {bootstrap['scheme']!r}."),
                 "ANALYSIS_RECORD_INVALID",
@@ -312,9 +312,7 @@ def _verify_test(
     compare_values(bootstrap.get("block_rule"), rule, "test.bootstrap.block_rule")
     compare_values(bootstrap["seed"], manifest["seed"], "test.bootstrap.seed")
     if grid is not None:
-        expected = bootstrap_settings(
-            grid[1], length, bootstrap["replicates"], manifest["seed"], require_minimum=False, rule=rule
-        )
+        expected = bootstrap_settings(grid[1], length, bootstrap["replicates"], manifest["seed"], rule=rule)
         compare_values({key: bootstrap.get(key) for key in expected}, expected, "test.bootstrap.settings")
     compare_values(
         report,

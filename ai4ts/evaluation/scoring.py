@@ -135,7 +135,7 @@ def forecast_block(plan, block, span, season=None):
 
 def bootstrap_comparisons(predictions, selected, baselines, truth, mask, registry, count, block, seed, *, grid=None):
     """Pair forecasts on shared origin blocks, or reproduce a legacy entity-specific draw."""
-    from .bootstrap import bootstrap_settings, paired_means
+    from .bootstrap import block_wins, bootstrap_settings, paired_means
 
     errors = {name: np.abs(predictions[name] - truth) for name in {*baselines, selected}}
     groups = {}
@@ -146,7 +146,7 @@ def bootstrap_comparisons(predictions, selected, baselines, truth, mask, registr
         if not baselines:
             return {}
         indices, span = grid
-        settings = bootstrap_settings(span, block, count, seed, require_minimum=False)
+        settings = bootstrap_settings(span, block, count, seed)
         sums = np.zeros((span, len(groups), len(baselines)))
         counts = np.zeros(sums.shape[:2], dtype=int)
         for group, windows in enumerate(groups.values()):
@@ -156,7 +156,11 @@ def bootstrap_comparisons(predictions, selected, baselines, truth, mask, registr
             for method, name in enumerate(baselines):
                 delta = np.where(valid, errors[selected][windows] - errors[name][windows], 0)
                 np.add.at(sums[:, group, method], times, delta.sum(axis=(1, 2)))
-        return dict(zip(baselines, paired_means(sums, counts, settings), strict=True))
+        if settings["scheme"] is None:
+            _, results = block_wins(np.concatenate((counts[..., None], sums), axis=-1), block)
+        else:
+            results = paired_means(sums, counts, settings)
+        return dict(zip(baselines, results, strict=True))
 
     rng = np.random.default_rng(seed)
     total = {name: np.zeros(count) for name in baselines}

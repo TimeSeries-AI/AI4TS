@@ -119,8 +119,10 @@ origins, which keeps nearby, dependent errors together.
   `block_rule`, in steps.
 - Without a timestamp column, a default block needs rows confirmed in time order by a `chronological`, `row_order` or
   `entity_chronological` split. Otherwise it is refused as `BOOTSTRAP_BLOCK_REQUIRED`.
-- A default block that leaves fewer than 20 complete blocks in the test span is refused as
-  `BOOTSTRAP_SUPPORT_TOO_SHORT`. When only the stride is too coarse, `details.stride` holds one that leaves enough.
+- **Fewer than 20 complete blocks** in the test span give no interval. The settings then hold `"scheme": null` and the
+  `reason`, which names a finer stride when that alone would leave enough. Each comparison counts, in place of the
+  interval, the `blocks` with scored targets and the `blocks_won`, those in which the selected method had the smaller
+  mean error. The last block keeps the rest of the test span.
 
 ### Each replicate
 

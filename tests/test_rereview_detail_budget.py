@@ -88,16 +88,10 @@ def test_ingestion_class_echoes(tmp_path, length):
     assert source.read_bytes() == before
 
 
-def test_large_block_preserves_count_and_reason():
-    with pytest.raises(ValueError) as caught:
-        bootstrap_settings(20, 10**2200, 100, 1)
-    assert_produced(
-        from_error(caught.value, "ai4ts-cli"),
-        REGISTRY,
-        "BOOTSTRAP_SUPPORT_TOO_SHORT",
-        "choice",
-        details={"complete_blocks": 0, "minimum": 20},
-    )
+def test_a_block_longer_than_the_test_gives_a_short_reason():
+    settings = bootstrap_settings(20, 10**2200, 100, 1)
+    assert settings["scheme"] is None and settings["block_count"] == 0
+    assert settings["reason"] == "The test is shorter than one block. An interval needs at least 20."
 
 
 def test_ingestion_single_unicode_class(tmp_path):

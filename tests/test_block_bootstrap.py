@@ -51,8 +51,30 @@ def test_block_validation_counts_complete_blocks_in_the_evaluated_span():
     from ai4ts.evaluation.bootstrap import bootstrap_settings
 
     assert bootstrap_settings(41, 2, 100, 2024)["block_count"] == 20
-    with pytest.raises(ValueError, match="at least 20 are needed"):
-        bootstrap_settings(39, 2, 100, 2024)
+    short = bootstrap_settings(39, 2, 100, 2024)
+    assert (short["scheme"], short["declared"], short["block_count"]) == (None, "shared_time_blocks", 19)
+    assert short["reason"] == "The test holds 19 complete blocks of 2 positions. An interval needs at least 20."
+
+
+def test_a_short_forecast_test_counts_the_blocks_won_instead_of_an_interval():
+    # Two series on 11 positions: blocks of 3 start at 0, 3 and 6, and the last one keeps the rest.
+    span = 11
+    times = np.tile(np.arange(span), 2)
+    registry = SimpleNamespace(
+        entries=[SimpleNamespace(original_sample_id=i // span, window_id=i) for i in range(len(times))]
+    )
+    truth = np.zeros((len(times), 1, 1))
+    error = np.ones(span * 2)
+    error[:3] = 0  # the first series wins block 0 by more than the second one loses it
+    error[span : span + 3] = 1.5
+    error[[8, 9, 10, span + 8, span + 9, span + 10]] = 0  # in the last block the selected method wins its larger part
+    mask = np.ones_like(truth, dtype=bool)
+    mask[[3, 4, 5, span + 3, span + 4, span + 5]] = False  # no scored target in block 1
+    forecasts = {"selected": error.reshape(-1, 1, 1), "baseline": np.ones_like(truth)}
+    compared = bootstrap_comparisons(
+        forecasts, "selected", ["baseline"], truth, mask, registry, 100, 3, 1, grid=(times, span)
+    )
+    assert compared == {"baseline": {"interval_95": None, "valid_replicates": 0, "blocks": 2, "blocks_won": 2}}
 
 
 def test_imputation_default_block_rule_and_training_scaled_feature_intervals(tmp_path):
@@ -71,9 +93,9 @@ def test_imputation_default_block_rule_and_training_scaled_feature_intervals(tmp
     assert (settings["block"], settings["block_length"], settings["block_count"]) == (None, 24, span // 24)
     assert settings["block_rule"] == {"origin": "default", "span": span, "floor": 24, "season": None}
     small = {**plan, "split": {"rows": {"test": list(range(24 * 19))}}}
-    with pytest.raises(ValueError, match="default block") as caught:
-        plan_bootstrap(source, small, replicates=10, block=None, seed=2024)
-    assert caught.value.reason == "BOOTSTRAP_SUPPORT_TOO_SHORT"
+    short, short_grid = plan_bootstrap(source, small, replicates=10, block=None, seed=2024)
+    assert short["scheme"] is None
+    assert short["reason"] == "The test holds 19 complete blocks of 24 steps. An interval needs at least 20."
     features = ("x", "y")
     scaler = fit_scaler(np.array([[0, 0], [2, 4]], dtype=float), features)
     positions = SimpleNamespace(
@@ -89,6 +111,16 @@ def test_imputation_default_block_rule_and_training_scaled_feature_intervals(tmp
     assert intervals["per_feature"]["x"]["interval_95"] == [2, 2]
     assert intervals["per_feature"]["y"]["interval_95"] == [3, 3]
     assert intervals["macro"]["interval_95"] == [2.5, 2.5]
+    # Below 20 blocks the same comparison counts blocks: x always loses, y wins the first of the 19.
+    rows = 24 * 19 * 2
+    positions.frame, positions.truth = positions.frame.iloc[:rows], positions.truth[:rows]
+    selected = np.tile([2.0, 6.0], 24 * 19)
+    selected[1:48:2] = 0
+    tables = {"selected": SimpleNamespace(values=selected), "baseline": SimpleNamespace(values=np.ones(rows))}
+    wins = paired_intervals(tables, "selected", positions, scaler, short, short_grid)["baseline"]
+    none = {"interval_95": None, "valid_replicates": 0, "blocks": 19}
+    assert wins["per_feature"] == {"x": {**none, "blocks_won": 0}, "y": {**none, "blocks_won": 1}}
+    assert wins["macro"] == {**none, "blocks_won": 0}
 
 
 def test_forecast_default_block_follows_the_horizon_span_and_season():
@@ -124,16 +156,15 @@ def test_forecast_default_block_follows_the_horizon_span_and_season():
 
 def test_a_coarse_stride_is_named_when_a_finer_one_leaves_enough_blocks():
     length, rule = default_block(11, 24, None, 48)
-    with pytest.raises(ValueError, match="A stride of 24 steps leaves enough") as caught:
-        bootstrap_settings(11, length, 100, 1, rule=rule)
-    assert caught.value.details == {"complete_blocks": 11, "minimum": 20, "block": 1, "stride": 24}
+    assert bootstrap_settings(11, length, 100, 1, rule=rule)["reason"] == (
+        "The test holds 11 complete blocks of 48 steps. An interval needs at least 20. "
+        "A stride of 24 steps would leave enough."
+    )
     # The same 480 steps give 21 positions at that stride.
     assert bootstrap_settings(21, default_block(21, 24, None, 24)[0], 100, 1)["block_count"] == 21
     # A shorter span needs more data, whatever the stride.
     length, rule = default_block(5, 24, None, 48)
-    with pytest.raises(ValueError) as caught:
-        bootstrap_settings(5, length, 100, 1, rule=rule)
-    assert "stride" not in caught.value.details and "A stride of" not in str(caught.value)
+    assert "stride" not in bootstrap_settings(5, length, 100, 1, rule=rule)["reason"]
 
 
 @pytest.mark.parametrize("ids", [("1", "2"), ("001", "002")])

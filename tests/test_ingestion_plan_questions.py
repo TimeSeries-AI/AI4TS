@@ -9,6 +9,7 @@ Declared roles and a declared order are never asked about.
 import json
 
 import numpy as np
+import pandas as pd
 import pytest
 from click.testing import CliRunner
 
@@ -250,7 +251,28 @@ def test_a_split_role_shorter_than_one_forecast_window_names_the_role(tmp_path):
     ])  # fmt: skip
     assert reply.exit_code == 1, reply.output
     details = {"role": "val", "entity": "0", "measured": 2, "minimum": 6, "unit": "rows"}
+    details |= {"series_rows": 20, "series_rows_needed": 60, "longest_horizon": 0}
     assert_produced(json.loads(reply.stdout), REGISTRY, "SPLIT_SUPPORT_TOO_SHORT", "window", details=details)
+    saved = json.loads((tmp_path / "p" / "plan.json").read_text())["errors"]
+    assert (
+        "about 60 rows; the longest here has 20. In these data, a window and its horizon can take at most 2" in saved[0]
+    )
+
+
+@pytest.mark.parametrize("rows, longest", [(59, 1), (60, 2), (69, 2), (70, 3)])
+def test_the_longest_horizon_named_for_short_data_is_the_longest_accepted(tmp_path, rows, longest):
+    path = tmp_path / "short.csv"
+    clock = pd.date_range("2024-01-01", periods=rows, freq="h", tz="UTC").strftime("%Y-%m-%dT%H:%M:%SZ")
+    pd.DataFrame({"time": clock, "x": np.arange(rows) % 7}).to_csv(path, index=False)
+
+    def plan(horizon):
+        return create_ingestion_plan(
+            path, "forecasting", ROLES, "chronological", window_size=4, horizon=horizon, targets=["x"]
+        )  # fmt: skip
+
+    (refused,) = plan(9)["diagnostics"]
+    assert refused["details"]["longest_horizon"] == longest
+    assert plan(longest)["status"] == "ready" and plan(longest + 1)["status"] == "blocked"
 
 
 def test_a_saved_result_handed_to_a_library_plan_keeps_its_readings(coded, tmp_path):

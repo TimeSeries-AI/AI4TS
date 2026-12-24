@@ -790,12 +790,10 @@
     ["bootstrap_settings", "<value error>", "BOOTSTRAP_BLOCK_INVALID", 1],
     ["bootstrap_settings", "<value error>", "BOOTSTRAP_OPTIONS_INVALID", 1],
     ["bootstrap_settings", "ValueError", "BOOTSTRAP_OPTIONS_INVALID", 1],
-    ["bootstrap_settings", "ValueError", "BOOTSTRAP_SUPPORT_TOO_SHORT", 1],
     ["time_grid", "ValueError", "DEPENDENCE_GRID_INVALID", 2]
   ],
   "evaluation/classification_bootstrap.py": [
     ["_time_settings", "SampleInputError", "BOOTSTRAP_BLOCK_INVALID", 1],
-    ["_time_settings", "SampleInputError", "BOOTSTRAP_SUPPORT_TOO_SHORT", 1],
     ["plan_bootstrap", "SampleInputError", "BOOTSTRAP_BLOCK_INVALID", 1],
     ["plan_bootstrap", "SampleInputError", "BOOTSTRAP_OPTIONS_INVALID", 1],
     ["plan_bootstrap", "TypeError", "BOOTSTRAP_OPTIONS_INVALID", 1],

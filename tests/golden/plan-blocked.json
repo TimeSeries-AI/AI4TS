@@ -17,8 +17,8 @@
         },
         "exists": true,
         "usable": false,
-        "sha256": "9d4cbc2d704d418079f29540876a1582ec6c4bb19f0177e2f9f52f8179874978",
-        "bytes": 2159
+        "sha256": "6c191071aaa1f8cad1c7a37f545c0f771d08b32bf42212efad2c74cd7978a281",
+        "bytes": 2389
       },
       {
         "role": "preview",
@@ -29,8 +29,8 @@
         },
         "exists": true,
         "usable": false,
-        "sha256": "b019dd3175cf530142342beeb12a606ba04bb1a0969ef913d3b76fdcda08180e",
-        "bytes": 468
+        "sha256": "2d959a0edbb66ad10e1fba33dd934177b826bb8a9f56971920ea6fcf477cbdc3",
+        "bytes": 606
       },
       {
         "role": "evidence",
@@ -41,7 +41,7 @@
         },
         "exists": true,
         "usable": true,
-        "sha256": "97697feb63bd94516fc8c0d470843a692e494303810464ae37d558573fea080f",
+        "sha256": "476d0ab64bf8ef511d7d467be89a24bf6e999fc26d84432af75ece19f2e3751e",
         "bytes": 1994
       }
     ]
@@ -54,14 +54,17 @@
       "message": "A split role is shorter than one forecast window and its horizon.",
       "reason": "SPLIT_SUPPORT_TOO_SHORT",
       "protects": "Each required role has enough independent data to evaluate the agreed task.",
-      "fix": "Ask the user what to do with a series (details.entity, or details.entities) shorter than one window and its horizon (details.minimum rows): leave it out of a copy of the source, forecast it apart, supply more data, or shorten the window or horizon.",
+      "fix": "Ask the user what to do with each short series (details.entity or details.entities): supply more data (details.series_rows_needed), shorten the window or horizon (details.longest_horizon), leave it out of a copy of the source, or forecast it apart.",
       "requires_approval": true,
       "details": {
         "role": "val",
         "entity": "0",
         "measured": 4,
         "minimum": 21,
-        "unit": "rows"
+        "unit": "rows",
+        "longest_horizon": 0,
+        "series_rows": 48,
+        "series_rows_needed": 210
       }
     }
   ],

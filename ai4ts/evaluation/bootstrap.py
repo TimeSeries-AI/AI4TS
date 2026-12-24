@@ -49,8 +49,11 @@ def rows_in_time_order(plan):
     return (split.get("policy") or (plan.get("request") or {}).get("split_policy")) in TIME_ORDERED_SPLITS
 
 
-def bootstrap_settings(span, block, replicates, seed, *, require_minimum=True, rule=None):
-    """Validate a planned time span and describe its block resampling; RULE records a default block's inputs."""
+def bootstrap_settings(span, block, replicates, seed, *, scheme=SHARED_TIME_BLOCKS, units=None, rule=None):
+    """Describe the resampling of a test of SPAN positions, or say why it is too short for an interval.
+
+    RULE records a default block's inputs. UNITS names whole independent units, which are drawn one by one.
+    """
     for field, value in (("span", span), ("block", block), ("replicates", replicates)):
         if isinstance(value, bool) or not isinstance(value, Integral) or value < 1:
             error = ValueError("Use a positive evaluated span, --block length and --bootstrap replicate count.")
@@ -72,50 +75,29 @@ def bootstrap_settings(span, block, replicates, seed, *, require_minimum=True, r
             details={"field": "seed", "task": "bootstrap"},
         )
     count = span // block
-    if (require_minimum or rule is not None) and count < MIN_BLOCKS:
-        details = {"complete_blocks": int(count), "minimum": MIN_BLOCKS, "block": int(block)}
-        if rule is None:
-            text = (
-                f"--block leaves {count} complete blocks in the evaluated span; at least {MIN_BLOCKS} are needed. "
-                "Lengthen the evaluated span. A block shorter than the dependence makes the intervals too narrow."
-            )
-        else:
-            stride, spaced, way_out = rule.get("stride", 1), "", "Lengthen"
-            if stride > 1:
-                spaced = f", one every {stride} steps"
-                steps = max(rule["floor"], cube_root(rule["span"]))
-                # With one position per block, the span between the first and last position decides the count.
-                if (span - 1) * stride // steps + 1 >= MIN_BLOCKS:
-                    details["stride"] = steps
-                    way_out = f"A stride of {steps} steps leaves enough. If the stride must stay, lengthen"
-            text = (
-                f"The default block of {block} positions{spaced}, the larger of the evaluation's dependence "
-                f"({rule['floor']}) and the cube root of the {rule['span']}-step test span, leaves {count} complete "
-                f"blocks; at least {MIN_BLOCKS} are needed. {way_out} the test span, or declare --block with its "
-                "dependence reasoning."
-            )
-        raise refusal(
-            ValueError(text),
-            "BOOTSTRAP_SUPPORT_TOO_SHORT",
-            variant="choice",
-            details=details,
-        )
     settings = {
-        "scheme": SHARED_TIME_BLOCKS,
+        "scheme": scheme,
         "block_length": int(block),
         "block_count": int(count),
         "replicates": int(replicates),
         "seed": int(seed),
+        **({} if rule is None else {"block_rule": rule}),
     }
-    return settings if rule is None else {**settings, "block_rule": rule}
-
-
-def unit_settings(count, scheme, units, replicates, seed):
-    """Settings that resample whole independent units, or the reason why too few of them give no interval."""
-    settings = {**bootstrap_settings(count, 1, replicates, seed, require_minimum=False), "scheme": scheme}
     if count >= MIN_BLOCKS:
         return settings
-    reason = f"The test has {count} {units}. An interval needs at least {MIN_BLOCKS}."
+    if units:
+        held = f"The test has {count} {units}."
+    elif count == 0:
+        held = "The test is shorter than one block."
+    else:
+        length = f"{block} positions" if rule is None else f"{block * rule.get('stride', 1)} steps"
+        held = f"The test holds {count} complete {'block' if count == 1 else 'blocks'} of {length}."
+    reason = f"{held} An interval needs at least {MIN_BLOCKS}."
+    if rule is not None and rule.get("stride", 1) > 1:
+        steps = max(rule["floor"], cube_root(rule["span"]))
+        # With one position per block, the span between the first and last position decides the count.
+        if (span - 1) * rule["stride"] // steps + 1 >= MIN_BLOCKS:
+            reason += f" A stride of {steps} steps would leave enough."
     return {**settings, "scheme": None, "declared": scheme, "reason": reason}
 
 
@@ -170,6 +152,30 @@ def paired_means(sums, counts, settings):
             results.append((sampled[available, 1:] / sampled[available, :1]).mean(axis=0))
     values = np.asarray(results).reshape(-1, sums.shape[-1])
     return [percentile_interval(values[:, column]) for column in range(values.shape[1])]
+
+
+def block_wins(stats, block):
+    """Count the blocks of a test too short for an interval, and those in which the selected method had less error.
+
+    STATS holds, by position and group, the scored cells and then the summed error differences to each comparator.
+    Returns the counts by group, and those of the mean over the groups, with one entry for each comparator.
+    """
+    width = min(block, len(stats))
+    starts = np.arange(len(stats) // width) * width  # the last block keeps the rest of the timeline
+    totals = np.add.reduceat(stats, starts, axis=0)
+    cells = np.repeat(totals[..., :1], totals.shape[-1] - 1, axis=-1)
+    means = np.divide(totals[..., 1:], cells, out=np.full(cells.shape, np.nan), where=cells > 0)
+    scored = np.isfinite(means).sum(axis=1)
+    macro = np.divide(np.nansum(means, axis=1), scored, out=np.full(scored.shape, np.nan), where=scored > 0)
+
+    def tally(values):
+        blocks, won = np.isfinite(values).sum(axis=0), (values < 0).sum(axis=0)
+        return [
+            {"interval_95": None, "valid_replicates": 0, "blocks": int(n), "blocks_won": int(w)}
+            for n, w in zip(blocks, won, strict=True)
+        ]
+
+    return [tally(means[:, group]) for group in range(means.shape[1])], tally(macro)
 
 
 def time_grid(timestamps, step_seconds=None, *, off_grid="off_grid"):

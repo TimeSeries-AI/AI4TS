@@ -85,6 +85,30 @@ def registry_mapping_sha256(registry):
     )
 
 
+def _room(groups, split, length, horizon):
+    """How far a table reaches that cannot hold one forecast window and its horizon in every role."""
+    pick = max if is_shared_split(split) else min  # with shared cutoffs, one series per role is enough
+    held = [
+        pick(n for _, group in groups if (n := int(group.index.isin(split["rows"][role]).sum())))
+        for role in ("train", "val", "test")
+    ]
+    room = min(held)
+    left = max(0, room - length)
+    text = (
+        f" With this window, the longest horizon these data allow is {left}."
+        if left
+        else f" In these data, a window and its horizon can take at most {room} rows together."
+    )
+    details = {"longest_horizon": left}
+    if split["policy"] != "entity":
+        # Validation, the smallest role, gets a tenth of the rows.
+        needed = 10 * (length + horizon)
+        most = max(len(group) for _, group in groups)
+        text = f" That takes a series of about {needed} rows; the longest here has {most}.{text}"
+        details |= {"series_rows": most, "series_rows_needed": needed}
+    return text, details
+
+
 def _preview(source, roles, task, parameters, split, temporal_result=None):
     length, horizon = parameters["window_size"], parameters.get("horizon") or 0
     features = len(parameters.get("input_features", roles["feature_cols"]))
@@ -128,10 +152,11 @@ def _preview(source, roles, task, parameters, split, temporal_result=None):
         if short and (not without or len(without) == len(groups)):
             entity, rows = short[0]
             others = f" {len(short) - 1} other entities are too short as well." if len(short) > 1 else ""
+            room, reach = _room(groups, split, length, horizon)
             raise refusal(
                 ValueError(
                     f"Entity {entity!r} has {rows} {role} rows; one forecast window and its horizon need {minimum}."
-                    f"{others}"
+                    f"{others}{room}"
                 ),
                 "SPLIT_SUPPORT_TOO_SHORT",
                 variant="window",
@@ -141,6 +166,7 @@ def _preview(source, roles, task, parameters, split, temporal_result=None):
                     "measured": rows,
                     "minimum": minimum,
                     "unit": "rows",
+                    **reach,
                     **(
                         {"entities": [name for name, _ in short[:20]], "entities_total": len(short)}
                         if len(short) > 1

@@ -18,7 +18,6 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import pytest
 from hypothesis import assume, example, given, settings
 from hypothesis import strategies as st
 
@@ -194,17 +193,14 @@ def oracle_block(span, floor, season, stride):
 @example(1752, 24, 24, 1)
 @example(560, 24, 168, 6)
 @example(559, 24, 168, 6)
-def test_the_default_block_is_the_rule_and_refuses_below_20_blocks(span, floor, season, stride):
+def test_the_default_block_is_the_rule_and_gives_no_interval_below_20_blocks(span, floor, season, stride):
     length, rule = default_block(span, floor, season, stride)
     assert length == oracle_block(span, floor, season, stride)
     spaced = {} if stride == 1 else {"stride": stride}
     assert rule == {"origin": "default", "span": span * stride, "floor": floor, "season": season, **spaced}
-    if span // length >= MIN_BLOCKS:
-        assert bootstrap_settings(span, length, 10, 0, rule=rule)["block_count"] == span // length
-    else:
-        with pytest.raises(ValueError) as caught:
-            bootstrap_settings(span, length, 10, 0, rule=rule)
-        assert caught.value.reason == "BOOTSTRAP_SUPPORT_TOO_SHORT"
+    settings = bootstrap_settings(span, length, 10, 0, rule=rule)
+    assert settings["block_count"] == span // length
+    assert (settings["scheme"] is None) == ("reason" in settings) == (span // length < MIN_BLOCKS)
 
 
 # Column hints (A4): a counter or a categorical column is a hint, so it must never fire on what it cannot be.

@@ -45,12 +45,6 @@ def test_dependence_producers(tmp_path):
         {"field": "replicates", "task": "bootstrap"},
     )
     witness(
-        lambda: bootstrap.bootstrap_settings(39, 2, 10, 1),
-        "BOOTSTRAP_SUPPORT_TOO_SHORT",
-        "choice",
-        {"complete_blocks": 19, "minimum": 20, "block": 2},
-    )
-    witness(
         lambda: bootstrap.time_grid(["2024-01-01T00:00:00Z", "2024-01-01T00:00:01Z"], 2),
         "DEPENDENCE_GRID_INVALID",
         "off_grid",

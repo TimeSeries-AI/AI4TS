@@ -194,26 +194,6 @@
       "schema_type": "string"
     }
   },
-  "BOOTSTRAP_SUPPORT_TOO_SHORT": {
-    "complete_blocks": {
-      "source": "tool-computed count/limit or fixed number",
-      "max_value_bytes": 64,
-      "kind": "number",
-      "schema_type": "integer"
-    },
-    "minimum": {
-      "source": "tool-computed count/limit or fixed number",
-      "max_value_bytes": 64,
-      "kind": "number",
-      "schema_type": "integer"
-    },
-    "block": {
-      "source": "user-declared bootstrap block length",
-      "max_value_bytes": null,
-      "kind": "optional_echo",
-      "schema_type": "integer"
-    }
-  },
   "DEPENDENCE_GRID_INVALID": {
     "field": {
       "source": "tool-defined constant/closed vocabulary at producer call sites",

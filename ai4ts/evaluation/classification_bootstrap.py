@@ -14,7 +14,6 @@ from .bootstrap import (
     percentile_interval,
     resampled_groups,
     resampled_sums,
-    unit_settings,
 )
 from .sample_data import _identifiers, _source
 from .sample_provenance import SampleInputError, read_clock, read_provenance
@@ -38,27 +37,10 @@ def _time_settings(plan, place, replicates, block):
     positions = place(length)
     first = min(positions)
     span = max(positions) - first + 1
-    settings = bootstrap_settings(span, length, replicates, plan["seed"], require_minimum=False)
-    if (count := settings["block_count"]) < 20:
-        if block is not None:
-            try:
-                bootstrap_settings(span, length, replicates, plan["seed"])
-            except ValueError as error:
-                raise refusal(
-                    SampleInputError(str(error), "Use a shorter --block or a longer test span."),
-                    "BOOTSTRAP_SUPPORT_TOO_SHORT",
-                    variant="choice",
-                    details={"complete_blocks": int(count), "minimum": 20, "block": int(length)},
-                ) from error
-        return {
-            **settings,
-            "scheme": None,
-            "reason": f"The default window length leaves {count} complete blocks in the test span. At least 20 are required.",
-        }, None
-    return {**settings, "block": length}, (
-        np.asarray([pos - first for pos in positions]),
-        span,
-    )
+    settings = {**bootstrap_settings(span, length, replicates, plan["seed"]), "block": length}
+    if settings["scheme"] is None:
+        return settings, None
+    return settings, (np.asarray([pos - first for pos in positions]), span)
 
 
 def plan_bootstrap(source, plan, *, independent_samples=False, replicates=None, block=None):
@@ -122,7 +104,7 @@ def plan_bootstrap(source, plan, *, independent_samples=False, replicates=None, 
     groups = entities if declared else np.asarray(ids)
     units, indices = np.unique(groups[heldout], return_inverse=True)
     kind = ("entity_cluster_bootstrap", "entities") if declared else ("independent_sample_bootstrap", "samples")
-    settings = unit_settings(len(units), *kind, replicates, plan["seed"])
+    settings = bootstrap_settings(len(units), 1, replicates, plan["seed"], scheme=kind[0], units=kind[1])
     return {**settings, "independent_samples": independent_samples}, indices if settings["scheme"] else None
 
 

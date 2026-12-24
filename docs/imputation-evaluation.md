@@ -94,7 +94,9 @@ measurements.
   windows, so errors inside one window share their context. The run records the inputs of this rule as `block_rule`.
 - Without a timestamp column, a default block needs rows confirmed in time order by a time-ordered split. Otherwise it
   is refused as `BOOTSTRAP_BLOCK_REQUIRED`.
-- Fewer than 20 complete blocks in the test span are refused as `BOOTSTRAP_SUPPORT_TOO_SHORT`.
+- **Fewer than 20 complete blocks** in the test span give no interval. The settings then hold `"scheme": null` and the
+  `reason`. Each comparison counts, in place of the interval, the `blocks` with scored cells and the `blocks_won`, those
+  in which the selected method had the smaller mean error. The last block keeps the rest of the test span.
 - The default is 1,000 replicates. The draws use the run's seed.
 
 `evaluation.imputation_bootstrap.paired_intervals` compares standardized absolute errors at the shared holdout cells.

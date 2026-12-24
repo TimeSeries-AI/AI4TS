@@ -14,13 +14,13 @@ from ai4ts.refusals import refusal
 from ..data_protocols.temporal import formats
 from .anomaly import _event_bounds, _load, _point_metrics
 from .bootstrap import (
+    SHARED_TIME_BLOCKS,
     block_edges,
     bootstrap_settings,
     default_block,
     percentile_interval,
     resampled_groups,
     time_grid,
-    unit_settings,
 )
 from .periods import overlapping_series
 from .receipts import read_json
@@ -180,7 +180,7 @@ def plan_bootstrap(source, plan, *, replicates=None, block=None, independent_ent
                 variant="choice",
                 details={"field": "block/independent_entities", "task": "anomaly_detection"},
             )
-        return unit_settings(len(plan["roles"]["test"]), SERIES, "series", replicates, seed)
+        return bootstrap_settings(len(plan["roles"]["test"]), 1, replicates, seed, scheme=SERIES, units="series")
 
     source = Path(source)
     entities = read_json(source)["entities"]
@@ -221,10 +221,9 @@ def plan_bootstrap(source, plan, *, replicates=None, block=None, independent_ent
                 variant="declare_block",
                 details={"check": "event_span", "unit": "observations", "measured": length, "minimum": longest},
             )
-    result = bootstrap_settings(span, length, replicates, seed, rule=rule)
+    scheme = INDEPENDENT_BLOCKS if independent_entities else SHARED_TIME_BLOCKS
     return {
-        **result,
-        "scheme": INDEPENDENT_BLOCKS if independent_entities else result["scheme"],
+        **bootstrap_settings(span, length, replicates, seed, scheme=scheme, rule=rule),
         "block": None if block is None else str(block),
         "longest_pretest_event": longest,
     }
@@ -311,7 +310,7 @@ def verify_intervals(source, plan, state, selection, result, attempt, tables, po
         plan,
         replicates=settings.get("replicates"),
         block=settings.get("block"),
-        independent_entities=settings["scheme"] == INDEPENDENT_BLOCKS,
+        independent_entities=(settings["scheme"] or settings.get("declared")) == INDEPENDENT_BLOCKS,
     )
     for label, actual in (
         ("run", settings),

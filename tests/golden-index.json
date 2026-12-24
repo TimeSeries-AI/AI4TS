@@ -185,7 +185,7 @@
       "command": "data plan",
       "outcome": "error",
       "substitutions": [],
-      "sha256": "cf0ffe80e81fbdefc6141c4c38b74db9704e7af430a49a0dca874783c9a5535b"
+      "sha256": "1ece0d6f0b303e62f77957e072f99461f4b4f568657637403f0f55b21d021152"
     },
     "plan-preparation.json": {
       "family": "plan",

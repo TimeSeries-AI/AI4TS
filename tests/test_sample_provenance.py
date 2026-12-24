@@ -190,8 +190,7 @@ def test_overlapping_windows_plan_split_and_evaluate(tmp_path):
     unavailable, indices = plan_bootstrap(path, plan)
     assert unavailable["scheme"] is None and "12 complete blocks" in unavailable["reason"]
     assert indices is None
-    with pytest.raises(ValueError, match="12 complete blocks"):
-        plan_bootstrap(path, plan, block=4)
+    assert plan_bootstrap(path, plan, block=4) == (unavailable, None)
     with pytest.raises(ValueError, match="--independent-samples"):
         plan_bootstrap(path, plan, independent_samples=True)
 

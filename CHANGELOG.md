@@ -117,9 +117,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/).
   verification that recomputes every reported number.
 - Paired moving-block bootstrap intervals for forecasting, imputation, anomaly detection and classification. Without a
   declared block, the block is set by a recorded rule before the test split is opened. The rule works in time, so the
-  forecast stride does not change how long a block lasts. Too few blocks are refused as `BOOTSTRAP_SUPPORT_TOO_SHORT`,
-  with a finer stride when that leaves enough. Fewer than 20 test entities, independent samples or single-anomaly series give no
-  interval, with the reason.
+  forecast stride does not change how long a block lasts. A test with fewer than 20 blocks,
+  entities, independent samples or single-anomaly series gives no interval, with the reason; forecasting and imputation then
+  count the blocks in which the selected method had the smaller error.
 - Sample manifests keep window provenance and an embargo between evaluation roles (one window by default,
   `create_plan(..., embargo=N)` to widen it); imputation can build and verify causal queries.
 - `ai4ts.analysis` adds prespecified statistical tests (`run_test`, including a seasonal trend test) with declared
