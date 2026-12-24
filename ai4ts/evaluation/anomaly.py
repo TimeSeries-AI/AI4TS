@@ -300,47 +300,25 @@ def _pr_auc(tp, predictions, positives):
     return float(np.sum(np.diff(recall) * (precision[1:] + precision[:-1]) / 2))
 
 
-def _event_curve(truth, groups, order, boundaries):
-    """Sweep score ties, counting detected truth events and false alarm runs."""
-    size = len(truth)
-    events = np.full(size, -1, dtype=int)
-    start = np.zeros(size, dtype=bool)
-    end = start.copy()
-    n_events = 0
-    for indices in groups:
-        start[indices[0]] = end[indices[-1]] = True
-        first, last = _event_bounds(truth[indices])
-        for a, b in zip(first, last):
-            events[indices[a : b + 1]] = n_events
-            n_events += 1
-    parents = np.full(size, -1, dtype=int)
-    positive = truth.copy()
-    seen = np.zeros(n_events, dtype=bool)
-    detected, false = 0, 0
-    tps = np.empty(size, dtype=int)
-    fps = np.empty(size, dtype=int)
-    for i, row in enumerate(order):
-        parents[row] = row
-        if truth[row]:
-            event = events[row]
-            detected += not seen[event]
-            seen[event] = True
-        else:
-            false += 1
-        for neighbor, edge in ((row - 1, start[row]), (row + 1, end[row])):
-            if edge or parents[neighbor] < 0:
-                continue
-            root = neighbor
-            while parents[root] != root:
-                parents[root] = parents[parents[root]]
-                root = parents[root]
-            if root != row:
-                false -= not positive[root] and not positive[row]
-                false -= positive[root] != positive[row]
-                positive[row] |= positive[root]
-                parents[root] = row
-        tps[i], fps[i] = detected, false
-    return tps[boundaries], fps[boundaries], n_events
+def _event_curve(truth, groups, scores, levels):
+    """Count detected truth events and false alarm runs when every score of at least a level is flagged."""
+    owner = np.empty(len(truth), dtype=int)
+    for number, indices in enumerate(groups):
+        owner[indices] = number
+    rows = np.flatnonzero(truth)
+    joined = owner[rows[1:]] == owner[rows[:-1]]
+    first = np.ones(len(rows), dtype=bool)
+    first[1:] = ~joined | (np.diff(rows) > 1)
+    peaks = np.maximum.reduceat(np.where(truth, scores, -np.inf), rows[first])
+
+    def reached(values):
+        return len(values) - np.searchsorted(np.sort(values), levels)
+
+    # Flagged rows form one run fewer for each pair of flagged neighbours. In the same way, the runs that hold truth are
+    # the flagged truth rows less the successive ones with only flagged rows between them. The rest are false alarms.
+    neighbours = np.minimum(scores[1:], scores[:-1])[owner[1:] == owner[:-1]]
+    between = np.minimum(np.minimum.reduceat(scores, rows)[:-1], scores[rows[1:]])[joined]
+    return reached(peaks), reached(scores[~truth]) - reached(neighbours) + reached(between), len(peaks)
 
 
 def score(table, positions, *, threshold=None):
@@ -377,7 +355,7 @@ def _point_metrics(scores, truth, groups, version, threshold, role="test", quant
     tp = np.cumsum(truth[order])[boundaries]
     totals = boundaries + 1
     point_f1 = _f1(tp, totals, positives)
-    event_tp, event_fp, event_total = _event_curve(truth, groups, order, boundaries)
+    event_tp, event_fp, event_total = _event_curve(truth, groups, scores, sorted_scores[boundaries])
     if threshold is None:
         if role == "test":
             raise refusal(

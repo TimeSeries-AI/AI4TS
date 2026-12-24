@@ -301,3 +301,29 @@ def assert_source_refusal(error, check):
     assert (error.category, error.reason, error.details) == ("INPUT", "DECLARATION_INVALID", {"check": check})
     for word in ('"mode"', '"entities"', '"path"', '"rows"', '"sha256"', "point", "single", "unlabelled"):
         assert word in error.fix
+
+
+def test_event_counts_equal_their_definition_at_every_level():
+    """Count detected events and false alarm runs by hand, over tied scores and series boundaries."""
+    from ai4ts.evaluation.anomaly import _event_curve
+
+    rng = np.random.default_rng(3)
+    for _ in range(300):
+        groups = np.split(np.arange(24), np.sort(rng.choice(np.arange(1, 24), 2, replace=False)))
+        truth, scores = rng.random(24) < rng.choice([0, 0.3, 1]), rng.integers(0, 6, 24).astype(float)
+        levels = np.unique(scores)[::-1]
+        expected = []
+        for level in levels:
+            events = found = false = 0
+            for rows in groups:
+                for kind, rule in (("event", truth), ("alarm", scores >= level)):
+                    for run in np.split(rows, np.flatnonzero(np.diff(rule[rows].astype(int))) + 1):
+                        if not rule[run[0]]:
+                            continue
+                        if kind == "event":
+                            events, found = events + 1, found + (scores[run] >= level).any()
+                        else:
+                            false += not truth[run].any()
+            expected.append((found, false, events))
+        detected, alarms, total = _event_curve(truth, groups, scores, levels)
+        assert [(*pair, total) for pair in zip(detected, alarms, strict=True)] == expected
