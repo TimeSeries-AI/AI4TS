@@ -279,8 +279,8 @@ def test_a_plan_reads_an_index_without_a_name(tmp_path):
 
 def test_each_distinct_time_is_read_once(tmp_path, monkeypatch):
     source = _table(tmp_path / "source.csv", [row for line in "abcd" for row in _hourly(line, range(5))])
-    calls, read = [], composition._instants
-    monkeypatch.setattr(composition, "_instants", lambda raw, *rest: calls.append(raw) or read(raw, *rest))
+    calls, read = [], composition._stamp
+    monkeypatch.setattr(composition, "_stamp", lambda raw, *rest: calls.append(raw) or read(raw, *rest))
     compose_sources([source], output=tmp_path / "out", timestamp_column="time", sample_id="line")
     assert len(calls) == 5
 

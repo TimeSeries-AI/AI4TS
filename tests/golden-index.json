@@ -88,7 +88,7 @@
         "<environment>",
         "<verified>"
       ],
-      "sha256": "dbfa49623133a96a9f8426e472be0f67636256873d3c3025ed983a98c6d2bda6"
+      "sha256": "9bf903f71053c3c9e7d11a124d0810702f7624b02e6befd943439478b14a96fa"
     },
     "analyze-plan-ready.json": {
       "family": "analyze",
@@ -158,7 +158,7 @@
         "<environment>",
         "<verified>"
       ],
-      "sha256": "9447c2bb9dd0ad2c1553e64ea0954ec7659fe31d1480a1b89ce3d1a4c5b06550"
+      "sha256": "32112ecefc7a29aa921c631649b7e12b40d7c423cc2a81be38a9a6e81597fc23"
     },
     "merge-ready.json": {
       "family": "plan",
@@ -177,7 +177,7 @@
       "command": "data plan",
       "outcome": "needs_input",
       "substitutions": [],
-      "sha256": "cb5379e5b966104d30c1227de1f07660d639af84b603e44bc6b258ccd542259c"
+      "sha256": "16a2cdf6bdbac3711820f44a832db8c7bcbd658b4b061b8a053344b92c6c9d02"
     },
     "plan-blocked.json": {
       "family": "plan",
@@ -211,7 +211,7 @@
       "command": "data profile",
       "outcome": "needs_input",
       "substitutions": [],
-      "sha256": "04c2587ab754bdf69c789ff872281de439a596acd1b45ef8f8aff7ff50d104d3"
+      "sha256": "e73e5f5304589b31e5d35567e70044284a0f48da7319ac9bd90c93f8810fde6f"
     },
     "profile-error.json": {
       "family": "query",
@@ -257,7 +257,7 @@
       "substitutions": [
         "<verified>"
       ],
-      "sha256": "9a3a4ef2d6d2daa52b9b0ab808eddd05a67101fa10ec9f10779f8d62e6189cba"
+      "sha256": "50716ea57c5105294b41b5a4fd1afe4b32515051dc45dba44f7d0ff96d645261"
     },
     "result-compose-ok.json": {
       "family": "result",
@@ -275,7 +275,7 @@
       "command": "data export-tsfm",
       "outcome": "needs_input",
       "substitutions": [],
-      "sha256": "dba17c31ba8865b29f23ecd6078e7c3ebfb0033915bf0aa76a121d548dcde9b7"
+      "sha256": "fba5ef53b0f5157df28c0212c178646ffef93ee23dffc1a32c8be55cc2c06505"
     },
     "result-export-ok.json": {
       "family": "result",
@@ -485,7 +485,7 @@
       "command": "data plan-summary",
       "outcome": "ok",
       "substitutions": [],
-      "sha256": "6596174012a16932ef0b297fa1c33247cd9d94fb6af6d0840cc0f15c047b0812"
+      "sha256": "6a4ef6fd14304c1138c1a3ee48e65b0f813ead27cd1bbd96b3170b7836e6dee3"
     },
     "summary-changed.json": {
       "family": "plan",
@@ -513,7 +513,7 @@
         "<environment>",
         "<verified>"
       ],
-      "sha256": "d9d9775ad7fc0135bef6c5d91a2a1c427cd276523415eb9d96e9f2fe8a0e6f24"
+      "sha256": "9a91ddaef467bbf5f8dbea05a8b9ef00fa52675a840c392ff7fcc5afd91a1df6"
     },
     "temporal-blocked.json": {
       "family": "plan",
@@ -550,7 +550,7 @@
       "command": "data time-basis",
       "outcome": "needs_input",
       "substitutions": [],
-      "sha256": "ebb6574d4888d8d481e1c00e6ebe31e4e30e4f9a78ce4bc97f8241a13deb5aa5"
+      "sha256": "48a8a5f18296eab28856dcd5091b15c2dfde49881bd38f39ee2a5aa3dd8e0e74"
     },
     "time-refusal.json": {
       "family": "query",

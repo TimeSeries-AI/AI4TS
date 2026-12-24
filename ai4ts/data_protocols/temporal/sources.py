@@ -170,10 +170,16 @@ def _timestamps(values, timezone, *, run="compose", source=None):
             message="The source epoch timestamps have not been normalized.",
         )
     if not values.astype(str).str.strip().str.match(formats.ISO).all():
+        stray, text = formats.stray_values(values, column)
+        others = values if stray is None else values[~stray]
+        if not others.astype(str).str.strip().str.match(formats.ISO).all():
+            text += f"{' ' if text else ''}Physical timestamps must be ISO 8601. " + formats.declaring_hint(
+                others, column, run, source
+            )
         raise refusal(
-            ValueError("Physical timestamps must be ISO 8601. " + formats.declaring_hint(values, column, run, source)),
+            ValueError(text),
             "TIMESTAMP_UNREADABLE",
-            variant=variant,
+            variant=variant if stray is None else "not_times",
             details={"check": "format", **named},
             message="The physical timestamps are not ISO 8601.",
         )
@@ -210,7 +216,8 @@ def _timestamps(values, timezone, *, run="compose", source=None):
             timezone = "UTC"  # calendar days: no value has a time of day that a zone could move
         if not timezone:
             raise Clarification(
-                "Declare timezone for naive timestamps",
+                f"The times in {column!r} have no time zone. Set --timezone to the one they were recorded in, such as "
+                "Europe/Berlin",
                 reason="TIMEZONE_UNDECLARED",
                 why="Naive timestamps become instants only in a declared time zone.",
                 target="--timezone",

@@ -172,8 +172,8 @@
       "id": "q1",
       "origin": "ai4ts-cli",
       "reason": "REDUCERS_UNDECLARED",
-      "question": "Which reducer (mean, sum or last) applies to each selected feature y, x?",
-      "why": "Reducers determine how observations within a grid step become one value.",
+      "question": "When several rows fall into one step, should each of y, x be averaged (mean), added up (sum), or keep its last value (last)?",
+      "why": "A sum fits amounts, such as sales. A mean fits levels, such as speed.",
       "target": "--reducers",
       "details": {
         "features": [

@@ -155,6 +155,23 @@ def declaring_hint(raw, column, run="compose", source=None):
     return normalising_hint(raw, column)
 
 
+def stray_values(raw, column):
+    """(mask, sentence) of the values in a clock that are no times, such as the name of a total line; else (None, "").
+
+    Where no value is ISO 8601, only one without a digit is certainly no time in any format.
+    """
+    texts = raw.astype(str).str.strip()
+    readable = texts.str.match(ISO)
+    stray = ~readable if readable.any() else ~texts.str.contains(r"\d")
+    if not stray.any() or stray.all():
+        return None, ""
+    row = int(stray.to_numpy().argmax())
+    return stray, (
+        f"{stray.sum()} of {len(raw)} values in {column!r} are not times. The first is {str(raw.iloc[row])[:60]!r} in "
+        f"data row {row + 1}."
+    )
+
+
 def normalising_hint(raw, column):
     """Name the command that records how to read a non-ISO timestamp column."""
     rules = candidate_rules(pd.Series(raw).astype(str))
@@ -280,13 +297,16 @@ def strict(raw, column):
             raise ValueError
         return pd.to_datetime(values.astype(str).str.strip(), format="ISO8601", utc=True)
     except ValueError as error:
+        stray, text = stray_values(values, column)
+        if stray is None or not values[~stray].astype(str).str.strip().str.match(ISO).all():
+            text += (
+                f"{' ' if text else ''}Timestamps in {column!r} are not ISO 8601, and reading them by guess can swap days "
+                f"and months or misread Unix time. {normalising_hint(values if stray is None else values[~stray], column)}"
+            )
         raise refusal(
-            ValueError(
-                f"Timestamps in {column!r} are not ISO 8601, and reading them by guess can swap days and months or "
-                f"misread Unix time. {normalising_hint(values, column)}"
-            ),
+            ValueError(text),
             "TIMESTAMP_UNREADABLE",
-            variant="repair_clock",
+            variant="repair_clock" if stray is None else "not_times",
             details={"check": "format", "column": str(column)},
             message="The source timestamps cannot be read without an explicit representation.",
         ) from error

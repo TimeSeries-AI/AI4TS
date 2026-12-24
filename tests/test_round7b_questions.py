@@ -78,7 +78,7 @@ def test_classification_label_answer(tmp_path):
     code, response = invoke(tmp_path, *args)
     assert code == 0 and response["status"] == "needs_input", response
     q = witness(response, "ROLES_UNDECLARED")
-    assert q["question"] == "Which source column contains the classification label?"
+    assert q["question"] == "Which column holds the class of each sample, the answer to learn?"
     assert q["answer"]["form"] == "supply" and q["answer"]["option"] == "--label"
     old = tmp_path / "plan" / "plan.json"
     before = old.read_bytes()

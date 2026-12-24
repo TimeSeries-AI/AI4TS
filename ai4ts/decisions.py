@@ -55,27 +55,27 @@ def collecting():
 # Optional typed loci may be absent. These are the generic questions from
 # the reviewed templates, without their unavailable optional clauses.
 _GENERIC = {
-    "CLOCK_AMBIGUOUS": "Which column defines the analysis clock?",
-    "CATEGORICAL_INPUT_UNDECLARED": "Is the text column a categorical input (a covariate), or left out?",
-    "CLOCK_UNDECLARED": "Which column defines the clock, or is observation order intended?",
-    "DATE_PARTS_UNDECLARED": "Which timezone applies to the date-part columns?",
-    "ENTITY_AMBIGUOUS": "Which column identifies the series?",
-    "ENTITY_UNDECLARED": "Which entity field separates the series with repeated timestamps?",
-    "GRID_FREQUENCY_UNDECLARED": "What frequency and origin should define the regular grid?",
-    "JOIN_UNDECLARED": "Should the sources be joined with a left join or an outer join?",
-    "LABEL_ROLE_AMBIGUOUS": "Which column is a label/event flag rather than an input?",
-    "LAYOUT_KEYS_AMBIGUOUS": "Which candidate layout assigns the entity and variable roles?",
-    "METADATA_RETENTION_UNDECLARED": "Which metadata fields should be retained or excluded?",
-    "REDUCERS_UNDECLARED": "Which reducer (mean, sum or last) applies to each selected feature?",
-    "ROLES_UNDECLARED": "Which columns identify the entity/sample, clock, ordered features and label/targets?",
-    "SOURCE_IDENTITY_UNDECLARED": "What entity does each source file represent?",
-    "SOURCE_SEGMENTS_AMBIGUOUS": "Do the input files represent segments of one series or distinct entities?",
-    "TIMESTAMP_FORMAT_AMBIGUOUS": "Which compatible reading of the timestamp column is correct?",
-    "TIMESTAMP_FORMAT_UNDECLARED": "What format or epoch unit should be used to read the timestamp column?",
-    "UNTRAINED_SERIES_UNDECLARED": "Some series have no complete training window. Test on them only, or leave them out?",
-    "UNIT_AMBIGUOUS": "Do blank-unit records use the declared unit?",
-    "VALUE_READING_UNDECLARED": "How should the measurement column be read, including missing values?",
-    "VARIABLES_UNDECLARED": "Which measurement variables should be retained, in which order?",
+    "CLOCK_AMBIGUOUS": "Several columns look like times. Which one says when each row was measured?",
+    "CATEGORICAL_INPUT_UNDECLARED": "Should a model see the text column because it may help to predict, or should it be left out?",
+    "CLOCK_UNDECLARED": "Which column says when each row was measured? If there is none, are the rows in time order at equal steps?",
+    "DATE_PARTS_UNDECLARED": "In which time zone were the times recorded, for example Europe/Berlin?",
+    "ENTITY_AMBIGUOUS": "Which column names the series, such as the shop, product or sensor?",
+    "ENTITY_UNDECLARED": "The same time appears in several rows. Which column names the series, such as the shop, product or sensor?",
+    "GRID_FREQUENCY_UNDECLARED": "How much time is between two rows, and when does the first step start?",
+    "JOIN_UNDECLARED": "Some times are only in one of the files. Keep the times of the first file (left join), or all times (outer join)?",
+    "LABEL_ROLE_AMBIGUOUS": "Which column is the answer to learn (a label or event mark), and not a measurement?",
+    "LAYOUT_KEYS_AMBIGUOUS": "The table has several rows for one time. Which columns name the series and the measurement?",
+    "METADATA_RETENTION_UNDECLARED": "Which other columns should be kept in the result, and which left out?",
+    "REDUCERS_UNDECLARED": "When several rows fall into one step, should each measurement be averaged (mean), added up (sum), or keep its last value (last)?",
+    "ROLES_UNDECLARED": "Which columns name the series, give the time, hold the measurements and, if there is one, hold the label?",
+    "SOURCE_IDENTITY_UNDECLARED": "What does each file describe, for example which shop or sensor?",
+    "SOURCE_SEGMENTS_AMBIGUOUS": "Are the files parts of one series, or different series?",
+    "TIMESTAMP_FORMAT_AMBIGUOUS": "The times can be read in more than one way. Which one is right?",
+    "TIMESTAMP_FORMAT_UNDECLARED": "How are the times written, for example month/day/year?",
+    "UNTRAINED_SERIES_UNDECLARED": "Some series start too late to learn from. Test on them only, or leave them out?",
+    "UNIT_AMBIGUOUS": "Some rows have no unit. Are they in the declared unit too?",
+    "VALUE_READING_UNDECLARED": "How should the values in the column be read, and which of them mean that a value is missing?",
+    "VARIABLES_UNDECLARED": "Which measurements do you want to keep, in which order?",
 }
 
 
@@ -116,8 +116,8 @@ def _question_fields(reason, text, why, target, details):
             del values[key]
     if reason == "ROLES_UNDECLARED" and target == "--label":
         return (
-            "Which source column contains the classification label?",
-            "Each independent sample must have its actual target separate from measurement features.",
+            "Which column holds the class of each sample, the answer to learn?",
+            "The answer must be kept apart from the measurements.",
             values,
         )
     template = entry["question"]

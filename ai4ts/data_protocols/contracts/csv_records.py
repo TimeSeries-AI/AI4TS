@@ -9,10 +9,39 @@ import csv
 
 from ...refusals import refusal
 
+_WORKBOOK = (b"PK\x03\x04", b"\xd0\xcf\x11\xe0")  # .xlsx and .ods, and .xls
+_SEPARATORS = {";": "semicolons", "\t": "tabs", "|": "vertical bars"}
+
+
+def workbook_refusal():
+    return refusal(
+        ValueError("This is a spreadsheet file, not a CSV"),
+        "CSV_UNREADABLE",
+        variant="spreadsheet",
+        details={"check": "spreadsheet"},
+        message="The file is a spreadsheet, not a CSV.",
+    )
+
+
+def absent_columns(missing, columns, check):
+    """The refusal of declared columns that the file does not have, beside the names it has."""
+    return refusal(
+        ValueError(f"The file has no column {', '.join(map(repr, missing))}. Its columns: {', '.join(columns)}"),
+        "COLUMN_ROLES_INVALID",
+        variant="absent",
+        details={"check": check},
+        missing=missing,
+        message="A declared column is not in the file.",
+    )
+
 
 def csv_header(reader):
     try:
         columns = next(reader, [])
+    except UnicodeDecodeError as error:
+        if bytes(error.object[:4]) in _WORKBOOK:
+            raise workbook_refusal() from error
+        raise
     except csv.Error as error:
         raise refusal(
             ValueError(f"Invalid CSV: {error}"),
@@ -30,6 +59,14 @@ def csv_header(reader):
             variant="repair_csv",
             details={"check": "header"},
             message="The CSV header has missing or repeated column names.",
+        )
+    if len(columns) == 1 and (separator := next((mark for mark in _SEPARATORS if mark in columns[0]), None)):
+        raise refusal(
+            ValueError(f"The columns are separated by {_SEPARATORS[separator]}, not by commas: {columns[0][:120]}"),
+            "CSV_UNREADABLE",
+            variant="separator",
+            details={"check": "separator"},
+            message=f"The columns of the file are separated by {_SEPARATORS[separator]}, not by commas.",
         )
     return columns
 

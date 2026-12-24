@@ -45,8 +45,8 @@
       "id": "q1",
       "origin": "ai4ts-cli",
       "reason": "JOIN_UNDECLARED",
-      "question": "Should the sources a, b be joined with a left join or an outer join?",
-      "why": "The join determines whether timestamps missing from the primary source are kept.",
+      "question": "Some times are only in one of the files a, b. Keep the times of the first file (left join), or all times (outer join)?",
+      "why": "Where a file has no row for a time, its values stay empty.",
       "target": "--join",
       "details": {
         "sources": [

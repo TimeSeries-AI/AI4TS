@@ -112,6 +112,7 @@
     ["inspect", "as_click", "none", 1],
     ["inspect", "click.ClickException", "none", 1],
     ["inspect", "click.UsageError", "none", 2],
+    ["inspect", "workbook_refusal", "none", 1],
     ["select_entities.action", "click.UsageError", "none", 1]
   ],
   "cli/derived_input.py": [
@@ -234,7 +235,9 @@
   "data_protocols/contracts/__init__.py": [],
   "data_protocols/contracts/constants.py": [],
   "data_protocols/contracts/csv_records.py": [
-    ["csv_header", "ValueError", "CSV_UNREADABLE", 2],
+    ["csv_header", "<bare>", "none", 1],
+    ["csv_header", "ValueError", "CSV_UNREADABLE", 3],
+    ["csv_header", "workbook_refusal", "none", 1],
     ["csv_records", "ValueError", "CSV_UNREADABLE", 2]
   ],
   "data_protocols/contracts/entries.py": [
@@ -521,6 +524,7 @@
     ["read_analysis_source", "ValueError", "MEASUREMENT_UNREADABLE", 1],
     ["read_analysis_source", "ValueError", "SOURCE_CHANGED", 1],
     ["read_analysis_source", "ValueError", "VALUE_READING_INVALID", 2],
+    ["read_analysis_source", "absent_columns", "none", 1],
     ["require_readable_clock", "Clarification", "none", 1],
     ["time_profile", "ValueError", "FREQUENCY_INVALID", 1]
   ],
@@ -531,7 +535,8 @@
   "data_protocols/profiling/dataset.py": [
     ["analyze_dataset", "ValueError", "COLUMN_ROLES_INVALID", 1],
     ["analyze_dataset", "ValueError", "CSV_ROWS_MISSING", 1],
-    ["analyze_dataset", "ValueError", "SOURCE_SELECTION_INVALID", 1]
+    ["analyze_dataset", "ValueError", "SOURCE_SELECTION_INVALID", 1],
+    ["analyze_dataset", "absent_columns", "none", 1]
   ],
   "data_protocols/registry.py": [],
   "data_protocols/reshape.py": [],

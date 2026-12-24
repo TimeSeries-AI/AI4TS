@@ -16,8 +16,8 @@
         },
         "exists": true,
         "usable": true,
-        "sha256": "f69f56a7ed364c8e705d37b004823b566928df03376c1bb198ceb2f8de9b4439",
-        "bytes": 3420
+        "sha256": "15967250bca0a3d58fdf2a4939319765108fdc646affa6f6596d6f8d8a8c55be",
+        "bytes": 3466
       }
     ],
     "columns": [
@@ -76,8 +76,8 @@
       "id": "q1",
       "origin": "ai4ts-cli",
       "reason": "CLOCK_UNDECLARED",
-      "question": "Which column defines the clock for forecasting, or is observation order intended?",
-      "why": "Without a clock, physical gaps and sampling intervals are unknown.",
+      "question": "Which column says when each row was measured? If there is none, are the rows in time order at equal steps?",
+      "why": "Without times, gaps and uneven steps in the data cannot be seen.",
       "details": {
         "task": "forecasting",
         "candidates": [],

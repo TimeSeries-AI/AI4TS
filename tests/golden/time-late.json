@@ -63,8 +63,8 @@
         },
         "exists": true,
         "usable": true,
-        "sha256": "72f59b45a55aaebffa9749644985c12e07f7afe3e14106aa70562a1d551c0973",
-        "bytes": 6114
+        "sha256": "21356e7982fefd49c622752404d7a9e5bbe805da2e90b8a5037fefc0c35f5476",
+        "bytes": 6109
       }
     ],
     "columns": [
@@ -128,7 +128,7 @@
         "No resampling, interpolation, fitting or model execution occurred."
       ],
       "roles_sha256": "6985a340628e794f7511737c0cee399cc1eaaad669013a11fd10edf4fa42e68a",
-      "sha256": "9283c1572621ddb1c6e23f340eb09aaa4c4e0c23c0ab5345a62b5f0a2844fc55",
+      "sha256": "2bbe3b7b4f4f37c94577dc87c2771fd0a20fc091d3f88131ff388572316d40dc",
       "sample_rows": [
         [
           "2024-01-01T00:00:00Z",
@@ -149,8 +149,8 @@
       "id": "q1",
       "origin": "ai4ts-cli",
       "reason": "GRID_FREQUENCY_UNDECLARED",
-      "question": "What frequency and origin should define the regular grid for time?",
-      "why": "Frequency and origin determine observation grid membership.",
+      "question": "How much time is between two rows in time, and when does the first step start?",
+      "why": "Each measurement is placed on these steps.",
       "target": "--frequency",
       "details": {
         "timestamp_column": "time"

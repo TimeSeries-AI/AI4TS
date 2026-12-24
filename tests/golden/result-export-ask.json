@@ -12,8 +12,8 @@
       "id": "q1",
       "origin": "ai4ts-cli",
       "reason": "VALUE_READING_UNDECLARED",
-      "question": "How should measurement column y be read, including missing values?",
-      "why": "The reading defines which cells represent numbers or missing values.",
+      "question": "How should the values in column y be read, and which of them mean that a value is missing?",
+      "why": "A code such as -999 would otherwise count as a measurement.",
       "target": "y",
       "details": {
         "column": "y"

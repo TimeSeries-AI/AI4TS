@@ -170,8 +170,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "Which column among {candidates} defines the analysis clock?",
-      "why": "The clock orders observations, windows and splits."
+      "question": "Several columns look like times: {candidates}. Which one says when each row was measured?",
+      "why": "The time decides the order of the rows and which data are the newest."
     },
     "CLOCK_UNDECLARED": {
       "form": "question",
@@ -202,8 +202,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "Which column defines the clock for {task}, or is observation order intended?",
-      "why": "Without a clock, physical gaps and sampling intervals are unknown."
+      "question": "Which column says when each row was measured? If there is none, are the rows in time order at equal steps?",
+      "why": "Without times, gaps and uneven steps in the data cannot be seen."
     },
     "DATE_PARTS_UNDECLARED": {
       "form": "question",
@@ -231,8 +231,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "Which timezone applies to the date-part columns {columns}?",
-      "why": "The declared zone determines the physical instants."
+      "question": "In which time zone were the times in {columns} recorded, for example Europe/Berlin?",
+      "why": "The same clock time is a different moment in each time zone."
     },
     "TIMESTAMP_FORMAT_UNDECLARED": {
       "form": "question",
@@ -256,8 +256,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "What format or epoch unit should be used to read timestamp column {column}?",
-      "why": "Guessing can swap days and months or misread Unix time."
+      "question": "How are the times in column {column} written, for example month/day/year?",
+      "why": "Guessing can swap days and months or misread a number as a date."
     },
     "TIMESTAMP_FORMAT_AMBIGUOUS": {
       "form": "question",
@@ -281,8 +281,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "Which compatible reading of timestamp column {column} is correct?",
-      "why": "Compatible readings may map the same cells to different instants."
+      "question": "The times in column {column} can be read in more than one way. Which one is right?",
+      "why": "01/02 can be 1 February or 2 January."
     },
     "VALUE_READING_UNDECLARED": {
       "form": "question",
@@ -306,8 +306,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "How should measurement column {column} be read, including missing values?",
-      "why": "The reading defines which cells represent numbers or missing values."
+      "question": "How should the values in column {column} be read, and which of them mean that a value is missing?",
+      "why": "A code such as -999 would otherwise count as a measurement."
     },
     "LABEL_ROLE_AMBIGUOUS": {
       "form": "question",
@@ -328,8 +328,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "Is {column} a label/event flag or an input?",
-      "why": "Using a label as input leaks the answer."
+      "question": "Is {column} the answer to learn (a label or event mark), or a measurement?",
+      "why": "A model that sees the answer as a measurement looks better than it is."
     },
     "LAYOUT_KEYS_AMBIGUOUS": {
       "form": "question",
@@ -360,8 +360,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "Which of the candidate layouts {layouts} assigns the entity and variable roles for clock {timestamp}?",
-      "why": "Entity keys define series; variable keys define measurements."
+      "question": "The table has several rows for one {timestamp}. Which columns name the series and the measurement: {layouts}?",
+      "why": "Each series keeps its own history, and each measurement becomes a column."
     },
     "ENTITY_UNDECLARED": {
       "form": "question",
@@ -385,8 +385,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "Which entity field separates the series with repeated values in {timestamp}?",
-      "why": "Rows must remain on their actual source timeline."
+      "question": "Several rows have the same {timestamp}. Which column names the series, such as the shop, product or sensor?",
+      "why": "Rows of different series must not be mixed into one history."
     },
     "ENTITY_AMBIGUOUS": {
       "form": "question",
@@ -414,8 +414,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "Which column among {candidates} identifies the series?",
-      "why": "Series boundaries define history and partition membership."
+      "question": "Which column names the series, such as the shop, product or sensor: {candidates}?",
+      "why": "Each series keeps its own history."
     },
     "SOURCE_SEGMENTS_AMBIGUOUS": {
       "form": "question",
@@ -436,8 +436,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "Do the input files {sources} represent segments of one series or distinct entities?",
-      "why": "Combining independent entities creates a fictitious history."
+      "question": "Are the files {sources} parts of one series, or different series?",
+      "why": "Joining different series would create a history that never happened."
     },
     "SOURCE_IDENTITY_UNDECLARED": {
       "form": "question",
@@ -458,8 +458,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "What entity does each of the source files {sources} represent?",
-      "why": "Each observation must bind to its actual source series."
+      "question": "What does each file describe, for example which shop or sensor: {sources}?",
+      "why": "Each row must stay with the series that it was measured on."
     },
     "ROLES_UNDECLARED": {
       "form": "question",
@@ -483,8 +483,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "Which columns in {source} identify the entity/sample, clock, ordered features and label/targets for {layout}?",
-      "why": "Roles separate measurement, identity, clock and target."
+      "question": "Which columns in {source} name the series, give the time, hold the measurements and, if there is one, hold the label ({layout})?",
+      "why": "Each column is used according to what it holds."
     },
     "SPLIT_POLICY_UNDECLARED": {
       "form": "question",
@@ -501,8 +501,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "Which evaluation partition policy matches the application?",
-      "why": "The split determines whether judgment concerns new entities or future observations."
+      "question": "Should the test show how well this works for later times, or for series that were not seen before?",
+      "why": "The test data are chosen to match how you will use the result."
     },
     "UNTRAINED_SERIES_UNDECLARED": {
       "form": "question",
@@ -536,7 +536,7 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "These series have no complete training window before {cutoff}: {series}. Test on them only, or leave them out?",
+      "question": "These series start too late to learn from before {cutoff}: {series}. Test on them only, or leave them out?",
       "why": "The reported accuracy would include forecasts for series that no model was trained on."
     },
     "WINDOW_UNDECLARED": {
@@ -554,8 +554,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "What history/window length is intended?",
-      "why": "History length determines what each sample sees."
+      "question": "How much recent history should a model look at for one prediction?",
+      "why": "It must be long enough to show the patterns that matter, such as one week."
     },
     "HORIZON_UNDECLARED": {
       "form": "question",
@@ -572,8 +572,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "How far ahead should forecasts be scored?",
-      "why": "The horizon defines the predicted future steps."
+      "question": "How far ahead do you need to know?",
+      "why": "The methods are tested at exactly that distance."
     },
     "TARGETS_UNDECLARED": {
       "form": "question",
@@ -590,8 +590,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "Which ordered features are forecast targets?",
-      "why": "Targets determine what predictions are scored and their order."
+      "question": "Which columns do you want to predict, in which order?",
+      "why": "Only these columns are predicted and scored."
     },
     "CLUSTER_COUNT_UNDECLARED": {
       "form": "question",
@@ -608,8 +608,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "How many clusters (at least two) should be used?",
-      "why": "The count determines how samples are partitioned."
+      "question": "Into how many groups should the samples be divided (at least two)?",
+      "why": "The number of groups decides which samples come together."
     },
     "ANOMALY_RATE_UNDECLARED": {
       "form": "question",
@@ -626,8 +626,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "What anomaly rate should calibrate the validation threshold?",
-      "why": "The calibration rate determines the threshold."
+      "question": "About what share of the data is unusual, for example 0.01 for 1 in 100?",
+      "why": "The alarm level is set from this share on the validation data."
     },
     "TIME_BASIS_UNDECLARED": {
       "form": "question",
@@ -644,8 +644,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "Which physical clock should be used, or should the analysis use observation_index?",
-      "why": "Without a clock physical periods cannot be estimated."
+      "question": "Should the analysis use the real times in a column, or only count the rows (observation_index)?",
+      "why": "Without real times, a cycle cannot be given in hours or days."
     },
     "STL_PERIOD_UNDECLARED": {
       "form": "question",
@@ -662,8 +662,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "What STL period in observations is intended?",
-      "why": "The period defines the seasonal component."
+      "question": "After how many rows does the pattern repeat, for example 24 for a daily pattern in hourly data?",
+      "why": "The seasonal part of the series is built from this cycle."
     },
     "PERIOD_RANGE_UNDECLARED": {
       "form": "question",
@@ -680,8 +680,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "What lower and upper physical period search bounds are intended?",
-      "why": "Bounds determine which periods can be detected."
+      "question": "What are the shortest and the longest cycle to search for, for example 1 hour and 7 days?",
+      "why": "Cycles outside these limits cannot be found."
     },
     "SEASONAL_PERIOD_UNDECLARED": {
       "form": "question",
@@ -698,8 +698,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "What seasonal baseline period, in observations, is intended?",
-      "why": "The baseline repeats observations from that period."
+      "question": "After how many rows does the pattern repeat, for example 7 for a weekly pattern in daily data?",
+      "why": "The simple forecast used for comparison repeats the value from one cycle earlier."
     },
     "TIMEZONE_UNDECLARED": {
       "form": "question",
@@ -723,8 +723,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "Which timezone applies to the naive timestamps or date parts?",
-      "why": "Naive times become physical instants only in a declared zone."
+      "question": "In which time zone were these times recorded, for example Europe/Berlin?",
+      "why": "The same clock time is a different moment in each time zone."
     },
     "TIMESTAMP_UNDECLARED": {
       "form": "question",
@@ -741,8 +741,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "Which physical timestamp column should be used, or which date parts should be composed?",
-      "why": "The clock defines observation order and grid."
+      "question": "Which column gives the time of each row, or which columns together, such as year, month, day and hour?",
+      "why": "The time decides the order and the spacing of the rows."
     },
     "TIME_REPRESENTATION_UNDECLARED": {
       "form": "question",
@@ -759,8 +759,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "Should time be represented by observation_index or regular_grid?",
-      "why": "The choice decides whether positions or a physical grid represent time."
+      "question": "Should the rows be placed on equal time steps (regular_grid), or only be counted (observation_index)?",
+      "why": "Equal steps show gaps as missing values. Counting rows hides them."
     },
     "TIME_CONSEQUENCES_NOT_CONFIRMED": {
       "form": "question",
@@ -777,8 +777,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "Do you confirm the chosen time representation and its stated consequences?",
-      "why": "The representation changes which gaps and calendar effects are visible."
+      "question": "Do you accept this way of treating time and what it means for the results?",
+      "why": "It decides which gaps and calendar effects can be seen."
     },
     "GRID_FREQUENCY_UNDECLARED": {
       "form": "question",
@@ -800,8 +800,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "What frequency and origin should define the regular grid for {timestamp_column}?",
-      "why": "Frequency and origin determine observation grid membership."
+      "question": "How much time is between two rows in {timestamp_column}, and when does the first step start?",
+      "why": "Each measurement is placed on these steps."
     },
     "TEMPORAL_MODE_UNDECLARED": {
       "form": "question",
@@ -818,8 +818,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "Should timestamps be normalized, regularized or aggregated?",
-      "why": "The mode determines whether times are normalized, placed on a grid or aggregated."
+      "question": "Should the times only be written in one form (normalize), the rows be placed on equal steps (regularize), or the rows of each step be combined (aggregate)?",
+      "why": "The choice decides whether steps without a row stay empty and whether values are combined."
     },
     "REDUCERS_UNDECLARED": {
       "form": "question",
@@ -861,8 +861,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "Which reducer (mean, sum or last) applies to each selected feature {features}?",
-      "why": "Reducers determine how observations within a grid step become one value."
+      "question": "When several rows fall into one step, should each of {features} be averaged (mean), added up (sum), or keep its last value (last)?",
+      "why": "A sum fits amounts, such as sales. A mean fits levels, such as speed."
     },
     "COUNTER_RESET_UNDECLARED": {
       "form": "question",
@@ -896,8 +896,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "At a reset of {columns}, did the counter restart from zero, or is the increment of that step missing?",
-      "why": "A reset decides whether the increment of its step is the reading after it or missing."
+      "question": "The counter {columns} falls back. Did it restart from zero, or is the amount of that step unknown?",
+      "why": "The answer decides whether the reading after it is counted or the step stays missing."
     },
     "UNIT_AMBIGUOUS": {
       "form": "question",
@@ -921,8 +921,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "Do blank-unit records for {variable} use the unit {unit}?",
-      "why": "Units determine how measurements are compared and reported."
+      "question": "Some rows of {variable} have no unit. Are they in {unit} too?",
+      "why": "Values in different units must not be compared."
     },
     "VARIABLES_UNDECLARED": {
       "form": "question",
@@ -944,8 +944,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "Which measurement variables from {variable_column} should be retained, in which order?",
-      "why": "Variables become the ordered output features."
+      "question": "Which measurements listed in {variable_column} do you want to keep, in which order?",
+      "why": "Each of them becomes a column."
     },
     "JOIN_UNDECLARED": {
       "form": "question",
@@ -975,8 +975,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "Should the sources {sources} be joined with a left join or an outer join?",
-      "why": "The join determines whether timestamps missing from the primary source are kept."
+      "question": "Some times are only in one of the files {sources}. Keep the times of the first file (left join), or all times (outer join)?",
+      "why": "Where a file has no row for a time, its values stay empty."
     },
     "ENTITY_MEANING_UNDECLARED": {
       "form": "question",
@@ -993,8 +993,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "Do the common entity identifiers refer to the same entities in every source?",
-      "why": "A join on entity is valid only if IDs identify the same entity."
+      "question": "Does the same name mean the same shop, product or sensor in every file?",
+      "why": "The files are joined by these names."
     },
     "SINGLE_SERIES_NOT_CONFIRMED": {
       "form": "question",
@@ -1011,8 +1011,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "Do all inputs describe one series?",
-      "why": "Inputs without entity IDs share one timeline only when they describe one series."
+      "question": "Do all files describe one and the same series?",
+      "why": "Without a column of names, all rows are put on one timeline."
     },
     "METADATA_RETENTION_UNDECLARED": {
       "form": "question",
@@ -1033,8 +1033,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "Which metadata fields in {source} should be retained or excluded?",
-      "why": "Retained metadata becomes part of the result."
+      "question": "Which other columns of {source} should be kept in the result, and which left out?",
+      "why": "Columns that are kept become part of the result."
     },
     "PLAN_NOT_READY": {
       "form": "diagnostic",
@@ -3199,6 +3199,16 @@
           "when": "malformed supplied CSV",
           "requires_approval": true,
           "fix": "obtain approval to repair the source CSV header, quoting, delimiter or encoding; rerun the original reader with the corrected file. Never silently change observations or roles."
+        },
+        "spreadsheet": {
+          "when": "a spreadsheet file in place of a CSV",
+          "requires_approval": true,
+          "fix": "Ask which sheet holds the data. Then save it as CSV, or export it to a new CSV file with the user's approval, and pass that file. The spreadsheet stays as it is."
+        },
+        "separator": {
+          "when": "columns separated by another character than a comma",
+          "requires_approval": true,
+          "fix": "With the user's approval, write a copy that is separated by commas and pass the copy. If numbers use a comma as decimal mark, such as 3,5, write them with a point. The original stays as it is."
         }
       }
     },
@@ -3968,6 +3978,11 @@
           "when": "condition at this site",
           "requires_approval": false,
           "fix": "Rerun data plan with valid --features/--target-features or data reshape plan with distinct valid role flags."
+        },
+        "absent": {
+          "when": "a declared column is not in the file",
+          "requires_approval": false,
+          "fix": "Use a column name exactly as the file writes it. If no name clearly matches, ask the user which column is meant."
         }
       }
     },
@@ -4138,6 +4153,11 @@
           "when": "a long table's clock cannot be read",
           "requires_approval": true,
           "fix": "Obtain approval to repair the source timestamps, or amend --timestamp-format, --epoch-unit or --timezone on data reshape plan. Never invent dates."
+        },
+        "not_times": {
+          "when": "some values of a clock are not times",
+          "requires_approval": true,
+          "fix": "Ask the user what these rows are. If they are no measurements, such as a total line, write a copy without them and pass the copy. Otherwise correct their times in a copy. Never invent a time."
         }
       }
     },
@@ -5246,8 +5266,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "Is {column} a categorical input (a covariate), or left out?",
-      "why": "A text column is an input only by declaration; as an input it changes what the model sees."
+      "question": "Should a model see the text column {column} because it may help to predict, or should it be left out?",
+      "why": "A text column is used only when you say so."
     },
     "PLAN_OPTIONS_INVALID": {
       "origin": "ai4ts-cli",
@@ -5427,8 +5447,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "The clock repeats the hour of {time}: are the rows of each series in time order there, in each file?",
-      "why": "A row placed in the wrong pass is one hour from its actual instant."
+      "question": "When the clocks go back, the hour of {time} comes twice. Are the rows of each series in time order there, in each file?",
+      "why": "A row in the wrong one of the two hours is one hour off."
     },
     "ENTITY_SPELLING_UNDECLARED": {
       "form": "question",
@@ -5462,8 +5482,8 @@
       ],
       "fix_variants": {},
       "retired": false,
-      "question": "Do these spellings in {column} name one series each: {spellings}?",
-      "why": "One series read as two loses part of its history in each; two series read as one mix their values."
+      "question": "Do these spellings in {column} mean the same series: {spellings}?",
+      "why": "One series read as two loses part of its history in each. Two series read as one mix their values."
     }
   }
 }

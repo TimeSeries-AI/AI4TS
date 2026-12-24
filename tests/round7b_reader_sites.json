@@ -150,6 +150,20 @@
   ],
   "data_protocols/contracts/csv_records.py": [
     [
+      "absent_columns",
+      "refusal",
+      "COLUMN_ROLES_INVALID",
+      "4f53cda18c2baa0c0354",
+      1
+    ],
+    [
+      "csv_header",
+      "refusal",
+      "CSV_UNREADABLE",
+      "0e64cb984548b5f5cbef",
+      1
+    ],
+    [
       "csv_header",
       "refusal",
       "CSV_UNREADABLE",
@@ -175,6 +189,13 @@
       "refusal",
       "CSV_UNREADABLE",
       "f6eb06f213855e94fe14",
+      1
+    ],
+    [
+      "workbook_refusal",
+      "refusal",
+      "CSV_UNREADABLE",
+      "4f53cda18c2baa0c0354",
       1
     ]
   ],
@@ -1799,7 +1820,7 @@
       "read_analysis_source",
       "refusal",
       "COLUMN_ROLES_INVALID",
-      "0a75a42ac88be1d40464",
+      "31a6dbb5edc17ba9eef0",
       1
     ],
     [
@@ -1843,7 +1864,7 @@
       "analyze_dataset",
       "refusal",
       "COLUMN_ROLES_INVALID",
-      "f1eef7bb8fc8ae1b742c",
+      "3294f84dc077403c7838",
       1
     ],
     [

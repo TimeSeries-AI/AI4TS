@@ -80,8 +80,8 @@ def test_confirmed_roles_wrong_source_and_invalid_roles(tmp_path):
 @pytest.mark.parametrize(
     "stamp,timezone,status",
     [
-        ("2024-01-01 00:00:00", None, "needs_clarification"),
-        ("2024-01-01 00:00:00", "Asia/Singapore", "ready"),
+        ("2024-01-01 06:00:00", None, "needs_clarification"),
+        ("2024-01-01 06:00:00", "Asia/Singapore", "ready"),
         ("2024-11-03 01:30:00", "America/New_York", "blocked"),
         ("2024-03-10 02:30:00", "America/New_York", "blocked"),
         ("1704067200", "UTC", "blocked"),
@@ -93,7 +93,7 @@ def test_clock_interpretation(tmp_path, stamp, timezone, status):
     plan = create_temporal_plan(path, mode="normalize", roles=ROLES, timezone=timezone)
     assert plan["status"] == status, plan
     if status == "ready":
-        assert plan["times_ns"] == [pd.Timestamp("2023-12-31T16:00:00Z").value]
+        assert plan["times_ns"] == [pd.Timestamp("2023-12-31T22:00:00Z").value]
 
 
 def test_precision_offsets_duplicates_and_whole_record_selection(tmp_path):

@@ -8,7 +8,7 @@
   "data": {
     "stage": "needs_clarification",
     "plan_version": 1,
-    "plan_sha256": "677c3bb071a0665b7b622151254f807d4f97eb8445763d12ebc8ab28ba9534b4",
+    "plan_sha256": "d9325a46112a9c893bb0fad57d1c65c4e8b40d748a3f89a2c627341c712d4f34",
     "task": "forecasting",
     "split_policy": null,
     "source_rows": 48,
@@ -22,8 +22,8 @@
         },
         "exists": true,
         "usable": true,
-        "sha256": "e63784f1cf59735e8681260b535d873a71fc5d2e521d86263773f17df3484065",
-        "bytes": 4225
+        "sha256": "05fa9883fa0260d42d7f918b8ce01cd9b9306372e589885adad5c52415dd3a34",
+        "bytes": 4318
       },
       {
         "role": "evidence",
@@ -34,8 +34,8 @@
         },
         "exists": true,
         "usable": true,
-        "sha256": "e61b77c51f19f600d71d81b9a6886647f2e91907f780c5fc5f7cc262bd592b30",
-        "bytes": 2885
+        "sha256": "ebd37d0832e2e6b38d52820dc37cf19d74e53dc7c1a4722f9f0e3226708df08e",
+        "bytes": 2908
       }
     ],
     "columns": [
@@ -95,8 +95,8 @@
       "questions": [
         {
           "reason": "CLOCK_UNDECLARED",
-          "text": "Which column defines the clock for forecasting, or is observation order intended?",
-          "why": "Without a clock, physical gaps and sampling intervals are unknown.",
+          "text": "Which column says when each row was measured? If there is none, are the rows in time order at equal steps?",
+          "why": "Without times, gaps and uneven steps in the data cannot be seen.",
           "details_json": "{\"task\":\"forecasting\",\"candidates\":[\"time\"],\"candidates_total\":1}",
           "choices": [
             {
@@ -111,14 +111,14 @@
         },
         {
           "reason": "ROLES_UNDECLARED",
-          "text": "Which columns identify the entity/sample, clock, ordered features and label/targets?",
-          "why": "Roles separate measurement, identity, clock and target.",
+          "text": "Which columns name the series, give the time, hold the measurements and, if there is one, hold the label?",
+          "why": "Each column is used according to what it holds.",
           "target": "--features"
         },
         {
           "reason": "SPLIT_POLICY_UNDECLARED",
-          "text": "Which evaluation partition policy matches the application?",
-          "why": "The split determines whether judgment concerns new entities or future observations.",
+          "text": "Should the test show how well this works for later times, or for series that were not seen before?",
+          "why": "The test data are chosen to match how you will use the result.",
           "target": "--split-policy",
           "choices": [
             {
@@ -141,20 +141,20 @@
         },
         {
           "reason": "WINDOW_UNDECLARED",
-          "text": "What history/window length is intended?",
-          "why": "History length determines what each sample sees.",
+          "text": "How much recent history should a model look at for one prediction?",
+          "why": "It must be long enough to show the patterns that matter, such as one week.",
           "target": "--window-size"
         },
         {
           "reason": "HORIZON_UNDECLARED",
-          "text": "How far ahead should forecasts be scored?",
-          "why": "The horizon defines the predicted future steps.",
+          "text": "How far ahead do you need to know?",
+          "why": "The methods are tested at exactly that distance.",
           "target": "--n-pred-steps"
         },
         {
           "reason": "TARGETS_UNDECLARED",
-          "text": "Which ordered features are forecast targets?",
-          "why": "Targets determine what predictions are scored and their order.",
+          "text": "Which columns do you want to predict, in which order?",
+          "why": "Only these columns are predicted and scored.",
           "target": "--target-features"
         }
       ],

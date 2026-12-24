@@ -125,10 +125,13 @@ def inspect(file, result, seconds, all_columns, sample_id, timestamp):
         discovered = Path(chosen).absolute()  # a discovered result, not a path the caller gave
         return emit_json_result(lambda: dict(inspect_result(chosen, verify, roles, discovered), **handoff))
     from ai4ts.data_protocols.contracts.constants import CLAF_TARGET_SYMBOL, COL_NAME_SAMPLE_ID, COL_NAME_TIMESTAMP
+    from ai4ts.data_protocols.contracts.csv_records import workbook_refusal
     from ai4ts.data_protocols.preparation.ingestion_plans import _inspect_csv
 
     try:
         suffix = Path(file).suffix
+        if suffix.lower() in (".xlsx", ".xlsm", ".xls", ".ods"):
+            raise workbook_refusal()
         if suffix.lower() != ".csv":
             raise stated(
                 ValueError(f"Unsupported file extension: {suffix}"), "Pass a .csv file.", requires_approval=False

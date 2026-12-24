@@ -106,7 +106,7 @@ def read_source(csv_path, task, schema_mapping, allow_irregular, categorical_col
             entities = df[sample_id_col] if sample_id_col else pd.Series(0, index=df.index)
             variant, details, message = _irregularity(ts, entities)
             raise refusal(
-                ValueError("Irregular sampling requires explicit record-index analysis"),
+                ValueError(message),
                 "CLOCK_CADENCE_MISMATCH",
                 variant=variant,
                 details={"check": variant, "column": schema.timestamp_col, **details},

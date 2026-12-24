@@ -121,6 +121,9 @@ Changelog](https://keepachangelog.com/en/1.1.0/).
   entities, independent samples or single-anomaly series gives no interval, with the reason; forecasting and imputation then
   count the blocks in which the selected method had the smaller error.
 - The default seasonal period of daily data is a week, not one step, so seasonal naive differs from persistence.
+- Files as spreadsheet programs save them are refused with the actual cause and what to do: a spreadsheet instead of a CSV,
+  columns separated by semicolons or tabs, a line that is no reading, such as a total, and a column name that the file does
+  not have. Questions are worded for people who do not know time-series terms.
 - Dates without a time of day are read as calendar days, each 24 hours long, without asking for a time zone. The same
   holds for `data compose --date-parts year,month,day`. Daily rows that are uneven only because the clocks change are
   refused with that reason and the remedy.

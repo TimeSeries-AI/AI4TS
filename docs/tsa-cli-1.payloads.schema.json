@@ -2338,6 +2338,9 @@
           "artifacts": {
             "$ref": "#/$defs/artifacts"
           },
+          "calendar_days": {
+            "type": "boolean"
+          },
           "columns": {
             "allOf": [
               {

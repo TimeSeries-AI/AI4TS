@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 
 from ...refusals import refusal
-from ..contracts.csv_records import csv_header
+from ..contracts.csv_records import absent_columns, csv_header
 from ..temporal import formats
 from .column_account import protocol_profile_roles
 
@@ -242,14 +242,15 @@ def analyze_dataset(
     feature_cols = list(schema.feature_cols)
     roles = [c for c in (sample_id_col, timestamp_col, label_col) if c is not None]
     selected = roles + feature_cols
-    if len(set(selected)) != len(selected) or not set(selected).issubset(df.columns) or not feature_cols:
+    if missing := [name for name in dict.fromkeys(selected) if name not in df.columns]:
+        raise absent_columns(missing, df.columns, "source_roles")
+    if len(set(selected)) != len(selected) or not feature_cols:
         raise refusal(
-            ValueError("Column roles must be distinct, present, and include numeric features"),
+            ValueError("Column roles must be distinct and include numeric features"),
             "COLUMN_ROLES_INVALID",
             variant="rerun",
             details={"check": "source_roles"},
-            missing=set(selected) - set(df.columns),
-            message="The source roles are missing, overlapping or lack measurement features.",
+            message="The source roles are overlapping or lack measurement features.",
         )
     numeric_cols = _parse_feature_values(df, csv_path, roles, feature_cols, categorical_columns)
 

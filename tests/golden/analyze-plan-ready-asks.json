@@ -152,8 +152,8 @@
       "id": "q1",
       "origin": "ai4ts-cli",
       "reason": "ENTITY_UNDECLARED",
-      "question": "Which entity field separates the series with repeated values in time?",
-      "why": "Rows must remain on their actual source timeline.",
+      "question": "Several rows have the same time. Which column names the series, such as the shop, product or sensor?",
+      "why": "Rows of different series must not be mixed into one history.",
       "target": "--sample-id",
       "details": {
         "timestamp": "time"

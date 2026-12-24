@@ -45,6 +45,7 @@ EXTERNAL_IMPORTS = (
     ("ai4ts.data_protocols.preparation.ingestion_plans", None),
     ("ai4ts.data_protocols.preparation.ingestion_plans", "create_ingestion_plan"),
     ("ai4ts.data_protocols.preparation.ingestion_plans", "plan_clock"),
+    ("ai4ts.data_protocols.preparation.ingestion_plans", "reads_calendar_days"),
     ("ai4ts.data_protocols.preparation.ingestion_plans", "validate_ingestion_plan"),
     ("ai4ts.data_protocols.preparation.ingestion_preview", "render_ingestion_preview"),
     ("ai4ts.data_protocols.preparation.pipeline", "prepare_for_pypots"),

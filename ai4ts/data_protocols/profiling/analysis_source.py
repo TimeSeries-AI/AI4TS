@@ -12,6 +12,7 @@ import pandas as pd
 
 from ai4ts.refusals import refusal
 
+from ..contracts.csv_records import absent_columns
 from ..contracts.entries import Clarification
 from ..contracts.limits import MAX_ANALYSIS_CSV_BYTES
 from ..preparation import values as value_readings
@@ -71,21 +72,21 @@ def read_analysis_source(
     }
     features = roles["feature_cols"]
     special = [roles[key] for key in ("sample_id_col", "timestamp_col", "label_col") if roles[key] is not None]
+    declared = [*features, *special] if isinstance(features, list) else []
+    missing = [c for c in dict.fromkeys(c for c in declared if isinstance(c, str)) if c not in facts["columns"]]
+    if missing:
+        raise absent_columns(missing, facts["columns"], "features_special_roles")
     if (
         not isinstance(features, list)
         or not features
         or any(not isinstance(c, str) for c in features)
         or len(set(features + special)) != len(features + special)
-        or not set(features + special).issubset(facts["columns"])
     ):
         raise refusal(
             ValueError("Feature and special roles must be unique source columns"),
             "COLUMN_ROLES_INVALID",
             variant="rerun",
             details={"check": "features_special_roles"},
-            missing={c for c in features + special if isinstance(c, str)} - set(facts["columns"])
-            if isinstance(features, list)
-            else (),
             message="Feature and special roles are not unique available columns.",
         )
     column = None  # the declared column whose reading is refused

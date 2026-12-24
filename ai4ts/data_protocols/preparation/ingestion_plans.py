@@ -80,6 +80,7 @@ TASKS = ("imputation", "classification", "forecasting", "clustering", "anomaly_d
 
 
 DATE_PARTS = ("year", "month", "day", "hour", "minute", "second")
+CALENDAR_DAYS = "dates without a time of day, read as calendar days"
 
 
 def inspect_csv(
@@ -751,7 +752,7 @@ def create_ingestion_plan(
                 confirmed_by or {"roles": "explicit declaration", "split_policy": "explicit evaluation intent"},
                 # Written only when declared, so a plan made without it keeps its bytes.
                 **({"time": "rows declared to stand in for time"} if rows_are_time else {}),
-                **({"time": "dates without a time of day, read as calendar days"} if calendar_days else {}),
+                **({"time": CALENDAR_DAYS} if calendar_days else {}),
             ),
             preview=_preview(source, roles, task, parameters, split, plan.get("temporal_result")),
             status="ready",
@@ -762,6 +763,11 @@ def create_ingestion_plan(
         blocked(plan, error)
     plan["sha256"] = content_sha256(plan)
     return plan
+
+
+def reads_calendar_days(plan):
+    """Whether PLAN reads the source's clock as calendar days, which are written without a time of day."""
+    return plan.get("confirmation", {}).get("time") == CALENDAR_DAYS
 
 
 def plan_clock(csv_path, plan):

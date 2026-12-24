@@ -256,6 +256,11 @@ def test_reader_producing_coverage():
     cases = {
         # test_csv_input_cli / test_csv_header_width / test_csv_parse_and_access_failures
         ("CSV_UNREADABLE", "repair_csv"),
+        # test_spreadsheet_sources.py
+        ("CSV_UNREADABLE", "spreadsheet"),
+        ("CSV_UNREADABLE", "separator"),
+        ("COLUMN_ROLES_INVALID", "absent"),
+        ("TIMESTAMP_UNREADABLE", "not_times"),
         ("CSV_ROWS_MISSING", "rerun"),
         ("SOURCE_COLUMNS_MISSING", "select_columns"),
         ("SOURCE_FORMAT_UNSUPPORTED", "rerun"),

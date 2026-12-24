@@ -723,7 +723,8 @@ def test_temporal_task_without_a_clock_asks(tmp_path):
     path = tmp_path / "steps.csv"
     path.write_text("y,z\n" + "".join(f"{i},{i % 3}\n" for i in range(ROWS)))
     response = _run("data", "profile", "--input", path, "--task", "imputation")
-    assert response["status"] == "needs_input" and _named(response, "clock"), response
+    assert response["status"] == "needs_input", response
+    assert response["questions"][0]["reason"] == "CLOCK_UNDECLARED", response
 
 
 # Guessing readers are forbidden everywhere; every other parse of time text belongs to temporal/formats.py (A3).
