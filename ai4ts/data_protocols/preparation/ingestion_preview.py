@@ -326,6 +326,7 @@ def render_ingestion_preview(plan):
             "",
             f"Confirmed roles: {json.dumps(plan['roles'], ensure_ascii=False)}",
             f"Evaluation: {plan['split']['policy']}; time basis: {plan['time_basis']}",
+            *([f"Time: {plan['confirmation']['time']}"] if "time" in plan["confirmation"] else []),
             f"Window policy: {plan['window_policy']}; L={plan['parameters']['window_size']}; H={plan['parameters']['horizon']}",
             *([f"Window phase: {plan['parameters']['window_phase']}"] if "window_phase" in plan["parameters"] else []),
             "Default L is an engineering rule, not an inferred signal period. Duration means observation count, not endpoint span.",

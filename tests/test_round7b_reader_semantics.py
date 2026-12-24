@@ -114,6 +114,9 @@ UNEVEN = HOURS + pd.to_timedelta([i * 7 % 40 for i in range(48)], "min")
         ([pd.date_range("2025-01-01", periods=48, freq="100ms", tz="UTC").delete(5)], "uneven", {}),
         ([MONTHS, MONTHS[3:]], "calendar", {}),
         ([MONTHS.delete(5)], "uneven", {}),
+        # Local midnights are 23 or 25 hours apart where the clocks change; readings an hour off now and then are uneven.
+        ([pd.date_range("2025-01-01", periods=400, tz="America/New_York")], "clock_change", {}),
+        ([pd.DatetimeIndex([f"2025-01-{day:02}T{8 + day % 3 // 2:02}Z" for day in range(1, 31)])], "uneven", {}),
     ],
 )
 def test_an_irregular_source_says_what_is_irregular(tmp_path, series, check, found):
@@ -283,6 +286,7 @@ def test_reader_producing_coverage():
         ("CLOCK_CADENCE_MISMATCH", "absent_rows"),
         ("CLOCK_CADENCE_MISMATCH", "uneven"),
         ("CLOCK_CADENCE_MISMATCH", "calendar"),
+        ("CLOCK_CADENCE_MISMATCH", "clock_change"),
         ("FUTURE_COVARIATES_MISSING", "rerun"),
         ("FUTURE_TABLE_MISMATCH", "replace_table"),
         # test_forecast_routing::test_a_live_future_reading_the_history_did_not_record_is_refused
@@ -363,6 +367,7 @@ def test_reader_producing_coverage():
         # test_spellings_that_do_not_fit_the_details_are_found_in_the_source,
         # test_a_merge_source_counts_cells_by_their_declared_reading
         ("TIMEZONE_INVALID", "compose_first"),
+        ("TIMEZONE_INVALID", "calendar_days"),
         ("ARRAY_VALUES_INVALID", "non_finite"),
         ("ARRAY_VALUES_INVALID", "non_finite_unlisted"),
         ("ARRAY_VALUES_INVALID", "non_finite_source"),

@@ -206,6 +206,8 @@ def _timestamps(values, timezone, *, run="compose", source=None):
                 target="--sources",
                 details=named,
             )
+        if not timezone and all(stamp == stamp.normalize() for stamp in stamps):
+            timezone = "UTC"  # calendar days: no value has a time of day that a zone could move
         if not timezone:
             raise Clarification(
                 "Declare timezone for naive timestamps",

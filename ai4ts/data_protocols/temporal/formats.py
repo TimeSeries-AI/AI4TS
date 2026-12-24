@@ -168,6 +168,7 @@ def normalising_hint(raw, column):
 
 # An ISO date and time, apart by T or spaces, extended or basic and down to the hour alone, followed by an offset
 # (Z, +08, +0800 or +08:00): such a timestamp names its own instant.
+_DAY = r"\d{4}-\d{2}-\d{2}(?:[T ]00(?::?00(?::?00(?:\.0+)?)?)?)?"
 _OFFSET = re.compile(
     r"^\d{4}-\d{2}-\d{2}(?:T|\s+)\d{2}(?::?\d{2}(?::?\d{2}(?:[.,]\d+)?)?)?\s*(?:Z|[+-]\d{2}(?::?\d{2})?)$",
     re.IGNORECASE,
@@ -183,6 +184,12 @@ def written_offsets(values):
     """The UTC offset each ISO 8601 value in VALUES was written with; zero for a naive value, which is read as UTC."""
     series = pd.Series(values).astype(str).str.strip()
     return series.map(lambda value: pd.Timedelta(instant(value).utcoffset() or 0))
+
+
+def calendar_days(values):
+    """Whether no ISO time in VALUES has a time of day: then they are calendar days, which no time zone can move."""
+    series = pd.Series(values).dropna().astype(str).str.strip()
+    return bool(len(series)) and bool(series.str.fullmatch(_DAY).all())
 
 
 def check_zone(timezone):
@@ -203,7 +210,7 @@ def check_zone(timezone):
 
 
 def utc_clock(raw, column, timezone, *, command):
-    """Let COMMAND read the ISO clock RAW as UTC: a naive clock only once TIMEZONE declares it UTC.
+    """Let COMMAND read the ISO clock RAW as UTC: a naive clock with times of day only once TIMEZONE declares it UTC.
 
     Offsets decide the instants of an aware clock, whatever zone is declared. Time zones of naive clocks are read
     by compose alone: a naive clock in another zone is composed in it first, and the composition is planned through
@@ -223,6 +230,15 @@ def utc_clock(raw, column, timezone, *, command):
             details={"check": "mixed_awareness", "column": str(column)},
             message="The source mixes offset-aware and naive timestamps.",
         )
+    days = calendar_days(values)
+    if timezone not in (None, "UTC") and days:
+        raise refusal(
+            ValueError(f"The dates in {column!r} have no time of day, so no time zone applies to them."),
+            "TIMEZONE_INVALID",
+            variant="calendar_days",
+            details={"option": "--timezone", "timezone": str(timezone)},
+            message="A time zone is declared for dates without a time of day.",
+        )
     if timezone not in (None, "UTC") and len(values) and not offsets.any():
         raise refusal(
             ValueError(
@@ -234,7 +250,7 @@ def utc_clock(raw, column, timezone, *, command):
             details={"option": "--timezone", "timezone": str(timezone)},
             message="This command reads naive timestamps only as UTC.",
         )
-    if timezone is None and len(values) and not offsets.any():
+    if timezone is None and len(values) and not offsets.any() and not days:
         raise Clarification(
             f"Timestamps in {column!r} are naive. Declare --timezone UTC if they are UTC; for another zone, compose "
             "the source with that --timezone and plan the composition with --result.",

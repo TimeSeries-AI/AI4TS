@@ -31,7 +31,12 @@ def _irregularity(times, entities):
     """Say why TIMES have no regular step: absent rows, calendar steps such as months, or uneven times."""
     series = times.sort_values(kind="stable").groupby(entities, sort=False)
     intervals = series.diff().dropna()
-    step, none = intervals.mode()[0], pd.Timedelta(0)
+    step, none, day, hour = intervals.mode()[0], *map(pd.Timedelta, ("0h", "24h", "1h"))
+    beside = (intervals + hour) % day  # one hour before, at and one hour after a whole number of days
+    changes = beside.ne(hour).sum()
+    allowed = (1 + (series.max() - series.min()) / pd.Timedelta("182D")).sum()  # clocks change twice a year
+    if step % day == none and beside.isin([none, hour, 2 * hour]).all() and 0 < changes <= allowed:
+        return "clock_change", {}, "The days look uneven only because the clocks change in spring and autumn."
     if step % pd.Timedelta(seconds=1) == none and (intervals % step).eq(none).all():
         absent = int((intervals // step - 1).sum())
         return (

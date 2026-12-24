@@ -5,11 +5,13 @@
 
 import json
 
+import pandas as pd
 import pytest
 from click.testing import CliRunner
 
 from ai4ts.cli import cli
 from ai4ts.data_protocols.contracts.fingerprints import content_sha256
+from ai4ts.derived_sources import recorded_timezone
 from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
 
 NAIVE = [f"2024-02-{1 + h // 24:02} {h % 24:02}:00:00" for h in range(96)]
@@ -278,3 +280,57 @@ def test_a_time_that_the_zone_skips_says_the_zone_is_wrong(tmp_path, month, vari
     refused = time_basis(tmp_path, month, "America/New_York")
     assert_produced(refused, REGISTRY, "LOCAL_TIME_INVALID", variant)
     assert ("does not follow this zone" in refused["fix"]) == (variant == "skipped_hour")
+
+
+def daily(folder, spell):
+    """400 days, across both clock changes of a year."""
+    return wide(folder, [spell(day) for day in pd.date_range("2024-01-01", periods=400)])
+
+
+@pytest.mark.parametrize(
+    ("spell", "compose"),
+    [
+        (lambda day: day.strftime("%Y-%m-%d"), False),
+        (lambda day: day.strftime("%Y-%m-%d 00:00:00"), False),
+        (lambda day: day.strftime("%Y-%m-%d"), True),
+        (lambda day: day.strftime("%d %b %Y"), True),
+    ],
+)
+def test_dates_without_a_time_of_day_are_calendar_days(tmp_path, spell, compose):
+    path, folder = daily(tmp_path, spell), tmp_path / "out"
+    source = ["--input", path]
+    if compose:
+        composed = run("data", "compose", *source, "--timestamp-column", "time", "--single-series",
+                       "--timestamp-format", "%Y-%m-%d" if spell(pd.Timestamp("2024-01-01"))[4] == "-" else "%d %b %Y",
+                       "--output", tmp_path / "clock")  # fmt: skip
+        assert composed["data"]["calendar_days"] is True and composed["data"]["timezone"] is None
+        assert run("data", "inspect", "--result", tmp_path / "clock")["status"] == "ok"  # replays the composition
+        assert recorded_timezone(tmp_path / "clock" / "data.csv", "time") == "UTC"
+        path = tmp_path / "clock" / "data.csv"
+        assert path.read_text().splitlines()[1].startswith("2024-01-01T00:00:00Z,")
+    for plan in (data_plan, analyze_plan):
+        assert plan(path, folder / plan.__name__)["status"] == "ok"
+    saved = json.loads((folder / "data_plan" / "plan.json").read_text())
+    assert saved["confirmation"]["time"] == "dates without a time of day, read as calendar days"
+    assert saved["sampling"][0]["regular_step_seconds"] == 86400
+
+
+def test_a_zone_that_makes_days_uneven_is_named_as_the_cause(tmp_path):
+    path = daily(tmp_path, lambda day: day.strftime("%Y-%m-%d"))
+    refused = data_plan(path, tmp_path / "zone", "--timezone", "America/New_York", code=2)
+    details = {"option": "--timezone", "timezone": "America/New_York"}
+    assert_produced(refused, REGISTRY, "TIMEZONE_INVALID", "calendar_days", details=details)
+    run("data", "compose", "--input", path, "--timestamp-column", "time", "--single-series", "--timezone",
+        "America/New_York", "--output", tmp_path / "clock")  # fmt: skip
+    uneven = data_plan(tmp_path / "clock" / "data.csv", tmp_path / "uneven", code=1)
+    details = {"check": "clock_change", "column": "time"}
+    assert_produced(uneven, REGISTRY, "CLOCK_CADENCE_MISMATCH", "clock_change", details=details)
+
+
+def test_a_time_of_day_or_an_offset_among_dates_is_not_a_calendar_day(tmp_path):
+    clock = [f"2024-02-{day:02}" for day in range(1, 28)]
+    compose = ("data", "compose", "--timestamp-column", "time", "--single-series")
+    asked = run(*compose, "--input", wide(tmp_path, [*clock, "2024-02-28 05:00"]), "--output", tmp_path / "a")
+    assert [item["reason"] for item in asked["questions"]] == ["TIMEZONE_UNDECLARED"]
+    mixed = run(*compose, "--input", wide(tmp_path, [*clock, "2024-02-28T00:00Z"]), "--output", tmp_path / "b", code=1)
+    assert_produced(mixed, REGISTRY, "LOCAL_TIME_INVALID", "resolve_local_time")

@@ -28,11 +28,11 @@ REPEATED_HOURS = ("in-order",)
 ID_READINGS = ("number", "text")
 
 
-def _instants(raw, zone, rule=None):
-    """The UTC instants, as text, that a source time can be: two, the first pass first, in an hour the clock repeats."""
+def _stamp(raw, rule=None):
+    """One source time as it is written: naive, or with its offset."""
     if rule is not None:
         try:
-            stamp = formats.parse([raw], rule).iloc[0]
+            return formats.parse([raw], rule).iloc[0]
         except (ValueError, TypeError, OverflowError) as error:
             raise refusal(
                 ValueError(f"Timestamp {raw!r} does not fit {formats.describe(rule)}"),
@@ -41,12 +41,11 @@ def _instants(raw, zone, rule=None):
                 details={"check": "format"},
                 message="The timestamp does not fit the declared representation.",
             ) from error
-        return _to_utc(stamp, raw, zone)
     try:
         value = raw.strip()
         if not re.match(r"[0-9]{4}-[0-9]{2}-[0-9]{2}(?:[T ]|$)", value):
             raise ValueError
-        stamp = formats.instants(value, utc=False)
+        return formats.instants(value, utc=False)
     except ValueError as error:
         raise refusal(
             ValueError(
@@ -58,12 +57,11 @@ def _instants(raw, zone, rule=None):
             details={"check": "format"},
             message="The source timestamp cannot be parsed without a declared reading.",
         ) from error
-    return _to_utc(stamp, raw, zone)
 
 
 def _normalize_timestamp(raw, zone, rule=None):
     """The one UTC instant of a source time."""
-    return _one(_instants(raw, zone, rule), raw, zone)
+    return _one(_to_utc(_stamp(raw, rule), raw, zone), raw, zone)
 
 
 def _one(instants, raw, zone):
@@ -178,25 +176,36 @@ def _timezone_undeclared(text):
 
 
 def _to_utc(stamp, raw, zone):
+    """The UTC instants, as text, that a source time can be: two, the first pass first, in an hour the clock repeats.
+
+    A date without a time of day needs no zone: it is a calendar day, written as midnight UTC.
+    """
     if stamp.tzinfo is None:
-        if zone is None:
+        if zone is None and stamp == stamp.normalize():
+            stamps = [stamp.tz_localize("UTC")]
+        elif zone is None:
             raise _timezone_undeclared("Declare --timezone for naive timestamps")
-        try:
-            stamps = [stamp.tz_localize(zone, ambiguous="raise", nonexistent="raise")]
-        except Exception as error:  # noqa: BLE001 - each pandas version raises its own time zone errors
-            try:
-                stamps = [stamp.tz_localize(zone, ambiguous=first, nonexistent="raise") for first in (True, False)]
-            except Exception:  # noqa: BLE001 - the hour is skipped, not repeated
-                raise refusal(
-                    ValueError(f"Invalid or nonexistent local timestamp {raw!r}: {error}"),
-                    "LOCAL_TIME_INVALID",
-                    variant="skipped_hour",
-                    details={"check": "gap", "timezone": zone.key},
-                    message="The local timestamp cannot be resolved in the declared zone.",
-                ) from error
+        else:
+            stamps = _localized(stamp, raw, zone)
     else:
         stamps = [stamp]
     return [at.tz_convert("UTC").as_unit("ns").isoformat().removesuffix("+00:00") + "Z" for at in stamps]
+
+
+def _localized(stamp, raw, zone):
+    try:
+        return [stamp.tz_localize(zone, ambiguous="raise", nonexistent="raise")]
+    except Exception as error:  # noqa: BLE001 - each pandas version raises its own time zone errors
+        try:
+            return [stamp.tz_localize(zone, ambiguous=first, nonexistent="raise") for first in (True, False)]
+        except Exception:  # noqa: BLE001 - the hour is skipped, not repeated
+            raise refusal(
+                ValueError(f"Invalid or nonexistent local timestamp {raw!r}: {error}"),
+                "LOCAL_TIME_INVALID",
+                variant="skipped_hour",
+                details={"check": "gap", "timezone": zone.key},
+                message="The local timestamp cannot be resolved in the declared zone.",
+            ) from error
 
 
 def composition_problem(error, check):
@@ -472,6 +481,7 @@ def _compose(
     bindings, header, seen = [], None, set()
     seen_times = set()
     instants = {}  # each distinct source time is read once: series usually share their times
+    offsets = set()  # without a declared zone: whether the times carry their offsets or are calendar days
     passes = {"first": 0, "second": 0, "assumed_first": 0}
     identifiers, last, unread = {}, {}, set(rename)
     written = added = 0
@@ -656,11 +666,21 @@ def _compose(
                         parted = timestamp_column is None
                         raw = tuple(row[index] for _, index in indices) if parted else row[time_index]
                         if raw not in instants:
-                            read = (
-                                formats.date_parts_instants(zip((part for part, _ in indices), raw), zone)
-                                if parted
-                                else _instants(raw, zone, timestamp_rule)
-                            )
+                            if parted:
+                                read = formats.date_parts_instants(zip((part for part, _ in indices), raw), zone)
+                            else:
+                                stamp = _stamp(raw, timestamp_rule)
+                                read = _to_utc(stamp, raw, zone)
+                                if zone is None:
+                                    offsets.add(stamp.tzinfo is not None)
+                                if len(offsets) > 1:
+                                    raise refusal(
+                                        ValueError("Mixed timezone-aware and naive timestamps are unsupported"),
+                                        "LOCAL_TIME_INVALID",
+                                        variant="resolve_local_time",
+                                        details={"check": "mixed_awareness"},
+                                        message="The source mixes offset-aware and naive timestamps.",
+                                    )
                             if len(read) > 1 and repeated_hour is None:
                                 shown = "-".join(raw) if parted else raw
                                 if verifying:
@@ -815,6 +835,8 @@ def _compose(
         clock["single_series"] = True
     if timestamp_rule is not None:
         clock["timestamp_rule"] = timestamp_rule
+    if offsets == {False}:
+        clock["calendar_days"] = True
     if readings:
         clock["value_readings"] = readings
     if duplicate_policy != "error":
@@ -990,6 +1012,7 @@ def verify_composition(root, data, saved):
         ("single_series", lambda v: v is True),
         ("value_readings", lambda v: isinstance(v, dict)),
         ("rows_are_time", lambda v: v is True),
+        ("calendar_days", lambda v: v is True),
         ("duplicate_policy", text),
         ("discarded", lambda v: isinstance(v, list)),
         ("repeated_hour", text),

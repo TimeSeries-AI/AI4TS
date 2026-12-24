@@ -3751,6 +3751,11 @@
           "when": "the rows of a source follow months or another step of varying length",
           "requires_approval": true,
           "fix": "Steps of equal length are needed here. Ask the user whether to count rows instead of time: ai4ts-cli data plan --time-basis observation_index. Do not relabel the times or average them into fixed steps."
+        },
+        "clock_change": {
+          "when": "daily rows are 23 or 25 hours apart where the clocks change",
+          "requires_approval": false,
+          "fix": "Read the dates as calendar days: compose the original source again without --timezone, with dates that have no time of day. Every day is then 24 hours long."
         }
       }
     },
@@ -4689,6 +4694,11 @@
           "when": "a command that reads a naive clock only as UTC was given another zone",
           "requires_approval": false,
           "fix": "Compose the source with ai4ts-cli data compose and its --timezone, then plan the composition with --result. This command reads a naive clock only as UTC."
+        },
+        "calendar_days": {
+          "when": "a time zone is declared for dates without a time of day",
+          "requires_approval": false,
+          "fix": "Leave out --timezone. Dates without a time of day are read as calendar days, each 24 hours long."
         }
       }
     },

@@ -425,6 +425,8 @@ def collect_compose(value):
         "timezone": record["timezone"],
         # Rows declared to stand in for time leave the composition without a clock.
         **({"rows_are_time": True} if record.get("rows_are_time") else {}),
+        # Dates without a time of day, read as calendar days without a declared zone.
+        **({"calendar_days": True} if record.get("calendar_days") else {}),
         **(
             {"duplicate_policy": record["duplicate_policy"], "unselected_duplicates": len(record["discarded"])}
             if record.get("duplicate_policy")

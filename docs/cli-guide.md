@@ -594,7 +594,15 @@ offset is naive, so `data plan` and `analyze plan` ask about a naive clock
 timestamps are UTC. Local times in another zone are composed first, with
 `data compose --timezone ZONE`, and the composition is planned with `--result`;
 any other zone given here without a time-grid option is `TIMEZONE_INVALID`
-(exit 2). A clock mixing naive
+(exit 2).
+
+**Dates without a time of day** need no time zone. When no time in the column has one, `data compose`, `data plan`,
+`analyze plan` and `data temporal plan` read the column as calendar days, each 24 hours long, and record that reading
+(`calendar_days` in a composition, `confirmation.time` in a plan). Leave out `--timezone` for such a column: in a zone
+that changes its clocks, some days would last 23 or 25 hours. `data merge plan` still asks, because the other source
+can hold times of day.
+
+A clock mixing naive
 and offset timestamps is refused as `LOCAL_TIME_INVALID`. A plan made by an
 earlier version of a naive clock is refused as `PLAN_CHANGED` with
 `check: reading`: plan again and answer the question.

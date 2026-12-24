@@ -483,7 +483,9 @@ def create_ingestion_plan(
                     )
                 split_policy = derived["split"]["policy"]
         # A composition that declared rows to stand in for time passes it on; naming a clock against it was refused.
-        rows_are_time = rows_are_time or bool(((derived or {}).get("composition") or {}).get("rows_are_time"))
+        composition = (derived or {}).get("composition") or {}
+        rows_are_time = rows_are_time or bool(composition.get("rows_are_time"))
+        calendar_days = bool(composition.get("calendar_days"))
         categorical = []
         if covariates is not None:
             from .forecast_inputs import categorical_columns
@@ -592,6 +594,7 @@ def create_ingestion_plan(
         if roles.get("timestamp_col") in frame:
             # Every later reader of this plan's clock reads it as UTC: a naive clock must be declared so.
             formats.utc_clock(frame[roles["timestamp_col"]], roles["timestamp_col"], timezone, command="data plan")
+            calendar_days |= timezone is None and formats.calendar_days(frame[roles["timestamp_col"]])
         source, profile = read_source(csv_path, task, roles, allow_irregular, categorical)
         roles = {
             k: getattr(profile.schema_mapping, k)
@@ -748,6 +751,7 @@ def create_ingestion_plan(
                 confirmed_by or {"roles": "explicit declaration", "split_policy": "explicit evaluation intent"},
                 # Written only when declared, so a plan made without it keeps its bytes.
                 **({"time": "rows declared to stand in for time"} if rows_are_time else {}),
+                **({"time": "dates without a time of day, read as calendar days"} if calendar_days else {}),
             ),
             preview=_preview(source, roles, task, parameters, split, plan.get("temporal_result")),
             status="ready",

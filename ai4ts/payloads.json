@@ -3521,6 +3521,9 @@
             "rows_are_time": {
               "type": "boolean"
             },
+            "calendar_days": {
+              "type": "boolean"
+            },
             "duplicate_policy": {
               "type": "string",
               "known": [

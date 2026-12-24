@@ -508,6 +508,13 @@
     [
       "_compose",
       "refusal",
+      "LOCAL_TIME_INVALID",
+      "0b4d949b98f5ee581f7d",
+      1
+    ],
+    [
+      "_compose",
+      "refusal",
       "OUTPUT_ROLE_OCCUPIED",
       "a42bc72507e2c9a70d9c",
       1
@@ -576,17 +583,10 @@
       1
     ],
     [
-      "_instants",
+      "_localized",
       "refusal",
-      "TIMESTAMP_UNREADABLE",
-      "151ee95536eb631deafb",
-      1
-    ],
-    [
-      "_instants",
-      "refusal",
-      "TIMESTAMP_UNREADABLE",
-      "81ce9e0a7a276871fc46",
+      "LOCAL_TIME_INVALID",
+      "d49b3da1f44ad9b30d86",
       1
     ],
     [
@@ -604,10 +604,17 @@
       1
     ],
     [
-      "_to_utc",
+      "_stamp",
       "refusal",
-      "LOCAL_TIME_INVALID",
-      "e4e32602d13295db0def",
+      "TIMESTAMP_UNREADABLE",
+      "151ee95536eb631deafb",
+      1
+    ],
+    [
+      "_stamp",
+      "refusal",
+      "TIMESTAMP_UNREADABLE",
+      "81ce9e0a7a276871fc46",
       1
     ],
     [
@@ -2184,6 +2191,13 @@
       "refusal",
       "LOCAL_TIME_INVALID",
       "a5373e77939f685ef99e",
+      1
+    ],
+    [
+      "utc_clock",
+      "refusal",
+      "TIMEZONE_INVALID",
+      "0a423371719b58a2b4d4",
       1
     ],
     [

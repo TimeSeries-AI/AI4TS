@@ -65,7 +65,7 @@ def test_missing_declarations_reuse_and_wrong_source(tmp_path):
 
 
 def test_timezone_clarification_keeps_confirmed_roles_and_source(tmp_path):
-    path = source(tmp_path, "001,2024-01-01 00:00:00,a,1,k\n001,2024-01-01 00:00:00,b,2,k\n")
+    path = source(tmp_path, "001,2024-01-01 01:00:00,a,1,k\n001,2024-01-01 01:00:00,b,2,k\n")
     pending = plan(path)
     assert pending["status"] == "needs_clarification"
     assert pending["source"]["sha256"] and pending["request"]["variables"] == ["b", "a"]
@@ -89,7 +89,8 @@ def test_plan_file_budget_rejects_unreadable_ready_declarations(tmp_path, monkey
 @pytest.mark.parametrize(
     "stamp,zone,status",
     [
-        ("2024-01-01 00:00:00", None, "needs_clarification"),
+        ("2024-01-01 01:00:00", None, "needs_clarification"),
+        ("2024-01-01", None, "ready"),
         ("2024-01-01 00:00:00", "Asia/Singapore", "ready"),
         ("2024-11-03 01:30:00", "America/New_York", "blocked"),
         ("2024-03-10 02:30:00", "America/New_York", "blocked"),

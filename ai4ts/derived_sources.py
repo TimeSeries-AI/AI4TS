@@ -137,7 +137,7 @@ def recorded_timezone(input_path, timestamp_col, *, plan=None):
         or saved.get("derived_sha256") != file_sha256(input_path)
     ):
         return None
-    return saved.get("timezone")
+    return saved.get("timezone") or ("UTC" if saved.get("calendar_days") else None)
 
 
 def input_result(input_path):

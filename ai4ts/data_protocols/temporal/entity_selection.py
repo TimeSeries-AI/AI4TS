@@ -189,7 +189,15 @@ def _draw(ids, cap, seed):
 def _project(context, keep, derived, data):
     result = {"roles": context.get("roles"), "feature_semantics": None, "split": None}
     if composition := context.get("composition"):
-        for key in ("timestamp_rule", "timezone", "source_entity", "date_parts", "timestamp_column", "value_readings"):
+        for key in (
+            "timestamp_rule",
+            "timezone",
+            "calendar_days",
+            "source_entity",
+            "date_parts",
+            "timestamp_column",
+            "value_readings",
+        ):
             if key in composition:
                 result[key] = composition[key]
         result["sources"] = []

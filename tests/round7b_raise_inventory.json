@@ -316,6 +316,7 @@
     ["_compose", "ValueError", "COMPOSITION_RECEIPT_INVALID", 1],
     ["_compose", "ValueError", "CSV_ROWS_MISSING", 1],
     ["_compose", "ValueError", "ENTITY_VALUE_MISSING", 1],
+    ["_compose", "ValueError", "LOCAL_TIME_INVALID", 1],
     ["_compose", "ValueError", "OUTPUT_ROLE_OCCUPIED", 3],
     ["_compose", "ValueError", "SOURCE_CHANGED", 1],
     ["_compose", "ValueError", "SOURCE_COLUMNS_MISSING", 4],
@@ -325,11 +326,11 @@
     ["_compose", "_repeated_hour_undeclared", "none", 1],
     ["_compose", "_spelling_undeclared", "none", 1],
     ["_compose", "composition_problem", "<dynamic>", 1],
-    ["_instants", "ValueError", "TIMESTAMP_UNREADABLE", 2],
-    ["_instants", "ValueError", "none", 1],
+    ["_localized", "ValueError", "LOCAL_TIME_INVALID", 1],
     ["_one", "ValueError", "LOCAL_TIME_INVALID", 1],
     ["_renames", "ValueError", "none", 1],
-    ["_to_utc", "ValueError", "LOCAL_TIME_INVALID", 1],
+    ["_stamp", "ValueError", "TIMESTAMP_UNREADABLE", 2],
+    ["_stamp", "ValueError", "none", 1],
     ["_to_utc", "_timezone_undeclared", "none", 1],
     ["compose_sources", "FileExistsError", "OUTPUT_OCCUPIED", 1],
     ["compose_sources", "composition_problem", "<dynamic>", 1],
@@ -666,7 +667,7 @@
     ["strict", "ValueError", "none", 1],
     ["utc_clock", "Clarification", "TIMEZONE_UNDECLARED", 1],
     ["utc_clock", "ValueError", "LOCAL_TIME_INVALID", 1],
-    ["utc_clock", "ValueError", "TIMEZONE_INVALID", 1]
+    ["utc_clock", "ValueError", "TIMEZONE_INVALID", 2]
   ],
   "data_protocols/temporal/increments.py": [
     ["counter_increments", "ValueError", "none", 1]
