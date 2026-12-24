@@ -179,11 +179,6 @@ def get_account_profile():
     return {"email": email, "mfa_enabled": mfa_enabled}
 
 
-def revoke_account_token():
-    """Revoke the saved token at the API that issued it. Returns False when that server could not be reached."""
-    return account_revocation()[0] != "unconfirmed"
-
-
 def account_revocation():
     """Revoke the saved token and say what happened: the branch and whether a saved entry was malformed.
 
