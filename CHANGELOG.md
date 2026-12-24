@@ -120,8 +120,10 @@ Changelog](https://keepachangelog.com/en/1.1.0/).
   forecast stride does not change how long a block lasts. A test with fewer than 20 blocks,
   entities, independent samples or single-anomaly series gives no interval, with the reason; forecasting and imputation then
   count the blocks in which the selected method had the smaller error.
-- Dates without a time of day are read as calendar days, each 24 hours long, without asking for a time zone. Daily rows
-  that are uneven only because the clocks change are refused with that reason and the remedy.
+- The default seasonal period of daily data is a week, not one step, so seasonal naive differs from persistence.
+- Dates without a time of day are read as calendar days, each 24 hours long, without asking for a time zone. The same
+  holds for `data compose --date-parts year,month,day`. Daily rows that are uneven only because the clocks change are
+  refused with that reason and the remedy.
 - Sample manifests keep window provenance and an embargo between evaluation roles (one window by default,
   `create_plan(..., embargo=N)` to widen it); imputation can build and verify causal queries.
 - `ai4ts.analysis` adds prespecified statistical tests (`run_test`, including a seasonal trend test) with declared

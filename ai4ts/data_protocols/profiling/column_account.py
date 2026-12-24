@@ -233,6 +233,9 @@ def account_columns(
     ]
     declared_parts = composition.get("date_parts", ())
     date_parts = list(dict.fromkeys([*date_parts, *(name for name in declared_parts if name)]))
+    by_part = {name.casefold(): name for name in date_parts}
+    parts = [by_part[part] for part in DATE_PARTS if part in by_part]  # in the order that compose takes them
+    wall_time, calendar_day = {"year", "month", "day", "hour"} <= set(by_part), set(by_part) == {"year", "month", "day"}
     declared_roles = {
         **{name: "feature_cols" for name in roles.get("feature_cols") or ()},
         **{name: "excluded" for name in roles.get("drop_columns") or ()},
@@ -451,25 +454,21 @@ def account_columns(
                 for name, values in clocks.items()
             ],
         )
-    if (
-        not timestamp
-        and not positions
-        and len({name.casefold() for name in date_parts} & {"year", "month", "day", "hour"}) == 4
-    ):
+    if not timestamp and not positions and wall_time:
         ask(
             "DATE_PARTS_UNDECLARED",
             f"Which clock do the date parts represent? Use {COMPOSE_TIME_COMMAND} with --date-parts and --timezone.",
             "Date parts become one timestamp only in a declared time zone; the zone shifts every observation.",
             target="--timezone",
             details={"columns": date_parts},
-            answer={"run": "compose", "set": {"date_parts": ",".join(date_parts)}, "supply": "timezone",
+            answer={"run": "compose", "set": {"date_parts": ",".join(parts)}, "supply": "timezone",
                     "value_type": "timezone"},
         )  # fmt: skip
     for name, rules in timestamp_rules.items():
         text, decision = formats.question(name, raw[name], rules, run=run)
         questions.append(text)
         decisions.append(decision)
-    unclocked = clock is None and not declared_time and not timestamp_rules and not date_parts
+    unclocked = clock is None and not declared_time and not timestamp_rules and not wall_time
     # A plan never uses a clock it was not given: a column read as one is asked about first.
     unused = [timestamp] if planning and clock is not None and not declared_time else []
     if task in TEMPORAL_TASKS and unused and not positions:
@@ -495,11 +494,18 @@ def account_columns(
             f"No column was read as a clock for {task}. Name the time column and record its reading with "
             f"`{COMPOSE_TIME_COMMAND} --timestamp-column COLUMN`"
             + (f" (possible clocks: {', '.join(maybe)})" if maybe else "")
+            + (f", or with `--date-parts {','.join(parts)}` if they are the date of each row" if calendar_day else "")
             + ", or declare that rows are in time order at a regular interval with `--rows-are-time`. Positions then "
             "stand in for time, and gaps, irregular sampling and calendar effects cannot be detected.",
             "Without a clock, positions stand in for time, and gaps or irregular sampling go undetected.",
             details={"task": task, "candidates": maybe},
             choices=[
+                *(
+                    [entries.option(
+                        "date_parts", label=f"{', '.join(parts)} are the date of each row", run="compose",
+                        set={"date_parts": ",".join(parts)},
+                    )] if calendar_day else []
+                ),
                 *(entries.option(name, run="compose", set={"timestamp_column": name}) for name in maybe),
                 entries.option(
                     "other_column", label="Another column is the clock", run="compose", supply="timestamp_column",

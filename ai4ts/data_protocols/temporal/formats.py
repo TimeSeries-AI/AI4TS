@@ -393,12 +393,12 @@ def iso_clock(raw, rule, *, run="compose", source=None):
 
 
 def date_parts_instants(values, zone):
-    """One row's date parts, (part, text) pairs, read as a wall time in ZONE: its UTC instants, ISO with Z.
+    """One row's date parts, (part, text) pairs, read as a wall time in ZONE, or in UTC: its UTC instants, ISO with Z.
 
     There are two, the first pass first, when the clock repeats that hour. A part that is not an integer, an impossible
     date, and a wall time that the clock skips are refused.
     """
-    parts = {}
+    zone, parts = zone or timezone.utc, {}
     for part, value in values:
         value = value.strip()
         if not INTEGER.fullmatch(value):

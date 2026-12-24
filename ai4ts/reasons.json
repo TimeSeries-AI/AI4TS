@@ -1564,7 +1564,7 @@
       "fix_variants": {
         "rerun": {
           "when": "condition at this site",
-          "fix": "Rerun ai4ts-cli data compose with --date-parts YEAR,MONTH,DAY,HOUR or --timestamp-column (one clock), at most one timestamp reading and one entity interpretation. Correct the rejected option using details.check.",
+          "fix": "Rerun ai4ts-cli data compose with --date-parts YEAR,MONTH,DAY[,HOUR] or --timestamp-column (one clock), at most one timestamp reading and one entity interpretation. Correct the rejected option using details.check.",
           "requires_approval": false
         },
         "source_selection": {

@@ -88,7 +88,7 @@ def test_underscore_plan_options_are_refused_with_the_hyphen_spelling(tmp_path, 
         (
             ["data", "compose", "--date-parts", "yr,yr,day,hour", "--timezone", "UTC"],
             "Declare distinct",
-            "--date-parts YEAR,MONTH,DAY,HOUR",
+            "--date-parts YEAR,MONTH,DAY[,HOUR]",
         ),
     ],
 )

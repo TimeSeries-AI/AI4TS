@@ -72,7 +72,7 @@ def temporal():
     type=click.Path(exists=True, dir_okay=False),
     help="Input CSV file path (repeat for each source)",
 )
-@click.option("--date-parts", help="Column names in year,month,day,hour[,minute[,second]] order")
+@click.option("--date-parts", help="Column names in year,month,day[,hour[,minute[,second]]] order")
 @click.option("--timestamp-column", help="Existing timestamp column to normalize")
 @click.option("--sample-id", help="Confirmed entity column for duplicate checks")
 @click.option("--source-entity", help="New column identifying each source as a separate series")

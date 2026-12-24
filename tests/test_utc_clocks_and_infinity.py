@@ -334,3 +334,20 @@ def test_a_time_of_day_or_an_offset_among_dates_is_not_a_calendar_day(tmp_path):
     assert [item["reason"] for item in asked["questions"]] == ["TIMEZONE_UNDECLARED"]
     mixed = run(*compose, "--input", wide(tmp_path, [*clock, "2024-02-28T00:00Z"]), "--output", tmp_path / "b", code=1)
     assert_produced(mixed, REGISTRY, "LOCAL_TIME_INVALID", "resolve_local_time")
+
+
+def test_year_month_and_day_columns_are_calendar_days(tmp_path):
+    """The table asks what its clock is, and the offered answer gives compose the columns in its own order."""
+    days = pd.date_range("2024-01-01", periods=400)
+    path = tmp_path / "parts.csv"
+    pd.DataFrame({"Day": days.day, "Month": days.month, "Year": days.year, "x": range(400)}).to_csv(path, index=False)
+    asked = run("data", "plan", "--input", path, "--task", "forecasting", "--features", "x",
+                "--window-size", "14", "--n-pred-steps", "7", "--output", tmp_path / "plan")  # fmt: skip
+    question = next(item for item in asked["questions"] if item["reason"] == "CLOCK_UNDECLARED")
+    offered = next(item for item in question["choices"] if item["value"] == "date_parts")
+    assert "Year,Month,Day" in json.dumps(offered)
+    composed = run("data", "compose", "--input", path, "--date-parts", "Year,Month,Day", "--single-series",
+                   "--output", tmp_path / "clock")  # fmt: skip
+    assert composed["data"]["calendar_days"] is True and composed["data"]["timezone"] is None
+    assert run("data", "inspect", "--result", tmp_path / "clock")["status"] == "ok"
+    assert "2025-02-03T00:00:00Z" in (tmp_path / "clock" / "data.csv").read_text().splitlines()[-1]

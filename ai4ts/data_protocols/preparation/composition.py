@@ -269,15 +269,15 @@ def composition_clock(
     if date_parts is not None:
         columns = [c for c in date_parts if c]
         if (
-            not 4 <= len(date_parts) <= len(DATE_PARTS)
+            not 3 <= len(date_parts) <= len(DATE_PARTS)
             or not all(date_parts[:4])
             or len(set(columns)) != len(columns)
             or (len(date_parts) > 4 and not date_parts[-1])
         ):
             raise composition_problem(
-                ValueError("Declare distinct year,month,day,hour[,minute[,second]] columns in that order"), "clock"
+                ValueError("Declare distinct year,month,day[,hour[,minute[,second]]] columns in that order"), "clock"
             )
-        if not zone_name:
+        if not zone_name and len(date_parts) > 3:  # without an hour, each date is a calendar day
             raise _timezone_undeclared("Declare --timezone for naive date parts")
     if not isinstance(timestamp, str) or not timestamp.strip():
         raise composition_problem(ValueError("Choose a nonempty output timestamp column"), "output_name")
@@ -835,7 +835,7 @@ def _compose(
         clock["single_series"] = True
     if timestamp_rule is not None:
         clock["timestamp_rule"] = timestamp_rule
-    if offsets == {False}:
+    if offsets == {False} or (date_parts is not None and zone is None):
         clock["calendar_days"] = True
     if readings:
         clock["value_readings"] = readings

@@ -269,8 +269,8 @@ Options:
                                   file
   --input FILE                    Input CSV file path (repeat for each source)
                                   [required]
-  --date-parts TEXT               Column names in year,month,day,hour[,minute[,second]]
-                                  order
+  --date-parts TEXT               Column names in
+                                  year,month,day[,hour[,minute[,second]]] order
   --timestamp-column TEXT         Existing timestamp column to normalize
   --sample-id TEXT                Confirmed entity column for duplicate checks
   --source-entity TEXT            New column identifying each source as a separate

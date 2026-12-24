@@ -290,6 +290,15 @@ def test_selection_commit_refuses_after_test_use(tmp_path):
         )
 
 
+@pytest.mark.parametrize(
+    ("seconds", "declared", "expected"),
+    [(3600, None, (24, "default", "24h")), (86400, None, (7, "default", "7d")), (86400, "30d", (30, "user", "30d"))],
+)
+def test_the_default_season_is_a_day_and_a_week_for_daily_data(seconds, declared, expected):
+    plan = {"sampling": [{"regular_step_seconds": seconds}], "time_basis": "regular_timestamp"}
+    assert tuple(seasonal_period(plan, declared).values()) == expected
+
+
 def test_seasonal_period_names_observation_units_and_cadence():
     plan = {
         "sampling": [{"regular_step_seconds": 3600}],

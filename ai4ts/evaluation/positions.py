@@ -62,12 +62,14 @@ def read_forecast_source(source_path, plan, role):
 
 
 def seasonal_period(plan, value):
-    """Resolve a period in observation steps from the plan's regular cadence."""
+    """Resolve a period in observation steps from the plan's regular cadence: by default a day, or a week of daily rows."""
     cadence = {entity["regular_step_seconds"] for entity in plan["sampling"]}
     step = cadence.pop() if plan["time_basis"] == "regular_timestamp" and len(cadence) == 1 else None
     if value is None:
         if step is None or 86400 % step:
             raise ValueError("Set --seasonal_period to a positive number of observation steps for this plan.")
+        if step == 86400:
+            return {"steps": 7, "source": "default", "value": "7d"}
         return {"steps": int(86400 / step), "source": "default", "value": "24h"}
     if value.isdecimal() and int(value) > 0:
         steps = int(value)
