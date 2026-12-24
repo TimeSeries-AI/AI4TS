@@ -268,7 +268,9 @@ minute. Set the source's IANA timezone. An explicit unknown or malformed
 1. Compose once. Repeat `--input` for sensor files with the same ordered
    columns, and name a new column for the source of each row with
    `--source-entity`, to keep all sensors in one result. Without an hour column,
-   `--date-parts year,month,day` gives calendar days and needs no time zone.
+   `--date-parts year,month,day` gives calendar days and needs no time zone. When one column holds the date and
+   another the time of day, name them with `--timestamp-column` and `--time-column`. `--timestamp-format` then describes
+   both with a space between them, such as `'%d.%m.%Y %H:%M'`.
 2. Inspect the result, then pass only `--result` as the source for
    `data time-basis` and `data plan`, or for `data temporal plan` to place it
    on a time grid. If the recorded timestamps already meet the required

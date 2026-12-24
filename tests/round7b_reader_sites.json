@@ -565,14 +565,14 @@
       "_compose",
       "refusal",
       "SOURCE_COLUMNS_MISSING",
-      "58db69a558df1c6ba184",
+      "2ea2ff66d30a9b4f08e6",
       1
     ],
     [
       "_compose",
       "refusal",
       "SOURCE_COLUMNS_MISSING",
-      "72cc8554c372651390a8",
+      "58db69a558df1c6ba184",
       1
     ],
     [
@@ -599,8 +599,15 @@
     [
       "_compose",
       "refusal",
+      "TIMESTAMP_UNREADABLE",
+      "c57d49436a17416cd0d7",
+      1
+    ],
+    [
+      "_compose",
+      "refusal",
       "VALUE_READING_INVALID",
-      "39896bbaeb4bedbe3e27",
+      "87c4451fc72181e23615",
       1
     ],
     [
@@ -699,6 +706,13 @@
       "composition_problem",
       "COMPOSITION_DECLARATION_INVALID",
       "a41596c3b2fcfbc3af23",
+      1
+    ],
+    [
+      "composition_clock",
+      "composition_problem",
+      "COMPOSITION_DECLARATION_INVALID",
+      "aa13c1c7a69c9f083ae8",
       1
     ],
     [

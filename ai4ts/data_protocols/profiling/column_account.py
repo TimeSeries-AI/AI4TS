@@ -217,6 +217,18 @@ def account_columns(
         parsed = formats.instants(raw[declared_time], coerce=True)
         if parsed.notna().all():
             clocks[declared_time] = parsed
+    # A clock in two columns is asked about as one, unless the caller gave either column another role.
+    given = {
+        roles.get("label_col"),
+        declared_entity,
+        *(roles.get("feature_cols") or ()),
+        *(roles.get("drop_columns") or ()),
+    }
+    split = formats.split_clock(raw, declared_entity) if run == "compose" and not rows_are_time else None
+    if split and (given & {*split[:2]} or declared_time not in (None, split[0])):
+        split = None
+    if split:
+        clocks.pop(split[0], None)
     timestamp = declared_time or (next(iter(clocks)) if len(clocks) == 1 else None)
     # Rows stand in for time only by declaration: the composition's, the caller's, or a row_order split of a source
     # that has no clock.
@@ -231,7 +243,7 @@ def account_columns(
     date_parts = [
         name for name in header if name.casefold() in DATE_PARTS and _range(frame[name], *DATE_PARTS[name.casefold()])
     ]
-    declared_parts = composition.get("date_parts", ())
+    declared_parts = [*composition.get("date_parts", ()), composition.get("time_column"), split and split[1]]
     date_parts = list(dict.fromkeys([*date_parts, *(name for name in declared_parts if name)]))
     by_part = {name.casefold(): name for name in date_parts}
     parts = [by_part[part] for part in DATE_PARTS if part in by_part]  # in the order that compose takes them
@@ -265,6 +277,8 @@ def account_columns(
         and (rules := formats.candidate_rules(raw[name]))
         and rules != [{"format": "ISO8601"}]
     }
+    if split:
+        timestamp_rules = {split[0]: split[2]}
     # Cells are read by a declared rule when they are not plain numbers, or when a missing-value code hides among them.
     value_rules = {
         name: rules
@@ -361,6 +375,8 @@ def account_columns(
             role, reason = "timestamp_col", f"Values fit a time reading ({readings}) that must be declared."
         elif name in date_parts:
             role, reason = "date_part", f"Integer values fit the date-part range. Use {COMPOSE_TIME_COMMAND}."
+            if name not in numeric:
+                reason = "Time of day of each row, whose date is in another column."
         elif name in candidates:
             role = "sample_id_col"
             reason = "One distinct value per source." if separates else "The column and timestamp together are unique."
@@ -465,7 +481,11 @@ def account_columns(
                     "value_type": "timezone"},
         )  # fmt: skip
     for name, rules in timestamp_rules.items():
-        text, decision = formats.question(name, raw[name], rules, run=run)
+        if split:
+            joined = formats.joined_clock(raw[name], raw[split[1]])
+            text, decision = formats.question(name, joined, rules, run=run, time_column=split[1])
+        else:
+            text, decision = formats.question(name, raw[name], rules, run=run)
         questions.append(text)
         decisions.append(decision)
     unclocked = clock is None and not declared_time and not timestamp_rules and not wall_time

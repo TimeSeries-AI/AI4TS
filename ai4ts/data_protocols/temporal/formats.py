@@ -28,6 +28,12 @@ INTEGER = re.compile(r"[+-]?[0-9]+")
 COMPACT = {"%Y%m%d%H%M%S": 14, "%Y%m%d%H%M": 12, "%Y%m%d": 8}  # digits each compact format needs
 
 
+# A time of day in a column of its own, beside a column of dates.
+_HOURS = {
+    fmt: re.compile(rf"(?:[01]?\d|2[0-3]):[0-5]\d{tail}") for fmt, tail in (("%H:%M", ""), ("%H:%M:%S", r":[0-5]\d"))
+}
+
+
 # Every parse of time text happens in this module, for user cells and for instants AI4TS itself wrote (A3). A guard
 # test forbids pandas and standard-library time parsing anywhere else in the package.
 EPOCH = pd.Timestamp("1970-01-01T00:00:00Z")
@@ -100,6 +106,43 @@ def candidate_rules(raw):
         ]
         return rules + [{"epoch_unit": unit} for unit in _epoch_units(values)]
     return [{"format": fmt} for fmt in FORMATS if _fits(values, fmt)]
+
+
+def time_of_day(values):
+    """The format of the times of day in VALUES, such as 14:00, or None when they are something else."""
+    texts = pd.Series(values, dtype=str).str.strip()
+    return next((fmt for fmt, shape in _HOURS.items() if len(texts) and texts.str.fullmatch(shape).all()), None)
+
+
+def joined_clock(dates, times):
+    """DATES and TIMES of the same rows as the text of one clock, as compose reads --time-column."""
+    return pd.Series(dates, dtype=str).str.strip() + " " + pd.Series(times, dtype=str).str.strip()
+
+
+def split_clock(raw, entity=None):
+    """(date column, time column, rules of the joined text) of a clock that RAW keeps in two columns, else None.
+
+    Only when a date, within ENTITY where that is known, comes with several times: otherwise each date is one time.
+    """
+    hours = {name: fmt for name in raw if (fmt := time_of_day(raw[name]))}
+    if len(hours) != 1:
+        return None
+    (hour, fmt), found = next(iter(hours.items())), []
+    for name in raw:
+        values = raw[name].str.strip()
+        if name == hour or not values.str.contains(r"\d").all():
+            continue
+        if calendar_days(values):
+            tails = values.str[10:].unique()  # a spreadsheet may write each date with midnight
+            rules = [{"format": "%Y-%m-%d" + tails[0]}] if len(tails) == 1 else []
+        else:
+            rules = [rule for rule in candidate_rules(values) if "%H" not in rule.get("format", "%H")]
+        if rules:
+            found.append((name, hour, [{"format": f"{rule['format']} {fmt}"} for rule in rules]))
+    if len(found) != 1:
+        return None
+    keys = [found[0][0], *([entity] if entity in raw else [])]
+    return found[0] if raw.groupby(keys)[hour].nunique().max() > 1 else None
 
 
 def valid_rule(rule):
@@ -321,12 +364,13 @@ def _declared(rule):
     return {"epoch_unit": rule["epoch_unit"]} if "epoch_unit" in rule else {"timestamp_format": rule["format"]}
 
 
-def question(name, raw, rules, *, run="compose", source=None):
+def question(name, raw, rules, *, run="compose", source=None, time_column=None):
     """The question that records how the non-ISO clock NAME is read, answered by the command RUN.
 
     Returns the display text and the structured question. Every reader asks it in these words. compose reads any
     column as the clock, so its answer names the column; reshape plan's clock is its --timestamp role; merge plan
-    reads it from SOURCE's entry in --sources, which the user edits, so its choices run nothing.
+    reads it from SOURCE's entry in --sources, which the user edits, so its choices run nothing. With TIME_COLUMN,
+    which holds the time of day beside the dates in NAME, RAW and RULES are those of the joined clock.
     """
     import json
 
@@ -334,6 +378,8 @@ def question(name, raw, rules, *, run="compose", source=None):
 
     compose, merge = run == "compose", run == "merge plan"
     target = {"timestamp_column": name} if compose else {}
+    if time_column is not None:
+        target["time_column"] = time_column
     details = {"column": name, **({"source": source} if merge else {})}
     if merge:
         where = f"Declare {{}} for source {source!r} in --sources, with `timezone` for local times."
@@ -341,6 +387,8 @@ def question(name, raw, rules, *, run="compose", source=None):
         action = lambda rule: {}  # noqa: E731
     else:
         command = f"{COMPOSE} --timestamp-column {name}" if compose else f"ai4ts-cli data {run}"
+        if time_column is not None:
+            command += f" --time-column {time_column}"
         where = f"Record their reading with `{command} {{}}`, adding --timezone for local times."
         label = describe
         action = lambda rule: {"run": run, "set": {**target, **_rule_args(rule)}}  # noqa: E731
@@ -349,7 +397,11 @@ def question(name, raw, rules, *, run="compose", source=None):
     )
     of = f"{name!r}" + (f" of source {source!r}" if merge else "")
     if len(rules) == 1 and "format" in rules[0]:
-        text = f"Timestamps in {of} are not ISO 8601. " + where.format(label(rules[0]))
+        text = (
+            f"Timestamps in {of} are not ISO 8601. "
+            if time_column is None
+            else f"The time of a row is split: its date is in {of}, its time of day in {time_column!r}. "
+        ) + where.format(label(rules[0]))
         return text, entries.ask(
             "TIMESTAMP_FORMAT_UNDECLARED",
             text,

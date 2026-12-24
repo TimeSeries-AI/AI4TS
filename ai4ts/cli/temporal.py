@@ -74,6 +74,11 @@ def temporal():
 )
 @click.option("--date-parts", help="Column names in year,month,day[,hour[,minute[,second]]] order")
 @click.option("--timestamp-column", help="Existing timestamp column to normalize")
+@click.option(
+    "--time-column",
+    help="Column with the time of day, when --timestamp-column holds only the date. --timestamp-format then describes "
+    "the date, a space and the time",
+)
 @click.option("--sample-id", help="Confirmed entity column for duplicate checks")
 @click.option("--source-entity", help="New column identifying each source as a separate series")
 @click.option("--single-series", is_flag=True, help="Confirm that all sources share one timeline")
@@ -145,6 +150,7 @@ def compose(
     frequency=None,
     sample_id_reading=None,
     renames=(),
+    time_column=None,
 ):
     def action():
         from ai4ts.data_protocols.contracts.entries import Clarification, asked
@@ -164,6 +170,7 @@ def compose(
             "frequency": frequency,
             "sample_id_reading": sample_id_reading,
             "rename": dict(renames) or None,
+            "time_column": time_column,
         }
         parts = [part.strip() for part in date_parts.split(",")] if date_parts is not None else None
         rule = {

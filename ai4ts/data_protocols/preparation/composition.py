@@ -233,6 +233,7 @@ def composition_clock(
     single_series,
     timestamp_rule,
     rows_are_time=False,
+    time_column=None,
 ):
     """Shared option predicates, also applied to the original stored clock.
 
@@ -242,6 +243,10 @@ def composition_clock(
     if sum((date_parts is not None, timestamp_column is not None, bool(rows_are_time))) != 1:
         raise composition_problem(
             ValueError("Provide exactly one of --date-parts, --timestamp-column and --rows-are-time"), "clock"
+        )
+    if time_column is not None and (timestamp_column is None or time_column in (timestamp_column, sample_id)):
+        raise composition_problem(
+            ValueError("Use --time-column for the time of day that belongs to the dates in --timestamp-column"), "clock"
         )
     if rows_are_time:
         if zone_name is not None or timestamp is not None or timestamp_rule is not None:
@@ -371,6 +376,7 @@ def validate_composition_options(
     frequency=None,
     sample_id_reading=None,
     rename=None,
+    time_column=None,
 ):
     """Invocation preflight only; do not treat an unsafe source as a duplicate."""
     timeline = sample_id or source_entity or single_series
@@ -388,6 +394,7 @@ def validate_composition_options(
         single_series,
         timestamp_rule,
         rows_are_time,
+        time_column,
     )
     seen = set()
     for source in sources:
@@ -395,6 +402,14 @@ def validate_composition_options(
         if path.is_symlink() or not path.is_file():
             return  # The original source guard owns this failure.
         unique_source(path.resolve(), seen)
+
+
+def _unread_hours(header, row, time_column):
+    """The likely cause of a repeated time: the time of day is in a column of its own."""
+    hours = [name for name, cell in zip(header, row) if formats.time_of_day([cell])]
+    if time_column is not None or not hours:
+        return ""
+    return f"If {hours[0]!r} holds the time of day, read it too with --time-column {hours[0]}. "
 
 
 def _compose(
@@ -417,6 +432,7 @@ def _compose(
     frequency=None,
     sample_id_reading=None,
     rename=None,
+    time_column=None,
     _times=None,
 ):
     """Read the sources and EMIT each output row. _TIMES, a dict, collects the source rows of each entity and time."""
@@ -444,6 +460,7 @@ def _compose(
             single_series,
             timestamp_rule,
             rows_are_time,
+            time_column,
         )
         timeline = sample_id or source_entity or single_series
         step = composition_series(
@@ -465,6 +482,7 @@ def _compose(
             timestamp,
             lambda row: None,
             timestamp_column=timestamp_column,
+            time_column=time_column,
             sample_id=sample_id,
             source_entity=source_entity,
             single_series=single_series,
@@ -552,15 +570,17 @@ def _compose(
                     indices = [(part, header.index(col)) for part, col in zip(DATE_PARTS, date_parts) if col]
                     output_header = [*header, timestamp]
                 else:
-                    if timestamp_column not in header:
-                        raise refusal(
-                            ValueError(f"Set --timestamp-column to a source header; {timestamp_column!r} is missing"),
-                            "SOURCE_COLUMNS_MISSING",
-                            variant="select_columns",
-                            details={"check": "column_absent", "columns": [timestamp_column], "columns_total": 1},
-                            message="The declared timestamp column is absent.",
-                        )
+                    for option, name in (("--timestamp-column", timestamp_column), ("--time-column", time_column)):
+                        if name is not None and name not in header:
+                            raise refusal(
+                                ValueError(f"Set {option} to a source header; {name!r} is missing"),
+                                "SOURCE_COLUMNS_MISSING",
+                                variant="select_columns",
+                                details={"check": "column_absent", "columns": [name], "columns_total": 1},
+                                message="The declared timestamp column is absent.",
+                            )
                     time_index = header.index(timestamp_column)
+                    hour_index = None if time_column is None else header.index(time_column)
                     output_header = header.copy()
                     output_header[time_index] = timestamp
                 if sample_id is not None and (sample_id not in header or sample_id == timestamp_column):
@@ -585,7 +605,9 @@ def _compose(
                         },
                         message="The readings refer to absent source columns.",
                     )
-                if reserved := sorted(set(readings) & {timestamp_column, sample_id, *(date_parts or ())} - {None}):
+                if reserved := sorted(
+                    set(readings) & {timestamp_column, time_column, sample_id, *(date_parts or ())} - {None}
+                ):
                     raise refusal(
                         ValueError(f"Value readings apply to measurements, not to clock or entity columns: {reserved}"),
                         "VALUE_READING_INVALID",
@@ -665,6 +687,16 @@ def _compose(
                     if not rows_are_time:
                         parted = timestamp_column is None
                         raw = tuple(row[index] for _, index in indices) if parted else row[time_index]
+                        if time_column is not None:
+                            if not row[hour_index].strip():  # the date alone would read as midnight
+                                raise refusal(
+                                    ValueError(f"The time of day in {time_column!r} is empty"),
+                                    "TIMESTAMP_UNREADABLE",
+                                    variant="repair_clock",
+                                    details={"check": "format"},
+                                    message="The timestamp does not fit the declared representation.",
+                                )
+                            raw = f"{raw.strip()} {row[hour_index].strip()}"
                         if raw not in instants:
                             if parted:
                                 read = formats.date_parts_instants(zip((part for part, _ in indices), raw), zone)
@@ -714,7 +746,8 @@ def _compose(
                             raise refusal(
                                 ValueError(
                                     f"Duplicate composition timestamp {value} in entity {entity!r}. "
-                                    "A timeline needs one row per instant. Keep one with --duplicate-policy, or resolve "
+                                    + _unread_hours(header, row, time_column)
+                                    + "A timeline needs one row per instant. Keep one with --duplicate-policy, or resolve "
                                     "the listed observations in the source."
                                 ),
                                 "SOURCE_TIMESTAMP_MISMATCH",
@@ -833,6 +866,8 @@ def _compose(
         clock.update(source_entity=source_entity, sample_id_col=source_entity)
     if single_series:
         clock["single_series"] = True
+    if time_column is not None:
+        clock["time_column"] = time_column
     if timestamp_rule is not None:
         clock["timestamp_rule"] = timestamp_rule
     if offsets == {False} or (date_parts is not None and zone is None):
@@ -879,6 +914,7 @@ def compose_sources(
     frequency=None,
     sample_id_reading=None,
     rename=None,
+    time_column=None,
 ):
     """Write a new composition result with a compact, lossless row map and its recorded readings.
 
@@ -892,6 +928,8 @@ def compose_sources(
     passes of an hour that the clock repeats apart; ``repeated_hour_rows`` counts them, and as ``assumed_first`` those
     read as the first pass although the clock of their entity never went back. FREQUENCY, such as 1h, adds a row with
     empty cells for each time that an entity's rows skip at that step, and counts them in ``grid_added_rows``.
+    TIME_COLUMN holds the time of day when TIMESTAMP_COLUMN holds only the date: both are read as one text, the date, a
+    space and the time, which TIMESTAMP_RULE then describes.
     SAMPLE_ID_READING number reads 0049, 49 and 49.0 as one entity, and text as three. RENAME maps a header name to the
     name it is read under, which every other argument then uses; sources may order the same columns differently.
     """
@@ -934,6 +972,7 @@ def compose_sources(
                 frequency=frequency,
                 sample_id_reading=sample_id_reading,
                 rename=rename,
+                time_column=time_column,
             )
         enforce_limit(data.stat().st_size, MAX_CSV_BYTES, "Composed CSV", "bytes", REDUCE_SOURCE, budget="csv_bytes")
         result["derived_sha256"] = file_sha256(data)
@@ -959,6 +998,8 @@ def _response(result, root):
         for source in result["sources"]:
             args.extend(("--input", source["path"]))
         args.extend(("--timestamp-column", result["timestamp_column"]))
+        if "time_column" in result:
+            args.extend(("--time-column", result["time_column"]))
         for option, field in (
             ("--timezone", "timezone"),
             ("--timestamp", "timestamp_col"),
@@ -1007,6 +1048,7 @@ def verify_composition(root, data, saved):
     for key, check in (
         ("date_parts", lambda v: isinstance(v, list) and all(text(item) for item in v)),
         ("timestamp_column", text),
+        ("time_column", text),
         ("sample_id_col", text),
         ("source_entity", text),
         ("single_series", lambda v: v is True),
@@ -1066,6 +1108,7 @@ def verify_composition(root, data, saved):
             frequency=saved.get("frequency"),
             sample_id_reading=saved.get("sample_id_reading"),
             rename=saved.get("renamed"),
+            time_column=saved.get("time_column"),
         )
         if next(reader, None) is not None:
             raise refusal(

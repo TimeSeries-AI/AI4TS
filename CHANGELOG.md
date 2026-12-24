@@ -129,6 +129,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/).
 - Dates without a time of day are read as calendar days, each 24 hours long, without asking for a time zone. The same
   holds for `data compose --date-parts year,month,day`. Daily rows that are uneven only because the clocks change are
   refused with that reason and the remedy.
+- A clock whose dates and times of day are in two columns is recognised and asked about as one. `data compose
+  --time-column COLUMN` reads both, and a repeated date names the column that holds the time.
 - Sample manifests keep window provenance and an embargo between evaluation roles (one window by default,
   `create_plan(..., embargo=N)` to widen it); imputation can build and verify causal queries.
 - `ai4ts.analysis` adds prespecified statistical tests (`run_test`, including a seasonal trend test) with declared

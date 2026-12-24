@@ -196,6 +196,7 @@ def _project(context, keep, derived, data):
             "source_entity",
             "date_parts",
             "timestamp_column",
+            "time_column",
             "value_readings",
         ):
             if key in composition:

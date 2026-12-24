@@ -272,6 +272,9 @@ Options:
   --date-parts TEXT               Column names in
                                   year,month,day[,hour[,minute[,second]]] order
   --timestamp-column TEXT         Existing timestamp column to normalize
+  --time-column TEXT              Column with the time of day, when --timestamp-column
+                                  holds only the date. --timestamp-format then describes
+                                  the date, a space and the time
   --sample-id TEXT                Confirmed entity column for duplicate checks
   --source-entity TEXT            New column identifying each source as a separate
                                   series
