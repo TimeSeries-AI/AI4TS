@@ -20,7 +20,7 @@ AI4TS works with:
 | Area | What AI4TS provides |
 | --- | --- |
 | Source inspection | Column types, missing cells, per-feature profiles, roles, declared units, and a time basis preview with a candidate grid |
-| Explicit transforms | Long-to-wide reshape, exact-time merges of wide sources, physical-time preparation, and timestamps composed from date-part columns. Nothing is imputed or resampled unless requested |
+| Explicit transforms | Long-to-wide reshape, exact-time merges of wide sources, physical-time preparation, and timestamps composed from date-part columns or from a date and a time column. Nothing is imputed or resampled unless requested |
 | Task data plans | Roles, splits and windows for forecasting, imputation, classification, clustering and anomaly detection, with strided forecast windows, covariates, and size limits that report the next step |
 | Model inputs | Window preparation and scaling for PyPOTS, and raw-scale context export for time-series foundation models |
 | Evaluation protocols | Versioned forecasting, imputation, sample (classification and clustering) and anomaly protocols: selection on validation, one test access, receipts and verification |
