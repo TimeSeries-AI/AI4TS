@@ -9,6 +9,7 @@ import pytest
 from ai4ts.data_protocols.metadata.feature_semantics import prepare_feature_semantics, resolve_covariates
 from ai4ts.data_protocols.preparation.composition import compose_sources
 from ai4ts.data_protocols.preparation.covariates import validate_future_covariates
+from ai4ts.data_protocols.preparation.source_data import read_source
 from ai4ts.data_protocols.preparation.values import apply, validate
 from ai4ts.data_protocols.profiling.dataset import analyze_dataset
 from ai4ts.data_protocols.tabular.reshape import create_reshape_plan
@@ -93,6 +94,47 @@ def test_forecast_reader_semantics(case, reason, variant):
     elif case == "missing_entity":
         history.loc[0, "id"] = ""
     _library(lambda: validate_future_covariates(history, future, **kwargs), reason, variant)
+
+
+HOURS = pd.date_range("2025-01-01", periods=48, freq="h", tz="UTC")
+MONTHS = pd.date_range("2020-01-01", periods=24, freq="MS", tz="UTC")
+UNEVEN = HOURS + pd.to_timedelta([i * 7 % 40 for i in range(48)], "min")
+
+
+@pytest.mark.parametrize(
+    "series,check,found",
+    [
+        ([HOURS, HOURS.delete([5, 6, 20])], "absent_rows", {"common_step": "1h", "absent_rows": 3}),
+        # Two series with steps of their own share the shorter one.
+        ([HOURS, HOURS[::2]], "absent_rows", {"common_step": "1h", "absent_rows": 23}),
+        ([pd.bdate_range("2025-01-01", periods=20, tz="UTC")], "absent_rows", {"common_step": "24h", "absent_rows": 8}),
+        ([HOURS, UNEVEN], "uneven", {}),
+        ([HOURS, pd.date_range("2025-01-01", periods=9, freq="90min", tz="UTC")], "uneven", {}),
+        # A step below a second cannot be declared, so its rows can only be combined.
+        ([pd.date_range("2025-01-01", periods=48, freq="100ms", tz="UTC").delete(5)], "uneven", {}),
+        ([MONTHS, MONTHS[3:]], "calendar", {}),
+        ([MONTHS.delete(5)], "uneven", {}),
+    ],
+)
+def test_an_irregular_source_says_what_is_irregular(tmp_path, series, check, found):
+    rows = [(f"s{i}", time.isoformat(), n) for i, times in enumerate(series) for n, time in enumerate(times)]
+    source = tmp_path / "clock.csv"
+    pd.DataFrame(rows, columns=["id", "clock", "x"]).to_csv(source, index=False)
+    roles = {"sample_id_col": "id", "timestamp_col": "clock", "feature_cols": ["x"]}
+    found = {"check": check, "column": "clock", **found}
+    _library(lambda: read_source(source, "forecasting", roles, False), "CLOCK_CADENCE_MISMATCH", check, found)
+    if check == "absent_rows":
+        # The step that the refusal names makes the clock regular.
+        step = found["common_step"]
+        compose_sources(
+            [source],
+            timestamp_column="clock",
+            sample_id="id",
+            timestamp="clock",
+            frequency=step,
+            output=tmp_path / "on",
+        )
+        read_source(tmp_path / "on" / "data.csv", "forecasting", roles, False)
 
 
 def test_composition_reader_semantics(tmp_path):
@@ -237,6 +279,10 @@ def test_reader_producing_coverage():
         ("FREQUENCY_INVALID", "rerun"),
         ("FREQUENCY_REQUIRED", "rerun"),
         ("CLOCK_CADENCE_MISMATCH", "choice"),
+        # test_an_irregular_source_says_what_is_irregular
+        ("CLOCK_CADENCE_MISMATCH", "absent_rows"),
+        ("CLOCK_CADENCE_MISMATCH", "uneven"),
+        ("CLOCK_CADENCE_MISMATCH", "calendar"),
         ("FUTURE_COVARIATES_MISSING", "rerun"),
         ("FUTURE_TABLE_MISMATCH", "replace_table"),
         # test_forecast_routing::test_a_live_future_reading_the_history_did_not_record_is_refused

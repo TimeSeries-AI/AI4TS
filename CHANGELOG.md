@@ -259,6 +259,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/).
 - Hour-only and basic ISO offsets (`2024-01-01T01Z`, `+0800`) and a date and time separated by spaces are read as
   offset-aware; an aware clock with several offsets is ordered by its UTC instants.
 - Cadence inference keeps the native time resolution, so daily dates outside 1677 to 2262 work.
+- A plan refused for an irregular clock says which kind it is: rows absent from a regular step, with the step and their
+  number, a calendar step such as a month, or uneven times. Each has its own advice; before, all had the same.
 - Numeric-looking entity identifiers are read as text throughout evaluation, so their plans no longer fail with
   `EVALUATION_POSITIONS_MISMATCH`.
 - Forecast backtests with confirmed units are no longer refused as a task state and units mismatch.

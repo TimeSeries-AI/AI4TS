@@ -3736,6 +3736,14 @@
           "check": {
             "type": "string",
             "maxLength": 128
+          },
+          "common_step": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "absent_rows": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },
@@ -3746,7 +3754,7 @@
         "choice": {
           "when": "condition at this site",
           "requires_approval": true,
-          "fix": "Confirm the cadence with the user. Add absent rows with --frequency on data compose, or on data temporal plan --mode regularize with a compatible --origin; or explicitly choose observation_index with --time-confirmation on data plan."
+          "fix": "Confirm the cadence with the user. Add absent rows with data compose --frequency or data temporal plan --mode regularize and a fitting --origin; combine uneven times with --mode aggregate; or count rows with data plan --time-basis observation_index."
         },
         "compose_step": {
           "when": "a time is between the steps declared to data compose",
@@ -3757,6 +3765,21 @@
           "when": "rows are not in time order for data compose --frequency",
           "requires_approval": false,
           "fix": "Give the --input files in time order. If the rows inside a file are out of order, omit --frequency and add the absent times with ai4ts-cli data temporal plan --mode regularize, which sorts them."
+        },
+        "absent_rows": {
+          "when": "every interval of a source is a whole number of its most common one",
+          "requires_approval": true,
+          "fix": "Ask the user whether readings are missing there. If so, add the rows with empty cells: ai4ts-cli data compose --frequency {common_step}. Otherwise confirm the actual step, or count rows with data plan --time-basis observation_index."
+        },
+        "uneven": {
+          "when": "the times of a source fit no common step",
+          "requires_approval": true,
+          "fix": "Ask the user to choose. Combine readings per step: data temporal plan --mode aggregate. Keep them on a finer step that all times fit: data compose --frequency. Or count rows and ignore the real intervals: data plan --time-basis observation_index."
+        },
+        "calendar": {
+          "when": "the rows of a source follow months or another step of varying length",
+          "requires_approval": true,
+          "fix": "Steps of equal length are needed here. Ask the user whether to count rows instead of time: ai4ts-cli data plan --time-basis observation_index. Do not relabel the times or average them into fixed steps."
         }
       }
     },

@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pandas as pd
 
@@ -14,6 +16,36 @@ from ...refusals import refusal
 from ..profiling.dataset import analyze_dataset
 from ..temporal import formats
 from . import values as value_readings
+
+
+def _step_text(step):
+    """STEP as --frequency takes it."""
+    seconds = step.total_seconds()
+    for unit, size in (("h", 3600), ("min", 60)):
+        if seconds % size == 0:
+            return f"{seconds / size:.15g}{unit}"
+    return f"{seconds:.15g}s"
+
+
+def _irregularity(times, entities):
+    """Say why TIMES have no regular step: absent rows, calendar steps such as months, or uneven times."""
+    series = times.sort_values(kind="stable").groupby(entities, sort=False)
+    intervals = series.diff().dropna()
+    step, none = intervals.mode()[0], pd.Timedelta(0)
+    if step % pd.Timedelta(seconds=1) == none and (intervals % step).eq(none).all():
+        absent = int((intervals // step - 1).sum())
+        return (
+            "absent_rows",
+            {"common_step": _step_text(step), "absent_rows": absent},
+            f"The intervals between rows are {_step_text(step)} or whole multiples of it: {absent} rows are absent.",
+        )
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", message="A future version of pandas will return a BaseOffset object")
+        calendar = {pd.infer_freq(formats.time_index(rows)) for _, rows in series if len(rows) > 2}
+    if len(calendar) == 1 and None not in calendar:
+        return "calendar", {}, "The rows follow a calendar step, such as a month, whose length varies."
+    shortest, longest = _step_text(intervals.min()), _step_text(intervals.max())
+    return "uneven", {}, f"The times are uneven: the intervals between rows vary from {shortest} to {longest}."
 
 
 def read_source(csv_path, task, schema_mapping, allow_irregular, categorical_columns=()):
@@ -66,12 +98,14 @@ def read_source(csv_path, task, schema_mapping, allow_irregular, categorical_col
                 message="The source has duplicate timestamps within a sample.",
             )
         if not profile.timestamp_info.is_regular and not allow_irregular:
+            entities = df[sample_id_col] if sample_id_col else pd.Series(0, index=df.index)
+            variant, details, message = _irregularity(ts, entities)
             raise refusal(
                 ValueError("Irregular sampling requires explicit record-index analysis"),
                 "CLOCK_CADENCE_MISMATCH",
-                variant="choice",
-                details={"check": "irregular", "column": schema.timestamp_col},
-                message="The source is irregularly sampled.",
+                variant=variant,
+                details={"check": variant, "column": schema.timestamp_col, **details},
+                message=message,
             )
         df = df.loc[ts.sort_values(kind="stable").index]
 
