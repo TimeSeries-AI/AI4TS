@@ -703,7 +703,7 @@ def test_reshape_questions_lead_to_a_verified_result(tmp_path):
         response = _run(*argv)
         if response["status"] != "needs_input":
             break
-        (question,) = response["questions"]
+        question = response["questions"][0]  # all open ones are listed; each run settles one
         asked.append(question["reason"])
         if question.get("choices"):
             argv = question["choices"][0]["argv"][1:-1]  # each choice is the whole command, ending in --json
