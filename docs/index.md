@@ -8,8 +8,8 @@ define how to interpret timestamps and split data into windows for a model. AI4T
 trace prepared data back to its source. Its evaluation protocols let you compare candidates on validation data
 and verify the scores from a single test run.
 
-You can also run local diagnostics, [statistical tests](general-analysis.md) and forecast baselines, or use the
-Time-Series.AI client to submit tasks to the hosted service.
+You can also run local diagnostics, [statistical tests](general-analysis.md) and forecast baselines. The package
+includes a client for the hosted Time-Series.AI service, which is coming soon.
 
 ## Installation
 

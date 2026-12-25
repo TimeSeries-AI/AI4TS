@@ -25,7 +25,7 @@ AI4TS works with:
 | Model inputs | Window preparation and scaling for PyPOTS, and raw-scale context export for time-series foundation models |
 | Evaluation protocols | Versioned forecasting, imputation, sample (classification and clustering) and anomaly protocols: selection on validation, one test access, receipts and verification |
 | Statistical analysis | Diagnostics, fixed-origin forecast baselines, and prespecified tests such as Mann–Kendall (including seasonal and gap-aware variants) with multiplicity correction |
-| Time-Series.AI | Device sign-in, shared account settings, and remote tasks through `ai4ts-cli service` |
+| Time-Series.AI | Device sign-in, shared account settings, and a client for the hosted service (coming soon) in `ai4ts-cli service` |
 
 ## Installation
 
