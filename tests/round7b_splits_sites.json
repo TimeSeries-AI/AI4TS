@@ -19,6 +19,13 @@
     [
       "create_ingestion_plan",
       "refusal",
+      "SPLIT_SUPPORT_TOO_SHORT",
+      "9246549365e30dacf442",
+      1
+    ],
+    [
+      "create_ingestion_plan",
+      "refusal",
       "TRAINING_CLASS_MISSING",
       "bc5562eb7aeb16dd59af",
       1

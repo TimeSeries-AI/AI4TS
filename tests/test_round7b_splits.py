@@ -163,6 +163,11 @@ def test_split_producing_coverage(tmp_path, monkeypatch):
     details = {"role": "val", "entity": "0", "measured": 2, "minimum": 6, "unit": "rows"}
     details |= {"series_rows": 20, "series_rows_needed": 60, "longest_horizon": 0}
     assert_produced(blocked, REGISTRY, "SPLIT_SUPPORT_TOO_SHORT", "window", details=details)
+    late = tmp_path / "late.csv"
+    late.write_text("clock,x\n" + "".join(f"2024-01-01T{h:02}:00:00Z,{h if h > 20 else ''}\n" for h in range(24)))
+    late = create_ingestion_plan(late, "imputation", roles=ROLES, split_policy="chronological", window_size=2)
+    assert_produced(late, REGISTRY, "SPLIT_SUPPORT_TOO_SHORT", "empty_column")
+    cases.append(("SPLIT_SUPPORT_TOO_SHORT", "empty_column"))
     # Several series cut at the same times need a clock.
     clockless = tmp_path / "clockless.csv"
     clockless.write_text("id,x\n" + "".join(f"{i},{h % 7}\n" for i in "ab" for h in range(80)))

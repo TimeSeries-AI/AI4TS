@@ -72,8 +72,8 @@ class AnomalyPositions:
         return np.ones(len(self.frame), dtype=bool)
 
 
-def _refused(message, check):
-    return refusal(ValueError(message), "DECLARATION_INVALID", variant="anomaly_source", details={"check": check})
+def _refused(message, check, variant="anomaly_source"):
+    return refusal(ValueError(message), "DECLARATION_INVALID", variant=variant, details={"check": check})
 
 
 def _manifest(raw):
@@ -239,13 +239,17 @@ def build_positions(source, plan, role):
         train, values = (_load(source.parent, refs[part]) for part in ("train", key))
         if train.ndim != 2 or values.ndim != 2 or train.shape[1] != values.shape[1]:
             raise _refused(f"Expected [row, feature] arrays with matching features for {entity}.", "array")
-        if (
-            np.isinf(train).any()
-            or np.isinf(values).any()
-            or not np.isfinite(train).any(axis=0).all()
-            or not np.isfinite(values).any(axis=1).all()
-        ):
-            raise ValueError(f"Invalid values or missing training channels/evaluation rows for {entity}.")
+        unseen = np.flatnonzero(np.isnan(train).all(axis=0))
+        empty = int(np.isnan(values).all(axis=1).sum())
+        if np.isinf(train).any() or np.isinf(values).any() or len(unseen) or empty:
+            found = (
+                f"no training value of feature {unseen[0]} (counted from 0)"
+                if len(unseen)
+                else f"{empty} rows without any value in its {key} array"
+                if empty
+                else "an infinite value"
+            )
+            raise _refused(f"Entity {entity} has {found}.", "values", "anomaly_values")
         truth = np.full(len(values), np.nan)
         if mode != "unlabelled":
             truth = _load(source.parent, refs[key + "_truth"])

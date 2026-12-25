@@ -240,6 +240,21 @@ def test_every_series_too_short_for_a_window_is_named(tmp_path):
     assert (refused["details"]["entities"], refused["details"]["entities_total"]) == (["b", "d"], 2)
 
 
+def test_a_column_without_a_training_value_is_named(tmp_path):
+    """A sensor that was installed late has readings, but none that a method could learn from."""
+    path = tmp_path / "late.csv"
+    rows = [f"2024-01-{1 + h // 24:02}T{h % 24:02}:00:00Z,{h % 7},{h % 5 if h > 80 else ''}" for h in range(100)]
+    path.write_text("time,x,late\n" + "\n".join(rows) + "\n")
+    reply = CliRunner().invoke(cli, [
+        "data", "plan", "--input", str(path), "--task", "imputation", "--timestamp", "time", "--features", "x,late",
+        "--split-policy", "chronological", "--window-size", "4", "--output", str(tmp_path / "p"), "--json",
+    ])  # fmt: skip
+    assert reply.exit_code == 1, reply.output
+    details = {"role": "train", "measured": 0, "minimum": 1, "unit": "values"}
+    details |= {"columns": ["late"], "columns_total": 1}
+    assert_produced(json.loads(reply.stdout), REGISTRY, "SPLIT_SUPPORT_TOO_SHORT", "empty_column", details=details)
+
+
 def test_a_split_role_shorter_than_one_forecast_window_names_the_role(tmp_path):
     """The refusal names the role, the entity and the rows it needs, with a fix that changes one of them."""
     path = tmp_path / "short.csv"

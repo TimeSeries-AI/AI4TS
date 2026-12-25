@@ -733,8 +733,21 @@ def create_ingestion_plan(
                 "--untrained-series applies to a chronological forecasting plan of several series", "untrained_series"
             )
         fitted = source.loc[source.index.isin(split["rows"]["train"])]
-        if fitted[[name for name in roles["feature_cols"] if name not in categorical]].isna().all().any():
-            raise ValueError("Training features must contain observed values")
+        numeric = fitted[[name for name in roles["feature_cols"] if name not in categorical]]
+        if empty := [name for name in numeric if numeric[name].isna().all()]:
+            raise refusal(
+                ValueError(f"No value in the training rows: {', '.join(map(repr, empty[:20]))}."),
+                "SPLIT_SUPPORT_TOO_SHORT",
+                variant="empty_column",
+                details={
+                    "role": "train",
+                    "measured": 0,
+                    "minimum": 1,
+                    "unit": "values",
+                    "columns": empty[:20],
+                    "columns_total": len(empty),
+                },
+            )
         plan.update(
             roles=roles,
             parameters=parameters,

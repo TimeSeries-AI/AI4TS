@@ -2252,6 +2252,18 @@
               "maxLength": 256
             }
           },
+          "columns": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "maxLength": 256
+            }
+          },
+          "columns_total": {
+            "type": "integer",
+            "minimum": 0
+          },
           "entities_total": {
             "type": "integer",
             "minimum": 0
@@ -2281,6 +2293,11 @@
           "when": "a split role holds fewer rows than one forecast window and its horizon",
           "requires_approval": true,
           "fix": "Ask the user what to do with each short series (details.entity or details.entities): supply more data (details.series_rows_needed), shorten the window or horizon (details.longest_horizon), leave it out of a copy of the source, or forecast it apart."
+        },
+        "empty_column": {
+          "when": "a feature has no value in the training rows",
+          "requires_approval": true,
+          "fix": "Ask the user: leave these columns out of the plan (details.columns), or supply data whose training period holds values of them. A method cannot learn a column that it never sees."
         },
         "choice": {
           "when": "condition at this site",
@@ -4613,6 +4630,11 @@
           "when": "an anomaly source is not the manifest its mode needs",
           "requires_approval": false,
           "fix": "Write a JSON manifest: {{\"mode\": MODE, \"entities\": {{NAME: {{ROLE: {{\"path\": NPY, \"rows\": N, \"sha256\": HEX}}}}}}}}. Roles: point has train, val, val_truth, test, test_truth; single has train, test, test_truth; unlabelled has train, val."
+        },
+        "anomaly_values": {
+          "when": "an anomaly array holds an infinite value, a feature without a training value or a row without any value",
+          "requires_approval": true,
+          "fix": "Ask the user, then write the arrays again: leave out rows without any value, together with their labels and times, and a feature without a training value in every array. Replace infinite values by missing ones."
         },
         "sample_source": {
           "when": "a sample source is not a manifest of one array and one entry per sample",

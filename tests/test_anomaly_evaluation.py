@@ -308,6 +308,30 @@ def assert_source_refusal(error, check):
         assert word in error.fix
 
 
+@pytest.mark.parametrize(
+    ("role", "rows", "value", "words"),
+    [
+        ("test", 0, np.nan, "1 rows without any value in its test array"),
+        ("train", slice(None), np.nan, "no training value of feature 0"),
+        ("test", 0, np.inf, "an infinite value"),
+    ],
+)
+def test_rows_and_features_without_a_value_are_named(tmp_path, role, rows, value, words):
+    source = source_for(tmp_path, "point")
+    manifest = json.loads(source.read_text())
+    ref = manifest["entities"]["0"][role]
+    array = np.load(tmp_path / ref["path"])
+    array[rows] = value
+    np.save(tmp_path / ref["path"], array)
+    ref["sha256"] = hashlib.sha256((tmp_path / ref["path"]).read_bytes()).hexdigest()
+    source.write_text(json.dumps(manifest))
+    with pytest.raises(ValueError, match=words) as caught:
+        build_positions(source, build_plan(source), "test")
+    error = caught.value
+    assert (error.category, error.reason, error.details) == ("INPUT", "DECLARATION_INVALID", {"check": "values"})
+    assert "leave out rows without any value" in error.fix
+
+
 def test_event_counts_equal_their_definition_at_every_level():
     """Count detected events and false alarm runs by hand, over tied scores and series boundaries."""
     from ai4ts.evaluation.anomaly import _event_curve

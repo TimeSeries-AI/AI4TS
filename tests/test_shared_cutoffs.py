@@ -239,7 +239,9 @@ def test_values_of_untrained_series_do_not_stand_in_for_training_values(tmp_path
     table.loc[rows["train"], "level"] = np.nan
     table.to_csv(path, index=False)
     plan = _plan(path, untrained_series="test-only")
-    assert plan["status"] == "blocked" and "Training features must contain observed values" in str(plan["errors"])
+    assert plan["status"] == "blocked"
+    (found,) = plan["diagnostics"]
+    assert found["reason"] == "SPLIT_SUPPORT_TOO_SHORT" and found["details"]["columns"] == ["level"]
 
 
 def test_a_series_that_can_train_on_the_new_windows_is_no_longer_only_tested(tmp_path):
