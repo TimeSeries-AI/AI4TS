@@ -244,14 +244,15 @@ def test_a_column_without_a_training_value_is_named(tmp_path):
     """A sensor that was installed late has readings, but none that a method could learn from."""
     path = tmp_path / "late.csv"
     rows = [f"2024-01-{1 + h // 24:02}T{h % 24:02}:00:00Z,{h % 7},{h % 5 if h > 80 else ''}" for h in range(100)]
-    path.write_text("time,x,late\n" + "\n".join(rows) + "\n")
+    long = "n" * 257  # Counted, but too long for the details.
+    path.write_text(f"time,x,late,{long}\n" + "".join(f"{row},\n" for row in rows))
     reply = CliRunner().invoke(cli, [
-        "data", "plan", "--input", str(path), "--task", "imputation", "--timestamp", "time", "--features", "x,late",
+        "data", "plan", "--input", str(path), "--task", "imputation", "--timestamp", "time", "--features", f"x,late,{long}",
         "--split-policy", "chronological", "--window-size", "4", "--output", str(tmp_path / "p"), "--json",
     ])  # fmt: skip
     assert reply.exit_code == 1, reply.output
     details = {"role": "train", "measured": 0, "minimum": 1, "unit": "values"}
-    details |= {"columns": ["late"], "columns_total": 1}
+    details |= {"columns": ["late"], "columns_total": 2}
     assert_produced(json.loads(reply.stdout), REGISTRY, "SPLIT_SUPPORT_TOO_SHORT", "empty_column", details=details)
 
 

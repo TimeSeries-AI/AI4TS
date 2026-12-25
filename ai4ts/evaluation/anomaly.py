@@ -239,17 +239,16 @@ def build_positions(source, plan, role):
         train, values = (_load(source.parent, refs[part]) for part in ("train", key))
         if train.ndim != 2 or values.ndim != 2 or train.shape[1] != values.shape[1]:
             raise _refused(f"Expected [row, feature] arrays with matching features for {entity}.", "array")
-        unseen = np.flatnonzero(np.isnan(train).all(axis=0))
-        empty = int(np.isnan(values).all(axis=1).sum())
-        if np.isinf(train).any() or np.isinf(values).any() or len(unseen) or empty:
-            found = (
-                f"no training value of feature {unseen[0]} (counted from 0)"
-                if len(unseen)
-                else f"{empty} rows without any value in its {key} array"
-                if empty
-                else "an infinite value"
-            )
-            raise _refused(f"Entity {entity} has {found}.", "values", "anomaly_values")
+        found = []
+        # An infinite value counts as missing here: that is what the remedy makes of it.
+        if len(unseen := np.flatnonzero(~np.isfinite(train).any(axis=0))):
+            found.append(f"no training value of feature {unseen[0]} (counted from 0)")
+        if empty := int((~np.isfinite(values).any(axis=1)).sum()):
+            found.append(f"{empty} rows without any value in its {key} array")
+        if np.isinf(train).any() or np.isinf(values).any():
+            found.append("an infinite value")
+        if found:
+            raise _refused(f"Entity {entity} has {' and '.join(found)}.", "values", "anomaly_values")
         truth = np.full(len(values), np.nan)
         if mode != "unlabelled":
             truth = _load(source.parent, refs[key + "_truth"])

@@ -314,6 +314,7 @@ def assert_source_refusal(error, check):
         ("test", 0, np.nan, "1 rows without any value in its test array"),
         ("train", slice(None), np.nan, "no training value of feature 0"),
         ("test", 0, np.inf, "an infinite value"),
+        ("train", slice(None), np.inf, "no training value of feature 0 .* and an infinite value"),
     ],
 )
 def test_rows_and_features_without_a_value_are_named(tmp_path, role, rows, value, words):

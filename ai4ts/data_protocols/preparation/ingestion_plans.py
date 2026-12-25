@@ -744,7 +744,7 @@ def create_ingestion_plan(
                     "measured": 0,
                     "minimum": 1,
                     "unit": "values",
-                    "columns": empty[:20],
+                    "columns": [name for name in empty[:20] if len(name) <= 256],
                     "columns_total": len(empty),
                 },
             )
