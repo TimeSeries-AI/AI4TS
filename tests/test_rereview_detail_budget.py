@@ -41,6 +41,7 @@ def test_split_and_class_echoes(tmp_path, labels):
     source.write_text(json.dumps({"values": values.name, "labels": labels}))
     before = source.read_bytes(), values.read_bytes()
     plan = {
+        "schema": "timeseries-sample-plan-v1",
         "shape": [len(labels), 2, 1],
         "roles": {"test": list(range(len(labels)))},
         "has_labels": True,

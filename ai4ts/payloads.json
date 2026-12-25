@@ -4178,6 +4178,9 @@
             "output_timestamp": {
               "type": "string"
             },
+            "timestamp_col": {
+              "type": "string"
+            },
             "sample_id_col": {
               "type": "string",
               "nullable": true
@@ -4400,6 +4403,9 @@
               "minimum": 0
             },
             "output_timestamp": {
+              "type": "string"
+            },
+            "timestamp_col": {
               "type": "string"
             },
             "sample_id_col": {

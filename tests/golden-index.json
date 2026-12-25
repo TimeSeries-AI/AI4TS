@@ -255,6 +255,7 @@
       "command": "data compose",
       "outcome": "needs_input",
       "substitutions": [
+        "<environment>",
         "<verified>"
       ],
       "sha256": "3c931a9ecb8a3fd425c2e39f735196c9eeef1c5e4be7f3aa047c35e7c41ff8cb"
@@ -265,6 +266,7 @@
       "command": "data compose",
       "outcome": "ok",
       "substitutions": [
+        "<environment>",
         "<verified>"
       ],
       "sha256": "f25d18b3caf4a9cee1dc726e1198eeaac05c3b72e92b140642e60ebfef3c2b0b"

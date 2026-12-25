@@ -3014,6 +3014,9 @@
             },
             "type": "array"
           },
+          "timestamp_col": {
+            "type": "string"
+          },
           "timezone": {
             "type": [
               "string",
@@ -3249,6 +3252,9 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "timestamp_col": {
+            "type": "string"
           },
           "timezone": {
             "type": [

@@ -185,7 +185,10 @@ def account_columns(
     sources = composition.get("sources", [])
     added = bool(composition.get("grid_added_rows"))
     header = raw.columns.tolist()
-    declared_time = roles.get("timestamp_col") or composition.get("output_timestamp")
+    # An entity selection stands in for the composition here, and names its clock `timestamp_col`.
+    declared_time = (
+        roles.get("timestamp_col") or composition.get("output_timestamp") or composition.get("timestamp_col")
+    )
     bound_entity = composition.get("sample_id_col")
     declared_entity = roles.get("sample_id_col") or bound_entity
     if composition.get("single_series") and declared_entity:
