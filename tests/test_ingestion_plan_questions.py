@@ -448,7 +448,7 @@ def test_a_clockless_reading_is_composed_with_rows_as_time_and_inherited(clockle
     result = compose_sources(
         [clockless], output=root, rows_are_time=True, value_readings_by_column={"other": {"missing": ["-999"]}}
     )
-    assert (result["rows_are_time"], result["timestamp_col"], result["timezone"]) == (True, None, None)
+    assert (result["rows_are_time"], result["output_timestamp"], result["timezone"]) == (True, None, None)
     saved = json.loads((root / "result.json").read_text())
     verify_composition(root, root / "data.csv", saved)
     plan = create_ingestion_plan(
@@ -462,7 +462,7 @@ def test_a_clockless_reading_is_composed_with_rows_as_time_and_inherited(clockle
 
 @pytest.mark.parametrize(
     "options",
-    [("--timezone", "UTC"), ("--timestamp", "t"), ("--timestamp-column", "load"), ("--epoch-unit", "s")],
+    [("--timezone", "UTC"), ("--output-timestamp", "t"), ("--timestamp-column", "load"), ("--epoch-unit", "s")],
 )
 def test_compose_rows_as_time_takes_no_clock_option(clockless, tmp_path, options):
     reply = CliRunner().invoke(cli, [

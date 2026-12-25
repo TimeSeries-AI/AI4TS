@@ -9,7 +9,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/).
 - AI4TS now requires Python 3.10 or later (0.1 allowed 3.8). Upgrade Python, or stay on ai4ts 0.1 on older interpreters.
 - Account settings no longer live in `~/.ai4ts/config.json`. They are read from the shared Time-Series.AI home
   (`~/.timeseries_ai/`: `config.toml`, a separate `credentials` file, and AI4TS settings under `ai4ts/`), which
-  `TIMESERIES_AI_HOME` and `AI4TS_HOME` can move. The old directory is left untouched and settings pointed inside it are
+  `TIMESERIESAI_HOME` and `AI4TS_HOME` can move. The old directory is left untouched and settings pointed inside it are
   refused: run `ai4ts-cli config set api_key KEY` (and `config set base_url URL` if you changed it) or
   `ai4ts-cli login`.
 - `--json` now prints one `tsa-cli/1` envelope of at most 8 KiB (`schema`, `status`, `data`, `diagnostics`, `questions`,

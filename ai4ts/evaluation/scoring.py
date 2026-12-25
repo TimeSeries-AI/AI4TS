@@ -291,7 +291,7 @@ def test_report(
             "bootstrap": intervals[name],
         }
     return {
-        "status": "completed",
+        "status": "tested",
         "selected_method": selected,
         "selected": reports[selected],
         "baselines": {name: reports[name] for name in baselines},

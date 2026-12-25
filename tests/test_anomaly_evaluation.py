@@ -59,6 +59,17 @@ def source_for(tmp_path, mode, n=4, point_truth=(0, 1, 1, 0)):
     return source
 
 
+@pytest.mark.parametrize("entity,known", [(False, "mode and entities"), (True, "train.*val_truth")])
+def test_unknown_anomaly_fields(tmp_path, entity, known):
+    source = source_for(tmp_path, "point")
+    data = json.loads(source.read_text())
+    fields = data["entities"]["0"] if entity else data
+    fields["threshold"] = 1
+    source.write_text(json.dumps(data))
+    with pytest.raises(ValueError, match=f"threshold.*{known}"):
+        build_plan(source)
+
+
 def test_point_metrics_alignment_and_tampering(tmp_path):
     source = source_for(tmp_path, "point", n=1)
     plan = build_plan(source)
@@ -68,8 +79,17 @@ def test_point_metrics_alignment_and_tampering(tmp_path):
     result = score(table, positions)
     assert result["point_pr_auc"] == pytest.approx(19 / 24)
     assert result["point_f1"] == pytest.approx(0.8)
-    assert result["legacy_event_pr_auc"] == 1
-    assert result["legacy_event_f1"] == 1
+    assert set(result) == {
+        "threshold",
+        "point_pr_auc",
+        "point_f1",
+        "points",
+        "positive_points",
+        "events",
+        "point_precision",
+        "events_found",
+        "composite_f1",
+    }
     assert result["threshold"] == 2
     with pytest.raises(ValueError, match="exactly once"):
         prediction_table_from_rows(positions, rows.iloc[[0, 0, 1, 2]])
@@ -204,21 +224,18 @@ def test_test_threshold_cannot_be_recalibrated(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "truth,scores,expected,legacy,found,precision",
+    "truth,scores,expected,found,precision",
     [
-        ((0, 1, 1, 0, 0, 1, 0, 0), [1, 1, 0, 0, 0, 0, 0, 0], 0.5, 2 / 3, 1, 1 / 2),
-        ((0, 1, 0, 0, 1, 0, 0, 1, 0), [1] * 9, 0.5, 1.0, 3, 1 / 3),
-        ((0, 1, 0, 0, 1, 0, 0, 1, 0), [0] * 9, 0.0, 0.0, 0, 0.0),
+        ((0, 1, 1, 0, 0, 1, 0, 0), [1, 1, 0, 0, 0, 0, 0, 0], 0.5, 1, 1 / 2),
+        ((0, 1, 0, 0, 1, 0, 0, 1, 0), [1] * 9, 0.5, 3, 1 / 3),
+        ((0, 1, 0, 0, 1, 0, 0, 1, 0), [0] * 9, 0.0, 0, 0.0),
     ],
 )
-def test_composite_f1_from_point_precision_and_event_recall(
-    tmp_path, truth, scores, expected, legacy, found, precision
-):
+def test_composite_f1_from_point_precision_and_event_recall(tmp_path, truth, scores, expected, found, precision):
     source = source_for(tmp_path, "point", n=1, point_truth=truth)
     positions, _ = build_positions(source, build_plan(source), "val")
     metrics = score(prediction_table(positions, scores), positions, threshold=1.0)
     assert metrics["composite_f1"] == pytest.approx(expected)
-    assert metrics["legacy_event_f1"] == pytest.approx(legacy)
     assert metrics["events_found"] == found
     assert metrics["point_precision"] == pytest.approx(precision)
 
@@ -359,26 +376,16 @@ def test_missing_training_features(tmp_path, role, count):
 
 
 def test_event_counts_equal_their_definition_at_every_level():
-    """Count detected events and false alarm runs by hand, over tied scores and series boundaries."""
-    from ai4ts.evaluation.anomaly import _event_curve
+    from ai4ts.evaluation.anomaly import _event_counts
 
     rng = np.random.default_rng(3)
     for _ in range(300):
         groups = np.split(np.arange(24), np.sort(rng.choice(np.arange(1, 24), 2, replace=False)))
         truth, scores = rng.random(24) < rng.choice([0, 0.3, 1]), rng.integers(0, 6, 24).astype(float)
-        levels = np.unique(scores)[::-1]
-        expected = []
-        for level in levels:
-            events = found = false = 0
-            for rows in groups:
-                for kind, rule in (("event", truth), ("alarm", scores >= level)):
-                    for run in np.split(rows, np.flatnonzero(np.diff(rule[rows].astype(int))) + 1):
-                        if not rule[run[0]]:
-                            continue
-                        if kind == "event":
-                            events, found = events + 1, found + (scores[run] >= level).any()
-                        else:
-                            false += not truth[run].any()
-            expected.append((found, false, events))
-        detected, alarms, total = _event_curve(truth, groups, scores, levels)
-        assert [(*pair, total) for pair in zip(detected, alarms, strict=True)] == expected
+        events = []
+        for rows in groups:
+            for run in np.split(rows, np.flatnonzero(np.diff(truth[rows].astype(int))) + 1):
+                if truth[run[0]]:
+                    events.append(scores[run].max())
+        for level in np.unique(scores):
+            assert _event_counts(truth, groups, scores, level) == (sum(peak >= level for peak in events), len(events))

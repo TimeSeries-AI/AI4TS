@@ -6,6 +6,7 @@
 import csv
 import json
 import random
+import shlex
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -332,6 +333,40 @@ def test_a_changed_record_does_not_verify(tmp_path, key, value):
     assert record[key] != value
     path.write_text(json.dumps(dict(record, **{key: value})), encoding="utf-8")
     assert _run("data", "inspect", "--result", tmp_path / "out")["status"] == "error"
+
+
+def test_composition_version(tmp_path):
+    source = _table(tmp_path / "source.csv", [["2024-01-01", "a", 1]])
+    result = _compose(tmp_path, "out", [source], *LINE, "--output-timestamp", "clock")
+    assert result["data"]["output_timestamp"] == "clock"
+    path = tmp_path / "out" / "result.json"
+    record = json.loads(path.read_text())
+    assert record["schema"] == "timeseries-composition-v1" and record["producer"]["code_sha256"]
+    record["semantic_version"] = "composition/99"
+    path.write_text(json.dumps(record))
+    with pytest.raises(ValueError, match="Unsupported semantic version"):
+        composition.verify_composition(path.parent, path.parent / "data.csv", record)
+
+
+@pytest.mark.parametrize(
+    "rule,stamp", [({"format": "%d/%m/%Y %H:%M"}, "15/03/2024 12:00"), ({"epoch_unit": "s"}, "1710504000")]
+)
+def test_replay_clock_and_readings(tmp_path, rule, stamp):
+    source = _table(tmp_path / "input.csv", [[stamp, "1,5", "absent"]], ("time", "x", "y"))
+    result = compose_sources(
+        [source],
+        output=tmp_path / "first",
+        timestamp_column="time",
+        single_series=True,
+        timestamp_rule=rule,
+        timezone="UTC" if "format" in rule else None,
+        value_readings_by_column={"x": {"decimal": ","}, "y": {"missing": ["absent"]}},
+    )
+    args = shlex.split(result["command"])[1:-1]
+    args[args.index("--output") + 1] = tmp_path / "second"
+    assert _run(*args)["status"] == "ok"
+    for name in ("result.json", "data.csv"):
+        assert (tmp_path / "first" / name).read_bytes() == (tmp_path / "second" / name).read_bytes()
 
 
 def test_the_recorded_command_repeats_every_option(tmp_path):

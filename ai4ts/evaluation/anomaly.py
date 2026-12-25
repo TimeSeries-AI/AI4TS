@@ -28,7 +28,7 @@ from .tables import TableSchema, _check_table, read_tables
 from .verification import compare_values
 
 KEYS = ("entity", "time_row")
-SCHEMAS = {version: TableSchema("Anomaly", version, KEYS, ("entity",)) for version in (1, ANOMALY_PROTOCOL_VERSION)}
+_TABLE_SCHEMA = TableSchema("Anomaly", ANOMALY_PROTOCOL_VERSION, KEYS, ("entity",))
 UCR_HIT_RULE = "start - max(100, length) < row < end + max(100, length)"
 SOURCE_ROLES = {
     "point": ("train", "val", "val_truth", "test", "test_truth"),
@@ -57,11 +57,7 @@ class AnomalyPositions:
     role: str
     sha256: str
 
-    version: int = ANOMALY_PROTOCOL_VERSION
-
-    @property
-    def table_schema(self):
-        return SCHEMAS[self.version]
+    table_schema: TableSchema = _TABLE_SCHEMA
 
     @property
     def truth(self):
@@ -82,6 +78,8 @@ def _manifest(raw):
         data = loads(raw)
     except ValueError as error:
         raise _refused("The anomaly source is not a JSON manifest.", "decode") from error
+    if isinstance(data, dict) and (unknown := data.keys() - {"mode", "entities"}):
+        raise _refused(f"Unknown anomaly fields {sorted(unknown)}. Known fields are mode and entities.", "manifest")
     mode, entities = (data.get("mode"), data.get("entities")) if isinstance(data, dict) else (None, None)
     if (
         mode not in tuple(SOURCE_ROLES)
@@ -104,11 +102,7 @@ def _build_plan(
     seasonal_period,
     quantile,
     anomaly_rate,
-    *,
-    version=ANOMALY_PROTOCOL_VERSION,
 ):
-    if type(version) is not int or version not in SCHEMAS:
-        raise ValueError("Unsupported anomaly protocol version.")
     mode, entities = _manifest(raw)
     if type(seed) is not int or seed < 0:
         raise ValueError("Seed must be a nonnegative integer.")
@@ -126,6 +120,11 @@ def _build_plan(
         )
     for entity, refs in entities.items():
         optional = {"train_truth", "time_grid"} if mode == "point" else {"time_grid"}
+        known = optional.union(SOURCE_ROLES[mode])
+        if unknown := refs.keys() - known:
+            raise _refused(
+                f"Unknown fields for {entity}: {sorted(unknown)}. Known fields are {sorted(known)}.", "roles"
+            )
         if set(refs) - optional != set(SOURCE_ROLES[mode]):
             raise _refused(f"Source roles do not match {mode} for {entity}.", "roles")
         for name, ref in refs.items():
@@ -165,7 +164,8 @@ def _build_plan(
         half = len(names) // 2
         roles = {"val": sorted(shuffled[:half]), "test": sorted(shuffled[half:])}
     return {
-        "version": version,
+        "schema": "timeseries-anomaly-plan-v1",
+        "version": ANOMALY_PROTOCOL_VERSION,
         "source_sha256": sha256(raw).hexdigest(),
         "mode": mode,
         "roles": roles,
@@ -204,6 +204,9 @@ def _load(root, ref):
 
 def build_positions(source, plan, role):
     """Load only the requested role, separating its truth from candidate inputs."""
+    from .receipts import require_plan_kind
+
+    require_plan_kind(plan, "anomaly")
     source = Path(source)
     raw = source.read_bytes()
     expected = _build_plan(
@@ -212,7 +215,6 @@ def build_positions(source, plan, role):
         plan["seasonal_period"],
         plan["quantile"],
         plan["anomaly_rate"],
-        version=plan["version"],
     )
     if plan != expected:
         raise refusal(
@@ -274,7 +276,7 @@ def build_positions(source, plan, role):
     frame = pd.concat(frames, ignore_index=True)
     digest = sha256(dumps([plan, role], sort_keys=True).encode())
     digest.update(frame.to_csv(index=False).encode())
-    return AnomalyPositions(frame, mode, plan["quantile"], role, digest.hexdigest(), plan["version"]), tuple(inputs)
+    return AnomalyPositions(frame, mode, plan["quantile"], role, digest.hexdigest()), tuple(inputs)
 
 
 def _event_bounds(flags):
@@ -306,25 +308,14 @@ def _pr_auc(tp, predictions, positives):
     return float(np.sum(np.diff(recall) * (precision[1:] + precision[:-1]) / 2))
 
 
-def _event_curve(truth, groups, scores, levels):
-    """Count detected truth events and false alarm runs when every score of at least a level is flagged."""
-    owner = np.empty(len(truth), dtype=int)
-    for number, indices in enumerate(groups):
-        owner[indices] = number
-    rows = np.flatnonzero(truth)
-    joined = owner[rows[1:]] == owner[rows[:-1]]
-    first = np.ones(len(rows), dtype=bool)
-    first[1:] = ~joined | (np.diff(rows) > 1)
-    peaks = np.maximum.reduceat(np.where(truth, scores, -np.inf), rows[first])
-
-    def reached(values):
-        return len(values) - np.searchsorted(np.sort(values), levels)
-
-    # Flagged rows form one run fewer for each pair of flagged neighbours. In the same way, the runs that hold truth are
-    # the flagged truth rows less the successive ones with only flagged rows between them. The rest are false alarms.
-    neighbours = np.minimum(scores[1:], scores[:-1])[owner[1:] == owner[:-1]]
-    between = np.minimum(np.minimum.reduceat(scores, rows)[:-1], scores[rows[1:]])[joined]
-    return reached(peaks), reached(scores[~truth]) - reached(neighbours) + reached(between), len(peaks)
+def _event_counts(truth, groups, scores, threshold):
+    found = total = 0
+    for indices in groups:
+        starts, ends = _event_bounds(truth[indices])
+        flags = scores[indices] >= threshold
+        total += len(starts)
+        found += sum(bool(flags[start : end + 1].any()) for start, end in zip(starts, ends))
+    return found, total
 
 
 def score(table, positions, *, threshold=None):
@@ -350,10 +341,10 @@ def score(table, positions, *, threshold=None):
             "series": len(hits),
         }
 
-    return _point_metrics(scores, truth, groups, positions.version, threshold, positions.role, positions.quantile)
+    return _point_metrics(scores, truth, groups, threshold, positions.role, positions.quantile)
 
 
-def _point_metrics(scores, truth, groups, version, threshold, role="test", quantile=None):
+def _point_metrics(scores, truth, groups, threshold, role="test", quantile=None):
     order = np.argsort(-scores, kind="stable")
     sorted_scores = scores[order]
     boundaries = np.r_[np.flatnonzero(sorted_scores[1:] != sorted_scores[:-1]), len(scores) - 1]
@@ -361,7 +352,6 @@ def _point_metrics(scores, truth, groups, version, threshold, role="test", quant
     tp = np.cumsum(truth[order])[boundaries]
     totals = boundaries + 1
     point_f1 = _f1(tp, totals, positives)
-    event_tp, event_fp, event_total = _event_curve(truth, groups, scores, sorted_scores[boundaries])
     if threshold is None:
         if role == "test":
             raise refusal(
@@ -377,6 +367,7 @@ def _point_metrics(scores, truth, groups, version, threshold, role="test", quant
         )
     if not np.isfinite(threshold):
         raise ValueError("Anomaly threshold must be finite.")
+    found, event_total = _event_counts(truth, groups, scores, threshold)
     chosen = int(np.searchsorted(-sorted_scores[boundaries], -threshold, side="right")) - 1
     result = {
         "threshold": threshold,
@@ -386,17 +377,11 @@ def _point_metrics(scores, truth, groups, version, threshold, role="test", quant
         "positive_points": positives,
         "events": event_total,
     }
-    event_prefix = "" if version == 1 else "legacy_"
-    result[f"{event_prefix}event_pr_auc"] = _pr_auc(event_tp, event_tp + event_fp, event_total)
-    result[f"{event_prefix}event_f1"] = (
-        float(_f1(event_tp, event_tp + event_fp, event_total)[chosen]) if chosen >= 0 else 0.0
-    )
-    if version != 1:
-        precision = float(tp[chosen] / totals[chosen]) if chosen >= 0 else 0.0
-        recall = float(event_tp[chosen] / event_total) if chosen >= 0 and event_total else 0.0
-        result["point_precision"] = precision
-        result["events_found"] = int(event_tp[chosen]) if chosen >= 0 else 0
-        result["composite_f1"] = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+    precision = float(tp[chosen] / totals[chosen]) if chosen >= 0 else 0.0
+    recall = found / event_total if event_total else 0.0
+    result["point_precision"] = precision
+    result["events_found"] = found
+    result["composite_f1"] = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
     return result
 
 

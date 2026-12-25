@@ -1,4 +1,5 @@
 {
+  "schema": "timeseries-sample-plan-v1",
   "protocol": "classification",
   "version": 1,
   "source_sha256": "ed1bf9e4d07b2be4d5f71bae39567d1ad2f5e949e84c363a5b66ed200de37172",

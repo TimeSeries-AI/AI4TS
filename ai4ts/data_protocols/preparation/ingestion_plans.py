@@ -812,7 +812,12 @@ def plan_clock(csv_path, plan):
 
 def validate_ingestion_plan(plan, csv_path):
     """Recompute a ready plan from the actual source; a hash alone is insufficient."""
-    if not isinstance(plan, dict) or type(plan.get("version")) is not int or plan["version"] not in (1, 2):
+    if (
+        not isinstance(plan, dict)
+        or "schema" in plan
+        or type(plan.get("version")) is not int
+        or plan["version"] not in (1, 2)
+    ):
         raise refusal(
             ValueError("Plan must be a supported ready plan with no unresolved semantics"),
             "PLAN_KIND_MISMATCH",

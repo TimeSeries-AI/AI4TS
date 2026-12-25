@@ -54,7 +54,7 @@ By default the context is `retrospective`: a method may read the whole window ar
   row, hides every holdout cell, and hides readings within `delay` rows of its end.
 - `evaluation.imputation.check_causal_queries` checks those three conditions. A query that holds a hidden reading is
   refused as `HELDOUT_READING_UNSAFE`.
-- Causal positions use table version 2, so their receipts never match a retrospective table.
+- Both contexts use version 1. The table and receipt record `context` and `delay`.
 
 ## Scoring and metrics
 

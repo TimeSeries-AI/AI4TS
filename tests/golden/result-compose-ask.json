@@ -78,10 +78,12 @@
       }
     ],
     "rows": 6,
-    "timestamp_col": "time",
+    "output_timestamp": "time",
     "sample_id_col": null,
     "timezone": null,
     "unstable": {
+      "semantic_version": "<environment>",
+      "producer": "<environment>",
       "column_account": {
         "header": [
           "time",

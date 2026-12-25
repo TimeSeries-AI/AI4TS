@@ -26,7 +26,7 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("USERPROFILE", str(path))
     for name in (
         "XDG_STATE_HOME",
-        "TIMESERIES_AI_HOME",
+        "TIMESERIESAI_HOME",
         "AI4TS_HOME",
         "TIMESERIESAI_API_KEY",
         "TIMESERIESAI_BASE_URL",
@@ -58,7 +58,7 @@ def test_read_empty_home(home):
 
 def test_overrides_and_resolution(home, tmp_path, monkeypatch):
     shared, product = tmp_path / "shared", tmp_path / "product"
-    monkeypatch.setenv("TIMESERIES_AI_HOME", str(shared))
+    monkeypatch.setenv("TIMESERIESAI_HOME", str(shared))
     monkeypatch.setenv("AI4TS_HOME", str(product))
     assert "file-key-123456" not in run_config("set", "api_key", "file-key-123456")
     assert not (shared / "config.toml").exists()
@@ -272,7 +272,7 @@ def test_client_preserves_dangling_legacy_link(home, monkeypatch):
     legacy = home / ".ai4ts"
     legacy.symlink_to(home / "missing", target_is_directory=True)
     shared = home / "account"
-    monkeypatch.setenv("TIMESERIES_AI_HOME", str(shared))
+    monkeypatch.setenv("TIMESERIESAI_HOME", str(shared))
     client = TimeSeriesAI("argument-key", base_url="https://argument.example")
     client.http_session.close()
     assert legacy.is_symlink()
@@ -286,9 +286,9 @@ def test_legacy_overlap_is_rejected(home, monkeypatch):
     legacy.mkdir()
     config = legacy / "config.toml"
     config.write_text('base_url = "https://file.example"\n')
-    monkeypatch.setenv("TIMESERIES_AI_HOME", str(legacy))
+    monkeypatch.setenv("TIMESERIESAI_HOME", str(legacy))
     result = CliRunner().invoke(cli, ["config", "show"])
-    assert result.exit_code == 1 and "TIMESERIES_AI_HOME" in result.output
+    assert result.exit_code == 1 and "TIMESERIESAI_HOME" in result.output
     assert config.is_file()
 
 
@@ -319,7 +319,7 @@ def test_settings_symlink_cannot_reach_the_retired_home(home, entry, monkeypatch
         assert doc["command"] == " ".join(command[:2]) and doc["data"] == {}
         error = doc["diagnostics"][0]
         assert error["category"] == "ENVIRONMENT" and error["requires_approval"]
-        assert "TIMESERIES_AI_HOME" in error["fix"] and "private" not in result.output
+        assert "TIMESERIESAI_HOME" in error["fix"] and "private" not in result.output
     if entry != "config.toml":
         with pytest.raises(ValueError, match="retired"):
             client.login_account(None)
@@ -329,7 +329,7 @@ def test_settings_symlink_cannot_reach_the_retired_home(home, entry, monkeypatch
     assert (shared / entry).is_symlink()
 
 
-@pytest.mark.parametrize("env", ["TIMESERIES_AI_HOME", "AI4TS_HOME"])
+@pytest.mark.parametrize("env", ["TIMESERIESAI_HOME", "AI4TS_HOME"])
 @pytest.mark.parametrize("alias", ["missing", "ancestor", "link", "traverse"])
 def test_conflicting_home_is_scoped(home, env, alias, monkeypatch):
     old = home / ".ai4ts"
@@ -356,8 +356,8 @@ def test_conflicting_home_is_scoped(home, env, alias, monkeypatch):
     monkeypatch.setenv("TIMESERIESAI_BASE_URL", "https://service.example")
     monkeypatch.setenv("TIMESERIESAI_ACCOUNT_BASE_URL", "https://account.example")
     result = runner.invoke(cli, ["config", "show", "--json"])
-    assert result.exit_code == 1 and "TIMESERIES_AI_HOME" in result.stdout
-    if env == "TIMESERIES_AI_HOME":
+    assert result.exit_code == 1 and "TIMESERIESAI_HOME" in result.stdout
+    if env == "TIMESERIESAI_HOME":
         with pytest.raises(ValueError, match="retired"):
             set_api_key("private-key")
     assert not old.exists() and not (home / "elsewhere").exists()
@@ -370,10 +370,10 @@ def test_settings_failure_preserves_the_actual_leaf(home, command, monkeypatch):
     from ai4ts import client
 
     monkeypatch.setattr(client.requests, "request", lambda *a, **k: pytest.fail("Unexpected request"))
-    monkeypatch.setenv("TIMESERIES_AI_HOME", str(home / ".ai4ts"))
+    monkeypatch.setenv("TIMESERIESAI_HOME", str(home / ".ai4ts"))
     for mode in ([], ["--json"]):
         result = CliRunner().invoke(cli, [*command, *mode])
-        assert result.exit_code == 1 and "TIMESERIES_AI_HOME" in result.output
+        assert result.exit_code == 1 and "TIMESERIESAI_HOME" in result.output
         assert "private" not in result.output and "set-key" not in result.output
         if mode:
             response = json.loads(result.stdout)
@@ -385,7 +385,7 @@ def test_retired_link_does_not_retire_its_independent_target(home, monkeypatch):
     target = home / "current"
     target.mkdir()
     (home / ".ai4ts").symlink_to(target, target_is_directory=True)
-    monkeypatch.setenv("TIMESERIES_AI_HOME", str(target))
+    monkeypatch.setenv("TIMESERIESAI_HOME", str(target))
     set_api_key("test-key")
     assert "not its target" in run_config("show")
     assert (home / ".ai4ts").is_symlink() and (target / "credentials").is_file()

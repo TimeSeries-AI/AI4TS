@@ -859,7 +859,7 @@ def test_a_clockless_reading_is_recorded_by_compose_with_rows_as_time(tmp_path):
     assert composed["status"] == "ok", composed
     root = Path(argv[argv.index("--output") + 1])
     result = json.loads((root / "result.json").read_text(encoding="utf-8"))
-    assert result["rows_are_time"] is True and result["timestamp_col"] is None
+    assert result["rows_are_time"] is True and result["output_timestamp"] is None
     planned = _run(
         "data", "plan", "--result", root, "--task", "forecasting", "--features", f"y,{column}",
         "--target-features", "y", "--window-size", "2", "--n-pred-steps", "1", "--split-policy", "chronological",

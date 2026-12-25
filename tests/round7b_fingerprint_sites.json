@@ -755,7 +755,7 @@
       "_parent",
       "refusal",
       "PLAN_OVERRIDE_MISMATCH",
-      "c4ab39fc00c9a972fc15",
+      "ed191a992cd806a27e51",
       1
     ]
   ],
@@ -978,6 +978,13 @@
       "refusal",
       "RESULT_RECEIPT_INVALID",
       "151ee95536eb631deafb",
+      1
+    ],
+    [
+      "result_receipt",
+      "refusal",
+      "RESULT_RECEIPT_INVALID",
+      "1fd3a2c784a243ab82a0",
       1
     ]
   ],

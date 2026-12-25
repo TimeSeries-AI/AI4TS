@@ -43,7 +43,7 @@ def run(*args):
 def shared_home(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
-    for name in ("TIMESERIES_AI_HOME", "AI4TS_HOME", "TIMESERIESAI_API_KEY", "TIMESERIESAI_ACCOUNT_BASE_URL"):
+    for name in ("TIMESERIESAI_HOME", "AI4TS_HOME", "TIMESERIESAI_API_KEY", "TIMESERIESAI_ACCOUNT_BASE_URL"):
         monkeypatch.delenv(name, raising=False)
     return tmp_path / ".timeseries_ai"
 

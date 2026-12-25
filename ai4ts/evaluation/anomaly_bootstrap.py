@@ -285,9 +285,7 @@ def interval_evidence(source, plan, positions, tables, rows, selected, settings)
             indices = np.concatenate(parts)
             slices = np.split(np.arange(len(indices)), np.cumsum([len(part) for part in parts])[:-1])
             paired = {
-                name: _point_metrics(
-                    tables[name].values[indices], truth[indices], slices, positions.version, metrics[name]["threshold"]
-                )
+                name: _point_metrics(tables[name].values[indices], truth[indices], slices, metrics[name]["threshold"])
                 for name in (selected, *baselines)
             }
             for name in baselines:

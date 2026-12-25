@@ -19,7 +19,7 @@ from ai4ts.data_protocols.preparation.source_splits import fraction_problem
 from ai4ts.refusals import refusal
 
 from . import CLASSIFICATION_PROTOCOL_VERSION, CLUSTERING_PROTOCOL_VERSION
-from .receipts import read_json
+from .receipts import read_json, require_plan_kind
 from .sample_provenance import (
     SampleInputError,
     chronological_roles,
@@ -55,6 +55,11 @@ def _source(source):
         metadata = read_json(source)
     except ValueError as error:
         raise _refused(ValueError("The sample source is not a JSON manifest."), "decode") from error
+    known = {"values", "labels", "entities", "sample_ids", "split", "timelines", "starts", "start_times", "end_times"}
+    if isinstance(metadata, dict) and (unknown := metadata.keys() - known):
+        raise _refused(
+            ValueError(f"Unknown sample fields {sorted(unknown)}. Known fields are {sorted(known)}."), "manifest"
+        )
     if not isinstance(metadata, dict) or not isinstance(metadata.get("values"), str):
         raise _refused(TypeError("An input JSON manifest must specify a values NPY file."), "manifest")
     values = (source.parent / metadata["values"]).resolve()
@@ -254,6 +259,7 @@ def create_plan(
     elif n_clusters is not None:
         raise refusal(ValueError("n_clusters applies only to clustering."), "CLUSTER_COUNT_INVALID", variant="correct")
     return {
+        "schema": "timeseries-sample-plan-v1",
         "protocol": task,
         "version": VERSIONS[task],
         "source_sha256": file_sha256(source),
@@ -277,6 +283,7 @@ def create_plan(
 
 def validate_source(source, plan):
     """Authenticate both source files and reproduce the planned split."""
+    require_plan_kind(plan, "sample")
     task = plan["protocol"]
     if plan["version"] != VERSIONS.get(task) or file_sha256(source) != plan["source_sha256"]:
         raise refusal(
@@ -325,6 +332,7 @@ def validate_source(source, plan):
 
 def role_keys(source, plan, role):
     """Return sample IDs and ground truth for one scoring role."""
+    require_plan_kind(plan, "sample")
     metadata, _ = _source(source)
     count = plan["shape"][0]
     ids, _ = _identifiers(metadata, count)
@@ -354,6 +362,7 @@ def role_keys(source, plan, role):
 
 def load_split(source, plan, role):
     """Load only one role's measurements. Clustering never receives labels."""
+    require_plan_kind(plan, "sample")
     _, path = _source(source)
     values = _array(path)[plan["roles"][role]]
     if np.isinf(values).any():

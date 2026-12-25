@@ -47,10 +47,10 @@ def test_frozen_producers(tmp_path):
     receipts.write_json(manifest_path, manifest)
     witness(lambda: receipts.read_receipts(root), "SELECTION_NOT_DONE", "blocked")
     receipts.write_json(root / "run.json", {"identity": {"budget_seconds": 30}, "commands": [["backtest", "select"]]})
-    (root / "progress.jsonl").write_text(json.dumps({"budget_seconds_used": 10}) + "\n")
+    (root / "progress.jsonl").write_text(json.dumps({"budget_used_seconds": 10}) + "\n")
     for reader in (receipts.read_run, receipts.read_receipts):
         witness(lambda reader=reader: reader(root), "SELECTION_NOT_DONE", "resume")
-    (root / "progress.jsonl").write_text(json.dumps({"budget_seconds_used": 30}) + "\n")
+    (root / "progress.jsonl").write_text(json.dumps({"budget_used_seconds": 30}) + "\n")
     witness(lambda: receipts.read_receipts(root), "SELECTION_NOT_DONE", "blocked")
     root = tmp_path / "attempts"
     root.mkdir()
@@ -129,7 +129,7 @@ def test_read_only_recovery_evidence(tmp_path):
     receipts.write_json(root / "manifest.json", manifest)
     assert not receipts.selection_resume_allowed(root, manifest)
     receipts.write_json(root / "run.json", {"identity": {"budget_seconds": 30}, "commands": [["backtest", "select"]]})
-    (root / "progress.jsonl").write_text(json.dumps({"budget_seconds_used": 10}) + "\n")
+    (root / "progress.jsonl").write_text(json.dumps({"budget_used_seconds": 10}) + "\n")
     before = receipts.artifact_hashes(root)
     assert receipts.selection_resume_allowed(root, manifest)
     assert before == receipts.artifact_hashes(root)

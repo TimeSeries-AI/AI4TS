@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import csv
+import json
 import re
 from pathlib import Path
 from shlex import join
@@ -16,6 +17,7 @@ from ...tsa_cli_core import from_error
 from ..contracts.csv_records import csv_header, csv_records
 from ..contracts.entries import forward_failure
 from ..contracts.limits import MAX_CSV_BYTES, MAX_DECLARATION_BYTES, MAX_SOURCE_CELLS, REDUCE_SOURCE, enforce_limit
+from ..metadata.semantic_identity import producer_provenance, require_version
 from ..temporal import formats
 from ..temporal.sources import _duration, iso
 from . import values as value_readings
@@ -23,7 +25,8 @@ from .duplicates import check_policy, keep_row
 from .ingestion_plans import DATE_PARTS
 from .registry import file_sha256
 
-SCHEMA = "timeseries-date-part-composition-v1"
+SCHEMA = "timeseries-composition-v1"
+VERSION = "composition/1"
 REPEATED_HOURS = ("in-order",)
 DAY = 24 * 60 * 60 * 10**9  # in nanoseconds, like the step of a grid
 ID_READINGS = ("number", "text")
@@ -257,7 +260,7 @@ def composition_clock(
         if zone_name is not None or timestamp is not None or timestamp_rule is not None:
             raise composition_problem(
                 ValueError(
-                    "--rows-are-time declares that there is no clock: omit --timezone, --timestamp, "
+                    "--rows-are-time declares that there is no clock: omit --timezone, --output-timestamp, "
                     "--timestamp-format and --epoch-unit"
                 ),
                 "clock",
@@ -551,7 +554,7 @@ def _compose(
                 header = current
                 if timestamp is not None and timestamp in header and timestamp != timestamp_column:
                     raise refusal(
-                        ValueError("Output timestamp column already exists. Choose a new name with --timestamp"),
+                        ValueError("Output timestamp column already exists. Choose a new name with --output-timestamp"),
                         "OUTPUT_ROLE_OCCUPIED",
                         variant="naming",
                         details={"column": timestamp, "role": "timestamp"},
@@ -896,7 +899,7 @@ def _compose(
         sources=bindings,
         **clock,
         timezone=zone_name,
-        timestamp_col=timestamp,
+        output_timestamp=timestamp,
         rows=written,
     )
 
@@ -905,7 +908,7 @@ def compose_sources(
     sources,
     date_parts=None,
     timezone=None,
-    timestamp=None,
+    output_timestamp=None,
     output=None,
     *,
     timestamp_column=None,
@@ -941,8 +944,8 @@ def compose_sources(
     """
     from ..temporal.artifacts import write_json
 
-    if timestamp is None and not rows_are_time:
-        timestamp = "timestamp" if timestamp_column is None else timestamp_column
+    if output_timestamp is None and not rows_are_time:
+        output_timestamp = "timestamp" if timestamp_column is None else timestamp_column
     if output is None:
         raise composition_refusal(
             composition_problem(ValueError("Choose a composition --output directory"), "output"), verifying=False
@@ -964,7 +967,7 @@ def compose_sources(
                 sources,
                 date_parts,
                 timezone,
-                timestamp,
+                output_timestamp,
                 csv.writer(stream).writerow,
                 timestamp_column=timestamp_column,
                 sample_id=sample_id,
@@ -981,6 +984,7 @@ def compose_sources(
                 time_column=time_column,
             )
         enforce_limit(data.stat().st_size, MAX_CSV_BYTES, "Composed CSV", "bytes", REDUCE_SOURCE, budget="csv_bytes")
+        result.update(semantic_version=VERSION, producer=producer_provenance())
         result["derived_sha256"] = file_sha256(data)
         write_json(manifest, result)
         enforce_limit(
@@ -1004,11 +1008,18 @@ def _response(result, root):
         for source in result["sources"]:
             args.extend(("--input", source["path"]))
         args.extend(("--timestamp-column", result["timestamp_column"]))
+        if rule := result.get("timestamp_rule"):
+            if "format" in rule:
+                args.extend(("--timestamp-format", rule["format"]))
+            else:
+                args.extend(("--epoch-unit", rule["epoch_unit"]))
+        for column, reading in result.get("value_readings", {}).items():
+            args.extend(("--reading", column, json.dumps(reading)))
         if "time_column" in result:
             args.extend(("--time-column", result["time_column"]))
         for option, field in (
             ("--timezone", "timezone"),
-            ("--timestamp", "timestamp_col"),
+            ("--output-timestamp", "output_timestamp"),
             ("--source-entity" if result.get("source_entity") else "--sample-id", "sample_id_col"),
         ):
             if result[field] is not None:
@@ -1033,6 +1044,8 @@ def _response(result, root):
 def verify_composition(root, data, saved):
     """Recompute the timestamp and row map against the original CSV files."""
 
+    require_version(saved, (VERSION,), "Restore the original composition.")
+
     def bindings(value):
         return isinstance(value, list) and all(isinstance(item, dict) and text(item.get("path")) for item in value)
 
@@ -1044,7 +1057,7 @@ def verify_composition(root, data, saved):
         {
             "sources": bindings,
             # Rows declared to stand in for time leave no clock to name.
-            "timestamp_col": (lambda value: value is None) if saved.get("rows_are_time") is True else text,
+            "output_timestamp": (lambda value: value is None) if saved.get("rows_are_time") is True else text,
             "rows": count,
             "derived_sha256": text,
             "timezone": optional(text),
@@ -1099,7 +1112,7 @@ def verify_composition(root, data, saved):
             [source["path"] for source in saved["sources"]],
             saved.get("date_parts"),
             saved["timezone"],
-            saved["timestamp_col"],
+            saved["output_timestamp"],
             require_row,
             timestamp_column=saved.get("timestamp_column"),
             sample_id=None if saved.get("source_entity") else saved.get("sample_id_col"),
@@ -1124,7 +1137,7 @@ def verify_composition(root, data, saved):
                 message="The composition evidence differs from its bound rows.",
                 details={"field": "composition", "check": "rows"},
             )
-    verified["derived_sha256"] = digest
+    verified.update(semantic_version=VERSION, producer=saved["producer"], derived_sha256=digest)
     if verified != saved or file_sha256(data) != digest:
         raise refusal(
             ValueError("Composition source identity or row mapping differs"),

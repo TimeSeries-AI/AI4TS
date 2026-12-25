@@ -5069,6 +5069,11 @@
         "fingerprints_bindings"
       ],
       "fix_variants": {
+        "upgrade": {
+          "when": "the saved result uses an unknown AI4TS schema",
+          "requires_approval": true,
+          "fix": "Upgrade AI4TS to a version that supports the saved result and retry."
+        },
         "restore": {
           "when": "the result.json beside the data.csv cannot be decoded",
           "requires_approval": true,

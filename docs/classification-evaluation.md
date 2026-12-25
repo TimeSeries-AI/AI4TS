@@ -1,5 +1,8 @@
 # Classification evaluation
 
+Use only `values`, `labels`, `sample_ids`, `entities`, `split`, `timelines`, `starts`, `start_times` and `end_times` in
+the sample manifest. Unknown fields are refused.
+
 The classification protocol scores predicted classes for fixed-shape samples against their labels.
 
 ## What the protocol fixes

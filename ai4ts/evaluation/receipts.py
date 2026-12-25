@@ -152,7 +152,7 @@ def selection_resume_allowed(output, manifest):
             if state_path.stat().st_size <= 1048576 and progress_path.stat().st_size <= 1048576:
                 state = read_json(state_path)
                 budget = state["identity"]["budget_seconds"]
-                spent = json.loads(progress_path.read_text().splitlines()[-1])["budget_seconds_used"]
+                spent = json.loads(progress_path.read_text().splitlines()[-1])["budget_used_seconds"]
                 commands = state["commands"]
                 resumable = (
                     type(budget) in (int, float)
@@ -248,20 +248,29 @@ def read_run(output):
     return _test_view(output, manifest)[0], source, _read_record(output / "plan.json")
 
 
+def require_plan_kind(plan, kind):
+    if not isinstance(plan, dict) or plan.get("schema") != f"timeseries-{kind}-plan-v1":
+        raise refusal(
+            ValueError(f"The supplied plan is not of the kind this command needs: {kind}."),
+            "PLAN_KIND_MISMATCH",
+            variant="matching",
+            details={"expected_kind": kind},
+        )
+
+
 def write_manifest(
     output: Path,
     state,
     temporal_result,
     access,
     protocol_receipt,
-    *,
-    protocol="forecast",
 ):
     """Hash run artifacts, excluding the manifest itself."""
     identity = state["identity"]
     manifest = {
         "version": 2,
         "selection_status": "completed",
+        "task": state["task"],
         "test_access": access,
         "active_test": None,
         "commands": state["commands"],
@@ -271,7 +280,7 @@ def write_manifest(
         "plan_sha256": identity["plan_sha256"],
         "source_sha256": identity["source_sha256"],
         "temporal_result": temporal_result,
-        f"{protocol}_protocol": {"val": protocol_receipt},
+        f"{_protocol(state)}_protocol": {"val": protocol_receipt},
         "artifacts": artifact_hashes(output, ("manifest.json",)),
     }
     write_json(output / "manifest.json", manifest)
@@ -355,7 +364,13 @@ def read_receipts(run, *, selection=False, test=False):
 
 
 def _protocol(manifest):
-    return next((name for name in _TEST_ARTIFACTS if f"{name}_protocol" in manifest), "forecast")
+    return {
+        "forecasting": "forecast",
+        "imputation": "imputation",
+        "anomaly_detection": "anomaly",
+        "classification": "classification",
+        "clustering": "clustering",
+    }[manifest["task"]]
 
 
 def _test_hashes(directory, names):

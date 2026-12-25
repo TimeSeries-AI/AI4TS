@@ -28,6 +28,38 @@ def source(tmp_path, *, labeled=True, preset=True):
     return file
 
 
+def test_plan_kind_precedes_source_check(tmp_path):
+    from ai4ts.data_protocols.preparation.plan_files import read_ingestion_plan
+    from ai4ts.evaluation.anomaly import build_positions as anomaly_positions
+    from ai4ts.evaluation.samples import validate_source
+
+    sample = create_plan(source(tmp_path), "classification")
+    assert sample["schema"] == "timeseries-sample-plan-v1"
+    anomaly = {"schema": "timeseries-anomaly-plan-v1", "version": 2}
+    ingestion = {"version": 1}
+    path = tmp_path / "plan.json"
+    for plan in (sample, anomaly, ingestion):
+        path.write_text(json.dumps(plan))
+        readers = []
+        if plan is not ingestion:
+            readers.append(lambda: read_ingestion_plan(path))
+        if plan is not sample:
+            readers.append(lambda plan=plan: validate_source(path, plan))
+        if plan is not anomaly:
+            readers.append(lambda plan=plan: anomaly_positions(path, plan, "val"))
+        for read in readers:
+            with pytest.raises(ValueError) as caught:
+                read()
+            assert caught.value.reason == "PLAN_KIND_MISMATCH"
+
+
+def test_unknown_sample_fields(tmp_path):
+    path = source(tmp_path)
+    path.write_text(json.dumps({**json.loads(path.read_text()), "entity": [], "start_time": []}))
+    with pytest.raises(ValueError, match="entity.*start_time.*entities.*start_times"):
+        create_plan(path, "classification")
+
+
 def test_seeded_stratification_preserves_supplied_test(tmp_path):
     path = source(tmp_path)
     plan = create_plan(path, "classification", seed=2024)

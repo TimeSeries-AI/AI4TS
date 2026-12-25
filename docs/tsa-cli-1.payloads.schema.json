@@ -2298,6 +2298,12 @@
             ],
             "type": "object"
           },
+          "output_timestamp": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "rows": {
             "minimum": 0,
             "type": "integer",
@@ -2316,12 +2322,6 @@
             "type": "string",
             "x-known": [
               "success"
-            ]
-          },
-          "timestamp_col": {
-            "type": [
-              "string",
-              "null"
             ]
           },
           "timezone": {
@@ -2486,6 +2486,12 @@
             "type": "integer",
             "x-unit": "rows"
           },
+          "output_timestamp": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "repeated_hour": {
             "type": "string",
             "x-known": [
@@ -2544,12 +2550,6 @@
               "success"
             ]
           },
-          "timestamp_col": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "timezone": {
             "type": [
               "string",
@@ -2568,7 +2568,7 @@
           "derived_result",
           "columns",
           "rows",
-          "timestamp_col",
+          "output_timestamp",
           "sample_id_col",
           "timezone"
         ],
@@ -2961,6 +2961,9 @@
             "type": "integer",
             "x-unit": "cells"
           },
+          "output_timestamp": {
+            "type": "string"
+          },
           "plan_sha256": {
             "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
             "type": "string"
@@ -3010,9 +3013,6 @@
               "type": "string"
             },
             "type": "array"
-          },
-          "timestamp_col": {
-            "type": "string"
           },
           "timezone": {
             "type": [
@@ -3197,6 +3197,9 @@
             "type": "integer",
             "x-unit": "cells"
           },
+          "output_timestamp": {
+            "type": "string"
+          },
           "plan_sha256": {
             "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
             "type": "string"
@@ -3246,9 +3249,6 @@
               "type": "string"
             },
             "type": "array"
-          },
-          "timestamp_col": {
-            "type": "string"
           },
           "timezone": {
             "type": [

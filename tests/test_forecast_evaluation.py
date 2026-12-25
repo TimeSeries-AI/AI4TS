@@ -140,6 +140,7 @@ def _receipt_run(tmp_path):
     write_json(tmp_path / "selection.json", {"selected_method": "persistence"})
     manifest = {
         "version": 2,
+        "task": "forecasting",
         "selection_status": "completed",
         "test_access": [],
         "active_test": None,
@@ -353,6 +354,7 @@ def test_verify_run_rejects_altered_table(plan_and_source, tmp_path, alteration,
         },
     )
     state = {
+        "task": "forecasting",
         "commands": [],
         "identity": {
             "versions": {},

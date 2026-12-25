@@ -3506,7 +3506,7 @@
               "unit": "rows",
               "minimum": 0
             },
-            "timestamp_col": {
+            "output_timestamp": {
               "type": "string",
               "nullable": true
             },
@@ -3589,7 +3589,7 @@
             "derived_result",
             "columns",
             "rows",
-            "timestamp_col",
+            "output_timestamp",
             "sample_id_col",
             "timezone"
           ]
@@ -3733,7 +3733,7 @@
               "unit": "rows",
               "minimum": 0
             },
-            "timestamp_col": {
+            "output_timestamp": {
               "type": "string",
               "nullable": true
             },
@@ -4175,7 +4175,7 @@
               "unit": "rows",
               "minimum": 0
             },
-            "timestamp_col": {
+            "output_timestamp": {
               "type": "string"
             },
             "sample_id_col": {
@@ -4399,7 +4399,7 @@
               "unit": "rows",
               "minimum": 0
             },
-            "timestamp_col": {
+            "output_timestamp": {
               "type": "string"
             },
             "sample_id_col": {

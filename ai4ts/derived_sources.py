@@ -8,7 +8,7 @@ from pathlib import Path
 
 RESULT_OPTIONS = {
     "timeseries-entity-selection-v1": "temporal_result",
-    "timeseries-date-part-composition-v1": "temporal_result",
+    "timeseries-composition-v1": "temporal_result",
     "timeseries-temporal-result-v1": "temporal_result",
     "timeseries-reshape-result-v1": "reshape_result",
     "timeseries-merge-result-v1": "merge_result",
@@ -66,7 +66,17 @@ def result_receipt(root):
             variant="restore",
             details={"path": "result.json"},
         ) from error
-    return saved if result_option(saved) else None
+    if result_option(saved):
+        return saved
+    schema = saved.get("schema")
+    if isinstance(schema, str) and schema.startswith("timeseries-"):
+        raise refusal(
+            ValueError("This result uses an unknown schema from a later version of AI4TS. Upgrade AI4TS."),
+            "RESULT_RECEIPT_INVALID",
+            variant="upgrade",
+            details={"path": "result.json"},
+        )
+    return None
 
 
 def result_reference(input_path):
@@ -133,7 +143,7 @@ def recorded_timezone(input_path, timestamp_col, *, plan=None):
     if (
         saved.get("schema") not in (SCHEMA, "timeseries-entity-selection-v1")
         or saved.get("status") != "success"
-        or saved.get("timestamp_col") != timestamp_col
+        or saved.get("output_timestamp" if saved["schema"] == SCHEMA else "timestamp_col") != timestamp_col
         or saved.get("derived_sha256") != file_sha256(input_path)
     ):
         return None

@@ -70,7 +70,7 @@ should follow the [JSON contract](https://github.com/TimeSeries-AI/AI4TS/blob/ma
 ## Account settings
 
 Account settings live in the shared Time-Series.AI home, `~/.timeseries_ai/` by default: a root `config.toml`,
-credentials in a separate file, and AI4TS settings under `ai4ts/`. Set `TIMESERIES_AI_HOME` or `AI4TS_HOME` to move
+credentials in a separate file, and AI4TS settings under `ai4ts/`. Set `TIMESERIESAI_HOME` or `AI4TS_HOME` to move
 them. The retired `~/.ai4ts` directory is left untouched and is no longer a settings location.
 
 These commands are for the hosted service. Everything else works without an account.

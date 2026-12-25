@@ -177,7 +177,9 @@ def test_causal_queries_mask_every_unavailable_cell(tmp_path, delay):
             positions.from_queries(predictions),
             [
                 predictions[expected_keys.index((entity, row)), -1, queries.features.index(feature)]
-                for entity, row, feature, _ in positions.frame.itertuples(index=False, name=None)
+                for entity, row, feature in positions.frame[["entity", "time_row", "feature"]].itertuples(
+                    index=False, name=None
+                )
             ],
         )
 
@@ -213,7 +215,7 @@ def test_causal_block_queries_preserve_past_roles_and_hide_earlier_targets(sourc
         check_causal_queries(source, plan, positions, queries)
 
 
-def test_causal_settings_leave_retrospective_positions_and_receipts_unmodified(source_plan, tmp_path):
+def test_context_and_delay_bind_positions_and_receipts(source_plan, tmp_path):
     from hashlib import sha256
 
     from ai4ts.data_protocols.preparation.scaling import state_sha256
@@ -223,27 +225,36 @@ def test_causal_settings_leave_retrospective_positions_and_receipts_unmodified(s
     explicit, _ = build_positions(source, plan, "val", context="retrospective", delay=0)
     causal, _ = build_positions(source, plan, "val", context="causal")
     delayed, _ = build_positions(source, plan, "val", context="causal", delay=1)
-    pd.testing.assert_frame_equal(original.frame, causal.frame)
-    pd.testing.assert_frame_equal(causal.frame, delayed.frame)
+    for current, context, delay in ((original, "retrospective", 0), (causal, "causal", 0), (delayed, "causal", 1)):
+        pd.testing.assert_frame_equal(
+            original.frame.drop(columns=["context", "delay"]), current.frame.drop(columns=["context", "delay"])
+        )
+        assert (current.frame["context"] == context).all() and (current.frame["delay"] == delay).all()
+        receipt = write_tables(tmp_path / "values.csv", current, {"mean": prediction_table(current, current.truth)})
+        assert (receipt["version"], receipt["context"], receipt["delay"]) == (1, context, delay)
     assert len({causal.sha256, delayed.sha256, original.sha256}) == 3
     assert (
         original.settings
         == explicit.settings
         == {
             "role": "val",
+            "context": "retrospective",
+            "delay": 0,
             "rate": 0.5,
             "pattern": "points",
             "block_length": None,
             "seed": plan["parameters"]["seed"],
         }
     )
-    legacy_digest = state_sha256({"version": 1, "plan": plan["sha256"], **original.settings})
-    expected = sha256(legacy_digest.encode() + original.frame.to_csv(index=False).encode()).hexdigest()
+    digest = state_sha256({"version": 1, "plan": plan["sha256"], **original.settings})
+    expected = sha256(digest.encode() + original.frame.to_csv(index=False).encode()).hexdigest()
     assert original.sha256 == explicit.sha256 == expected
     path = tmp_path / "val_imputations.csv"
     receipt = write_tables(path, original, {"mean": prediction_table(original, original.truth)})
     assert receipt == {
         "version": 1,
+        "context": "retrospective",
+        "delay": 0,
         "positions_sha256": expected,
         "table_sha256": sha256(path.read_bytes()).hexdigest(),
     }

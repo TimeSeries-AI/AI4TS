@@ -257,7 +257,7 @@
       "substitutions": [
         "<verified>"
       ],
-      "sha256": "50716ea57c5105294b41b5a4fd1afe4b32515051dc45dba44f7d0ff96d645261"
+      "sha256": "3c931a9ecb8a3fd425c2e39f735196c9eeef1c5e4be7f3aa047c35e7c41ff8cb"
     },
     "result-compose-ok.json": {
       "family": "result",
@@ -267,7 +267,7 @@
       "substitutions": [
         "<verified>"
       ],
-      "sha256": "81a4aa50748fb23b33a4420e61ac177dad57e236a66e9e225483baf982e218bd"
+      "sha256": "f25d18b3caf4a9cee1dc726e1198eeaac05c3b72e92b140642e60ebfef3c2b0b"
     },
     "result-export-ask.json": {
       "family": "result",

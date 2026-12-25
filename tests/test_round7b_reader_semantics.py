@@ -139,7 +139,7 @@ def test_an_irregular_source_says_what_is_irregular(tmp_path, series, check, fou
             [source],
             timestamp_column="clock",
             sample_id="id",
-            timestamp="clock",
+            output_timestamp="clock",
             frequency=step,
             output=tmp_path / "on",
         )
@@ -156,7 +156,9 @@ def test_composition_reader_semantics(tmp_path):
         lambda: compose_sources([a, b], output=tmp_path / "headers", **opts), "COMPOSITION_HEADERS_MISMATCH", "rename"
     )
     _library(
-        lambda: compose_sources([a], output=tmp_path / "role", timestamp="x", **opts), "OUTPUT_ROLE_OCCUPIED", "naming"
+        lambda: compose_sources([a], output=tmp_path / "role", output_timestamp="x", **opts),
+        "OUTPUT_ROLE_OCCUPIED",
+        "naming",
     )
     link = tmp_path / "link.csv"
     link.symlink_to(a)

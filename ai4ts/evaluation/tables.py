@@ -120,8 +120,10 @@ def write_tables(path, positions, tables):
 
 def table_receipt(path, positions):
     """Bind stored table bytes to the protocol version and the positions with truth."""
+    schema = _schema(positions)
     return {
-        "version": _schema(positions).version,
+        "version": schema.version,
+        **({key: positions.settings[key] for key in ("context", "delay")} if schema.name == "Imputation" else {}),
         "positions_sha256": positions.sha256,
         "table_sha256": file_sha256(path),
     }

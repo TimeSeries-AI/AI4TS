@@ -129,7 +129,7 @@ def test_result_only_binds_plan_and_preview_and_rejects_other_files(tmp_path, co
 @pytest.mark.parametrize(
     "schema,option",
     [
-        ("timeseries-date-part-composition-v1", "--result"),
+        ("timeseries-composition-v1", "--result"),
         ("timeseries-temporal-result-v1", "--result"),
         ("timeseries-reshape-result-v1", "--result"),
         ("timeseries-merge-result-v1", "--result"),

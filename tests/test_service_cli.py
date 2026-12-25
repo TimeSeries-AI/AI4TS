@@ -17,7 +17,7 @@ from ai4ts.cli import cli
 def service(monkeypatch, tmp_path):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
-    monkeypatch.setenv("TIMESERIES_AI_HOME", str(tmp_path / "shared"))
+    monkeypatch.setenv("TIMESERIESAI_HOME", str(tmp_path / "shared"))
     monkeypatch.delenv("AI4TS_HOME", raising=False)
     monkeypatch.delenv("TIMESERIESAI_BASE_URL", raising=False)
     monkeypatch.delenv("TIMESERIESAI_API_KEY", raising=False)

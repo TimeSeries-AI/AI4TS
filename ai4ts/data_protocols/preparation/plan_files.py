@@ -47,7 +47,12 @@ def read_ingestion_plan(plan_path):
                 message="The supplied plan is not valid JSON.",
                 details={"expected_kind": "ingestion"},
             )
-    if not isinstance(plan, dict) or type(plan.get("version")) is not int or plan["version"] not in (1, 2):
+    if (
+        not isinstance(plan, dict)
+        or "schema" in plan
+        or type(plan.get("version")) is not int
+        or plan["version"] not in (1, 2)
+    ):
         raise refusal(
             ValueError("Expected a supported AI4TS ingestion plan (version 1 or 2)"),
             "PLAN_KIND_MISMATCH",

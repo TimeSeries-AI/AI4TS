@@ -112,7 +112,7 @@ def _parent(path, references, sample_id_col, timestamp_col, digest):
     roles, composition = context["roles"], context.get("composition") or {}
     if (
         composition.get("single_series")
-        or (roles or composition).get("timestamp_col") != timestamp_col
+        or (roles.get("timestamp_col") if roles else composition.get("output_timestamp")) != timestamp_col
         or (roles and roles.get("sample_id_col") != sample_id_col)
         or composition.get("sample_id_col") not in (None, sample_id_col)
         or sample_id_col in (composition.get("value_readings") or {})

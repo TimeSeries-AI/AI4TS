@@ -213,7 +213,7 @@ def _setup(case, tmp_path, monkeypatch):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))
-    monkeypatch.setenv("TIMESERIES_AI_HOME", str(tmp_path / "shared"))
+    monkeypatch.setenv("TIMESERIESAI_HOME", str(tmp_path / "shared"))
     if case != "config-show-defaults":
         monkeypatch.setenv("TIMESERIESAI_BASE_URL", HOST)
         monkeypatch.setenv("TIMESERIESAI_ACCOUNT_BASE_URL", HOST)

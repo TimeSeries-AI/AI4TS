@@ -128,7 +128,9 @@ def temporal():
     help="Value reading of COLUMN as a JSON rule with missing, thousands, decimal or boolean; repeatable",
 )
 @click.option("--timezone", help="IANA timezone for naive timestamps and date parts")
-@click.option("--timestamp", help="Output column name (defaults to the existing timestamp column or 'timestamp')")
+@click.option(
+    "--output-timestamp", help="Output column name (defaults to the existing timestamp column or 'timestamp')"
+)
 @click.option("--output", required=True, type=click.Path(), help="New result directory")
 def compose(
     sources,
@@ -142,7 +144,7 @@ def compose(
     readings,
     reading,
     timezone,
-    timestamp,
+    output_timestamp,
     output,
     rows_are_time=False,
     duplicate_policy="error",
@@ -183,8 +185,8 @@ def compose(
                     sources,
                     parts,
                     timezone,
-                    timestamp
-                    if timestamp is not None or rows_are_time
+                    output_timestamp
+                    if output_timestamp is not None or rows_are_time
                     else ("timestamp" if timestamp_column is None else timestamp_column),
                     timestamp_column,
                     sample_id,
@@ -218,7 +220,7 @@ def compose(
                 sources,
                 parts,
                 timezone,
-                timestamp,
+                output_timestamp,
                 output,
                 timestamp_column=timestamp_column,
                 sample_id=sample_id,

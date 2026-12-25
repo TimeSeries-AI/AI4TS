@@ -303,8 +303,8 @@ def _verify(case, response):
             assert data.get(key) == record.get(key)
         assert data.get("output_missing") == record.get("summary", {}).get("output_missing")
         if "composition" in record["schema"]:
-            assert [data[key] for key in ("rows", "timestamp_col", "timezone")] == [
-                record[key] for key in ("rows", "timestamp_col", "timezone")
+            assert [data[key] for key in ("rows", "output_timestamp", "timezone")] == [
+                record[key] for key in ("rows", "output_timestamp", "timezone")
             ]
             assert data["sample_id_col"] == record.get("sample_id_col")
         if "columns" in data:

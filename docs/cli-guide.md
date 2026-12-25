@@ -238,6 +238,8 @@ its `data.csv` so downstream plans can verify provenance.
 
 ### Saved plan and result compatibility
 
+Saved results record absolute source paths, so anyone verifying them needs the sources at those same paths.
+
 Temporal preparation, reshape, merge, and local analysis plans record a semantic
 version. Their run commands require the current version for that transform or
 analysis family. When it differs, rerun the corresponding `ai4ts-cli data
@@ -303,7 +305,7 @@ For `data inspect --result`, an absent or unsupported `result.json` is
 
 Composition copies each record's field values in input order and appends a UTC
 `timestamp` column. One time preview and one plan cover both sensors.
-Use `--timestamp` on the compose command to choose another output column name.
+Use `--output-timestamp` on the compose command to choose another output column name.
 With several input files, use `--sample-id` to confirm an existing entity
 column, `--source-entity NAME` to add a column numbered in input order for
 separate series, or `--single-series` for segments of one timeline. If the
@@ -812,7 +814,7 @@ ai4ts-cli config show
 ```
 
 `config set-key KEY` and `config set-url URL` are also supported. Shared account
-settings live under `~/.timeseries_ai` or `TIMESERIES_AI_HOME`. The `base_url`
+settings live under `~/.timeseries_ai` or `TIMESERIESAI_HOME`. The `base_url`
 setting goes in `config.toml` and `api_key` goes in the separate TOML
 `credentials` file with permissions `0600` on POSIX. The AI4TS-specific home
 defaults to the `ai4ts` subdirectory and can be set with `AI4TS_HOME`. The

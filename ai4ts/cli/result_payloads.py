@@ -29,7 +29,7 @@ COMMANDS = (
 RUNS = {"data temporal run": "temporal", "data reshape run": "reshape", "data merge run": "merge"}
 SCHEMAS = {
     "timeseries-entity-selection-v1": "selection",
-    "timeseries-date-part-composition-v1": "compose",
+    "timeseries-composition-v1": "compose",
     "timeseries-temporal-result-v1": "temporal",
     "timeseries-reshape-result-v1": "reshape",
     "timeseries-merge-result-v1": "merge",
@@ -420,7 +420,7 @@ def collect_compose(value):
         "derived_result": {"path": _path(output), "result_sha256": result["sha256"], "derived_sha256": data["sha256"]},
         "columns": list(_columns(described["column_account"], {})),
         "rows": record["rows"],
-        "timestamp_col": record["timestamp_col"],
+        "output_timestamp": record["output_timestamp"],
         "sample_id_col": record.get("sample_id_col"),
         "timezone": record["timezone"],
         # Rows declared to stand in for time leave the composition without a clock.
@@ -590,9 +590,9 @@ def _record_facts(record, kind, evidence):
     if kind == "compose":
         if not _count(record.get("rows")):
             return "rows", "type"
-        for key in ("timestamp_col", "sample_id_col", "timezone"):
+        for key in ("output_timestamp", "sample_id_col", "timezone"):
             item = record.get(key)
-            if not (isinstance(item, str) or (item is None and key != "timestamp_col")):
+            if not (isinstance(item, str) or (item is None and key != "output_timestamp")):
                 return key, "type"
             evidence[key] = item
         evidence["rows"] = record["rows"]

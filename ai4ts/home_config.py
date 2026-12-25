@@ -24,7 +24,7 @@ def _home_path(env_name, default):
 
 
 def timeseries_home() -> Path:
-    return _home_path("TIMESERIES_AI_HOME", Path.home() / ".timeseries_ai")
+    return _home_path("TIMESERIESAI_HOME", Path.home() / ".timeseries_ai")
 
 
 def ai4ts_home() -> Path:
@@ -93,7 +93,7 @@ def _validate_home_paths(path=None, *, writing=False):
         if writing:
             paths.append(shared / ".settings.lock")
         # A lexical abspath normalization can erase a traversal via a link followed by "..".
-        for key in ("TIMESERIES_AI_HOME", "AI4TS_HOME") if path is None else ("TIMESERIES_AI_HOME",):
+        for key in ("TIMESERIESAI_HOME", "AI4TS_HOME") if path is None else ("TIMESERIESAI_HOME",):
             if override := os.getenv(key):
                 paths.append(Path(override).expanduser())
         if all(_avoids_retired_home(candidate) for candidate in paths):
@@ -104,7 +104,7 @@ def _validate_home_paths(path=None, *, writing=False):
         ValueError("The settings location cannot be verified outside the retired ~/.ai4ts path."), "ENVIRONMENT"
     )
     error.home_conflict = True
-    error.fix = "Set TIMESERIES_AI_HOME and AI4TS_HOME outside ~/.ai4ts and check the settings links."
+    error.fix = "Set TIMESERIESAI_HOME and AI4TS_HOME outside ~/.ai4ts and check the settings links."
     error.requires_approval = True
     raise error
 

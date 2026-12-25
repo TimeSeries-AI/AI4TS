@@ -162,7 +162,7 @@ Usage: ai4ts-cli config [OPTIONS] COMMAND [ARGS]...
 
   Manage shared Time-Series.AI account settings.
 
-  TIMESERIES_AI_HOME overrides ~/.timeseries_ai. AI4TS_HOME overrides its ai4ts
+  TIMESERIESAI_HOME overrides ~/.timeseries_ai. AI4TS_HOME overrides its ai4ts
   subdirectory.
 
 Options:
@@ -301,7 +301,7 @@ Options:
   --reading COLUMN RULE           Value reading of COLUMN as a JSON rule with missing,
                                   thousands, decimal or boolean; repeatable
   --timezone TEXT                 IANA timezone for naive timestamps and date parts
-  --timestamp TEXT                Output column name (defaults to the existing timestamp
+  --output-timestamp TEXT         Output column name (defaults to the existing timestamp
                                   column or 'timestamp')
   --output PATH                   New result directory  [required]
   --detail-output FILE            Also write the full JSON response to this new file.

@@ -33,7 +33,7 @@ def _settings_error(error, message, fix):
 def config():
     """Manage shared Time-Series.AI account settings.
 
-    TIMESERIES_AI_HOME overrides ~/.timeseries_ai. AI4TS_HOME overrides
+    TIMESERIESAI_HOME overrides ~/.timeseries_ai. AI4TS_HOME overrides
     its ai4ts subdirectory.
     """
 
@@ -49,7 +49,7 @@ def config_show():
     except (OSError, ValueError, RuntimeError) as error:
         check_home_conflict(error)
         if machine_requested():
-            fix = "Check the shared settings files and the TIMESERIES_AI_HOME, AI4TS_HOME and endpoint variables."
+            fix = "Check the shared settings files and the TIMESERIESAI_HOME, AI4TS_HOME and endpoint variables."
             raise _settings_error(error, "The effective settings could not be read.", fix) from error
         if isinstance(error, OSError):
             raise classified(click.ClickException(str(error)), "ENVIRONMENT") from error
@@ -57,7 +57,7 @@ def config_show():
 
     if machine_requested() and not (str(home).isprintable() and str(product).isprintable()):
         message = "A settings directory contains characters that cannot be shown."
-        fix = "Set TIMESERIES_AI_HOME and AI4TS_HOME to printable directories."
+        fix = "Set TIMESERIESAI_HOME and AI4TS_HOME to printable directories."
         raise vetted(CommandError(message, category="ENVIRONMENT", fix=fix))
     # Whether each endpoint is the default, never its text: a URL can carry private parts.
     if publish(

@@ -88,7 +88,7 @@ def _cli(args, reason, variant, code, details=None, *, separate_output=False):
 def test_composition_option_and_library_replay_boundary(tmp_path, case, check):
     source = _source(tmp_path / "source.csv")
     output = tmp_path / "output"
-    opts = {"timestamp_column": "clock", "timezone": "UTC", "timestamp": "clock", "single_series": True}
+    opts = {"timestamp_column": "clock", "timezone": "UTC", "output_timestamp": "clock", "single_series": True}
     args = ["--timestamp-column", "clock", "--timezone", "UTC", "--single-series"]
     sources = [source]
     if case == "neither_clock":
@@ -105,8 +105,8 @@ def test_composition_option_and_library_replay_boundary(tmp_path, case, check):
         opts["date_parts"] = ["year", "year", "day", "hour"]
         args = args[2:] + ["--date-parts", "year,year,day,hour"]
     elif case == "empty_timestamp":
-        opts["timestamp"] = ""
-        args += ["--timestamp", ""]
+        opts["output_timestamp"] = ""
+        args += ["--output-timestamp", ""]
     elif case == "timezone":
         opts["timezone"] = "invalid/zone"
         args[3] = opts["timezone"]
@@ -354,6 +354,10 @@ def test_fingerprint_binding_producers(tmp_path, monkeypatch):
     saved.mkdir()
     (saved / "result.json").write_text("{")
     pairs.add(_library(lambda: result_receipt(saved), "RESULT_RECEIPT_INVALID", "restore", {"path": "result.json"}))
+    (saved / "result.json").write_text('{"schema": "timeseries-future-v2"}')
+    pairs.add(_library(lambda: result_receipt(saved), "RESULT_RECEIPT_INVALID", "upgrade", {"path": "result.json"}))
+    (saved / "result.json").write_text('{"schema": "other-v2"}')
+    assert result_receipt(saved) is None
     from ai4ts.data_protocols import create_reshape_plan, validate_reshape_plan
     from ai4ts.data_protocols.preparation import values
 
@@ -547,6 +551,7 @@ def test_recorded_source_missing_is_state(tmp_path):
     write_json(run / "plan.json", _plan(source))
     write_json(run / "run.json", {"source": str(source)})
     state = {
+        "task": "forecasting",
         "commands": [],
         "identity": {
             "versions": {},

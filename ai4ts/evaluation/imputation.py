@@ -20,8 +20,9 @@ from .scoring import summarize_errors
 from .tables import TableSchema, _check_table
 
 POSITION_KEYS = ("entity", "time_row", "feature")
-_TABLE_SCHEMA = TableSchema("Imputation", IMPUTATION_PROTOCOL_VERSION, POSITION_KEYS, ("entity", "feature"))
-_CAUSAL_TABLE_SCHEMA = TableSchema("Imputation", 2, POSITION_KEYS, ("entity", "feature"))
+_TABLE_SCHEMA = TableSchema(
+    "Imputation", IMPUTATION_PROTOCOL_VERSION, POSITION_KEYS, ("entity", "feature", "context", "delay")
+)
 
 
 @dataclass(frozen=True)
@@ -189,13 +190,13 @@ def positions_from_mask(split, mask, plan, settings, *, context="retrospective",
             "entity": split.entities[windows],
             "time_row": split.rows[windows, steps],
             "feature": np.asarray(split.features)[features],
+            "context": context,
+            "delay": delay,
             "truth": truth,
         }
     )
-    schema = _CAUSAL_TABLE_SCHEMA if context == "causal" else _TABLE_SCHEMA
-    if context == "causal":
-        settings = {**settings, "context": context, "delay": delay}
-    digest = state_sha256({"version": schema.version, "plan": plan["sha256"], **settings})
+    settings = {**settings, "context": context, "delay": delay}
+    digest = state_sha256({"version": IMPUTATION_PROTOCOL_VERSION, "plan": plan["sha256"], **settings})
     fingerprint = sha256(digest.encode() + frame.to_csv(index=False).encode()).hexdigest()
     counts = {
         "observed": int(eligible.sum()),
@@ -215,7 +216,6 @@ def positions_from_mask(split, mask, plan, settings, *, context="retrospective",
         counts,
         split.features,
         tuple(dict.fromkeys(split.entities.tolist())),
-        schema,
     )
     values = split.values.copy()
     values[mask] = np.nan
@@ -368,7 +368,7 @@ def verify_run(output):
             if role == "test"
             else (output, manifest["imputation_protocol"][role])
         )
-        if positions.settings.get("context") == "causal":
+        if positions.settings["context"] == "causal":
             receipt, causal_checks[role] = verify_causal_receipt(source, plan, role, positions, receipt)
         tables = read_tables(directory / f"{role}_imputations.csv", positions, methods, receipt=receipt)
         for name, table in tables.items():

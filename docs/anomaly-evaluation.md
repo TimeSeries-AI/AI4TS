@@ -1,5 +1,7 @@
 # Anomaly detection evaluation
 
+Only `mode` and `entities` belong at the top level. Unknown fields there or inside an entity are refused.
+
 The anomaly protocol scores the continuous anomaly scores of each method against binary labels.
 
 ## What the protocol fixes
@@ -104,7 +106,7 @@ Point scoring pools all entities of the role.
   scoring needs the frozen validation threshold, and is refused as `VALIDATION_THRESHOLD_MISSING` without it.
 - **Flags:** a row whose score is at or above the threshold is flagged. The same threshold drives every F-score on test.
 - **Events:** a contiguous run of true labels is one **event**. An event counts as detected when any of its rows is
-  flagged. A contiguous run of flags that touches no event counts as one false alarm. Events and false alarms stop at
+  flagged. Events stop at
   entity and role boundaries.
 - **PR-AUC:** the area under the precision-recall curve over all thresholds, by trapezoidal integration from recall 0
   at precision 1. PR-AUC is null when there are no positives.
@@ -112,10 +114,7 @@ Point scoring pools all entities of the role.
 Version 2 reports `threshold`, `point_pr_auc`, `point_f1`, `points`, `positive_points`, `events` and
 `composite_f1`. The **composite F1** (Garg et al., 2021) is the event-level headline. It is the harmonic mean of point
 precision and event recall, and it is zero when both are zero. A long alarm pays a precision penalty for every normal
-row it flags. The earlier event metrics appear as `legacy_event_f1` and `legacy_event_pr_auc`.
-
-Version 1 plans and sealed receipts still verify with their original table version and the metric keys `event_f1` and
-`event_pr_auc`.
+row it flags.
 
 The PyPOTS anomaly backtest selects the method with the highest validation point PR-AUC, and breaks ties by point F1.
 For single anomalies it selects on top-1 accuracy. It selects no method for unlabelled data.

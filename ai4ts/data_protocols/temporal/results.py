@@ -144,6 +144,7 @@ def temporal_context(result, csv_path, roles=None):
                     )
             roles = dict(roles, sample_id_col=verified["sample_id_col"], timestamp_col=verified["timestamp_col"])
     if verified.get("schema") == DATE_PARTS_SCHEMA or (selection and not verified.get("roles")):
+        timestamp = verified["timestamp_col"] if selection else verified["output_timestamp"]
         if roles is not None:
             if set(roles) - set(ROLES):
                 raise refusal(
@@ -153,7 +154,6 @@ def temporal_context(result, csv_path, roles=None):
                     details={"check": "derived_roles"},
                     message="The supplied derived-role declaration is unsupported.",
                 )
-            timestamp = verified["timestamp_col"]
             if roles.get("timestamp_col") not in (None, timestamp):
                 raise refusal(
                     ValueError("Timestamp role conflicts with verified date-part composition"),
@@ -163,7 +163,7 @@ def temporal_context(result, csv_path, roles=None):
                     details={"check": "timestamp", "field": "timestamp_col"},
                 )
             roles = dict(roles, timestamp_col=timestamp)
-        role_hints = {"timestamp_col": verified["timestamp_col"]}
+        role_hints = {"timestamp_col": timestamp}
         if verified.get("sample_id_col") is not None:
             role_hints["sample_id_col"] = verified["sample_id_col"]
         return {

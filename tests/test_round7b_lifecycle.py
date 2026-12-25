@@ -31,7 +31,7 @@ def test_lifecycle_producing_coverage():
 
 
 def test_output_occupied(tmp_path, monkeypatch):
-    monkeypatch.setenv("TIMESERIES_AI_HOME", str(tmp_path))
+    monkeypatch.setenv("TIMESERIESAI_HOME", str(tmp_path))
     source = tmp_path / "source.csv"
     source.write_text("clock,x\n2024-01-01T00:00:00Z,1\n2024-01-01T01:00:00Z,2\n")
     destination = tmp_path / "draft"
@@ -72,7 +72,7 @@ def test_an_occupied_record_is_refused_before_the_command_runs(tmp_path):
 
 
 def test_wrong_plan_kind(tmp_path, monkeypatch):
-    monkeypatch.setenv("TIMESERIES_AI_HOME", str(tmp_path))
+    monkeypatch.setenv("TIMESERIESAI_HOME", str(tmp_path))
     source = tmp_path / "source.csv"
     source.write_text("clock,x\n2024-01-01T00:00:00Z,1\n")
     plan = tmp_path / "wrong.json"
@@ -87,7 +87,7 @@ def test_wrong_plan_kind(tmp_path, monkeypatch):
 
 
 def test_saved_nonready_plan(tmp_path, monkeypatch):
-    monkeypatch.setenv("TIMESERIES_AI_HOME", str(tmp_path))
+    monkeypatch.setenv("TIMESERIESAI_HOME", str(tmp_path))
     source = tmp_path / "source.csv"
     source.write_text("clock,x\n2024-01-01T00:00:00Z,1\n2024-01-01T01:00:00Z,2\n")
     output = tmp_path / "draft"
@@ -142,6 +142,7 @@ def test_sample_verifier_wrong_run(tmp_path):
             "test_access": [],
             "test_attempt_version": 1,
             "artifacts": {"plan.json": file_sha256(plan)},
+            "task": "classification",
             "classification_protocol": {},
         },
     )
