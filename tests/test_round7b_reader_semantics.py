@@ -113,7 +113,12 @@ UNEVEN = HOURS + pd.to_timedelta([i * 7 % 40 for i in range(48)], "min")
         # A step below a second cannot be declared, so its rows can only be combined.
         ([pd.date_range("2025-01-01", periods=48, freq="100ms", tz="UTC").delete(5)], "uneven", {}),
         ([MONTHS, MONTHS[3:]], "calendar", {}),
-        ([MONTHS.delete(5)], "uneven", {}),
+        ([MONTHS.delete(5)], "calendar", {}),
+        ([MONTHS + pd.Timedelta("14D")], "calendar", {}),
+        ([MONTHS, MONTHS[::3]], "calendar", {}),
+        ([pd.date_range("2020-01-01", periods=24, freq="MS", tz="Europe/Berlin")], "calendar", {}),
+        ([pd.date_range("2020-01-31", periods=24, freq="ME", tz="Australia/Sydney")], "calendar", {}),
+        ([MONTHS + pd.to_timedelta([i * 5 % 9 for i in range(24)], "D")], "uneven", {}),
         # Local midnights are 23 or 25 hours apart where the clocks change; readings an hour off now and then are uneven.
         ([pd.date_range("2025-01-01", periods=400, tz="America/New_York")], "clock_change", {}),
         ([pd.DatetimeIndex([f"2025-01-{day:02}T{8 + day % 3 // 2:02}Z" for day in range(1, 31)])], "uneven", {}),

@@ -32,6 +32,12 @@ def _irregularity(times, entities):
     series = times.sort_values(kind="stable").groupby(entities, sort=False)
     intervals = series.diff().dropna()
     step, none, day, hour = intervals.mode()[0], *map(pd.Timedelta, ("0h", "24h", "1h"))
+    calendar_step = "calendar", {}, "The rows follow a calendar step, such as a month, whose length varies."
+    if step >= pd.Timedelta("28D"):
+        for shift in (none, day / 2):  # a local midnight can fall on the day before in UTC
+            dates = (times + shift).dt
+            if dates.day.nunique() == 1 or dates.is_month_end.all():
+                return calendar_step
     beside = (intervals + hour) % day  # one hour before, at and one hour after a whole number of days
     changes = beside.ne(hour).sum()
     allowed = (1 + (series.max() - series.min()) / pd.Timedelta("182D")).sum()  # clocks change twice a year
@@ -48,7 +54,7 @@ def _irregularity(times, entities):
         warnings.filterwarnings("ignore", message="A future version of pandas will return a BaseOffset object")
         calendar = {pd.infer_freq(formats.time_index(rows)) for _, rows in series if len(rows) > 2}
     if len(calendar) == 1 and None not in calendar:
-        return "calendar", {}, "The rows follow a calendar step, such as a month, whose length varies."
+        return calendar_step
     shortest, longest = _step_text(intervals.min()), _step_text(intervals.max())
     return "uneven", {}, f"The times are uneven: the intervals between rows vary from {shortest} to {longest}."
 
