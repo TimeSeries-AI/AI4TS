@@ -18,6 +18,7 @@ from .bootstrap import (
     block_edges,
     bootstrap_settings,
     default_block,
+    filled_blocks,
     percentile_interval,
     resampled_groups,
     time_grid,
@@ -222,8 +223,10 @@ def plan_bootstrap(source, plan, *, replicates=None, block=None, independent_ent
                 details={"check": "event_span", "unit": "observations", "measured": length, "minimum": longest},
             )
     scheme = INDEPENDENT_BLOCKS if independent_entities else SHARED_TIME_BLOCKS
+    ticks = np.concatenate(test)
+    filled = None if independent_entities else filled_blocks(ticks - ticks.min(), length)
     return {
-        **bootstrap_settings(span, length, replicates, seed, scheme=scheme, rule=rule),
+        **bootstrap_settings(span, length, replicates, seed, scheme=scheme, rule=rule, filled=filled),
         "block": None if block is None else str(block),
         "longest_pretest_event": longest,
     }

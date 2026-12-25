@@ -135,7 +135,7 @@ def forecast_block(plan, block, span, season=None):
 
 def bootstrap_comparisons(predictions, selected, baselines, truth, mask, registry, count, block, seed, *, grid=None):
     """Pair forecasts on shared origin blocks, or reproduce a legacy entity-specific draw."""
-    from .bootstrap import block_wins, bootstrap_settings, paired_means
+    from .bootstrap import MIN_BLOCKS, block_wins, bootstrap_settings, paired_means
 
     errors = {name: np.abs(predictions[name] - truth) for name in {*baselines, selected}}
     groups = {}
@@ -156,9 +156,9 @@ def bootstrap_comparisons(predictions, selected, baselines, truth, mask, registr
             for method, name in enumerate(baselines):
                 delta = np.where(valid, errors[selected][windows] - errors[name][windows], 0)
                 np.add.at(sums[:, group, method], times, delta.sum(axis=(1, 2)))
-        if settings["scheme"] is None:
-            _, results = block_wins(np.concatenate((counts[..., None], sums), axis=-1), block)
-        else:
+        _, results = block_wins(np.concatenate((counts[..., None], sums), axis=-1), block)
+        # Blocks without observed truth tell nothing, however long the test span is.
+        if settings["scheme"] and results[0]["blocks"] >= MIN_BLOCKS:
             results = paired_means(sums, counts, settings)
         return dict(zip(baselines, results, strict=True))
 

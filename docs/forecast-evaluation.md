@@ -123,6 +123,8 @@ origins, which keeps nearby, dependent errors together.
   `reason`, which names a finer stride when that alone would leave enough. Each comparison counts, in place of the
   interval, the `blocks` with scored targets and the `blocks_won`, those in which the selected method had the smaller
   mean error. The last block keeps the rest of the test span.
+- **Empty blocks do not count.** When fewer than 20 blocks hold scored targets, for example because a sensor was off for
+  most of the test, the comparison also gives `blocks` and `blocks_won` in place of the interval.
 
 ### Each replicate
 

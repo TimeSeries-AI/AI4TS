@@ -96,7 +96,8 @@ measurements.
   is refused as `BOOTSTRAP_BLOCK_REQUIRED`.
 - **Fewer than 20 complete blocks** in the test span give no interval. The settings then hold `"scheme": null` and the
   `reason`. Each comparison counts, in place of the interval, the `blocks` with scored cells and the `blocks_won`, those
-  in which the selected method had the smaller mean error. The last block keeps the rest of the test span.
+  in which the selected method had the smaller mean error. The last block keeps the rest of the test span. A column, or
+  the mean over columns, with scored cells in fewer than 20 blocks is reported in the same way.
 - The default is 1,000 replicates. The draws use the run's seed.
 
 `evaluation.imputation_bootstrap.paired_intervals` compares standardized absolute errors at the shared holdout cells.

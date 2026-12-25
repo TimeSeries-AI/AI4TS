@@ -49,10 +49,19 @@ def rows_in_time_order(plan):
     return (split.get("policy") or (plan.get("request") or {}).get("split_policy")) in TIME_ORDERED_SPLITS
 
 
-def bootstrap_settings(span, block, replicates, seed, *, scheme=SHARED_TIME_BLOCKS, units=None, rule=None):
+def filled_blocks(positions, block):
+    """Count the blocks of BLOCK positions that hold any of POSITIONS, which start at 0."""
+    positions = np.asarray(positions)
+    # The last block keeps the rest of the timeline, as in block_wins.
+    last = max((int(positions.max()) + 1) // block - 1, 0)
+    return len(np.unique(np.minimum(positions // block, last)))
+
+
+def bootstrap_settings(span, block, replicates, seed, *, scheme=SHARED_TIME_BLOCKS, units=None, rule=None, filled=None):
     """Describe the resampling of a test of SPAN positions, or say why it is too short for an interval.
 
     RULE records a default block's inputs. UNITS names whole independent units, which are drawn one by one.
+    FILLED counts the blocks that hold data, when some may be empty: an empty block tells nothing.
     """
     for field, value in (("span", span), ("block", block), ("replicates", replicates)):
         if isinstance(value, bool) or not isinstance(value, Integral) or value < 1:
@@ -83,8 +92,11 @@ def bootstrap_settings(span, block, replicates, seed, *, scheme=SHARED_TIME_BLOC
         "seed": int(seed),
         **({} if rule is None else {"block_rule": rule}),
     }
-    if count >= MIN_BLOCKS:
+    if count >= MIN_BLOCKS and (filled is None or filled >= MIN_BLOCKS):
         return settings
+    if count >= MIN_BLOCKS:
+        reason = f"Only {filled} of the {count} blocks in the test period hold data. An interval needs at least {MIN_BLOCKS}."
+        return {**settings, "scheme": None, "declared": scheme, "reason": reason}
     if units:
         held = f"The test has {count} {units}."
     elif count == 0:

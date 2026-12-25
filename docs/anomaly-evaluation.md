@@ -155,7 +155,7 @@ the time grid and entity independence were not declared.
   that a block splits would break the dependence the event carries. The run records the inputs of this rule as
   `block_rule`.
 - The longest pretest event comes from `val_truth`, and from `train_truth` too when it is given.
-- Fewer than 20 complete blocks in the test span produce no interval, and the run records the reason.
+- Fewer than 20 complete blocks that hold data produce no interval, and the run records the reason.
 
 Each replicate rescores the drawn rows at the frozen validation thresholds. The interval covers every reported F1 and
 PR-AUC metric. The report also records `longest_test_event`.

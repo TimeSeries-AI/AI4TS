@@ -150,7 +150,7 @@ block=None)` resolves it from the source:
   With `start_times`, a step is the sampling step of the slowest timeline. With `end_times`, one window length of steps
   lasts as long as a typical window of the slowest timeline, or as the typical time between its windows if that is
   longer.
-- Fewer than 20 complete blocks in the test span produce no interval, and the run records the reason.
+- Fewer than 20 complete blocks that hold test windows produce no interval, and the run records the reason.
 - The default is 1,000 replicates. The draws use the plan's seed.
 
 When no interval is produced, the settings record `"scheme": null` and a `reason`.

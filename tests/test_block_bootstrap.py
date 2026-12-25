@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 from ai4ts.data_protocols.preparation.scaling import fit_scaler
-from ai4ts.evaluation.bootstrap import bootstrap_settings, default_block
+from ai4ts.evaluation.bootstrap import block_wins, bootstrap_settings, default_block, filled_blocks
 from ai4ts.evaluation.imputation_bootstrap import paired_intervals, plan_bootstrap
 from ai4ts.evaluation.scoring import bootstrap_comparisons
 
@@ -75,6 +75,34 @@ def test_a_short_forecast_test_counts_the_blocks_won_instead_of_an_interval():
         forecasts, "selected", ["baseline"], truth, mask, registry, 100, 3, 1, grid=(times, span)
     )
     assert compared == {"baseline": {"interval_95": None, "valid_replicates": 0, "blocks": 2, "blocks_won": 2}}
+
+
+@pytest.mark.parametrize("observed_blocks", [19, 20])
+def test_blocks_without_observed_truth_do_not_count_toward_the_interval(observed_blocks):
+    span, block = 60, 2
+    registry = SimpleNamespace(entries=[SimpleNamespace(original_sample_id="a", window_id=i) for i in range(span)])
+    truth = np.zeros((span, 1, 1))
+    forecasts = {"selected": truth, "baseline": np.arange(1, span + 1).reshape(-1, 1, 1)}
+    mask = (np.arange(span) < observed_blocks * block).reshape(-1, 1, 1)
+    grid = (np.arange(span), span)
+    result = bootstrap_comparisons(
+        forecasts, "selected", ["baseline"], truth, mask, registry, 50, block, 2024, grid=grid
+    )["baseline"]
+    if observed_blocks == 20:
+        assert result["interval_95"][1] < 0
+    else:
+        assert result == {"interval_95": None, "valid_replicates": 0, "blocks": 19, "blocks_won": 19}
+
+
+def test_empty_blocks_leave_a_plan_without_an_interval():
+    positions = np.r_[np.arange(30), 99]
+    stats = np.zeros((100, 1, 2))
+    stats[positions, 0, 0] = 1
+    assert filled_blocks(positions, 3) == block_wins(stats, 3)[1][0]["blocks"] == 11
+    settings = bootstrap_settings(100, 3, 50, 2024, filled=11)
+    assert (settings["scheme"], settings["declared"]) == (None, "shared_time_blocks")
+    assert settings["reason"] == "Only 11 of the 33 blocks in the test period hold data. An interval needs at least 20."
+    assert bootstrap_settings(100, 3, 50, 2024, filled=20)["scheme"] == "shared_time_blocks"
 
 
 def test_imputation_default_block_rule_and_training_scaled_feature_intervals(tmp_path):

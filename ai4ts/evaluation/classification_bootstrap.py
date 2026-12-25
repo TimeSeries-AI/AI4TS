@@ -11,6 +11,7 @@ from ai4ts.refusals import refusal
 from .bootstrap import (
     SHARED_TIME_BLOCKS,
     bootstrap_settings,
+    filled_blocks,
     percentile_interval,
     resampled_groups,
     resampled_sums,
@@ -37,10 +38,10 @@ def _time_settings(plan, place, replicates, block):
     positions = place(length)
     first = min(positions)
     span = max(positions) - first + 1
-    settings = {**bootstrap_settings(span, length, replicates, plan["seed"]), "block": length}
-    if settings["scheme"] is None:
-        return settings, None
-    return settings, (np.asarray([pos - first for pos in positions]), span)
+    places = np.asarray([pos - first for pos in positions])
+    filled = filled_blocks(places, length)
+    settings = {**bootstrap_settings(span, length, replicates, plan["seed"], filled=filled), "block": length}
+    return settings, (places, span) if settings["scheme"] else None
 
 
 def plan_bootstrap(source, plan, *, independent_samples=False, replicates=None, block=None):

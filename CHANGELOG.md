@@ -119,7 +119,7 @@ Changelog](https://keepachangelog.com/en/1.1.0/).
   declared block, the block is set by a recorded rule before the test split is opened. The rule works in time, so the
   forecast stride does not change how long a block lasts. A test with fewer than 20 blocks,
   entities, independent samples or single-anomaly series gives no interval, with the reason; forecasting and imputation then
-  count the blocks in which the selected method had the smaller error.
+  count the blocks in which the selected method had the smaller error. Only blocks that hold data count.
 - The default seasonal period of daily data is a week, not one step, so seasonal naive differs from persistence.
 - Files as spreadsheet programs save them are refused with the actual cause and what to do: a spreadsheet instead of a CSV,
   columns separated by semicolons or tabs, a line that is no reading, such as a total, and a column name that the file does

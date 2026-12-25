@@ -11,6 +11,7 @@ from ai4ts.data_protocols.preparation.scaling import validate_scaler
 from ai4ts.refusals import refusal
 
 from .bootstrap import (
+    MIN_BLOCKS,
     block_wins,
     bootstrap_settings,
     default_block,
@@ -101,8 +102,8 @@ def paired_intervals(tables, selected, positions, scaler, settings, grid):
     for index, name in enumerate(names, 1):
         other = np.abs(tables[name].values - positions.truth)
         np.add.at(stats[..., index], (times, features), (picked - other) / scales)
+    by_feature, macro = block_wins(stats, settings["block_length"])
     if settings["scheme"] is None:
-        by_feature, macro = block_wins(stats, settings["block_length"])
         return {
             name: {
                 "macro": macro[i],
@@ -116,12 +117,17 @@ def paired_intervals(tables, selected, positions, scaler, settings, grid):
     means = np.divide(sums, counts, out=np.full_like(sums, np.nan), where=counts > 0)
     available = (counts > 0).sum(axis=1)
     total = np.nansum(means, axis=1)
-    macro = np.divide(total, available, out=np.full_like(total, np.nan), where=available > 0)
+    macro_means = np.divide(total, available, out=np.full_like(total, np.nan), where=available > 0)
+
+    def supported(values, won):
+        """Blocks without held-out cells tell nothing, however long the test span is."""
+        return percentile_interval(values) if won["blocks"] >= MIN_BLOCKS else won
+
     return {
         name: {
-            "macro": percentile_interval(macro[:, i]),
+            "macro": supported(macro_means[:, i], macro[i]),
             "per_feature": {
-                feature: percentile_interval(means[:, j, i]) for j, feature in enumerate(positions.features)
+                feature: supported(means[:, j, i], by_feature[j][i]) for j, feature in enumerate(positions.features)
             },
         }
         for i, name in enumerate(names)
