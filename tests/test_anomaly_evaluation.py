@@ -204,18 +204,23 @@ def test_test_threshold_cannot_be_recalibrated(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "truth,scores,expected,legacy",
+    "truth,scores,expected,legacy,found,precision",
     [
-        ((0, 1, 1, 0, 0, 1, 0, 0), [1, 1, 0, 0, 0, 0, 0, 0], 0.5, 2 / 3),
-        ((0, 1, 0, 0, 1, 0, 0, 1, 0), [1] * 9, 0.5, 1.0),
+        ((0, 1, 1, 0, 0, 1, 0, 0), [1, 1, 0, 0, 0, 0, 0, 0], 0.5, 2 / 3, 1, 1 / 2),
+        ((0, 1, 0, 0, 1, 0, 0, 1, 0), [1] * 9, 0.5, 1.0, 3, 1 / 3),
+        ((0, 1, 0, 0, 1, 0, 0, 1, 0), [0] * 9, 0.0, 0.0, 0, 0.0),
     ],
 )
-def test_composite_f1_from_point_precision_and_event_recall(tmp_path, truth, scores, expected, legacy):
+def test_composite_f1_from_point_precision_and_event_recall(
+    tmp_path, truth, scores, expected, legacy, found, precision
+):
     source = source_for(tmp_path, "point", n=1, point_truth=truth)
     positions, _ = build_positions(source, build_plan(source), "val")
     metrics = score(prediction_table(positions, scores), positions, threshold=1.0)
     assert metrics["composite_f1"] == pytest.approx(expected)
     assert metrics["legacy_event_f1"] == pytest.approx(legacy)
+    assert metrics["events_found"] == found
+    assert metrics["point_precision"] == pytest.approx(precision)
 
 
 def _without(*path):

@@ -388,6 +388,8 @@ def _point_metrics(scores, truth, groups, version, threshold, role="test", quant
     if version != 1:
         precision = float(tp[chosen] / totals[chosen]) if chosen >= 0 else 0.0
         recall = float(event_tp[chosen] / event_total) if chosen >= 0 and event_total else 0.0
+        result["point_precision"] = precision
+        result["events_found"] = int(event_tp[chosen]) if chosen >= 0 else 0
         result["composite_f1"] = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
     return result
 
