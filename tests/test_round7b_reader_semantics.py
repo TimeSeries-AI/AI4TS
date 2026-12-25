@@ -118,6 +118,7 @@ UNEVEN = HOURS + pd.to_timedelta([i * 7 % 40 for i in range(48)], "min")
         ([MONTHS, MONTHS[::3]], "calendar", {}),
         ([pd.date_range("2020-01-01", periods=24, freq="MS", tz="Europe/Berlin")], "calendar", {}),
         ([pd.date_range("2020-01-31", periods=24, freq="ME", tz="Australia/Sydney")], "calendar", {}),
+        ([pd.date_range("2024-02-29", periods=6, freq="ME", tz="Pacific/Auckland")], "calendar", {}),
         ([MONTHS + pd.to_timedelta([i * 5 % 9 for i in range(24)], "D")], "uneven", {}),
         # Local midnights are 23 or 25 hours apart where the clocks change; readings an hour off now and then are uneven.
         ([pd.date_range("2025-01-01", periods=400, tz="America/New_York")], "clock_change", {}),

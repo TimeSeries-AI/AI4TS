@@ -34,7 +34,10 @@ def _irregularity(times, entities):
     step, none, day, hour = intervals.mode()[0], *map(pd.Timedelta, ("0h", "24h", "1h"))
     calendar_step = "calendar", {}, "The rows follow a calendar step, such as a month, whose length varies."
     if step >= pd.Timedelta("28D"):
-        for shift in (none, day / 2):  # a local midnight can fall on the day before in UTC
+        for shift in (
+            none,
+            pd.Timedelta("14h"),
+        ):  # east of Greenwich, by up to 14 h, a local midnight is the day before
             dates = (times + shift).dt
             if dates.day.nunique() == 1 or dates.is_month_end.all():
                 return calendar_step
@@ -42,7 +45,11 @@ def _irregularity(times, entities):
     changes = beside.ne(hour).sum()
     allowed = (1 + (series.max() - series.min()) / pd.Timedelta("182D")).sum()  # clocks change twice a year
     if step % day == none and beside.isin([none, hour, 2 * hour]).all() and 0 < changes <= allowed:
-        return "clock_change", {}, "The days look uneven only because the clocks change in spring and autumn."
+        return (
+            "clock_change",
+            {},
+            "Some days are an hour longer or shorter, as when the clocks change in spring and autumn.",
+        )
     if step % pd.Timedelta(seconds=1) == none and (intervals % step).eq(none).all():
         absent = int((intervals // step - 1).sum())
         return (

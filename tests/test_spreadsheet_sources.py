@@ -64,6 +64,15 @@ def test_a_total_line_is_named(tmp_path, written):
     _refused(_plan(path), "TIMESTAMP_UNREADABLE", "not_times", text)
 
 
+def test_a_date_in_another_form_is_not_called_no_time(tmp_path):
+    path = tmp_path / "sales.csv"
+    pd.concat([_table(DAYS.strftime("%Y-%m-%d")), _table(["01/03/2024"])]).to_csv(path, index=False)
+    text = (
+        "1 of 81 values in 'day' are not written like the others, which are ISO 8601. The first is '01/03/2024' in data"
+    )
+    _refused(_plan(path), "TIMESTAMP_UNREADABLE", "not_times", text)
+
+
 def test_compose_names_the_row_that_is_no_time(tmp_path):
     path = tmp_path / "sales.csv"
     pd.concat([_table(DAYS.strftime("%m/%d/%Y")), _table(["Total"])]).to_csv(path, index=False)

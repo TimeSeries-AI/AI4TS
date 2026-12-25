@@ -217,8 +217,11 @@ def stray_values(raw, column):
     if not stray.any() or stray.all():
         return None, ""
     row = int(stray.to_numpy().argmax())
+    # A value with digits can be a time in another form.
+    unlike = texts[stray].str.contains(r"\d").any()
+    said = "are not written like the others, which are ISO 8601" if unlike else "are not times"
     return stray, (
-        f"{stray.sum()} of {len(raw)} values in {column!r} are not times. The first is {str(raw.iloc[row])[:60]!r} in "
+        f"{stray.sum()} of {len(raw)} values in {column!r} {said}. The first is {str(raw.iloc[row])[:60]!r} in "
         f"data row {row + 1}."
     )
 
