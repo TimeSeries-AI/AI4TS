@@ -44,7 +44,8 @@ ai4ts-cli data profile --input sensor.csv --timestamp time --json
 ```
 
 The inspection reports one missing cell in `temperature`. The profile returns a JSON document with the
-[command status and next steps](agent-contract.md).
+[command status and next steps](agent-contract.md). Next, the [CLI guide](cli-guide.md) shows how to plan a task and prepare
+its data.
 
 ## Documentation
 

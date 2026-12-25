@@ -31,17 +31,13 @@ AI4TS requires Python 3.10 or later.
 python -m pip install ai4ts
 ```
 
-To install from source with the optional statistical backends:
-
-```sh
-git clone https://github.com/TimeSeries-AI/AI4TS.git
-cd AI4TS
-python -m pip install '.[analysis]'
-```
-
-The `analysis-forecasting` extra adds the plotting dependency for forecast-baseline figures.
+The statistical tests need an extra: `python -m pip install 'ai4ts[analysis]'`. The `analysis-forecasting` extra adds the
+plotting dependency for forecast-baseline figures.
 
 ## Quick start
+
+Put your own CSV file and its column names in place of `source.csv`, `time` and `temperature`. The plan needs enough rows for
+several windows and writes its files to the new folder `intake`. It asks about what the file does not say, such as the time zone.
 
 ```sh
 ai4ts-cli --help
@@ -54,20 +50,9 @@ ai4ts-cli data plan --input source.csv --task imputation \
 ai4ts-cli analyze capabilities --json
 ```
 
-With `--json`, read the envelope's `status`, `diagnostics`, `questions` and `next_steps`. If `complete` is false,
-verify and read the detail file first. For [suggested steps](https://github.com/TimeSeries-AI/AI4TS/blob/main/docs/agent-contract.md#following-a-suggested-step),
-check `requires_approval` and pass `argv` directly, never the display `command`.
-
-Generation 1 covers the data queries (`data profile`, `data time-basis`,
-`data convert`), which have no lifecycle stage, the data plans, whose `data.stage` is the saved
-plan's status, and the data results (`data compose`, `data select-entities`, the temporal, reshape and merge runs, `data inspect` and
-`data export-tsfm`), whose `data.stage` is the verified result record's status, and the four `analyze` commands,
-whose `data.stage` is the saved plan's status or the verified analysis outcome; the service, account, settings and
-`version` commands have no stage and publish only local facts, never credentials, session IDs or remote results.
-Compact responses retain `payloads: 1` and keep at most `data.stage`. Data and analyze responses that describe a
-source's columns list them in order in `data.columns`; the files a command writes or reads are listed in
-`data.artifacts`.
-See the [CLI guide](https://github.com/TimeSeries-AI/AI4TS/blob/main/docs/cli-guide.md) for fields by command.
+With `--json`, each command returns its status, open questions and suggested next steps. An agent that reads these answers
+should follow the [JSON contract](https://github.com/TimeSeries-AI/AI4TS/blob/main/docs/agent-contract.md); the
+[CLI guide](https://github.com/TimeSeries-AI/AI4TS/blob/main/docs/cli-guide.md) lists the fields by command.
 
 ## Documentation
 
@@ -87,6 +72,8 @@ See the [CLI guide](https://github.com/TimeSeries-AI/AI4TS/blob/main/docs/cli-gu
 Account settings live in the shared Time-Series.AI home, `~/.timeseries_ai/` by default: a root `config.toml`,
 credentials in a separate file, and AI4TS settings under `ai4ts/`. Set `TIMESERIES_AI_HOME` or `AI4TS_HOME` to move
 them. The retired `~/.ai4ts` directory is left untouched and is no longer a settings location.
+
+These commands are for the hosted service. Everything else works without an account.
 
 ```sh
 ai4ts-cli login
