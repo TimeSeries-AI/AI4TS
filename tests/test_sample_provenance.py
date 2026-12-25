@@ -160,7 +160,7 @@ def test_round_five_plan_with_no_embargo_still_verifies(tmp_path):
 
 def test_short_timelines_require_nonempty_roles_overall(tmp_path):
     path = window_source(tmp_path, timelines=["a"] * 200, starts=[0] * 200)
-    with pytest.raises(ValueError, match="nonempty train, validation and test"):
+    with pytest.raises(ValueError, match="too few windows: none is left for the"):
         create_plan(path, "classification")
 
 

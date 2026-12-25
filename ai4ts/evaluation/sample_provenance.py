@@ -331,11 +331,11 @@ def _supplied(windows, timelines, starts, length, provided, embargo):
 
 
 def _require_roles(roles, length, embargo):
-    if not all(roles.values()):
+    if empty := [role for role, values in roles.items() if not values]:
         raise refusal(
             SampleInputError(
-                "Window provenance requires nonempty train, validation and test roles after purging "
-                "so evaluation uses separate observations.",
+                f"There are too few windows: none is left for the {empty[0]} role. Training, validation and test each "
+                "need windows of their own, without shared rows.",
                 f"Supply more windows or adjust split fractions so earlier window starts can stay "
                 f"at least {length + embargo} positions before the next role.",
             ),
@@ -345,6 +345,6 @@ def _require_roles(roles, length, embargo):
                 "unit": "windows",
                 "measured": 0,
                 "minimum": 1,
-                "role": next(role for role, values in roles.items() if not values),
+                "role": empty[0],
             },
         )
