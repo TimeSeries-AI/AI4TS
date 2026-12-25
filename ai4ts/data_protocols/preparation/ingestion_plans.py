@@ -735,8 +735,14 @@ def create_ingestion_plan(
         fitted = source.loc[source.index.isin(split["rows"]["train"])]
         numeric = fitted[[name for name in roles["feature_cols"] if name not in categorical]]
         if empty := [name for name in numeric if numeric[name].isna().all()]:
+            listed = [name for name in empty[:20] if len(name) <= 256]
+            shown = [*map(repr, listed)]
+            advice = ""
+            if more := len(empty) - len(listed):
+                shown.append(f"{more} more columns")
+                advice = " Check every numeric column against the training rows."
             raise refusal(
-                ValueError(f"No value in the training rows: {', '.join(map(repr, empty[:20]))}."),
+                ValueError(f"No value in the training rows: {', '.join(shown)}.{advice}"),
                 "SPLIT_SUPPORT_TOO_SHORT",
                 variant="empty_column",
                 details={
@@ -744,7 +750,7 @@ def create_ingestion_plan(
                     "measured": 0,
                     "minimum": 1,
                     "unit": "values",
-                    "columns": [name for name in empty[:20] if len(name) <= 256],
+                    "columns": listed,
                     "columns_total": len(empty),
                 },
             )

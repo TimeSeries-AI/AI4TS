@@ -256,6 +256,24 @@ def test_a_column_without_a_training_value_is_named(tmp_path):
     assert_produced(json.loads(reply.stdout), REGISTRY, "SPLIT_SUPPORT_TOO_SHORT", "empty_column", details=details)
 
 
+@pytest.mark.parametrize("names", [["z" * 257], [f"a{i}" for i in range(21)]], ids=["long", "many"])
+def test_incomplete_column_list(tmp_path, names):
+    path = tmp_path / "readings.csv"
+    features = ",".join(["x", *names])
+    rows = [f"2024-01-01T{h:02}:00:00Z,{h}" + "," * len(names) for h in range(24)]
+    path.write_text(f"time,{features}\n" + "\n".join(rows))
+    reply = CliRunner().invoke(cli, [
+        "data", "plan", "--input", str(path), "--task", "imputation", "--timestamp", "time", "--features", features,
+        "--split-policy", "chronological", "--window-size", "4", "--output", str(tmp_path / "p"), "--json",
+    ])  # fmt: skip
+    (item,) = json.loads(reply.stdout)["diagnostics"]
+    assert item["reason"] == "SPLIT_SUPPORT_TOO_SHORT"
+    assert item["details"]["columns"] == ([] if len(names) == 1 else names[:20])
+    assert item["details"]["columns_total"] == len(names)
+    for text in (item["message"], item["fix"]):
+        assert "more columns" in text.lower() and "every numeric column" in text and "training rows" in text
+
+
 def test_a_split_role_shorter_than_one_forecast_window_names_the_role(tmp_path):
     """The refusal names the role, the entity and the rows it needs, with a fix that changes one of them."""
     path = tmp_path / "short.csv"

@@ -242,7 +242,10 @@ def build_positions(source, plan, role):
         found = []
         # An infinite value counts as missing here: that is what the remedy makes of it.
         if len(unseen := np.flatnonzero(~np.isfinite(train).any(axis=0))):
-            found.append(f"no training value of feature {unseen[0]} (counted from 0)")
+            features = "feature" if len(unseen) == 1 else "features"
+            indices = ", ".join(map(str, unseen[:20]))
+            total = f", {len(unseen)} total" if len(unseen) > 20 else ""
+            found.append(f"no training value of {features} {indices} (counted from 0{total})")
         if empty := int((~np.isfinite(values).any(axis=1)).sum()):
             found.append(f"{empty} rows without any value in its {key} array")
         if np.isinf(train).any() or np.isinf(values).any():

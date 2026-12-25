@@ -333,6 +333,31 @@ def test_rows_and_features_without_a_value_are_named(tmp_path, role, rows, value
     assert "leave out rows without any value" in error.fix
 
 
+@pytest.mark.parametrize("role", ["val", "test"])
+@pytest.mark.parametrize("count", [2, 21])
+def test_missing_training_features(tmp_path, role, count):
+    source = source_for(tmp_path, "point", n=1)
+    manifest = json.loads(source.read_text())
+    for key in ("train", role):
+        ref = manifest["entities"]["0"][key]
+        path = tmp_path / ref["path"]
+        values = np.ones((ref["rows"], count + 1))
+        if key == "train":
+            values[:, 1:] = np.nan
+        else:
+            values[0] = np.inf
+        np.save(path, values)
+        ref["sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    source.write_text(json.dumps(manifest))
+    with pytest.raises(ValueError) as caught:
+        build_positions(source, build_plan(source), role)
+    text = str(caught.value)
+    assert f"1 rows without any value in its {role} array" in text and "an infinite value" in text
+    assert "features " + ", ".join(map(str, range(1, min(count, 20) + 1))) in text
+    if count > 20:
+        assert "21 total" in text and "20, 21" not in text
+
+
 def test_event_counts_equal_their_definition_at_every_level():
     """Count detected events and false alarm runs by hand, over tied scores and series boundaries."""
     from ai4ts.evaluation.anomaly import _event_curve

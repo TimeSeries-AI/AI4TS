@@ -2297,7 +2297,7 @@
         "empty_column": {
           "when": "a feature has no value in the training rows",
           "requires_approval": true,
-          "fix": "Ask the user: leave these columns out of the plan (details.columns), or supply data whose training period holds values of them. A method cannot learn a column that it never sees."
+          "fix": "Ask the user: leave these columns out of the plan, or supply data whose training period holds values of them. If details.columns_total exceeds the names in details.columns, more columns are affected: check every numeric column against the training rows."
         },
         "choice": {
           "when": "condition at this site",

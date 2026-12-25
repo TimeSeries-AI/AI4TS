@@ -100,6 +100,21 @@ def test_a_repeated_hour_is_asked_about_and_its_answer_runs(tmp_path):
     assert [row[0][11:16] for row in _rows(tmp_path / "answered")][4:6] == ["00:00", "01:00"]
 
 
+@pytest.mark.parametrize("separate", [False, True])
+def test_separate_autumns(tmp_path, separate):
+    times = ["2023-11-05 01:30", "2024-11-03 01:50", "2024-11-03 01:10"]
+    rows = [[time, "a", i] for i, time in enumerate(times)]
+    parts = [[row] for row in rows] if separate else [rows]
+    inputs = [_table(tmp_path / f"{i}.csv", part) for i, part in enumerate(parts)]
+    result = _compose(tmp_path, "out", inputs, *LINE, "--timezone", "America/New_York", "--repeated-hour", "in-order")
+    assert [row[0] for row in _rows(tmp_path / "out")] == [
+        "2023-11-05T05:30:00Z",
+        "2024-11-03T05:50:00Z",
+        "2024-11-03T06:10:00Z",
+    ]
+    assert result["data"]["repeated_hour_rows"] == {"first": 2, "second": 1, "assumed_first": 1}
+
+
 def test_each_file_and_series_keeps_its_own_clock(tmp_path):
     first = _table(tmp_path / "one.csv", _autumn("a", range(3, 8)))
     second = _table(tmp_path / "two.csv", _autumn("b", range(3, 8)))

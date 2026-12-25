@@ -114,6 +114,9 @@ class _Passes:
             self.counts["assumed_first"] += waiting  # the clock of this series never went back in that hour
             waiting = 0
         elif before is None or before[1] < chosen[1]:
+            if waiting and chosen[1] - before[1] >= instants[1][1] - chosen[1]:
+                self.counts["assumed_first"] += waiting
+                waiting = 0
             self.counts["first"] += 1
             waiting += 1
         elif before[1] < instants[1][1]:
