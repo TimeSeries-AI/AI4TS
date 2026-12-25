@@ -35,6 +35,10 @@ def _sampling(source, roles):
             if len(differences) and differences.nunique() == 1 and differences.iloc[0] > 0:
                 step = float(differences.iloc[0])
         result.append({"sample_id": sid, "rows": len(group), "regular_step_seconds": step})
+    steps = {item["regular_step_seconds"] for item in result if item["rows"] > 1}
+    if len(steps) == 1:  # a series of one row has no interval of its own and follows the others
+        step = steps.pop()
+        result = [{**item, "regular_step_seconds": step} for item in result]
     return result
 
 

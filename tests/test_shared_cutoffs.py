@@ -114,6 +114,13 @@ def test_a_series_off_the_grid_is_refused_with_its_fix(tmp_path):
 UNEVEN = (("a", 0, 500), ("b", 0, 500), ("early", 0, 200), ("brief", 385, 115), ("late", 420, 80))
 
 
+def test_a_series_of_one_row_leaves_the_common_step(tmp_path):
+    path = _table(tmp_path / "t.csv", ("a", 0, 400), ("b", 0, 400), ("single", 100, 1))
+    plan = _plan(path, untrained_series="leave-out")
+    assert {item["regular_step_seconds"] for item in plan["sampling"]} == {3600}
+    assert _plan(path, untrained_series="leave-out", window_size="12h")["parameters"]["window_size"] == 12
+
+
 def test_series_without_a_training_window_are_asked_about(tmp_path):
     path = _table(tmp_path / "t.csv", *UNEVEN)
     args = ["data", "plan", "--input", str(path), "--task", "forecasting", "--sample-id", "unit", "--timestamp", "time",
