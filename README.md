@@ -1,7 +1,3 @@
-<a href="https://time-series.ai">
-    <img src="https://time-series.ai/static/figs/TimeSeries_AI_dark.png" width="260" align="right">
-</a>
-
 <h3 align="center">AI4TS</h3>
 <h3 align="center">AI for Time Series: open data and evaluation protocols for time-series analysis</h3>
 
@@ -59,7 +55,7 @@ ai4ts-cli analyze capabilities --json
 ```
 
 With `--json`, read the envelope's `status`, `diagnostics`, `questions` and `next_steps`. If `complete` is false,
-verify and read the detail file first. For [suggested steps](docs/agent-contract.md#following-a-suggested-step),
+verify and read the detail file first. For [suggested steps](https://github.com/TimeSeries-AI/AI4TS/blob/main/docs/agent-contract.md#following-a-suggested-step),
 check `requires_approval` and pass `argv` directly, never the display `command`.
 
 Generation 1 covers the data queries (`data profile`, `data time-basis`,
@@ -71,20 +67,20 @@ whose `data.stage` is the saved plan's status or the verified analysis outcome; 
 Compact responses retain `payloads: 1` and keep at most `data.stage`. Data and analyze responses that describe a
 source's columns list them in order in `data.columns`; the files a command writes or reads are listed in
 `data.artifacts`.
-See the [CLI guide](docs/cli-guide.md) for fields by command.
+See the [CLI guide](https://github.com/TimeSeries-AI/AI4TS/blob/main/docs/cli-guide.md) for fields by command.
 
 ## Documentation
 
 | Topic | Guide |
 | --- | --- |
-| Commands, JSON output and workflows | [ai4ts-cli guide](docs/cli-guide.md), [CLI reference](docs/cli.md) |
-| Time basis and temporal preparation | [Time basis](docs/time-basis.md), [Temporal preprocessing](docs/temporal-preprocessing.md) |
-| Reshape and merge | [Long-format ingestion](docs/long-format-ingestion.md), [Merge](docs/merge.md) |
-| Columns, units and covariates | [Feature units](docs/feature-units.md), [Covariate roles](docs/covariate-roles.md) |
-| Task data and exports | [Task data and exports](docs/task-data-and-exports.md), [PyPOTS bridge](docs/pypots-bridge.md) |
-| Evaluation protocols | [Forecasting](docs/forecast-evaluation.md), [Imputation](docs/imputation-evaluation.md), [Anomaly detection](docs/anomaly-evaluation.md), [Classification](docs/classification-evaluation.md) |
-| Statistical analysis | [Diagnostics, tests and baselines](docs/general-analysis.md) |
-| Python integration | [Public API](docs/public-api.md) |
+| Commands, JSON output and workflows | [ai4ts-cli guide](https://github.com/TimeSeries-AI/AI4TS/blob/main/docs/cli-guide.md), [CLI reference](https://github.com/TimeSeries-AI/AI4TS/blob/main/docs/cli.md) |
+| Time basis and temporal preparation | [Time basis](https://github.com/TimeSeries-AI/AI4TS/blob/main/docs/time-basis.md), [Temporal preprocessing](https://github.com/TimeSeries-AI/AI4TS/blob/main/docs/temporal-preprocessing.md) |
+| Reshape and merge | [Long-format ingestion](https://github.com/TimeSeries-AI/AI4TS/blob/main/docs/long-format-ingestion.md), [Merge](https://github.com/TimeSeries-AI/AI4TS/blob/main/docs/merge.md) |
+| Columns, units and covariates | [Feature units](https://github.com/TimeSeries-AI/AI4TS/blob/main/docs/feature-units.md), [Covariate roles](https://github.com/TimeSeries-AI/AI4TS/blob/main/docs/covariate-roles.md) |
+| Task data and exports | [Task data and exports](https://github.com/TimeSeries-AI/AI4TS/blob/main/docs/task-data-and-exports.md), [PyPOTS bridge](https://github.com/TimeSeries-AI/AI4TS/blob/main/docs/pypots-bridge.md) |
+| Evaluation protocols | [Forecasting](https://github.com/TimeSeries-AI/AI4TS/blob/main/docs/forecast-evaluation.md), [Imputation](https://github.com/TimeSeries-AI/AI4TS/blob/main/docs/imputation-evaluation.md), [Anomaly detection](https://github.com/TimeSeries-AI/AI4TS/blob/main/docs/anomaly-evaluation.md), [Classification](https://github.com/TimeSeries-AI/AI4TS/blob/main/docs/classification-evaluation.md) |
+| Statistical analysis | [Diagnostics, tests and baselines](https://github.com/TimeSeries-AI/AI4TS/blob/main/docs/general-analysis.md) |
+| Python integration | [Public API](https://github.com/TimeSeries-AI/AI4TS/blob/main/docs/public-api.md) |
 
 ## Account settings
 
@@ -111,4 +107,4 @@ pre-commit run --all-files
 
 ## License
 
-AI4TS is released under the [Apache License 2.0](LICENSE).
+AI4TS is released under the [Apache License 2.0](https://github.com/TimeSeries-AI/AI4TS/blob/main/LICENSE).

@@ -114,7 +114,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/).
 - `service learn --output DIR` saves the full training log; all `service` and `config` commands accept `--json`.
 - `ai4ts.evaluation` adds versioned evaluation protocols for forecasting, imputation, anomaly detection and
   classification samples: positions, prediction tables, scoring, receipts that seal a single test access, and
-  verification that recomputes every reported number.
+  verification that recomputes every reported number. Anomaly results count the labelled events that a detector found
+  (`events_found`).
 - Paired moving-block bootstrap intervals for forecasting, imputation, anomaly detection and classification. Without a
   declared block, the block is set by a recorded rule before the test split is opened. The rule works in time, so the
   forecast stride does not change how long a block lasts. A test with fewer than 20 blocks,
@@ -186,7 +187,8 @@ Changelog](https://keepachangelog.com/en/1.1.0/).
   - `--sample-id-reading number|text` says whether `0049`, `49` and `49.0` are one series. Without it, such identifiers
     are asked about (`ENTITY_SPELLING_UNDECLARED`); they became separate series without a notice.
   - `--repeated-hour in-order` tells apart the two passes of an hour that the clock repeats, and reports how many rows it
-    had to assume. Without it, such an hour is asked about (`REPEATED_HOUR_UNDECLARED`); it was refused.
+    had to assume. The passes are followed from one file to the next. Without it, such an hour is asked about
+    (`REPEATED_HOUR_UNDECLARED`); it was refused.
   - `--frequency 1h` adds a row with empty cells for each time that a series skips, on sources beyond the 100,000 rows
     of a temporal plan.
 - `data plan --split-policy chronological` divides several series at the same two times, so none trains on a period in
@@ -271,7 +273,11 @@ Changelog](https://keepachangelog.com/en/1.1.0/).
   offset-aware; an aware clock with several offsets is ordered by its UTC instants.
 - Cadence inference keeps the native time resolution, so daily dates outside 1677 to 2262 work.
 - A plan refused for an irregular clock says which kind it is: rows absent from a regular step, with the step and their
-  number, a calendar step such as a month, or uneven times. Each has its own advice; before, all had the same.
+  number, a calendar step such as a month, or uneven times. Each has its own advice; before, all had the same. Months are
+  recognised in local time, by their first or last days, and with some months absent.
+- An unknown time zone name, a time in an hour that the declared zone skips, and a `--record-output` file that exists are
+  refused with that reason.
+- A forecasting plan whose training rows hold no observed target value is blocked.
 - Numeric-looking entity identifiers are read as text throughout evaluation, so their plans no longer fail with
   `EVALUATION_POSITIONS_MISMATCH`.
 - Forecast backtests with confirmed units are no longer refused as a task state and units mismatch.
