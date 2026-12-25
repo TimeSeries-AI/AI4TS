@@ -110,8 +110,16 @@ def candidate_rules(raw):
 
 def time_of_day(values):
     """The format of the times of day in VALUES, such as 14:00, or None when they are something else."""
-    texts = pd.Series(values, dtype=str).str.strip()
-    return next((fmt for fmt, shape in _HOURS.items() if len(texts) and texts.str.fullmatch(shape).all()), None)
+    texts = pd.Series(values, dtype=str)
+    first = str(texts.iloc[0]).strip() if len(texts) else ""  # most columns end here, without reading every value
+    return next(
+        (
+            fmt
+            for fmt, shape in _HOURS.items()
+            if shape.fullmatch(first) and texts.str.strip().str.fullmatch(shape).all()
+        ),
+        None,
+    )
 
 
 def joined_clock(dates, times):
