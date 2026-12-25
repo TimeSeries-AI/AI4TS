@@ -25,6 +25,7 @@ from .registry import file_sha256
 
 SCHEMA = "timeseries-date-part-composition-v1"
 REPEATED_HOURS = ("in-order",)
+DAY = 24 * 60 * 60 * 10**9  # in nanoseconds, like the step of a grid
 ID_READINGS = ("number", "text")
 
 
@@ -88,8 +89,8 @@ def _repeated_hour_undeclared(raw, zone, column):
         choices=[
             option(
                 "in-order",
-                label="the rows of each series are in time order in each file, so the second pass starts where the clock "
-                "goes back",
+                label="the rows of each series are in time order, also from one file to the next, so the second pass "
+                "starts where the clock goes back",
                 set={"repeated_hour": "in-order"},
             )
         ],
@@ -97,9 +98,10 @@ def _repeated_hour_undeclared(raw, zone, column):
 
 
 class _Passes:
-    """Which pass of a repeated hour each row of one source belongs to, when its series' rows are in time order.
+    """Which pass of a repeated hour each row belongs to, when the rows of its series are in time order.
 
-    A time belongs to the first pass until the clock of its series goes back, then to the second.
+    A time belongs to the first pass until the clock of its series goes back, then to the second. The clocks go on
+    from one source to the next, because a file can end within that hour.
     """
 
     def __init__(self, counts):
@@ -501,6 +503,7 @@ def _compose(
     instants = {}  # each distinct source time is read once: series usually share their times
     offsets = set()  # without a declared zone: whether the times carry their offsets or are calendar days
     passes = {"first": 0, "second": 0, "assumed_first": 0}
+    clocks = _Passes(passes)
     identifiers, last, unread = {}, {}, set(rename)
     written = added = 0
     total_rows = total_bytes = 0
@@ -650,7 +653,6 @@ def _compose(
                 )
             elif current != header:
                 order = [current.index(name) for name in header]  # one name is one column, wherever the file puts it
-            clocks = _Passes(passes)
             start, output_start = total_rows, written
             for row in csv_records(reader, len(header)):
                 total_rows += 1
@@ -814,7 +816,6 @@ def _compose(
                     raise forward_failure(contextual, {"diagnostics": [detail]}) from error
                 emit(row)
                 written += 1
-        clocks.close()
         if total_rows == start:
             raise refusal(
                 ValueError(f"CSV must contain data: {path}"),
@@ -839,6 +840,7 @@ def _compose(
         raise composition_refusal(
             composition_problem(ValueError("Provide at least one input CSV"), "source_count"), verifying=verifying
         )
+    clocks.close()
     if unread:
         raise refusal(
             ValueError(f"--rename names columns that no input has: {sorted(unread)}"),
@@ -870,7 +872,8 @@ def _compose(
         clock["time_column"] = time_column
     if timestamp_rule is not None:
         clock["timestamp_rule"] = timestamp_rule
-    if offsets == {False} or (date_parts is not None and zone is None):
+    # A grid that does not go by whole days gives a time of day to a row that it adds.
+    if not (added and step % DAY) and (offsets == {False} or (date_parts is not None and zone is None)):
         clock["calendar_days"] = True
     if readings:
         clock["value_readings"] = readings
@@ -924,9 +927,9 @@ def compose_sources(
     DUPLICATE_POLICY keep-first or keep-last keeps one complete row for each time of an entity, in the order of SOURCES
     and then of their rows, and records every other one in ``discarded``, counted across the sources from 0. ``rows``
     and ``output_start`` then describe the rows that were kept.
-    REPEATED_HOUR in-order declares that the rows of each entity are in time order in each source, which tells the two
-    passes of an hour that the clock repeats apart; ``repeated_hour_rows`` counts them, and as ``assumed_first`` those
-    read as the first pass although the clock of their entity never went back. FREQUENCY, such as 1h, adds a row with
+    REPEATED_HOUR in-order declares that the rows of each entity are in time order, also from one source to the next,
+    which tells the two passes of an hour that the clock repeats apart; ``repeated_hour_rows`` counts them, and as
+    ``assumed_first`` those read as the first pass although the clock of their entity never went back. FREQUENCY, such as 1h, adds a row with
     empty cells for each time that an entity's rows skip at that step, and counts them in ``grid_added_rows``.
     TIME_COLUMN holds the time of day when TIMESTAMP_COLUMN holds only the date: both are read as one text, the date, a
     space and the time, which TIMESTAMP_RULE then describes.

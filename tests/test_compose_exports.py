@@ -114,6 +114,25 @@ def test_each_file_and_series_keeps_its_own_clock(tmp_path):
     assert together["data"]["repeated_hour_rows"] == counts
 
 
+@pytest.mark.parametrize("cut", range(1, 24))
+def test_a_file_that_ends_in_the_repeated_hour_goes_on_in_the_next(tmp_path, cut):
+    """The same rows have the same times, wherever they are cut into two files."""
+    start = datetime(2024, 10, 26, 22, 30, tzinfo=timezone.utc)
+    moments = [start + timedelta(minutes=10 * number) for number in range(24)]
+    rows = [[m.astimezone(ZoneInfo("Europe/Berlin")).strftime("%Y-%m-%d %H:%M"), "a", 1] for m in moments]
+    files = [_table(tmp_path / "one.csv", rows[:cut]), _table(tmp_path / "two.csv", rows[cut:])]
+    result = _compose(tmp_path, "out", files, "--timezone", "Europe/Berlin", *LINE, "--repeated-hour", "in-order")
+    assert result["data"]["repeated_hour_rows"] == {"first": 6, "second": 6, "assumed_first": 0}
+    assert [row[0] for row in _rows(tmp_path / "out")] == [_utc(moment) for moment in moments]
+
+
+def test_a_file_that_goes_back_to_the_repeated_hour_is_refused(tmp_path):
+    files = [_table(tmp_path / "one.csv", _autumn("a", range(5, 8))), _table(tmp_path / "two.csv", _autumn("a", [4]))]
+    refused = _compose(tmp_path, "out", files, "--timezone", "Europe/Berlin", *LINE, "--repeated-hour", "in-order")
+    assert _reasons(refused) == ["LOCAL_TIME_INVALID"]
+    assert refused["diagnostics"][0]["details"]["check"] == "repeated_hour_order"
+
+
 @pytest.mark.parametrize("hours", [[6, 5, 4, 3], [3, 4, 5, 4, 6]], ids=["descending", "third-time"])
 def test_rows_out_of_order_in_the_repeated_hour_are_refused(tmp_path, hours):
     source = _table(tmp_path / "source.csv", _autumn("a", hours))

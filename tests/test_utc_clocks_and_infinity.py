@@ -315,6 +315,23 @@ def test_dates_without_a_time_of_day_are_calendar_days(tmp_path, spell, compose)
     assert saved["sampling"][0]["regular_step_seconds"] == 86400
 
 
+@pytest.mark.parametrize(
+    "step, skip, days", [("12h", 0, False), ("36h", 2, False), ("24h", 1, True), ("12h", None, True)]
+)
+def test_a_grid_that_adds_times_of_day_does_not_keep_calendar_days(tmp_path, step, skip, days):
+    """A row added at noon would be written like the midnight before it."""
+    count = 1 if skip is None else 28
+    path = wide(
+        tmp_path, [str(day.date()) for day in pd.date_range("2024-02-01", periods=count, freq=f"{(skip or 0) + 1}D")]
+    )
+    composed = run("data", "compose", "--input", path, "--timestamp-column", "time", "--single-series",
+                   "--frequency", step, "--output", tmp_path / "clock")  # fmt: skip
+    assert composed["data"].get("calendar_days", False) is days
+    assert run("data", "inspect", "--result", tmp_path / "clock")["status"] == "ok"
+    written = pd.read_csv(tmp_path / "clock" / "data.csv")["time"]
+    assert written.is_unique and written.str.contains("T00:00:00").all() == days
+
+
 def test_a_zone_that_makes_days_uneven_is_named_as_the_cause(tmp_path):
     path = daily(tmp_path, lambda day: day.strftime("%Y-%m-%d"))
     refused = data_plan(path, tmp_path / "zone", "--timezone", "America/New_York", code=2)

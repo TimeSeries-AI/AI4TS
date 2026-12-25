@@ -332,8 +332,8 @@ Four more options read what exports of one source often differ in. Each is recor
   written `49`; `--sample-id-reading text` keeps one series for each spelling.
 - **The repeated hour.** When clocks go back, a local time without an offset occurs twice,
   and the command asks (`REPEATED_HOUR_UNDECLARED`). If the rows of each series are in time
-  order within each file, `--repeated-hour in-order` tells the two passes apart: the second
-  starts where the clock of that series goes back. The response counts the rows of each pass
+  order, also from one `--input` to the next, `--repeated-hour in-order` tells the two passes
+  apart: the second starts where the clock of that series goes back. The response counts the rows of each pass
   in `repeated_hour_rows`. Its `assumed_first` counts rows of series whose clock never goes
   back in that hour, because readings are missing; they are read as the first pass, and may
   belong to the second. Rows that are not in time order in that hour are refused.
