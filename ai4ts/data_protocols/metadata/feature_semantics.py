@@ -24,20 +24,24 @@ def _hash(value):
         )
 
 
+def _is_label(value, limit):
+    return (
+        isinstance(value, str)
+        and bool(value.strip())
+        and value == value.strip()
+        and len(value) <= limit
+        and not any(unicodedata.category(c).startswith("C") for c in value)
+    )
+
+
 def _label(value, limit=64):
-    if (
-        not isinstance(value, str)
-        or not value.strip()
-        or value != value.strip()
-        or len(value) > limit
-        or any(unicodedata.category(c).startswith("C") or c in "\n\r" for c in value)
-    ):
+    if not _is_label(value, limit):
         raise refusal(
             ValueError("Unit labels must be nonempty, bounded, single-line strings"),
             "UNIT_DECLARATION_INVALID",
             variant="recover",
             details={"field": "label"},
-            message="The supplied unit label is invalid.",
+            message=f"A unit label or its reference must be one line of 1 to {limit} characters.",
         )
 
 
@@ -384,16 +388,18 @@ def _resolve_covariates(declaration, features, targets, *, saved):
                     details={"check": "covariates"} if saved else {"field": "evidence"},
                     message="The covariate declaration has no source or user-confirmed evidence.",
                 )
-            try:
-                _label(evidence["reference"], 256)
-            except ValueError as error:
+            reference = evidence["reference"]
+            if not _is_label(reference, 256):
+                rule = "The evidence reference of a covariate must be one line of 1 to 256 characters."
+                if isinstance(reference, str):
+                    rule += f" It has {len(reference)}."
                 raise refusal(
-                    ValueError(f"Invalid covariate evidence reference for {column!r}"),
+                    ValueError(f"Covariate {column!r}: {rule}"),
                     "COVARIATE_DECLARATION_INVALID",
                     variant="recover",
                     details={"field": "evidence_reference", "column": str(column)},
-                    message="The covariate evidence reference is invalid.",
-                ) from error
+                    message=rule,
+                )
             resolved[column]["evidence"] = evidence.copy()
     return resolved
 

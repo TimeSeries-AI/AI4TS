@@ -90,6 +90,17 @@ def test_declaration_validation(frames, declaration, message):
         validate(frames, covariates=declaration)
 
 
+def test_a_long_evidence_text_is_refused_with_its_limit():
+    from ai4ts.data_protocols.metadata.feature_semantics import resolve_covariates
+
+    declaration = {"promo": {"role": "known", "kind": "numeric", "evidence": dict(EVIDENCE, reference="x" * 257)}}
+    with pytest.raises(ValueError) as refused:
+        resolve_covariates(declaration, ["promo", "sales"], ["sales"])
+    assert refused.value.diagnostic_message.endswith("1 to 256 characters. It has 257.")
+    assert refused.value.diagnostic_message in str(refused.value)
+    assert refused.value.__cause__ is None  # It once said that a unit label is wrong.
+
+
 @pytest.mark.parametrize(
     ("edit", "message"),
     [

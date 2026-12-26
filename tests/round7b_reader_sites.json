@@ -339,7 +339,7 @@
       "_label",
       "refusal",
       "UNIT_DECLARATION_INVALID",
-      "637ac9e6f4ae06c75033",
+      "fc839423adfff0702e64",
       1
     ],
     [
@@ -347,6 +347,13 @@
       "refusal",
       "COVARIATE_DECLARATION_INVALID",
       "12267fc9228ca500b4ac",
+      1
+    ],
+    [
+      "_resolve_covariates",
+      "refusal",
+      "COVARIATE_DECLARATION_INVALID",
+      "6217c2ed3a21fabc5e3d",
       1
     ],
     [
@@ -375,13 +382,6 @@
       "refusal",
       "COVARIATE_DECLARATION_INVALID",
       "8cc30ee0682c5cb39efb",
-      1
-    ],
-    [
-      "_resolve_covariates",
-      "refusal",
-      "COVARIATE_DECLARATION_INVALID",
-      "df3f923d2500f116a46e",
       1
     ],
     [
