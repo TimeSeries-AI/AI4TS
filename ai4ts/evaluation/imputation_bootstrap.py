@@ -23,6 +23,8 @@ from .bootstrap import (
 )
 from .verification import compare_values
 
+_GROUPS_AT_ONCE = 64
+
 
 def plan_bootstrap(source, plan, *, replicates, block, seed):
     """Check the test span from ordering metadata and return settings and row coordinates."""
@@ -107,15 +109,29 @@ def paired_intervals(tables, selected, positions, scaler, settings, grid):
         """Blocks without held-out cells tell nothing, however long the test span is."""
         return [percentile_interval(values[:, i]) if row["blocks"] >= MIN_BLOCKS else row for i, row in enumerate(won)]
 
+    width = min(settings["block_length"], span)
+    blocks = np.minimum(times // width, span // width - 1)  # as in block_wins, the last block keeps the rest
+
+    def summed(rows, groups, shape, chosen=slice(None)):
+        stats = np.zeros((*shape, cells.shape[1]))
+        np.add.at(stats, (rows[chosen], groups[chosen]), cells[chosen])
+        return stats
+
     def compare(groups, count):
         """Compare the mean errors within each group of cells, and their average over the groups."""
-        # shortcut: one number per test step, group and method in memory; sum by blocks of entities if that gets too large
-        stats = np.zeros((span, count, cells.shape[1]))
-        np.add.at(stats, (times, groups), cells)
-        by_group, average = block_wins(stats, settings["block_length"])
+        by_group, average = block_wins(summed(blocks, groups, (span // width, count)), 1)
         if settings["scheme"] is None:
             return by_group, average
-        samples = np.asarray(list(resampled_sums(stats, settings)))
+        # A table of all test steps and thousands of entities does not fit in memory, and the test is already used here.
+        samples = np.concatenate(
+            [
+                np.asarray(list(resampled_sums(summed(times, groups - start, (span, size), chosen), settings)))
+                for start in range(0, count, _GROUPS_AT_ONCE)
+                for size in [min(_GROUPS_AT_ONCE, count - start)]
+                for chosen in [(groups >= start) & (groups < start + size)]
+            ],
+            axis=1,
+        )
         counts, sums = samples[..., :1], samples[..., 1:]
         means = np.divide(sums, counts, out=np.full_like(sums, np.nan), where=counts > 0)
         available = (counts > 0).sum(axis=1)

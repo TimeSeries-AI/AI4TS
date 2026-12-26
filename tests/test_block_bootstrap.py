@@ -153,7 +153,7 @@ def test_imputation_default_block_rule_and_training_scaled_feature_intervals(tmp
     assert wins["macro_mae"] == wins["micro_mae"] == {**none, "blocks_won": 0}
 
 
-def test_imputation_intervals_follow_the_weights_of_the_scores():
+def test_imputation_intervals_follow_the_weights_of_the_scores(monkeypatch):
     """The interval of a metric holds its point difference, also when entities and features have unequal cells."""
     span, features = 400, ("x", "y")
     # Entity a has both features at every step, b only x at every fourth step.
@@ -180,6 +180,10 @@ def test_imputation_intervals_follow_the_weights_of_the_scores():
     by_feature = np.mean([np.mean(v["interval_95"]) for v in found["per_feature"].values()])
     assert found["macro_mae"]["interval_95"][0] < macro < found["macro_mae"]["interval_95"][1]
     assert found["micro_mae"]["interval_95"][0] < micro < found["micro_mae"]["interval_95"][1]
+    # Entities summed one at a time, to save memory, give the same numbers.
+    monkeypatch.setattr("ai4ts.evaluation.imputation_bootstrap._GROUPS_AT_ONCE", 1)
+    grid = pd.Series(range(span)), span
+    assert paired_intervals(tables, "selected", positions, scaler, settings, grid)["baseline"] == found
     # The three weightings differ here by far more than the intervals are wide.
     assert macro > micro + 0.5 and abs(by_feature - macro) > 0.5
 
