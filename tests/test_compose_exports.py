@@ -381,3 +381,13 @@ def test_the_recorded_command_repeats_every_option(tmp_path):
         "--rename 'volume (l)' flow",
     ):
         assert words in result["command"]
+
+
+def test_inspect_row_order_composition(tmp_path):
+    source = _table(tmp_path / "source.csv", [[1], [3], [2]], header=["flow"])
+    root = tmp_path / "out"
+    result = _run("data", "compose", "--input", source, "--rows-are-time", "--output", root)
+    assert result["status"] == "ok"
+    inspected = _run("data", "inspect", "--result", root)
+    assert inspected["status"] == "ok"
+    assert inspected["data"]["output_timestamp"] is None

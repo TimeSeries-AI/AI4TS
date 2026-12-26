@@ -4176,7 +4176,8 @@
               "minimum": 0
             },
             "output_timestamp": {
-              "type": "string"
+              "type": "string",
+              "nullable": true
             },
             "timestamp_col": {
               "type": "string"
@@ -4403,7 +4404,8 @@
               "minimum": 0
             },
             "output_timestamp": {
-              "type": "string"
+              "type": "string",
+              "nullable": true
             },
             "timestamp_col": {
               "type": "string"

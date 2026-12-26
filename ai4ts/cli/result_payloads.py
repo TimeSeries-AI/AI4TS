@@ -592,7 +592,11 @@ def _record_facts(record, kind, evidence):
             return "rows", "type"
         for key in ("output_timestamp", "sample_id_col", "timezone"):
             item = record.get(key)
-            if not (isinstance(item, str) or (item is None and key != "output_timestamp")):
+            if key == "output_timestamp":
+                valid = item is None if record.get("rows_are_time") is True else isinstance(item, str)
+            else:
+                valid = item is None or isinstance(item, str)
+            if not valid:
                 return key, "type"
             evidence[key] = item
         evidence["rows"] = record["rows"]

@@ -2962,7 +2962,10 @@
             "x-unit": "cells"
           },
           "output_timestamp": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "plan_sha256": {
             "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
@@ -3201,7 +3204,10 @@
             "x-unit": "cells"
           },
           "output_timestamp": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "plan_sha256": {
             "pattern": "^(?:[0-9a-f]{64})(?![\\s\\S])",
