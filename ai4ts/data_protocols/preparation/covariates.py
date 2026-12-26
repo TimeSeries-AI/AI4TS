@@ -332,18 +332,6 @@ def _check_future_columns(future, history_columns, target_features, future_colum
             variant="draft",
             details={},
         )
-    if actual - history_columns:
-        raise refusal(
-            ValueError(f"Future contains columns absent from history: {sorted(actual - history_columns)}"),
-            "FUTURE_TABLE_MISMATCH",
-            variant="leave_out",
-            details={
-                "check": "columns",
-                "columns": [str(name) for name in sorted(actual - history_columns)[:5]],
-                "columns_total": len(actual - history_columns),
-            },
-            message="The future table contains undeclared columns.",
-        )
     missing = [column for column in future_columns if column not in actual]
     if missing:
         raise refusal(
@@ -356,6 +344,18 @@ def _check_future_columns(future, history_columns, target_features, future_colum
                 "columns_total": len(missing),
             },
             message="Required future columns are absent.",
+        )
+    if actual - history_columns:
+        raise refusal(
+            ValueError(f"Future contains columns absent from history: {sorted(actual - history_columns)}"),
+            "FUTURE_TABLE_MISMATCH",
+            variant="leave_out",
+            details={
+                "check": "columns",
+                "columns": [str(name) for name in sorted(actual - history_columns)[:5]],
+                "columns_total": len(actual - history_columns),
+            },
+            message="The future table contains undeclared columns.",
         )
     if actual.difference(future_columns):
         raise refusal(
@@ -479,6 +479,8 @@ def _prepare_frames(
             future = read_future(future)
         future = _normalize(future[future_columns], keys, numeric, "Future", single_series)
         sizes = future.groupby(sample_id_col, sort=False).size()
+        if single_series:
+            sizes = sizes.reindex(origins.index, fill_value=0)
         missing, extra = origins.index.difference(sizes.index), sizes.index.difference(origins.index)
         if len(missing) or len(extra):
             found = [
@@ -502,18 +504,16 @@ def _prepare_frames(
                 message="The future entity set differs from history.",
             )
         if len(uneven := sizes[sizes.ne(n_pred_steps)]):
+            per, where = ("", "it") if single_series else (" per entity", str(uneven.index[0])[:40])
             raise refusal(
-                ValueError(
-                    f"Future must have exactly {n_pred_steps} rows per entity, and {str(uneven.index[0])[:40]} has "
-                    f"{uneven.iloc[0]}"
-                ),
+                ValueError(f"Future must have exactly {n_pred_steps} rows{per}, and {where} has {uneven.iloc[0]}"),
                 "FUTURE_TABLE_MISMATCH",
                 variant="replace_table",
                 details={
                     "check": "horizon",
                     "expected_rows": n_pred_steps,
                     "actual_rows": int(uneven.iloc[0]),
-                    "entity": str(uneven.index[0])[:128],
+                    **({} if single_series else {"entity": str(uneven.index[0])[:128]}),
                 },
                 message="The future row count differs from the horizon.",
             )
@@ -550,9 +550,9 @@ def _prepare_frames(
         ) from error
     if not supplied_future:
         future[timestamp_col] = expected
-    elif (off := future[timestamp_col].ne(expected)).any():
-        first = future.assign(due=expected)[off].iloc[0]
-        entity, given, due = str(first[sample_id_col]), first[timestamp_col], first["due"]
+    elif (off := future[timestamp_col].ne(expected).to_numpy()).any():
+        row = off.argmax()
+        entity, given, due = str(future[sample_id_col].iloc[row]), future[timestamp_col].iloc[row], expected.iloc[row]
         where = "" if single_series else f" for {entity[:40]}"
         raise refusal(
             ValueError(

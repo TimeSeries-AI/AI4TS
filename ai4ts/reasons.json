@@ -3920,7 +3920,7 @@
         "leave_out": {
           "when": "the future table only holds more columns or entities than the forecast uses",
           "requires_approval": false,
-          "fix": "Leave the columns or entities that details names out of a copy of the future table, and use that copy. Change no other row or value."
+          "fix": "In a copy of the future table keep only the time, the identifier and the known covariates, and only the entities of the history. details names what is too much. Change nothing else, and use that copy."
         }
       }
     },
@@ -5499,9 +5499,9 @@
       "retired": false,
       "fix_variants": {
         "quantile": {
-          "when": "a threshold quantile is given without a label per row",
+          "when": "a threshold quantile is given for a source of another mode than point",
           "requires_approval": false,
-          "fix": "Leave the threshold quantile out: only a source of mode point has the labels to judge a threshold."
+          "fix": "Leave the threshold quantile out: only a source of mode point has the validation labels to choose a threshold. If a saved plan already holds a quantile, start a new one for this source."
         },
         "series": {
           "when": "a source of mode single holds one series",

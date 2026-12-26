@@ -171,7 +171,7 @@ def prepare_live_future(
         numeric=numeric,
         plan=plan,
     )
-    if left_out:
+    if left_out and roles["sample_id_col"]:
         future = future.loc[~future[roles["sample_id_col"]].map(str).isin(set(left_out))]
     user_roles = {col: item for col, item in covariates.items() if item.get("evidence", {}).get("origin") != "default"}
     validated = validate_future_covariates(

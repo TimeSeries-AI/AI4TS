@@ -162,6 +162,21 @@ def test_a_future_table_of_other_entities_names_the_difference(frames):
     assert (refused.value.details["entity"], refused.value.details["actual_rows"]) == ("001", 1)
 
 
+def test_a_misnamed_future_column_is_reported_as_missing(frames):
+    """Leaving the misnamed column out would not help, so its removal is not what the table needs first."""
+    history, future = frames
+    with pytest.raises(ValueError, match=r"Missing future columns: \['promo'\]"):
+        validate((history, future.rename(columns={"promo": "prmo"})))
+
+
+def test_one_series_without_a_name_gets_none(frames):
+    history, future = (frame[frame.id == "001"].drop(columns="id") for frame in frames)
+    for rows in (1, 0):
+        with pytest.raises(ValueError, match=f"exactly 2 rows, and it has {rows}$") as refused:
+            validate((history, future.iloc[:rows]), sample_id_col=None)
+        assert "entity" not in refused.value.details
+
+
 def test_a_future_table_at_other_times_names_the_first(frames):
     history, future = frames
     with pytest.raises(ValueError, match="T05:00:00.* is due for 002, and the table has .*T06:00:00") as refused:
@@ -169,6 +184,10 @@ def test_a_future_table_at_other_times_names_the_first(frames):
     document = from_error(refused.value, "ai4ts-cli")
     assert_produced(document, REGISTRY, "CLOCK_CADENCE_MISMATCH", "future_grid")
     assert document["details"]["entity"] == "002"
+    history, future = (frame.rename(columns={"time": "due"}) for frame in frames)
+    with pytest.raises(ValueError, match="T05:00:00.* is due for 002, and the table has .*T06:00:00"):
+        late = future.due.replace("2024-01-01 05:00Z", "2024-01-01 07:00Z")
+        validate((history, future.assign(due=late)), timestamp_col="due")
 
 
 @pytest.mark.parametrize(
