@@ -96,15 +96,16 @@ measurements.
   is refused as `BOOTSTRAP_BLOCK_REQUIRED`.
 - **Fewer than 20 complete blocks** in the test span give no interval. The settings then hold `"scheme": null` and the
   `reason`. Each comparison counts, in place of the interval, the `blocks` with scored cells and the `blocks_won`, those
-  in which the selected method had the smaller mean error. The last block keeps the rest of the test span. A column, or
-  the mean over columns, with scored cells in fewer than 20 blocks is reported in the same way.
+  in which the selected method had the smaller mean error. The last block keeps the rest of the test span. A column with
+  scored cells in fewer than 20 blocks is reported in the same way.
 - The default is 1,000 replicates. The draws use the run's seed.
 
 `evaluation.imputation_bootstrap.paired_intervals` compares standardized absolute errors at the shared holdout cells.
-Each replicate draws blocks of the timeline and computes the mean difference (selected minus other) per feature. The
-`macro` value averages the features that have cells in the draw. Each interval is the 2.5th and 97.5th percentiles of
-the replicates (`interval_95`), with the number of usable replicates (`valid_replicates`). A negative difference
-favours the selected method.
+Each replicate draws blocks of the timeline and computes mean differences (selected minus other) with the weights of the
+scores: `macro_mae` averages the entities that have cells in the draw, `micro_mae` pools all cells as `pooled_standardized_mae`
+does, and `per_feature` holds one difference for each feature. So the interval that judges a selection is the one with
+the weights of its metric. A selection by RMSE has no interval of its own. Each interval is the 2.5th and 97.5th percentiles of the replicates (`interval_95`),
+with the number of usable replicates (`valid_replicates`). A negative difference favours the selected method.
 
 ## Verification
 

@@ -85,9 +85,10 @@ def _declared_length(block, step):
 
 
 def paired_intervals(tables, selected, positions, scaler, settings, grid):
-    """Compare scaled absolute errors at shared held-out cells for every evaluated comparator.
+    """Compare standardized absolute errors at shared held-out cells for every evaluated comparator.
 
-    A test too short for an interval gives the blocks that the selected method won instead.
+    `macro_mae` and `micro_mae` weight the cells as the scores of the same names do, so an interval judges the metric
+    that the methods were selected on. A test too short for an interval gives the blocks that the selected method won.
     """
     names = [name for name in tables if name != selected]
     if not names:
@@ -95,40 +96,41 @@ def paired_intervals(tables, selected, positions, scaler, settings, grid):
     timeline, span = grid
     times = timeline.loc[positions.frame["time_row"]].to_numpy()
     features = pd.Index(positions.features).get_indexer(positions.frame["feature"])
+    entities, scored = pd.factorize(positions.frame["entity"])
     scales = np.asarray(validate_scaler(scaler, positions.features)["scale"])[features]
-    stats = np.zeros((span, len(positions.features), len(names) + 1))
-    np.add.at(stats[..., 0], (times, features), 1)
     picked = np.abs(tables[selected].values - positions.truth)
-    for index, name in enumerate(names, 1):
-        other = np.abs(tables[name].values - positions.truth)
-        np.add.at(stats[..., index], (times, features), (picked - other) / scales)
-    by_feature, macro = block_wins(stats, settings["block_length"])
-    if settings["scheme"] is None:
-        return {
-            name: {
-                "macro": macro[i],
-                "per_feature": {feature: by_feature[j][i] for j, feature in enumerate(positions.features)},
-            }
-            for i, name in enumerate(names)
-        }
-    samples = np.asarray(list(resampled_sums(stats, settings)))
-    counts = samples[..., :1]
-    sums = samples[..., 1:]
-    means = np.divide(sums, counts, out=np.full_like(sums, np.nan), where=counts > 0)
-    available = (counts > 0).sum(axis=1)
-    total = np.nansum(means, axis=1)
-    macro_means = np.divide(total, available, out=np.full_like(total, np.nan), where=available > 0)
+    cells = np.column_stack(
+        [np.ones(len(times))] + [(picked - np.abs(tables[name].values - positions.truth)) / scales for name in names]
+    )
 
     def supported(values, won):
         """Blocks without held-out cells tell nothing, however long the test span is."""
-        return percentile_interval(values) if won["blocks"] >= MIN_BLOCKS else won
+        return [percentile_interval(values[:, i]) if row["blocks"] >= MIN_BLOCKS else row for i, row in enumerate(won)]
 
+    def compare(groups, count):
+        """Compare the mean errors within each group of cells, and their average over the groups."""
+        # shortcut: one number per test step, group and method in memory; sum by blocks of entities if that gets too large
+        stats = np.zeros((span, count, cells.shape[1]))
+        np.add.at(stats, (times, groups), cells)
+        by_group, average = block_wins(stats, settings["block_length"])
+        if settings["scheme"] is None:
+            return by_group, average
+        samples = np.asarray(list(resampled_sums(stats, settings)))
+        counts, sums = samples[..., :1], samples[..., 1:]
+        means = np.divide(sums, counts, out=np.full_like(sums, np.nan), where=counts > 0)
+        available = (counts > 0).sum(axis=1)
+        total = np.nansum(means, axis=1)
+        averages = np.divide(total, available, out=np.full_like(total, np.nan), where=available > 0)
+        return [supported(means[:, group], won) for group, won in enumerate(by_group)], supported(averages, average)
+
+    per_feature, _ = compare(features, len(positions.features))
+    _, macro = compare(entities, len(scored))
+    _, micro = compare(np.zeros_like(entities), 1)
     return {
         name: {
-            "macro": supported(macro_means[:, i], macro[i]),
-            "per_feature": {
-                feature: supported(means[:, j, i], by_feature[j][i]) for j, feature in enumerate(positions.features)
-            },
+            "macro_mae": macro[i],
+            "micro_mae": micro[i],
+            "per_feature": {feature: per_feature[j][i] for j, feature in enumerate(positions.features)},
         }
         for i, name in enumerate(names)
     }

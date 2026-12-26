@@ -90,7 +90,7 @@ of another.
 
 `ai4ts.evaluation.imputation_bootstrap.plan_bootstrap` checks the imputation
 test grid from ordering columns. `paired_intervals` compares normalized MAE
-per feature and across features using the training scale. `verify_intervals`
+as `macro_mae`, as `micro_mae` and per feature, using the training scale. `verify_intervals`
 recomputes those comparisons on the caller's replayed held-out positions.
 
 `ai4ts.evaluation.anomaly_bootstrap.period_overlap` names the entities that are

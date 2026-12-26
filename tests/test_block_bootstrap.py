@@ -128,7 +128,9 @@ def test_imputation_default_block_rule_and_training_scaled_feature_intervals(tmp
     scaler = fit_scaler(np.array([[0, 0], [2, 4]], dtype=float), features)
     positions = SimpleNamespace(
         features=features,
-        frame=pd.DataFrame({"time_row": np.repeat(np.arange(span), 2), "feature": list(features) * span}),
+        frame=pd.DataFrame(
+            {"time_row": np.repeat(np.arange(span), 2), "feature": list(features) * span, "entity": "a"}
+        ),
         truth=np.zeros(span * 2),
     )
     tables = {
@@ -138,7 +140,7 @@ def test_imputation_default_block_rule_and_training_scaled_feature_intervals(tmp
     intervals = paired_intervals(tables, "selected", positions, scaler, settings, grid)["baseline"]
     assert intervals["per_feature"]["x"]["interval_95"] == [2, 2]
     assert intervals["per_feature"]["y"]["interval_95"] == [3, 3]
-    assert intervals["macro"]["interval_95"] == [2.5, 2.5]
+    assert intervals["macro_mae"]["interval_95"] == intervals["micro_mae"]["interval_95"] == [2.5, 2.5]
     # Below 20 blocks the same comparison counts blocks: x always loses, y wins the first of the 19.
     rows = 24 * 19 * 2
     positions.frame, positions.truth = positions.frame.iloc[:rows], positions.truth[:rows]
@@ -148,7 +150,38 @@ def test_imputation_default_block_rule_and_training_scaled_feature_intervals(tmp
     wins = paired_intervals(tables, "selected", positions, scaler, short, short_grid)["baseline"]
     none = {"interval_95": None, "valid_replicates": 0, "blocks": 19}
     assert wins["per_feature"] == {"x": {**none, "blocks_won": 0}, "y": {**none, "blocks_won": 1}}
-    assert wins["macro"] == {**none, "blocks_won": 0}
+    assert wins["macro_mae"] == wins["micro_mae"] == {**none, "blocks_won": 0}
+
+
+def test_imputation_intervals_follow_the_weights_of_the_scores():
+    """The interval of a metric holds its point difference, also when entities and features have unequal cells."""
+    span, features = 400, ("x", "y")
+    # Entity a has both features at every step, b only x at every fourth step.
+    rows = [(t, f, "a") for t in range(span) for f in features] + [(t, "x", "b") for t in range(0, span, 4)]
+    frame = pd.DataFrame(rows, columns=["time_row", "feature", "entity"])
+    positions = SimpleNamespace(features=features, entities=("a", "b"), frame=frame, truth=np.zeros(len(rows)))
+    scaler = fit_scaler(np.array([[0, 0], [2, 4]], dtype=float), features)
+    noise = np.random.default_rng(0).uniform(0.9, 1.1, len(rows))
+    level = np.select([frame["entity"] == "b", frame["feature"] == "y"], [5.0, 4.0], 1.0)
+    tables = {
+        "selected": SimpleNamespace(values=level * noise),
+        "baseline": SimpleNamespace(values=np.full(len(rows), 2.0)),
+    }
+    settings = bootstrap_settings(span, 10, 200, 2024)
+    found = paired_intervals(tables, "selected", positions, scaler, settings, (pd.Series(range(span)), span))[
+        "baseline"
+    ]
+    scores = {
+        name: pd.DataFrame({"e": frame["entity"], "v": table.values / frame["feature"].map({"x": 1, "y": 2})})
+        for name, table in tables.items()
+    }
+    macro = np.subtract(*(s.groupby("e")["v"].mean().mean() for s in scores.values()))
+    micro = np.subtract(*(s["v"].mean() for s in scores.values()))
+    by_feature = np.mean([np.mean(v["interval_95"]) for v in found["per_feature"].values()])
+    assert found["macro_mae"]["interval_95"][0] < macro < found["macro_mae"]["interval_95"][1]
+    assert found["micro_mae"]["interval_95"][0] < micro < found["micro_mae"]["interval_95"][1]
+    # The three weightings differ here by far more than the intervals are wide.
+    assert macro > micro + 0.5 and abs(by_feature - macro) > 0.5
 
 
 def test_forecast_default_block_follows_the_horizon_span_and_season():
