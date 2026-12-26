@@ -13,7 +13,7 @@ from .query_payloads import _columns, _written
 COMMANDS = ("data plan", "data temporal plan", "data reshape plan", "data merge plan", "data plan-summary")
 # Facts of a plan that are measured only once it is ready.
 READY_FACTS = ("windows", "unknown_future_windows", "parameters", "shared_split")
-# The statuses an ingestion plan is saved with (round 8 §5.1).
+# The statuses an ingestion plan is saved with.
 PLAN_STAGES = ("ready", "needs_clarification", "needs_preparation", "blocked")
 
 
@@ -53,7 +53,7 @@ def _account_shape(account, plan):
 
 
 def valid_account(account, plan):
-    """Whether a saved column account can be presented as the declared public columns (round 8 §6.7).
+    """Whether a saved column account can be presented as the declared public columns.
 
     The account's own shape is checked first; the projected columns are then checked against the registry.
     """
@@ -119,7 +119,7 @@ def bind_sources(sources, describe):
 
 
 def _recorded(data):
-    """The observed plan's entries in the fixed shapes of round 8 §6.3; display only."""
+    """The observed plan's entries in their fixed shapes; display only."""
     stored = data.pop("recorded", None) or {}
     out = {}
     if stored.get("diagnostics"):
@@ -197,7 +197,7 @@ def plan_data(command, data, ctx):
     usable = stage != "blocked"
     observed = command == "data plan-summary"
     files = data.pop("artifacts", {})
-    # Paths in the form the user gave them (round 8 §6.2), not the absolute form the producer returns.
+    # Paths in the form the user gave them, not the absolute form the producer returns.
     if observed:
         plan_file = Path(ctx.params["plan_path"])
     else:

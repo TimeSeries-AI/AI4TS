@@ -1,4 +1,4 @@
-"""Present data results for tsa-cli/1: compositions, preparation runs, inspections and frame exports (round 8 §5.1).
+"""Present data results for tsa-cli/1: compositions, preparation runs, inspections and frame exports.
 
 The facts are collected while the command runs, before the summary is built: the exclusive output this invocation
 created, the record it wrote or verified, and the bytes it read. Presentation only shapes them.
@@ -36,7 +36,7 @@ SCHEMAS = {
 }
 HEX = frozenset("0123456789abcdef")
 # Runtime identity, verification method, explanatory prose and the units a result records: display only, never
-# result identity (round 8 §8); the units stay in the saved bundle.
+# result identity; the units stay in the saved bundle.
 UNSTABLE = (
     "semantic_version",
     "producer",
@@ -583,7 +583,7 @@ def _agrees(record, verified, kind):
 
 
 def _record_facts(record, kind, evidence):
-    """Copy the typed facts the matrix names from a verified RECORD; (field, check) when one is not as recorded."""
+    """Copy the typed facts of the payload from a verified RECORD; (field, check) when one is not as recorded."""
     if kind == "selection":
         evidence.update(_selection_facts(record), rows=record["rows"])
         return None

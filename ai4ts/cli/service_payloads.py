@@ -1,4 +1,4 @@
-"""Present the service, account, settings and version commands for tsa-cli/1 (round 8 §5.1: no stage).
+"""Present the service, account, settings and version commands for tsa-cli/1 (no stage).
 
 These commands handle credentials, remote sessions and remote results. Their data is an allow-list of local facts
 built from what the command published and the logs it created; their diagnostics carry only messages vetted where
@@ -29,7 +29,7 @@ COMMANDS = (
     "whoami",
     "version",
 )
-# The public facts each leaf may publish on ok (design §5.1 and the approved matrix).
+# The public facts each leaf may publish on ok.
 FACTS = {
     **{command: ("operation", "result_kind", "http_status") for command in SERVICE},
     "config set": ("setting", "saved"),
@@ -41,7 +41,7 @@ FACTS = {
     "whoami": ("mfa_enabled",),
     "version": ("version",),
 }
-# One progress line per remote event, never the remote text (Gate A decision 4).
+# One progress line per remote event, never the remote text.
 PROGRESS_EVENT = "progress event received"
 GENERIC = {
     "USAGE": "The command line is not valid for this command. Read its --help.",

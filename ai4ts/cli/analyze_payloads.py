@@ -1,4 +1,4 @@
-"""Present the analyze commands for tsa-cli/1: capabilities, plans, runs and inspections (round 8 §5.1).
+"""Present the analyze commands for tsa-cli/1: capabilities, plans, runs and inspections.
 
 As for data results (cli/result_payloads.py), the facts are collected while the command runs, from the plan or bundle
 this invocation wrote or verified; presentation only shapes them.
@@ -30,7 +30,7 @@ BUNDLE = (
 RECORD_KEYS = ("entity", "feature", "method", "backend", "unit", "status", "finite_observations")
 PROFILE_KEYS = ("observations", "missing_cells", "missing_rate", "all_missing", "constant")
 SCORE_KEYS = ("mae", "scored_positions", "excluded_positions")
-# Runtime provenance and display routes only (round 8 §8).
+# Runtime provenance and display routes only.
 UNSTABLE = ("producer", "notes")
 
 
@@ -91,7 +91,7 @@ def _bundle(root, shown, access, manifest, figures=()):
 
 
 def _records(records):
-    """The typed facts of each method record, in the verified order (round 8 §6.3); method-specific detail stays in
+    """The typed facts of each method record, in the verified order; method-specific detail stays in
     results.json."""
     rows = []
     for record in records:

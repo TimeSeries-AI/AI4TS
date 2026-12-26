@@ -50,7 +50,7 @@ def _private_channel():
 def login(no_browser):
     """Sign in to your Time-Series.AI account."""
 
-    # The code authorizes this account: with --json, show it only on the user's terminal (Gate A decision 4).
+    # The code authorizes this account: with --json, show it only on the user's terminal.
     channel = _private_channel() if machine_requested() else None
     if machine_requested() and channel is None:
         message = "Sign-in with --json needs the user's terminal to show the verification code."

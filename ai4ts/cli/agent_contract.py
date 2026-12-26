@@ -19,7 +19,7 @@ from .argv import option_spans
 from .summaries import MAX_STDOUT_BYTES
 
 TOOL = "ai4ts-cli"
-# Payload keys that a compact response of an undeclared command keeps; a declared one keeps its stage (round 8 §10).
+# Payload keys that a compact response of an undeclared command keeps; a declared one keeps its stage.
 SUMMARY_KEYS = ("summary_schema", "stage", "status", "artifacts", "truncated")
 PAYLOADS = Path(core.__file__).with_name("payloads.json")
 _active = ContextVar("ai4ts_cli_response", default=None)
@@ -226,7 +226,7 @@ def publish(data, *, stage=None, error=None, entries=None, observe=False):
 
 
 def _present(response, ctx):
-    """Shape an active family's data before projection (round 8 §4.4)."""
+    """Shape an active family's data before projection."""
     from . import analyze_payloads, plan_payloads, query_payloads, result_payloads
 
     if response.command in ("data profile", "data time-basis", "data convert"):
@@ -314,14 +314,14 @@ def _settle(response, tree):
 
 
 def _finish(response, tree=None):
-    """Settle the response and finish it in the core (round 8 §2): any failure after collection is the fallback."""
+    """Settle the response and finish it in the core: any failure after collection is the fallback."""
     try:
         if response.broken:
             raise RuntimeError("the response could not be collected")
         from . import service_payloads
 
         if response.command in service_payloads.COMMANDS and not _control(response):
-            # Errors never reach publish: these commands are shaped here, for every outcome (round 8 §5.1).
+            # Errors never reach publish: these commands are shaped here, for every outcome.
             service_payloads.present(response)
         if response.command in (*service_payloads.COMMANDS, "service", "config"):
             service_payloads.sanitize(response)  # a group's usage error can echo a key or session ID
@@ -348,7 +348,7 @@ def _finish(response, tree=None):
 
 
 def _control(response):
-    """Help, a root or group without a leaf, or a usage error (round 8 §2): never projected and never marked."""
+    """Help, a root or group without a leaf, or a usage error: never projected and never marked."""
     usage = any(isinstance(item, dict) and item.get("category") == "USAGE" for item in response.diagnostics)
     return not response.ran or usage
 
@@ -463,7 +463,7 @@ class ContractGroup(click.Group):
                         if getattr(error, "ctx", None) is not None:
                             note_command(error.ctx)
                         response.diagnostics.append(diagnostic(error))
-            except Exception:  # noqa: BLE001 - a failure while collecting is a construction failure (round 8 §2)
+            except Exception:  # noqa: BLE001 - a failure while collecting is a construction failure
                 response.broken = True
             document = _finish(response, self)
             payload, exit_code = core.render(

@@ -37,7 +37,7 @@ def classified(error, category):
 
 
 def stated(error, fix, *, requires_approval=True, category=None):
-    """ERROR with its fix; approval is required until the fix is reviewed for its reason (round 7b).
+    """ERROR with its fix; approval is required until the fix is reviewed for its reason.
 
     CATEGORY states the category when the exception's type would fall back to INTERNAL, which carries no fix.
     """

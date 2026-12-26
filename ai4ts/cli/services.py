@@ -140,7 +140,7 @@ def _run_task(operation, label, file, **kwargs):
                 "Inspect the supplied --session-id and the service status."
             )
         )
-    # The representation received, never its content (Gate A decision 2).
+    # The representation received, never its content.
     if not publish({"operation": operation, "result_kind": result_kind(result)}):
         _display_result(result, label)
 
@@ -166,7 +166,7 @@ def learn(file, output):
         if machine_requested():
             raise vetted(click.ClickException(message)) from error
         raise click.ClickException(f"{message} {error}") from error
-    # The session ID is withheld from machine output (Gate A decision 1); the human output prints it.
+    # The session ID is withheld from machine output; the human output prints it.
     if publish({"operation": "learn", "http_status": client.last_status}):
         return
     if result is not None:
@@ -226,7 +226,7 @@ def persist(alias):
     """Persist a service session for later restoration."""
     client = _get_client(require_session=True)
     _call(client.persist, alias=alias)
-    # The transport accepted the request; that is not proof the server saved it (Gate A decision 3).
+    # The transport accepted the request; that is not proof the server saved it.
     if not publish({"operation": "persist", "http_status": client.last_status}):
         click.echo(f"Session persisted: {client.chat_session_id}")
 

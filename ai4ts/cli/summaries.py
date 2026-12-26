@@ -89,7 +89,7 @@ def next_steps(result, command):
 
 def summarize(result, command, project=None, detail_output=None, files=None, params=None, uncut=False):
     """The machine presentation of RESULT. UNCUT keeps every value whole for tsa-cli/1, where only the shared core
-    compacts stdout (round 8 §3); legacy records are written by the same rules either way."""
+    compacts stdout; legacy records are written by the same rules either way."""
     artifacts = _artifacts(result, files)
     original = presentation(result, params or {}, summary=not uncut)
     original["errors"] = original.get("errors") or ([original["error"]] if original.get("error") else [])
