@@ -489,7 +489,8 @@ with `PLAN_OPTIONS_INVALID`. The plan's `covariate_roles` list each covariate's 
 
 Without a clock, nothing in the data shows that rows are in time order at a regular interval, so the temporal
 tasks (forecasting, imputation, anomaly detection) ask `CLOCK_UNDECLARED`, whatever the split policy. Name the clock
-with `data compose --timestamp-column COLUMN`, or declare `--rows-are-time` on `data plan`. Only
+with `--timestamp COLUMN` on `data plan` (first read it with `data compose --timestamp-column COLUMN` if it is not
+written as ISO 8601), or declare `--rows-are-time` there. Only
 `--split-policy row_order` on a source without a clock also declares it, for one series. A source with a clock
 that the plan was not given asks `CLOCK_UNDECLARED` too, with that clock as the first choice (`--timestamp`) and
 `--rows-are-time` as the second, so a plan never leaves a clock unused without saying so. Positions then stand in for time in the
