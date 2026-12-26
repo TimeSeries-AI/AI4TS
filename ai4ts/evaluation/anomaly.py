@@ -109,7 +109,12 @@ def _build_plan(
     if seasonal_period is not None and (type(seasonal_period) is not int or seasonal_period < 2):
         raise ValueError("Seasonal period must be at least two observation steps.")
     if quantile is not None and (mode != "point" or isinstance(quantile, bool) or not 0 <= quantile <= 1):
-        raise ValueError("A threshold quantile between zero and one requires point labels.")
+        raise refusal(
+            ValueError("A threshold quantile between zero and one requires point labels."),
+            "ANOMALY_SETTINGS_INVALID",
+            variant="quantile",
+            details={"mode": mode},
+        )
     if anomaly_rate is not None and (
         mode != "unlabelled" or isinstance(anomaly_rate, bool) or not 0 < anomaly_rate <= 1
     ):
@@ -156,7 +161,14 @@ def _build_plan(
     roles = {"val": names, "test": names if mode == "point" else []}
     if mode == "single":
         if len(names) < 2:
-            raise ValueError("Single-anomaly evaluation needs at least two separate series.")
+            raise refusal(
+                ValueError(
+                    f"Single-anomaly evaluation needs at least two separate series, and this source has {len(names)}."
+                ),
+                "ANOMALY_SETTINGS_INVALID",
+                variant="series",
+                details={"mode": mode},
+            )
         shuffled = np.random.default_rng(seed).permutation(names).tolist()
         if times is not None:
             # The detector is chosen on the earlier series and tested on the later ones. Equal times stay shuffled.
@@ -259,8 +271,13 @@ def build_positions(source, plan, role):
             truth = _load(source.parent, refs[key + "_truth"])
             if truth.ndim != 1 or not np.isin(truth, [0, 1]).all():
                 raise _refused(f"Expected one binary label per row for {entity}.", "array")
-            if mode == "single" and len(_event_bounds(truth.astype(bool))[0]) != 1:
-                raise ValueError(f"Expected exactly one contiguous labelled anomaly for {entity}.")
+            if mode == "single" and (events := len(_event_bounds(truth.astype(bool))[0])) != 1:
+                raise refusal(
+                    ValueError(f"Expected exactly one contiguous labelled anomaly for {entity}, and it has {events}."),
+                    "ANOMALY_SETTINGS_INVALID",
+                    variant="events",
+                    details={"mode": mode, "entity": str(entity)[:128]},
+                )
         gap = refs["val"]["rows"] if role == "test" and mode == "point" else 0
         offset = len(train) + gap
         frames.append(

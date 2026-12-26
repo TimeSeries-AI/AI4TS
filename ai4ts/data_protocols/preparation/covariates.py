@@ -336,7 +336,7 @@ def _check_future_columns(future, history_columns, target_features, future_colum
         raise refusal(
             ValueError(f"Future contains columns absent from history: {sorted(actual - history_columns)}"),
             "FUTURE_TABLE_MISMATCH",
-            variant="replace_table",
+            variant="leave_out",
             details={
                 "check": "columns",
                 "columns": [str(name) for name in sorted(actual - history_columns)[:5]],
@@ -479,20 +479,42 @@ def _prepare_frames(
             future = read_future(future)
         future = _normalize(future[future_columns], keys, numeric, "Future", single_series)
         sizes = future.groupby(sample_id_col, sort=False).size()
-        if set(sizes.index) != set(origins.index):
+        missing, extra = origins.index.difference(sizes.index), sizes.index.difference(origins.index)
+        if len(missing) or len(extra):
+            found = [
+                f"{len(names)} {kind} ({', '.join(str(name)[:40] for name in names[:3])}{', ...' if len(names) > 3 else ''})"
+                for kind, names in (("missing", missing), ("extra", extra))
+                if len(names)
+            ]
             raise refusal(
-                ValueError("Future must cover the same entities as history"),
+                ValueError(
+                    f"Future must cover the same entities as history, which has {len(origins)}: {' and '.join(found)}"
+                ),
                 "FUTURE_TABLE_MISMATCH",
-                variant="replace_table",
-                details={"check": "entities"},
+                variant="replace_table" if len(missing) else "leave_out",
+                details={
+                    "check": "entities",
+                    "missing_entities": [str(name)[:128] for name in missing[:20]],
+                    "missing_entities_total": len(missing),
+                    "extra_entities": [str(name)[:128] for name in extra[:20]],
+                    "extra_entities_total": len(extra),
+                },
                 message="The future entity set differs from history.",
             )
-        if not sizes.eq(n_pred_steps).all():
+        if len(uneven := sizes[sizes.ne(n_pred_steps)]):
             raise refusal(
-                ValueError(f"Future must have exactly {n_pred_steps} rows per entity"),
+                ValueError(
+                    f"Future must have exactly {n_pred_steps} rows per entity, and {str(uneven.index[0])[:40]} has "
+                    f"{uneven.iloc[0]}"
+                ),
                 "FUTURE_TABLE_MISMATCH",
                 variant="replace_table",
-                details={"check": "horizon", "expected_rows": n_pred_steps},
+                details={
+                    "check": "horizon",
+                    "expected_rows": n_pred_steps,
+                    "actual_rows": int(uneven.iloc[0]),
+                    "entity": str(uneven.index[0])[:128],
+                },
                 message="The future row count differs from the horizon.",
             )
     else:
@@ -528,12 +550,24 @@ def _prepare_frames(
         ) from error
     if not supplied_future:
         future[timestamp_col] = expected
-    elif not future[timestamp_col].eq(expected).all():
+    elif (off := future[timestamp_col].ne(expected)).any():
+        first = future.assign(due=expected)[off].iloc[0]
+        entity, given, due = str(first[sample_id_col]), first[timestamp_col], first["due"]
+        where = "" if single_series else f" for {entity[:40]}"
         raise refusal(
-            ValueError("Future timestamps must continue each entity's history grid"),
+            ValueError(
+                f"Future timestamps must continue each entity's history grid: {due.isoformat()} is due{where}, and the "
+                f"table has {given.isoformat()}"
+            ),
             "CLOCK_CADENCE_MISMATCH",
-            variant="choice",
-            details={"check": "future_grid", "column": timestamp_col},
+            variant="future_grid",
+            details={
+                "check": "future_grid",
+                "column": timestamp_col,
+                **({} if single_series else {"entity": entity[:128]}),
+                "expected_time": due.isoformat(),
+                "actual_time": given.isoformat(),
+            },
             message="Future timestamps do not continue the history grid.",
         )
     return context, future, roles, offset

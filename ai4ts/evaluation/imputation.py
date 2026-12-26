@@ -171,7 +171,12 @@ def build_positions(
         else _block_mask(split, eligible, rng, rate, block_length)
     )
     if not mask.any():
-        raise ValueError(f"No scorable {role} imputation holdouts. Increase the rate or shorten the blocks.")
+        raise refusal(
+            ValueError(f"No scorable {role} imputation holdouts. Increase the rate or shorten the blocks."),
+            "BOOTSTRAP_OPTIONS_INVALID",
+            variant="no_holdout",
+            details={"field": "rate/block_length", "task": "imputation"},
+        )
     return positions_from_mask(split, mask, plan, settings, context=context, delay=delay)
 
 

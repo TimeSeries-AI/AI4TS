@@ -302,6 +302,13 @@ def test_reader_producing_coverage():
         ("CLOCK_CADENCE_MISMATCH", "clock_change"),
         ("FUTURE_COVARIATES_MISSING", "rerun"),
         ("FUTURE_TABLE_MISMATCH", "replace_table"),
+        # test_covariates.py: test_a_future_table_of_other_entities_names_the_difference and _at_other_times_names_the_first
+        ("FUTURE_TABLE_MISMATCH", "leave_out"),
+        ("CLOCK_CADENCE_MISMATCH", "future_grid"),
+        # test_anomaly_evaluation.py::test_a_setting_that_the_mode_cannot_score_states_its_fix
+        ("ANOMALY_SETTINGS_INVALID", "quantile"),
+        ("ANOMALY_SETTINGS_INVALID", "series"),
+        ("ANOMALY_SETTINGS_INVALID", "events"),
         # test_forecast_routing::test_a_live_future_reading_the_history_did_not_record_is_refused
         ("FUTURE_TABLE_MISMATCH", "reading_open"),
         ("STATIC_COVARIATE_CHANGED", "choice"),

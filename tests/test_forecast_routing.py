@@ -53,6 +53,24 @@ def test_live_future_groups_multiple_entities(tmp_path):
     }
 
 
+def test_a_live_future_may_hold_the_entities_that_the_caller_leaves_out(tmp_path):
+    """The user makes one future table for the whole source; a series too short to forecast is no fault of it."""
+    times = pd.date_range("2024-01-01", periods=4, freq="D", tz="UTC")
+    history = pd.DataFrame({"id": ["a", "a", "b"], "time": times[[0, 1, 1]], "y": [1, 2, 3], "promo": [0, 0, 1]})
+    future, source = tmp_path / "future.csv", tmp_path / "history.csv"
+    history.to_csv(source, index=False)
+    pd.DataFrame({"id": ["a", "a", "b", "b"], "time": times[[2, 3, 2, 3]], "promo": [11, 12, 21, 22]}).to_csv(
+        future, index=False
+    )
+    roles = {"sample_id_col": "id", "timestamp_col": "time", "feature_cols": ["y", "promo"]}
+    arguments = (history[history.id == "a"], roles, ["y"], 2, {"promo": declaration("known", "numeric")}, future, "D")
+    groups, _ = prepare_live_future(*arguments, history_csv=source, left_out={"b"})
+    assert list(groups) == ["a"]
+    assert pd.to_numeric(groups["a"]["promo"]).tolist() == [11, 12]
+    with pytest.raises(ValueError, match=r"1 extra \(b\)"):
+        prepare_live_future(*arguments, history_csv=source)
+
+
 @pytest.mark.parametrize(("preprocessing", "frequency"), [(None, "D"), ("standard-v1", "D"), (None, "MS")])
 def test_lead_never_uses_values_after_origin_plus_horizon(tmp_path, preprocessing, frequency):
     dates = pd.date_range("2024-01-01", periods=33, freq=frequency)

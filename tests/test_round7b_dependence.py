@@ -122,6 +122,8 @@ def test_dependence_producers(tmp_path):
         "rerun",
         {"role": "train/val"},
     )
+    # test_imputation_evaluation.py::test_a_holdout_that_hides_nothing_states_its_fix
+    cases.add(("BOOTSTRAP_OPTIONS_INVALID", "no_holdout"))
     assert_producing_coverage(REGISTRY, cases, ["dependence"])
 
 

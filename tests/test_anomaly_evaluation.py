@@ -14,6 +14,8 @@ from ai4ts.evaluation.tables import (
     read_tables,
     write_tables,
 )
+from ai4ts.tsa_cli_core import from_error
+from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
 
 
 def source_for(tmp_path, mode, n=4, point_truth=(0, 1, 1, 0)):
@@ -317,6 +319,27 @@ def test_an_array_of_the_wrong_shape_or_labels_is_refused(tmp_path, role, array)
     with pytest.raises(ValueError) as caught:
         build_positions(source, build_plan(source), "val")
     assert_source_refusal(caught.value, "array")
+
+
+def test_a_setting_that_the_mode_cannot_score_states_its_fix(tmp_path):
+    single = source_for(tmp_path, "single")
+    manifest = json.loads(single.read_text())
+    one = tmp_path / "one.json"
+    one.write_text(json.dumps({**manifest, "entities": {"0": manifest["entities"]["0"]}}))
+    calm = tmp_path / "calm.json"
+    np.save(tmp_path / "calm.npy", np.zeros(240))
+    digest = hashlib.sha256((tmp_path / "calm.npy").read_bytes()).hexdigest()
+    for refs in manifest["entities"].values():
+        refs["test_truth"] = {"path": "calm.npy", "rows": 240, "sha256": digest}
+    calm.write_text(json.dumps(manifest))
+    for call, variant, words in (
+        (lambda: build_plan(single, quantile=0.9), "quantile", "requires point labels"),
+        (lambda: build_plan(one), "series", "and this source has 1"),
+        (lambda: build_positions(calm, build_plan(calm), "val"), "events", "and it has 0"),
+    ):
+        with pytest.raises(ValueError, match=words) as caught:
+            call()
+        assert_produced(from_error(caught.value, "ai4ts-cli"), REGISTRY, "ANOMALY_SETTINGS_INVALID", variant)
 
 
 def assert_source_refusal(error, check):

@@ -903,7 +903,7 @@
       "_prepare_frames",
       "refusal",
       "CLOCK_CADENCE_MISMATCH",
-      "c07e5be99f2c78de06a5",
+      "82a000bf8663afeafb8b",
       1
     ],
     [
@@ -959,14 +959,14 @@
       "_prepare_frames",
       "refusal",
       "FUTURE_TABLE_MISMATCH",
-      "0bc48ac5193f75a7e62f",
+      "3b1ba82b82e2cb5b83c7",
       1
     ],
     [
       "_prepare_frames",
       "refusal",
       "FUTURE_TABLE_MISMATCH",
-      "dd2cb7ea9b652b806b50",
+      "6d6877d969923165ffbe",
       1
     ],
     [
@@ -2458,10 +2458,31 @@
       1
     ],
     [
+      "_build_plan",
+      "refusal",
+      "ANOMALY_SETTINGS_INVALID",
+      "90e551a0fbaf036e41c4",
+      1
+    ],
+    [
+      "_build_plan",
+      "refusal",
+      "ANOMALY_SETTINGS_INVALID",
+      "d164dc4bd85662fb1edc",
+      1
+    ],
+    [
       "_refused",
       "refusal",
       "DECLARATION_INVALID",
       "4f53cda18c2baa0c0354",
+      1
+    ],
+    [
+      "build_positions",
+      "refusal",
+      "ANOMALY_SETTINGS_INVALID",
+      "95d18a082e5e9b21f581",
       1
     ]
   ],

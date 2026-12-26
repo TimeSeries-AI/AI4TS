@@ -16,6 +16,8 @@ from ai4ts.data_protocols import WindowRegistry, prepare_for_pypots
 from ai4ts.data_protocols.preprocessing import state_sha256
 from ai4ts.data_protocols.registry import file_sha256
 from ai4ts.data_protocols.task_data import validate_task_state
+from ai4ts.tsa_cli_core import from_error
+from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
 
 OPTIONS = {
     "sample_id_col": "id",
@@ -135,6 +137,38 @@ def test_future_validation(frames, edit, message):
     history, future = frames
     with pytest.raises(ValueError, match=message):
         validate((history, edit(future)))
+
+
+def test_a_future_table_of_other_entities_names_the_difference(frames):
+    """A person who is only told that the sets differ has to guess which series the forecast covers."""
+    history, future = frames
+    with pytest.raises(ValueError, match=r"which has 2: 1 missing \(002\) and 1 extra \(003\)") as refused:
+        validate((history, future.assign(id=future.id.replace("002", "003"))))
+    assert refused.value.details == {
+        "check": "entities",
+        "missing_entities": ["002"],
+        "missing_entities_total": 1,
+        "extra_entities": ["003"],
+        "extra_entities_total": 1,
+    }
+    assert_produced(from_error(refused.value, "ai4ts-cli"), REGISTRY, "FUTURE_TABLE_MISMATCH", "replace_table")
+    many = pd.concat([future, *(future[future.id == "001"].assign(id=f"new{i:02}") for i in range(30))])
+    with pytest.raises(ValueError, match=r"which has 2: 30 extra \(new00, new01, new02, \.\.\.\)") as refused:
+        validate((history, many))
+    assert len(refused.value.details["extra_entities"]) == 20
+    assert_produced(from_error(refused.value, "ai4ts-cli"), REGISTRY, "FUTURE_TABLE_MISMATCH", "leave_out")
+    with pytest.raises(ValueError, match="exactly 2 rows per entity, and 001 has 1") as refused:
+        validate((history, future.iloc[:-1]))
+    assert (refused.value.details["entity"], refused.value.details["actual_rows"]) == ("001", 1)
+
+
+def test_a_future_table_at_other_times_names_the_first(frames):
+    history, future = frames
+    with pytest.raises(ValueError, match="T05:00:00.* is due for 002, and the table has .*T06:00:00") as refused:
+        validate((history, future.assign(time=future.time.replace("2024-01-01 05:00Z", "2024-01-01 07:00Z"))))
+    document = from_error(refused.value, "ai4ts-cli")
+    assert_produced(document, REGISTRY, "CLOCK_CADENCE_MISMATCH", "future_grid")
+    assert document["details"]["entity"] == "002"
 
 
 @pytest.mark.parametrize(

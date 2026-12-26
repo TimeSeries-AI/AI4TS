@@ -142,11 +142,14 @@ def _encode(values, target_state, sid, column):
     return labels.map(lookup["values"]).fillna(mean).mask(labels.isna(), missing).to_numpy(dtype=float)
 
 
-def prepare_live_future(history, roles, targets, horizon, covariates, future_csv, frequency, *, history_csv, plan=None):
+def prepare_live_future(
+    history, roles, targets, horizon, covariates, future_csv, frequency, *, history_csv, plan=None, left_out=()
+):
     """Validate the external horizon against the selected history before using any values.
 
     HISTORY_CSV is the table HISTORY was read from, and PLAN the verified plan it was prepared under: the future is
-    read with the readings the history recorded.
+    read with the readings the history recorded. LEFT_OUT names the entities of that table that the caller does not
+    forecast: a future table made for the whole table may hold them, and their rows are not used.
     """
     timestamp = roles["timestamp_col"]
     if not timestamp:
@@ -168,6 +171,8 @@ def prepare_live_future(history, roles, targets, horizon, covariates, future_csv
         numeric=numeric,
         plan=plan,
     )
+    if left_out:
+        future = future.loc[~future[roles["sample_id_col"]].map(str).isin(set(left_out))]
     user_roles = {col: item for col, item in covariates.items() if item.get("evidence", {}).get("origin") != "default"}
     validated = validate_future_covariates(
         history,

@@ -2568,6 +2568,11 @@
           "when": "condition at this site",
           "requires_approval": true,
           "fix": "user confirms a compatible method/options for the actual dependence and task; do not silently remove provenance or change mask regime."
+        },
+        "no_holdout": {
+          "when": "the holdout settings hide no observed value of a role",
+          "requires_approval": true,
+          "fix": "Hide more values: raise the holdout rate, or shorten the blocks so that they fit into the observed stretches of the series. Ask the user how long the gaps to fill usually are."
         }
       },
       "protects": "The resampling or holdout procedure matches the task and declared independence."
@@ -3742,6 +3747,14 @@
           "absent_rows": {
             "type": "integer",
             "minimum": 0
+          },
+          "expected_time": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "actual_time": {
+            "type": "string",
+            "maxLength": 64
           }
         }
       },
@@ -3783,6 +3796,11 @@
           "when": "daily rows are 23 or 25 hours apart where the clocks change",
           "requires_approval": false,
           "fix": "Read the dates as calendar days: compose the original source again without --timezone, with dates that have no time of day. Every day is then 24 hours long."
+        },
+        "future_grid": {
+          "when": "a future table's times are not the steps after its series' history",
+          "requires_approval": true,
+          "fix": "Give each series one row per forecast step, starting one step after its last history time: details.expected_time is due where the table has details.actual_time. Correct a copy of the future table from its source, and never move values to other times."
         }
       }
     },
@@ -3898,6 +3916,11 @@
           "when": "a live future column needs a reading the history did not record",
           "requires_approval": true,
           "fix": "Obtain approval for the reading of each column in details.columns; compose the future table with ai4ts-cli data compose declaring it, and pass the composition's data.csv as the future table. Do not invent future observations."
+        },
+        "leave_out": {
+          "when": "the future table only holds more columns or entities than the forecast uses",
+          "requires_approval": false,
+          "fix": "Leave the columns or entities that details names out of a copy of the future table, and use that copy. Change no other row or value."
         }
       }
     },
@@ -5445,6 +5468,52 @@
       "groups": [
         "reader_refusals"
       ]
+    },
+    "ANOMALY_SETTINGS_INVALID": {
+      "origin": "ai4ts-cli",
+      "form": "diagnostic",
+      "category": "INPUT",
+      "definition": "A setting or source does not fit the anomaly evaluation mode.",
+      "protects": "Detectors are compared only on labels that the mode can score.",
+      "groups": [
+        "reader_refusals"
+      ],
+      "details": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "entity": {
+            "type": "string",
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "mode"
+        ]
+      },
+      "since": "unreleased",
+      "module": "ai4ts/evaluation/anomaly.py",
+      "retired": false,
+      "fix_variants": {
+        "quantile": {
+          "when": "a threshold quantile is given without a label per row",
+          "requires_approval": false,
+          "fix": "Leave the threshold quantile out: only a source of mode point has the labels to judge a threshold."
+        },
+        "series": {
+          "when": "a source of mode single holds one series",
+          "requires_approval": true,
+          "fix": "Mode single chooses a detector on some series and tests it on others. Ask the user for more series that each hold one labelled anomaly. For one series with a label per row, use mode point."
+        },
+        "events": {
+          "when": "a test part of mode single does not hold exactly one labelled anomaly",
+          "requires_approval": true,
+          "fix": "Mode single needs one unbroken labelled anomaly in the test part of each series. Use mode point for series with none or several, or ask the user which labels are right. Never change labels to fit."
+        }
+      }
     },
     "REPEATED_HOUR_UNDECLARED": {
       "form": "question",

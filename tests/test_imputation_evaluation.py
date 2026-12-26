@@ -14,6 +14,8 @@ from ai4ts.evaluation.tables import (
     read_tables,
     write_tables,
 )
+from ai4ts.tsa_cli_core import from_error
+from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
 
 
 @pytest.fixture
@@ -41,6 +43,13 @@ def source_plan(tmp_path):
     )
     assert plan["status"] == "ready", plan
     return source, plan
+
+
+def test_a_holdout_that_hides_nothing_states_its_fix(source_plan):
+    with pytest.raises(ValueError, match="No scorable val") as caught:
+        build_positions(*source_plan, "val", rate=1e-9)
+    document = from_error(caught.value, "ai4ts-cli")
+    assert_produced(document, REGISTRY, "BOOTSTRAP_OPTIONS_INVALID", "no_holdout")
 
 
 def test_points_reproduce_bridge_and_exclude_natural_gaps(source_plan):
