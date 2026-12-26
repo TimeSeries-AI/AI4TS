@@ -435,5 +435,13 @@
       "kind": "tool_enum",
       "source": "ai4ts/cli/services.py: bounded local request-kind classification"
     }
+  },
+  "ANOMALY_SETTINGS_INVALID": {
+    "mode": {
+      "source": "closed mode vocabulary of a detection manifest",
+      "max_value_bytes": 34,
+      "kind": "tool_enum",
+      "schema_type": "string"
+    }
   }
 }
