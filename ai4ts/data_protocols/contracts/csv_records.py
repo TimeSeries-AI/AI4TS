@@ -35,13 +35,23 @@ def absent_columns(missing, columns, check):
     )
 
 
+def _not_utf8(error):
+    return refusal(
+        ValueError(f"The CSV is not valid UTF-8 text: {error}"),
+        "CSV_UNREADABLE",
+        variant="repair_csv",
+        details={"check": "parse"},
+        message="The CSV is not valid UTF-8 text.",
+    )
+
+
 def csv_header(reader):
     try:
         columns = next(reader, [])
     except UnicodeDecodeError as error:
         if bytes(error.object[:4]) in _WORKBOOK:
             raise workbook_refusal() from error
-        raise
+        raise _not_utf8(error) from error
     except csv.Error as error:
         raise refusal(
             ValueError(f"Invalid CSV: {error}"),
@@ -84,6 +94,8 @@ def csv_records(reader, width):
                     message="A CSV row differs from the header width.",
                 )
             yield row
+    except UnicodeDecodeError as error:
+        raise _not_utf8(error) from error
     except csv.Error as error:
         raise refusal(
             ValueError(f"Invalid CSV: {error}"),

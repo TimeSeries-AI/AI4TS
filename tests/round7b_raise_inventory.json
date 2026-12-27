@@ -236,10 +236,11 @@
   "data_protocols/contracts/__init__.py": [],
   "data_protocols/contracts/constants.py": [],
   "data_protocols/contracts/csv_records.py": [
-    ["csv_header", "<bare>", "none", 1],
     ["csv_header", "ValueError", "CSV_UNREADABLE", 3],
+    ["csv_header", "_not_utf8", "none", 1],
     ["csv_header", "workbook_refusal", "none", 1],
-    ["csv_records", "ValueError", "CSV_UNREADABLE", 2]
+    ["csv_records", "ValueError", "CSV_UNREADABLE", 2],
+    ["csv_records", "_not_utf8", "none", 1]
   ],
   "data_protocols/contracts/entries.py": [
     ["Clarification.__init__", "TypeError", "none", 1],

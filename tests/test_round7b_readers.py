@@ -255,6 +255,14 @@ def test_inspection_parser_diagnostics(tmp_path, row, args):
     _cli([*args, source], "CSV_UNREADABLE", "repair_csv", 1, {"check": "parse"})
 
 
+@pytest.mark.parametrize("content", [b"time,\xe9\n2025-01-01,1\n", b"time,x\n2025-01-01,\xe9\n"], ids=["header", "row"])
+def test_composition_refuses_text_that_is_not_utf8(tmp_path, content):
+    source = tmp_path / "input.csv"
+    source.write_bytes(content)
+    args = ["data", "compose", "--input", source, "--output", tmp_path / "out", "--timestamp-column", "time"]
+    _cli([*args, "--timezone", "UTC"], "CSV_UNREADABLE", "repair_csv", 1, {"check": "parse"})
+
+
 def test_changed_input_outranks_a_parser_failure(tmp_path, monkeypatch):
     import json
 

@@ -157,6 +157,13 @@
   ],
   "data_protocols/contracts/csv_records.py": [
     [
+      "_not_utf8",
+      "refusal",
+      "CSV_UNREADABLE",
+      "4f53cda18c2baa0c0354",
+      1
+    ],
+    [
       "absent_columns",
       "refusal",
       "COLUMN_ROLES_INVALID",
