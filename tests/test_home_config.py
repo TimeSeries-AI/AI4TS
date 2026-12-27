@@ -281,6 +281,27 @@ def test_client_preserves_dangling_legacy_link(home, monkeypatch):
     assert legacy.is_symlink() and not legacy.exists()
 
 
+def test_missing_retired_entry_under_another_home_spelling(home, monkeypatch):
+    from ai4ts.home_config import _avoids_retired_home
+
+    alias = home.parent / "alias"
+    alias.mkdir()
+    original = Path.samefile
+    monkeypatch.setattr(Path, "samefile", lambda self, other: original(home if self == alias else self, other))
+    assert not _avoids_retired_home(alias / ".ai4ts" / "new")
+
+
+def test_notice_fallback_never_opens_a_dangling_marker(home, monkeypatch):
+    from ai4ts.cli.lifecycle import _claim_notice
+
+    marker = home / ".local/state/ai4ts/retired-home-notified"
+    marker.parent.mkdir(parents=True)
+    marker.symlink_to(home / "absent")
+    monkeypatch.setattr(os, "supports_dir_fd", set())
+    monkeypatch.setattr(os, "open", lambda *args: pytest.fail("opened a dangling marker"))
+    assert not _claim_notice()
+
+
 def test_legacy_overlap_is_rejected(home, monkeypatch):
     legacy = home / ".ai4ts"
     legacy.mkdir()

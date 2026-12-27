@@ -618,6 +618,15 @@
       1
     ]
   ],
+  "data_protocols/tabular/merge.py": [
+    [
+      "_create",
+      "require_binding",
+      "ANALYSIS_BINDING_MISMATCH",
+      "940e32c6b6385c05a321",
+      1
+    ]
+  ],
   "data_protocols/tabular/merge_artifacts.py": [
     [
       "_parent_rows",

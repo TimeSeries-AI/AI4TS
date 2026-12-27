@@ -7,10 +7,11 @@ from __future__ import annotations
 
 import copy
 import json
+from pathlib import PurePosixPath, PureWindowsPath
 
 import numpy as np
 
-from ai4ts.refusals import refusal
+from ai4ts.refusals import refusal, require_binding
 
 from ...refusals import stated
 from ..contracts import entries
@@ -133,7 +134,19 @@ def _create(
                 requires_approval=True,
             )
         for source in request["sources"]:
-            source["path"] = str(safe_path(source["path"]))
+            path = source["path"]
+            if snapshots is None:
+                source["path"] = str(safe_path(path))
+            else:
+                # Only the snapshots belong to this host. Validate original paths without resolving them.
+                original = PurePosixPath(path)
+                if not original.is_absolute():
+                    original = PureWindowsPath(path)
+                require_binding(
+                    original.is_absolute() and ".." not in original.parts and "\x00" not in path,
+                    "Invalid recorded merge source path",
+                    "source_mapping",
+                )
         sources = request["sources"]
         ids = [s.get("source_id") for s in sources]
         if len(set(ids)) != len(ids):

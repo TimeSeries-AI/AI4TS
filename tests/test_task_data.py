@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import copy
+import hashlib
 
 import numpy as np
 import pandas as pd
@@ -47,6 +48,15 @@ def test_classification_training_state_subset_padding_and_numeric_labels(tmp_pat
     np.testing.assert_equal(numeric["y"], [1, 0])
     raw = prepare_for_pypots(source, row_indices=[0, 1, 2, 3], **dict(options, preprocessing=None, missing_rate=0.9))
     np.testing.assert_equal(raw["X"], raw["X_ori"])
+
+
+def test_saved_windows_training_hash(tmp_path):
+    source, options, train = classification_source(tmp_path)
+    rows = source.read_bytes().splitlines()[:5]
+    digest = hashlib.sha256(b"\r\n".join([*rows, b""])).hexdigest()
+    state = dict(train["task_state"], training_sha256=digest)
+    val = prepare_for_pypots(source, row_indices=[4], set_type="val", task_state=state, **options)
+    assert val["task_state"] == state
 
 
 def test_classification_rejections_and_binding(tmp_path):

@@ -309,7 +309,10 @@ def prepare_task(
             variant="recover",
             details={"field": "task_state", "check": "task_state"},
         )
-    if training is not None and _training_hash(training, roles) != task_state["training_sha256"]:
+    # Older Windows states used pandas' native CRLF terminator.
+    if training is not None and all(
+        _training_hash(training, roles, ending) != task_state["training_sha256"] for ending in ("\n", "\r\n")
+    ):
         raise refusal(
             ValueError("Task state training source mismatch"),
             "DECLARATION_INVALID",

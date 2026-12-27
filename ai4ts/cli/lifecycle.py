@@ -54,7 +54,10 @@ def _claim_notice():
     else:
         for parent in (*reversed(directory.parents), directory):
             parent.mkdir(mode=0o700, exist_ok=True)
-        os.close(os.open(directory / filename, flags, 0o600))
+        marker = directory / filename
+        if marker.is_symlink():
+            return False
+        os.close(os.open(marker, flags, 0o600))
     return True
 
 

@@ -6,6 +6,7 @@
 import copy
 import hashlib
 import json
+import os
 
 import numpy as np
 import pandas as pd
@@ -261,6 +262,7 @@ def test_whole_sample_padding_plan_consumption_without_models(tmp_path, task):
 )
 def test_split_phase_preserves_plan_preview_and_registry_bytes(
     tmp_path,
+    monkeypatch,
     stride,
     plan_digest,
     preview_digest,
@@ -284,6 +286,7 @@ def test_split_phase_preserves_plan_preview_and_registry_bytes(
     assert plan["sha256"] == plan_digest
     assert hashlib.sha256(render_ingestion_preview(plan).encode()).hexdigest() == preview_digest
     assert create_ingestion_plan(path, "forecasting", window_stride=stride, window_phase="split", **options) == plan
+    monkeypatch.setattr(os, "linesep", "\r\n")
     default = pipeline.prepare_for_pypots(path, task="forecasting", ingestion_plan=plan)["registry"]
     explicit = pipeline.prepare_for_pypots(
         path,

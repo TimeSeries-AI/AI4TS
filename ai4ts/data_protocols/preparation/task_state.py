@@ -225,10 +225,10 @@ def validate_task_state(state, task=None):
     return state
 
 
-def _training_hash(df, roles):
+def _training_hash(df, roles, lineterminator="\n"):
     columns = [c for c in (roles["sample_id_col"], roles["timestamp_col"], roles["label_col"]) if c]
     columns += roles["feature_cols"]
-    return hashlib.sha256(df[columns].to_csv(index=False).encode()).hexdigest()
+    return hashlib.sha256(df[columns].to_csv(index=False, lineterminator=lineterminator).encode()).hexdigest()
 
 
 def _labels(df, id_col, label_col):

@@ -53,7 +53,10 @@ def _avoids_retired_home(path: Path) -> bool:
             current = current.parent
             continue
         entry = current / name
-        if entry == retired:
+        # Windows readlink can spell the same home with a device prefix even before .ai4ts exists.
+        if entry == retired or (
+            Path(name) == Path(".ai4ts") and current.exists() and home.exists() and current.samefile(home)
+        ):
             return False
         try:
             info = entry.lstat()

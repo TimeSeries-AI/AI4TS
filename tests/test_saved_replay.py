@@ -6,7 +6,7 @@
 import hashlib
 import json
 import zipfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import pytest
 
@@ -53,9 +53,14 @@ def test_saved_api(tmp_path, kind):
     facts = inspect(bundle)
     assert facts["status"] == "success", facts
     # Only the working directory and elapsed worker time vary; the sealed bundle is never edited.
-    previous = Path(old.get("result") or old["analysis"])
+    previous = PurePosixPath(old.get("result") or old["analysis"])
     assert previous.name == kind
-    expected = json.loads(json.dumps(old).replace(str(previous), str(bundle)))
+    expected = old.copy()
+    for key in ("result", "analysis", "data", "report"):
+        if key in old:
+            expected[key] = str(bundle / PurePosixPath(old[key]).relative_to(previous))
+    if "figures" in old:
+        expected["figures"] = [str(bundle / PurePosixPath(path).relative_to(previous)) for path in old["figures"]]
     if "worker_seconds" in expected:
         assert facts["worker_seconds"] >= 0
         expected["worker_seconds"] = facts["worker_seconds"]
@@ -69,6 +74,26 @@ def test_saved_api(tmp_path, kind):
         assert dp.run_reshape(root / "long.csv", plan, tmp_path / "new")["status"] == "success"
         assert (tmp_path / "new/data.csv").read_bytes() == (bundle / "data.csv").read_bytes()
     assert before == hashes(root)
+
+
+def test_merge_snapshots_preserve_foreign_source_paths(tmp_path):
+    from ai4ts.data_protocols.contracts.fingerprints import content_sha256
+
+    root = unpack(tmp_path)[0] / "merge"
+    plan = read(root / "plan.json")
+    snapshots = {}
+    for source in plan["request"]["sources"]:
+        sid = source["source_id"]
+        snapshots[sid] = root / "sources" / sid / "source.csv"
+        source["path"] = rf"C:\archive\{sid}.csv"
+    plan.pop("sha256")
+    plan["sha256"] = content_sha256(plan)
+    assert dp.validate_merge_plan(plan, snapshots=snapshots, verify=True) == plan
+    plan["request"]["sources"][0]["path"] = "relative.csv"
+    plan.pop("sha256")
+    plan["sha256"] = content_sha256(plan)
+    with pytest.raises(ValueError):
+        dp.validate_merge_plan(plan, snapshots=snapshots, verify=True)
 
 
 def test_ingestion_refusals_and_tamper(tmp_path):

@@ -1481,6 +1481,13 @@
       "prepare_task",
       "refusal",
       "DECLARATION_INVALID",
+      "27046ed3920b782938cd",
+      1
+    ],
+    [
+      "prepare_task",
+      "refusal",
+      "DECLARATION_INVALID",
       "37c65cd1319db763562b",
       1
     ],
@@ -1489,13 +1496,6 @@
       "refusal",
       "DECLARATION_INVALID",
       "54971bd1e884de7e0a0b",
-      1
-    ],
-    [
-      "prepare_task",
-      "refusal",
-      "DECLARATION_INVALID",
-      "6ee5fb3634408c0a9c33",
       1
     ],
     [
