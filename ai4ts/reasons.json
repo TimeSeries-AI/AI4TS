@@ -1171,7 +1171,7 @@
       "origin": "ai4ts-cli",
       "form": "diagnostic",
       "category": "STATE",
-      "definition": "A tool-produced artifact does not match its recorded digest.",
+      "definition": "A tool-produced artifact or run folder does not match its recorded digests.",
       "groups": [
         "fingerprints_bindings"
       ],
@@ -1204,6 +1204,11 @@
           "when": "condition at this site",
           "fix": "Restore the original artifact bytes matching the receipt, or obtain approval for an amendment/new analysis if they cannot be recovered; never reuse old evidence.",
           "requires_approval": true
+        },
+        "unrecorded": {
+          "when": "the run folder holds a file that its manifest does not list",
+          "fix": "Move the files that the message names out of the run folder without deleting them, then repeat the command. Only the run writes into this folder. Keep your own copies and notes in another folder.",
+          "requires_approval": false
         }
       },
       "protects": "Only the original artifacts bound by the receipt may support downstream evidence."

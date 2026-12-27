@@ -849,7 +849,7 @@
     ["begin_test", "ValueError", "TEST_ALREADY_USED", 1],
     ["begin_test", "ValueError", "TEST_ATTEMPT_DECLARATION_INVALID", 1],
     ["begin_test", "ValueError", "TEST_ATTEMPT_NOT_READY", 3],
-    ["check_artifacts", "ValueError", "ARTIFACT_DIGEST_MISMATCH", 1],
+    ["check_artifacts", "ValueError", "ARTIFACT_DIGEST_MISMATCH", 2],
     ["commit_selection", "ValueError", "SELECTION_CHANGED", 1],
     ["commit_selection", "ValueError", "TEST_ALREADY_USED", 1],
     ["commit_selection", "_selection_incomplete_error", "none", 1],

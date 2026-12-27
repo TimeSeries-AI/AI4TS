@@ -1023,7 +1023,14 @@
       "check_artifacts",
       "refusal",
       "ARTIFACT_DIGEST_MISMATCH",
-      "2484835179a4243b0614",
+      "a8f3dfe8ef56eb667ce2",
+      1
+    ],
+    [
+      "check_artifacts",
+      "refusal",
+      "ARTIFACT_DIGEST_MISMATCH",
+      "c95ee9b9505e0dd27c57",
       1
     ],
     [

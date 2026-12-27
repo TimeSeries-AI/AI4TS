@@ -20,6 +20,7 @@ from ai4ts.data_protocols.preparation.ingestion_plans import create_ingestion_pl
 from ai4ts.data_protocols.preparation.pipeline import prepare_for_pypots
 from ai4ts.data_protocols.preparation.registry import file_sha256
 from ai4ts.data_protocols.temporal.plans import create_temporal_plan, validate_temporal_plan
+from ai4ts.evaluation.receipts import check_artifacts
 from ai4ts.evaluation.sample_data import validate_source
 from ai4ts.evaluation.samples import create_plan
 from ai4ts.tsa_cli_core import from_error
@@ -239,6 +240,18 @@ def test_fingerprint_binding_producers(tmp_path, monkeypatch):
     )
     # Actual CLI uses the independent worker rather than the in-process verifier.
     _cli(["data", "inspect", "--result", root], "ARTIFACT_DIGEST_MISMATCH", "recover", 1, {"path": "data.csv"})
+    run = tmp_path / "run"
+    run.mkdir()
+    for name in ("plan.json", "a-note.json", "b-note.json", "c-note.json", "d-note.json"):
+        (run / name).write_text("{}\n")
+    pairs.add(
+        _library(
+            lambda: check_artifacts(run, {"artifacts": {"plan.json": file_sha256(run / "plan.json")}}),
+            "ARTIFACT_DIGEST_MISMATCH",
+            "unrecorded",
+            {"path": "a-note.json", "check": "unrecorded_file"},
+        )
+    )
     data.write_bytes(original)
     changed = copy.deepcopy(saved)
     changed["date_parts"] = ["year", "month", "day", "hour"]
