@@ -107,8 +107,10 @@ NO_CONFIRMATORY = "The test was used and its confirmatory result is unavailable.
 def check_artifacts(output, manifest, *, ignore=()):
     expected = {name: digest for name, digest in manifest["artifacts"].items() if name not in ignore}
     actual = artifact_hashes(output, ("manifest.json", *ignore))
-    for name in sorted(expected):
-        if expected[name] != actual.get(name):
+    # Scores of a test that the manifest does not know may show a use of the test, so nobody is told to move them.
+    scores = actual.keys() & {name for names in _TEST_ARTIFACTS.values() for name in names}
+    for name in sorted(expected.keys() | scores):
+        if expected.get(name) != actual.get(name):
             raise refusal(
                 ValueError(f"Artifact hash mismatch for {name}. Restore the run artifacts or use a new run."),
                 "ARTIFACT_DIGEST_MISMATCH",
@@ -123,7 +125,6 @@ def check_artifacts(output, manifest, *, ignore=()):
             ValueError(f"The run folder holds files that the run did not record: {', '.join(extra[:3])}{more}."),
             "ARTIFACT_DIGEST_MISMATCH",
             variant="unrecorded",
-            message="The run folder holds a file that the run did not record.",
             details={"check": "unrecorded_file", "path": extra[0][:128]},
         )
 

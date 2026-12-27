@@ -252,6 +252,14 @@ def test_fingerprint_binding_producers(tmp_path, monkeypatch):
             {"path": "a-note.json", "check": "unrecorded_file"},
         )
     )
+    # Moving the scores of a test away would hide that the test was used.
+    (run / "test.json").write_text("{}\n")
+    _library(
+        lambda: check_artifacts(run, {"artifacts": {"plan.json": file_sha256(run / "plan.json")}}),
+        "ARTIFACT_DIGEST_MISMATCH",
+        "recover",
+        {"path": "test.json", "check": "run_artifact"},
+    )
     data.write_bytes(original)
     changed = copy.deepcopy(saved)
     changed["date_parts"] = ["year", "month", "day", "hour"]
