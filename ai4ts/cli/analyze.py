@@ -6,6 +6,7 @@
 import click
 
 from ..refusals import refusal
+from ..tsa_cli_core import carries_contract
 from .analyze_payloads import collect_plan, collect_run, inspect_bound
 from .derived_input import derived_result_option, resolve_handoff, resolve_input
 from .json_output import JsonCommandGroup, emit_json_result, json_option, record_option
@@ -21,7 +22,7 @@ def _units_file(path):
     try:
         return read_json(path)
     except ValueError as error:
-        if getattr(error, "fix", None) or getattr(error, "reason", None):
+        if getattr(error, "fix", None) or carries_contract(error):
             raise  # the reader's own refusals: a missing, linked or oversized file
         raise refusal(error, "UNIT_DECLARATION_INVALID", variant="recover", details={"field": "feature_units"})
 

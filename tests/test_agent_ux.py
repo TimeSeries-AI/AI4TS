@@ -538,10 +538,10 @@ def test_analysis_malformed_explicit_option_is_usage(tmp_path, composition, flag
             assert json.loads(reply.stdout)["diagnostics"][0]["category"] == "USAGE"
 
 
-@pytest.mark.parametrize("content", ["{", '{"units": NaN}'])
+@pytest.mark.parametrize("content", [b"{", b'{"units": NaN}', b"\xff"])
 def test_analysis_units_file_that_does_not_decode_is_a_unit_declaration(tmp_path, composition, content):
     units = tmp_path / "units.json"
-    units.write_text(content)
+    units.write_bytes(content)
     args = ["analyze", "plan", "--input", composition / "data.csv", "--output", tmp_path / "plan", "--units", units]
     for mode in ([], ["--json"]):
         reply = CliRunner().invoke(cli, [*map(str, args), *mode])
