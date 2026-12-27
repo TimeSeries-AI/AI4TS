@@ -7,6 +7,7 @@ Tests for ai4ts.data_protocols.utils module.
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from ai4ts.data_protocols.constants import COL_NAME_SAMPLE_ID, COL_NAME_TIMESTAMP
 from ai4ts.data_protocols.enums import FeatureType
@@ -50,6 +51,12 @@ class TestSeparateFeatures:
         assert "int_col" in numeric  # integer is also numeric
         assert "str_col" in string
         assert "int_col" in integer
+
+    @pytest.mark.parametrize("missing", [None, float("nan")])
+    @pytest.mark.parametrize("dtype", [None, object])
+    def test_a_missing_cell_does_not_hide_a_text_column(self, missing, dtype):
+        df = pd.DataFrame({"num": [1.0, 2.0, 3.0], "zone": pd.Series(["north", missing, "south"], dtype=dtype)})
+        assert separate_features(df)[:2] == (["num"], ["zone"])
 
     def test_reserved_columns_excluded(self):
         df = pd.DataFrame(

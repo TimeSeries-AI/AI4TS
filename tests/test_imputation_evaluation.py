@@ -256,7 +256,7 @@ def test_context_and_delay_bind_positions_and_receipts(source_plan, tmp_path):
         }
     )
     digest = state_sha256({"version": 1, "plan": plan["sha256"], **original.settings})
-    expected = sha256(digest.encode() + original.frame.to_csv(index=False).encode()).hexdigest()
+    expected = sha256(digest.encode() + original.frame.to_csv(index=False, lineterminator="\n").encode()).hexdigest()
     assert original.sha256 == explicit.sha256 == expected
     path = tmp_path / "val_imputations.csv"
     receipt = write_tables(path, original, {"mean": prediction_table(original, original.truth)})

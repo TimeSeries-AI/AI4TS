@@ -46,7 +46,8 @@ def separate_features(df: pd.DataFrame) -> tuple[list[str], list[str], list[str]
     feature_cols = [c for c in all_columns if c not in excluded]
 
     numeric_features = [c for c in feature_cols if pd_types.is_numeric_dtype(df[c])]
-    string_features = [c for c in feature_cols if pd_types.is_string_dtype(df[c])]
+    # pandas 2 keeps text as objects, and one missing cell would hide such a column.
+    string_features = [c for c in feature_cols if pd_types.is_string_dtype(df[c].dropna())]
     integer_features = [c for c in feature_cols if pd_types.is_integer_dtype(df[c])]
 
     # Only use the first classification target if multiple are found
