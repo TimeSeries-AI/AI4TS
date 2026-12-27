@@ -114,7 +114,7 @@ def write_tables(path, positions, tables):
         frame[method] = table.values.ravel()
         if table.fallback is not None:
             frame[method + FALLBACK_SUFFIX] = table.fallback.astype(int).ravel()
-    write_text(path, frame.to_csv(index=False))
+    write_text(path, frame.to_csv(index=False, lineterminator="\n"))
     return table_receipt(path, positions)
 
 

@@ -249,7 +249,7 @@ def build_registry_positions(raw, registry):
         target = formats.instants(frame["target_time"])
         frame["horizon_seconds"] = (target - origin).dt.total_seconds()
     frame["truth"] = np.where(mask, truth, np.nan).ravel()
-    digest = sha256(frame.to_csv(index=False).encode("utf-8")).hexdigest()
+    digest = sha256(frame.to_csv(index=False, lineterminator="\n").encode("utf-8")).hexdigest()
     return ForecastPositions(registry, frame, truth, mask, digest)
 
 

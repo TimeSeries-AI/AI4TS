@@ -162,7 +162,7 @@ def write_tables(path, positions, tables):
             columns.update({f"{method}__p{i}": p for i, p in enumerate(table.probabilities.T)})
         if table.features is not None:
             columns[f"{method}__features"] = [json.dumps(row) for row in table.features.tolist()]
-    write_text(path, pd.DataFrame(columns).to_csv(index=False))
+    write_text(path, pd.DataFrame(columns).to_csv(index=False, lineterminator="\n"))
     return table_receipt(path, positions)
 
 

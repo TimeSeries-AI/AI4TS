@@ -202,7 +202,7 @@ def positions_from_mask(split, mask, plan, settings, *, context="retrospective",
     )
     settings = {**settings, "context": context, "delay": delay}
     digest = state_sha256({"version": IMPUTATION_PROTOCOL_VERSION, "plan": plan["sha256"], **settings})
-    fingerprint = sha256(digest.encode() + frame.to_csv(index=False).encode()).hexdigest()
+    fingerprint = sha256(digest.encode() + frame.to_csv(index=False, lineterminator="\n").encode()).hexdigest()
     counts = {
         "observed": int(eligible.sum()),
         "held_out": int(mask.sum()),

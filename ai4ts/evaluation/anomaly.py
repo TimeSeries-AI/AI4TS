@@ -292,7 +292,7 @@ def build_positions(source, plan, role):
         inputs.append(AnomalyInput(entity, train, values, gap))
     frame = pd.concat(frames, ignore_index=True)
     digest = sha256(dumps([plan, role], sort_keys=True).encode())
-    digest.update(frame.to_csv(index=False).encode())
+    digest.update(frame.to_csv(index=False, lineterminator="\n").encode())
     return AnomalyPositions(frame, mode, plan["quantile"], role, digest.hexdigest()), tuple(inputs)
 
 
@@ -425,7 +425,7 @@ def rank_csv(path, positions, tables, rate):
     from .receipts import write_text
 
     frames = [rank_scores(table, positions, rate).assign(method=name) for name, table in tables.items()]
-    write_text(path, pd.concat(frames, ignore_index=True).to_csv(index=False))
+    write_text(path, pd.concat(frames, ignore_index=True).to_csv(index=False, lineterminator="\n"))
 
 
 def verify_run(output):

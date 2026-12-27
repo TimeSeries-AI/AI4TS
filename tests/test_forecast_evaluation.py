@@ -425,3 +425,51 @@ def test_prediction_csv_preserves_float64_bits(plan_and_source, tmp_path):
     actual = read_tables(path, positions, ["model"], receipt=receipt)["model"].values
     assert actual.dtype == np.float64
     np.testing.assert_array_equal(actual.view(np.uint64), forecasts.view(np.uint64))
+
+
+def test_evaluation_csv_is_platform_independent(plan_and_source, tmp_path, monkeypatch):
+    import os
+
+    from ai4ts.evaluation import anomaly, imputation, samples
+    from tests.test_anomaly_evaluation import source_for
+    from tests.test_sample_evaluation import source as sample_source
+
+    plan, source = plan_and_source
+    gaps = create_ingestion_plan(
+        source,
+        "imputation",
+        roles=plan["request"]["roles"],
+        split_policy="entity_chronological",
+        window_size=4,
+        rows_are_time=True,
+        missing_rate=0.5,
+    )
+    series = source_for(tmp_path, "unlabelled")
+    detection = anomaly.build_plan(series)
+    folder = tmp_path / "samples"
+    folder.mkdir()
+    labels = sample_source(folder)
+    classification = samples.create_plan(labels, "classification")
+    path = tmp_path / "table.csv"
+
+    def evidence(ending):
+        monkeypatch.setattr(os, "linesep", ending)
+        forecast = build_positions(source, plan, "val")
+        missing, _ = imputation.build_positions(source, gaps, "val")
+        scores, _ = anomaly.build_positions(series, detection, "val")
+        results = []
+        for positions in (forecast, missing, scores):
+            tables = {"baseline": prediction_table(positions, np.zeros_like(positions.truth))}
+            receipt = write_tables(path, positions, tables)
+            results.append((positions.sha256, receipt, path.read_bytes()))
+            if positions is scores:
+                anomaly.rank_csv(path, scores, tables, None)
+                results.append(path.read_bytes())
+        rows = samples.build_positions(labels, classification, "val")
+        samples.write_tables(
+            path, rows, {"baseline": samples.prediction_table(rows, np.zeros(len(rows.ids), dtype=int))}
+        )
+        results.append(path.read_bytes())
+        return results
+
+    assert evidence("\n") == evidence("\r\n")
