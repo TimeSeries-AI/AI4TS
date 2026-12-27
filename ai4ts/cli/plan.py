@@ -172,7 +172,7 @@ def data_plan(
 ):
     """Write a new plan directory; aliases remain suggestions until roles are declared."""
     if anomaly_rate is not None and not math.isfinite(anomaly_rate):
-        raise refusal(ValueError("--anomaly-rate must be finite."), "ANOMALY_RATE_INVALID", variant="correct")
+        raise refusal(ValueError("--anomaly-rate must be finite."), "ANOMALY_RATE_INVALID", variant="plan")
     if window_stride is not None and task != "forecasting":
         raise refusal(
             click.UsageError(

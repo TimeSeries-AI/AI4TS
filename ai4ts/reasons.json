@@ -5463,6 +5463,11 @@
       "module": "ai4ts/evaluation/anomaly.py",
       "retired": false,
       "fix_variants": {
+        "plan": {
+          "when": "The rate given to a data plan is not a number.",
+          "fix": "Use --anomaly-rate with a confirmed rate strictly between 0 and 1.",
+          "requires_approval": false
+        },
         "correct": {
           "when": "An expected rate conflicts with the anomaly mode or range.",
           "fix": "Omit anomaly_rate for labelled data. For unlabelled data supply an approved rate greater than zero and at most one.",
