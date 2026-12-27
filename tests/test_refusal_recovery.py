@@ -56,3 +56,21 @@ def test_missing_columns(tmp_path):
     assert item["details"]["columns_total"] == 30
     assert len(item["details"]["columns"]) == 5
     assert "level0" in item["message"] and "30 total" in item["message"]
+
+
+@pytest.mark.parametrize(
+    "command,options,reason",
+    [
+        ("data plan", "--task anomaly_detection --anomaly-rate nan", "ANOMALY_RATE_INVALID"),
+        ("analyze plan", "--kind diagnostics --expected-frequency hourly", "FREQUENCY_INVALID"),
+        ("data temporal plan", "--mode regularize --frequency 1h --origin yesterday", "PLAN_OPTIONS_INVALID"),
+    ],
+)
+def test_invalid_option(tmp_path, command, options, reason):
+    source = tmp_path / "data.csv"
+    source.write_text("time,flow\n" + "".join(f"2024-01-01 {i:02}:00:00,{i}\n" for i in range(24)))
+    args = ["--input", str(source), "--output", str(tmp_path / "plan")]
+    args += ["--features", "flow", "--timestamp", "time", "--timezone", "UTC"]
+    result = CliRunner().invoke(cli, [*command.split(), *args, *options.split(), "--json"])
+    item = json.loads(result.stdout)["diagnostics"][0]
+    assert result.exit_code and item.get("reason") == reason and item.get("fix"), item

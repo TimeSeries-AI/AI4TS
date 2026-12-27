@@ -61,6 +61,13 @@
       "PLAN_OPTIONS_INVALID",
       "4f53cda18c2baa0c0354",
       1
+    ],
+    [
+      "data_plan",
+      "refusal",
+      "ANOMALY_RATE_INVALID",
+      "8d5bd93d49931288ee3a",
+      1
     ]
   ],
   "cli/plan_steps.py": [
@@ -2249,6 +2256,13 @@
       "refusal",
       "CLOCK_CADENCE_MISMATCH",
       "982e7a065c9dbedade1d",
+      1
+    ],
+    [
+      "create_temporal_plan",
+      "refusal",
+      "PLAN_OPTIONS_INVALID",
+      "0ebc11398c36327f72c1",
       1
     ],
     [

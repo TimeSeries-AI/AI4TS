@@ -3,6 +3,7 @@
 # Created by Wenjie Du <wdu@time-series.ai>
 # SPDX-License-Identifier: Apache-2.0
 
+import math
 from pathlib import Path
 
 import click
@@ -170,6 +171,8 @@ def data_plan(
     untrained_series=None,
 ):
     """Write a new plan directory; aliases remain suggestions until roles are declared."""
+    if anomaly_rate is not None and not math.isfinite(anomaly_rate):
+        raise refusal(ValueError("--anomaly-rate must be finite."), "ANOMALY_RATE_INVALID", variant="correct")
     if window_stride is not None and task != "forecasting":
         raise refusal(
             click.UsageError(

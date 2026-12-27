@@ -237,7 +237,10 @@ def time_profile(group, roles, expected_frequency=None):
     if len(delta) and np.all(delta == delta[0]) and delta[0] > 0:
         result["regular_step_seconds"] = float(delta[0])
     if expected_frequency is not None:
-        cadence = float(pd.Timedelta(expected_frequency).total_seconds())
+        try:
+            cadence = float(pd.Timedelta(expected_frequency).total_seconds())
+        except (ValueError, TypeError, OverflowError):
+            cadence = np.nan
         if not np.isfinite(cadence) or cadence <= 0:
             raise refusal(
                 ValueError("Expected frequency must be a positive fixed duration"),

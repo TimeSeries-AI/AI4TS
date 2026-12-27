@@ -293,7 +293,15 @@ def create_temporal_plan(
                 "Remove --frequency and --reducers for --mode normalize.",
                 requires_approval=False,
             )
-        anchor = formats.EPOCH if origin == "epoch" else formats.instant(origin)
+        try:
+            anchor = formats.EPOCH if origin == "epoch" else formats.instant(origin)
+        except (TypeError, ValueError, OverflowError) as error:
+            raise refusal(
+                ValueError("Invalid --origin timestamp."),
+                "PLAN_OPTIONS_INVALID",
+                variant="origin",
+                details={"check": "origin"},
+            ) from error
         if anchor.tzinfo is None or pd.isna(anchor):
             raise stated(
                 ValueError("origin must be epoch or an explicit timezone-aware instant"),

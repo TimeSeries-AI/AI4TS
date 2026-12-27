@@ -5345,6 +5345,11 @@
       "retired": false,
       "module": "ai4ts/data_protocols/preparation/ingestion_plans.py",
       "fix_variants": {
+        "origin": {
+          "when": "The temporal grid origin cannot be parsed.",
+          "requires_approval": false,
+          "fix": "Set --origin to epoch or an explicit offset-aware timestamp."
+        },
         "rows_are_time": {
           "when": "rows declared to stand in for time beside a clock or a time grid",
           "requires_approval": false,

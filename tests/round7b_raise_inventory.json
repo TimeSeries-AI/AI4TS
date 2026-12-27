@@ -150,6 +150,7 @@
   "cli/plan.py": [
     ["_covariates", "_options_invalid", "none", 3],
     ["data_plan", "<bare>", "none", 2],
+    ["data_plan", "ValueError", "ANOMALY_RATE_INVALID", 1],
     ["data_plan", "_options_invalid", "none", 2],
     ["data_plan", "click.UsageError", "RESOURCE_OPTIONS_INVALID", 2],
     ["data_plan.make_plan", "click.ClickException", "none", 1],
@@ -687,6 +688,7 @@
     ["create_temporal_plan", "Clarification", "TEMPORAL_MODE_UNDECLARED", 1],
     ["create_temporal_plan", "ValueError", "CLOCK_CADENCE_MISMATCH", 1],
     ["create_temporal_plan", "ValueError", "FEATURE_SEMANTICS_MISMATCH", 1],
+    ["create_temporal_plan", "ValueError", "PLAN_OPTIONS_INVALID", 1],
     ["create_temporal_plan", "ValueError", "RESULT_INPUT_UNSUPPORTED", 1],
     ["create_temporal_plan", "ValueError", "SOURCE_TIMESTAMP_MISMATCH", 1],
     ["create_temporal_plan", "ValueError", "SPLIT_POLICY_UNSUPPORTED", 1],

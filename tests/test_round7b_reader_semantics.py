@@ -397,6 +397,7 @@ def test_reader_producing_coverage():
         ("TRAINING_CLASSES_INVALID", "correct"),
         ("CLUSTER_COUNT_INVALID", "correct"),
         ("ANOMALY_RATE_INVALID", "correct"),
+        ("PLAN_OPTIONS_INVALID", "origin"),
     }
     assert_producing_coverage(REGISTRY, cases, ["reader_refusals"])
 
