@@ -98,8 +98,6 @@ def _normalize(frame, keys, numeric, name, single_series):
             details={"check": "format", "column": time_col},
             message="A source timestamp is missing or cannot be parsed.",
         )
-    # pandas < 3 reads offset-free values with the first value's UTC offset under format="ISO8601";
-    # "mixed" parses each validated value on its own, so offset-free values are UTC in every pandas version.
     times = formats.instants(raw)
     frame[id_col], frame[time_col] = ids.astype("string").array, times.array
     if frame.duplicated(keys).any():

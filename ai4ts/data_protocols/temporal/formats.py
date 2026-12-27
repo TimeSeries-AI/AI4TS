@@ -7,6 +7,7 @@ import re
 from datetime import datetime, timezone
 from itertools import product
 
+import numpy as np
 import pandas as pd
 
 from ai4ts.refusals import refusal
@@ -37,6 +38,7 @@ _HOURS = {
 # Every parse of time text happens in this module, for user cells and for instants AI4TS itself wrote (A3). A guard
 # test forbids pandas and standard-library time parsing anywhere else in the package.
 EPOCH = pd.Timestamp("1970-01-01T00:00:00Z")
+_PANDAS_2 = pd.__version__.startswith("2.")
 
 
 def instants(values, *, utc=True, coerce=False):
@@ -44,7 +46,14 @@ def instants(values, *, utc=True, coerce=False):
 
     COERCE gives NaT for a value that does not parse, for diagnostics that report such rows; otherwise it raises.
     """
-    return pd.to_datetime(values, format="ISO8601", utc=utc, errors="coerce" if coerce else "raise")
+    options = {"format": "ISO8601", "utc": utc, "errors": "coerce" if coerce else "raise"}
+    if utc and _PANDAS_2 and isinstance(values, pd.Series) and not pd.api.types.is_datetime64_any_dtype(values):
+        offset = aware(values).to_numpy()
+        if offset.any() and not offset.all():
+            # pandas 2 gives a value without an offset the offset of the first value. Read apart, it is UTC.
+            order = np.argsort(np.concatenate([np.flatnonzero(offset), np.flatnonzero(~offset)]))
+            return pd.concat([pd.to_datetime(values[mask], **options) for mask in (offset, ~offset)]).iloc[order]
+    return pd.to_datetime(values, **options)
 
 
 def instant(value, *, utc=False):
@@ -349,7 +358,7 @@ def strict(raw, column):
     try:
         if not readable:
             raise ValueError
-        return pd.to_datetime(values.astype(str).str.strip(), format="ISO8601", utc=True)
+        return instants(values.astype(str).str.strip())
     except ValueError as error:
         stray, text = stray_values(values, column)
         if stray is None or not values[~stray].astype(str).str.strip().str.match(ISO).all():
