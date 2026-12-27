@@ -60,7 +60,9 @@ def transform(request, tmp_path):
     kind = request.param
     source = tmp_path / "source.csv"
     stamps = [f"2024-01-{i + 1:02d}T00:00:00Z" for i in range(18)]
-    source.write_text("id,time,x\n" + "".join(f"001,{t},{i % 4}\n" for i, t in enumerate(stamps)))
+    source.write_text(
+        "id,time,x\n" + "".join(f"001,{t},{i % 4}\n" for i, t in enumerate(stamps)), encoding="utf-8", newline=""
+    )
     roles = {"sample_id_col": "id", "timestamp_col": "time", "feature_cols": ["x"], "label_col": None}
     if kind == "temporal":
         return (
@@ -87,7 +89,9 @@ def transform(request, tmp_path):
         )
     if kind == "merge":
         aux = tmp_path / "aux.csv"
-        aux.write_text("id,time,y\n" + "".join(f"001,{t},{i}\n" for i, t in enumerate(stamps[::2])))
+        aux.write_text(
+            "id,time,y\n" + "".join(f"001,{t},{i}\n" for i, t in enumerate(stamps[::2])), encoding="utf-8", newline=""
+        )
         sources = [
             {
                 "source_id": name,

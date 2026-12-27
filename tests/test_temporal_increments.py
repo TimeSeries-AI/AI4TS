@@ -327,7 +327,7 @@ DIGESTS = {
 def test_a_plan_without_increments_keeps_its_digest(tmp_path, mode):
     """The digests of plans made before increments existed, with the producer held fixed."""
     path = tmp_path / "base.csv"
-    path.write_text(BASE, encoding="utf-8")
+    path.write_bytes(BASE.encode())
     identity = {"semantic_version": "temporal-1",
                 "producer": {"code_sha256": "0" * 64, "package_version": "0", "pandas": "0", "numpy": "0"}}  # fmt: skip
     roles = {"sample_id_col": "unit", "timestamp_col": "time", "feature_cols": ["load", "meter"], "label_col": None}

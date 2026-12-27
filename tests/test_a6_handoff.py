@@ -316,7 +316,7 @@ def test_merge_sources_given_by_path(results, tmp_path, kind):
         return
     reply = run(*args, "--output", tmp_path / "plan")
     # An active plan reports its handoff notices as info diagnostics (round 8 §8).
-    assert str(root) in json.dumps([item for item in reply["diagnostics"] if item["severity"] == "info"])
+    assert any(str(root) in item["message"] for item in reply["diagnostics"] if item["severity"] == "info")
     # A verified parent's features report their missing reasons, even none; a raw source's have none.
     features = {item["column"]: item for item in reply["data"]["impact"]["features"]}
     assert all(isinstance(features[name]["parent_missing"], list) for name in ("x", "y"))

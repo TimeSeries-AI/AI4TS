@@ -543,7 +543,7 @@ def test_compose_failure_after_creating_the_output_reports_leftovers(tmp_path, m
     doc = _review(tmp_path, monkeypatch, saved, f"compose --input source.csv {COMPOSE} --output out")
     assert doc["status"] == "error" and "stage" not in doc["data"]
     left = [(item["role"], item["access"], item["usable"], item["path"]["path"]) for item in doc["data"]["artifacts"]]
-    assert left == [("incomplete_result", "left", False, "out/data.csv")]
+    assert left == [("incomplete_result", "left", False, str(Path("out/data.csv")))]
 
 
 def test_record_of_a_refused_inspection_is_not_usable(tmp_path, monkeypatch, saved):

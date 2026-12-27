@@ -21,7 +21,7 @@ def plan(path, **options):
 
 def source(tmp_path, rows, header="id,time,metric,value,note\n"):
     path = tmp_path / "long.csv"
-    path.write_text(header + rows)
+    path.write_text(header + rows, encoding="utf-8")
     return path
 
 

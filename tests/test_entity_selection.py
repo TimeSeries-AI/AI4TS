@@ -51,7 +51,7 @@ def test_draw_and_replay(tmp_path):
     assert value["population_sha256"] == "3e2e35efabb64514f02b3389d42d750df62f87e9848c216e88808902c3ff8b34"
     assert value["selected_ids"] == chosen
     assert selection_parent(out)["selected_ids"] == chosen
-    with path.open() as original, (out / "data.csv").open() as data:
+    with path.open(encoding="utf-8") as original, (out / "data.csv").open(encoding="utf-8") as data:
         assert list(csv.reader(data)) == [r for i, r in enumerate(csv.reader(original)) if not i or r[0] in chosen]
     with pytest.raises(FileExistsError):
         draw(path, out)

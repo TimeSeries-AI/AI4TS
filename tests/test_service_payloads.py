@@ -135,13 +135,24 @@ def _install(case, patch):
     import requests
 
     from ai4ts import client
-    from ai4ts.cli import account
+    from ai4ts.cli import account, service_payloads
 
     STATE["requests"] = []
     terminal = None if case == "login-no-terminal" else _Terminal()
     STATE["terminal"] = terminal
     patch.setattr(account, "_private_channel", lambda: terminal)
     patch.setattr(client, "sleep", lambda _: None)
+
+    if case == "learn-replaced":
+        # Windows permits replacement after close, before the CLI checks the file identity.
+        present = service_payloads.present
+
+        def replace_then_present(response):
+            Path("out/training.log").rename("out/original.log")
+            Path("out/training.log").write_bytes(b"replacement\n")
+            return present(response)
+
+        patch.setattr(service_payloads, "present", replace_then_present)
 
     def send(_session, request, **_kwargs):
         url = urlsplit(request.url)
@@ -178,9 +189,6 @@ def _install(case, patch):
                 response.status_code = {"learn-http-error": 415, "detect-http-error": 401, "persist-accepted": 202}.get(
                     case, 503 if case.endswith("-http-error") else 200
                 )
-                if case == "learn-replaced":
-                    Path("out/training.log").rename("out/original.log")
-                    Path("out/training.log").write_text("replacement\n")
                 result = {
                     "forecast": [1.0, 2.0],
                     "classify": 1,

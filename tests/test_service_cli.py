@@ -145,12 +145,12 @@ def test_learn_saves_full_stream_with_quiet_output(tmp_path, service):
     assert learned.exit_code == 0, learned.output
     assert learned.stdout.splitlines() == ["Session ID: trained"]
     assert learned.stderr.splitlines() == [f"Training log: {output / 'training.log'}"]
-    assert (output / "training.log").read_text().splitlines() == messages
+    assert (output / "training.log").read_text(encoding="utf-8").splitlines() == messages
     assert [name for name, _ in calls] == ["init_chat", "learn"]
     blocked = run("learn", str(source), "--output", str(output))
     assert blocked.exit_code == 1
     assert "Choose a writable --output without training.log." in blocked.stderr
-    assert (output / "training.log").read_text().splitlines() == messages
+    assert (output / "training.log").read_text(encoding="utf-8").splitlines() == messages
 
 
 @pytest.mark.parametrize(

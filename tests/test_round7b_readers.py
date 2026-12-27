@@ -224,7 +224,7 @@ def test_csv_parse_and_access_failures(tmp_path, monkeypatch):
 def test_role_column_preview_respects_byte_bound(tmp_path):
     source = tmp_path / "source.csv"
     columns = [f"CLAF_TARGET_{i}_" + "測" * 100 for i in range(20)]
-    source.write_text(",".join(columns) + "\n" + ",".join("1" for _ in columns) + "\n")
+    source.write_text(",".join(columns) + "\n" + ",".join("1" for _ in columns) + "\n", encoding="utf-8")
     _cli(
         ["data", "convert", source, "--mode", "table"],
         "TABLE_ROLE_COLUMNS_UNSUPPORTED",

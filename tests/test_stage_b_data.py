@@ -14,7 +14,7 @@ from ai4ts.data_protocols.task_data import export_anomalies, export_clusters
 
 def test_cluster_reference_labels_not_encoded_and_unlabelled_state(tmp_path):
     p = tmp_path / "samples.csv"
-    p.write_text("id,label,x\n001,类别甲,1\n001,类别甲,2\n002,other,3\n002,other,4\n003,unseen,99\n")
+    p.write_text("id,label,x\n001,类别甲,1\n001,类别甲,2\n002,other,3\n002,other,4\n003,unseen,99\n", encoding="utf-8")
     roles = {"sample_id_col": "id", "label_col": "label", "feature_cols": ["x"]}
     options = {"task": "clustering", "schema_mapping": roles, "preprocessing": "standard-v1", "missing_rate": 0}
     train = prepare_for_pypots(p, row_indices=[0, 1, 2, 3], **options)

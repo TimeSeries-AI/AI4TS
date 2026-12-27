@@ -118,7 +118,7 @@ def _change_source(case, monkeypatch):
 def _invoke(case, transport, monkeypatch):
     command, status, csv, options = CASES[case]
     source = Path("source.csv")
-    source.write_text(csv)
+    source.write_bytes(csv.encode())
     if "--result broken" in options:
         Path("broken").mkdir()
         Path("broken/result.json").write_text("{}")
@@ -224,8 +224,13 @@ def _verify(case, response):
         assert record["finite_support"] and record["entities"]
         if case == "time-late-recheck":
             assert response["diagnostics"][0]["reason"] == "SOURCE_CHANGED"
-            pending = json.loads((GOLDEN / "time-late.json").read_text())["data"]["artifacts"][0]
-            assert data["artifacts"] == [dict(pending, usable=False)]
+            pending = json.loads((GOLDEN / "time-late.json").read_bytes())["data"]["artifacts"][0]
+            raw = Path("record.json").read_bytes()
+            if os.name == "nt":
+                raw = raw.replace(b"\r\n", b"\n")
+            assert dict(data["artifacts"][0], bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest()) == dict(
+                pending, usable=False
+            )
         else:
             assert record["status"] == "blocked"
             assert response["diagnostics"][0]["message"] == record["diagnostics"][0]["message"]
