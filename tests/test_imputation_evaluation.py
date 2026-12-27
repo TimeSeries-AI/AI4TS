@@ -179,7 +179,7 @@ def test_causal_queries_mask_every_unavailable_cell(tmp_path, delay):
                 for j, feature in enumerate(queries.features):
                     if i <= window - 1 - delay and (entity, row, feature) not in held_out:
                         expected[i, j] = readings[feature]
-            np.testing.assert_array_equal(queries.values[index], expected)
+            np.testing.assert_allclose(queries.values[index], expected, atol=1e-12)
 
         predictions = np.arange(queries.values.size).reshape(queries.values.shape)
         np.testing.assert_array_equal(

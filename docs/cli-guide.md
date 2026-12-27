@@ -15,7 +15,7 @@ To run the full test suite from the repository root, install the analysis extra
 for the statistical reference tests.
 
 ```sh
-python -m pip install '.[analysis]' pytest jsonschema hypothesis==6.173.2
+python -m pip install '.[analysis]' pytest jsonschema hypothesis==6.168.5
 python -m pytest tests -q
 ```
 

@@ -6,6 +6,7 @@
 import argparse
 import ast
 import json
+import re
 from collections import Counter
 from pathlib import Path
 
@@ -25,6 +26,12 @@ REASON_ARGS = {
 }
 ERROR_WRAPPERS = {"refusal", "_refusal", "registered_error", "classified", "stated", "composition_problem"}
 DYNAMIC_WRAPPERS = {"composition_refusal", "forward_failure"}
+
+
+def structure(node):
+    """The node as `ast.dump` writes it since Python 3.13. Older versions also write the empty fields."""
+    text = re.sub(r"(, )?\b\w+=\[\]", "", ast.dump(node, include_attributes=False))
+    return text.replace("(, ", "(")
 
 
 def name(node):

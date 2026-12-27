@@ -87,7 +87,7 @@ Bug reports, feature requests and pull requests are welcome; please use the issu
 opening a pull request, run the tests and the pre-commit hooks:
 
 ```sh
-python -m pip install '.[analysis]' pytest jsonschema hypothesis==6.173.2 pre-commit
+python -m pip install '.[analysis]' pytest jsonschema hypothesis==6.168.5 pre-commit
 python -m pytest tests -q
 pre-commit run --all-files
 ```
