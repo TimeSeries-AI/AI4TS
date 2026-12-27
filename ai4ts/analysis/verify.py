@@ -715,7 +715,7 @@ def verify_analysis(bundle, observed=None):
             _diagnostic(item, values, group["time"], plan, arrays)
     if not diagnostic:
         _baselines(records, source, plan, arrays)
-    calls = _safe_file(root, "calls.jsonl", 1024 * 1024).read_text().splitlines()
+    calls = _safe_file(root, "calls.jsonl", 1024 * 1024).read_text(encoding="utf-8").splitlines()
     ledger = [json.loads(line) for line in calls]
     _require(
         len(ledger) <= 128

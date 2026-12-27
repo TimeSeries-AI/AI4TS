@@ -17,8 +17,9 @@ def write_ingestion_plan(plan, output_path, *, legacy=False, description=None):
     if legacy:
         output = Path(output_path)
         output.mkdir(parents=True, exist_ok=False)
-        (output / "plan.json").write_text(json.dumps(plan, indent=2, ensure_ascii=False, allow_nan=False) + "\n")
-        (output / "preview.md").write_text(render_ingestion_preview(plan))
+        text = json.dumps(plan, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
+        (output / "plan.json").write_text(text, encoding="utf-8")
+        (output / "preview.md").write_text(render_ingestion_preview(plan), encoding="utf-8")
     else:
         output = Path(output_path).absolute()
         output.mkdir(parents=True, exist_ok=False)

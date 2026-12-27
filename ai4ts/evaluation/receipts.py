@@ -152,7 +152,7 @@ def selection_resume_allowed(output, manifest):
             if state_path.stat().st_size <= 1048576 and progress_path.stat().st_size <= 1048576:
                 state = read_json(state_path)
                 budget = state["identity"]["budget_seconds"]
-                spent = json.loads(progress_path.read_text().splitlines()[-1])["budget_used_seconds"]
+                spent = json.loads(progress_path.read_text(encoding="utf-8").splitlines()[-1])["budget_used_seconds"]
                 commands = state["commands"]
                 resumable = (
                     type(budget) in (int, float)

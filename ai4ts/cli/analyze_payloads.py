@@ -193,7 +193,7 @@ def collect_run(value, plan):
             manifest = json.loads(content)
         except (OSError, ValueError):
             manifest = None
-        figures = [str(Path(path).relative_to(root.absolute())) for path in value.get("figures", ())]
+        figures = [Path(path).relative_to(root.absolute()).as_posix() for path in value.get("figures", ())]
         rows = _bundle(root, shown, "written", manifest, figures)
         if (
             not bound
@@ -290,7 +290,7 @@ def _collect_inspection(analysis, output, value, describe, observed):
     if hashlib.sha256(content).hexdigest() != observed.get("complete.json"):
         _fail(_source_changed())  # not the manifest the verifier accepted
         return None
-    figures = [str(Path(path).relative_to(root)) for path in value.get("figures", ())]
+    figures = [Path(path).relative_to(root).as_posix() for path in value.get("figures", ())]
     rows = _bundle(root, shown, "read", manifest, figures)
     if rows is None or not isinstance(meta, dict) or meta.get("status") != value.get("result_status"):
         _fail(_source_changed())

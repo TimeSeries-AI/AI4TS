@@ -449,9 +449,9 @@ def supervise(operation, source, plan, output, timeout, *, kind="temporal"):
                 completed = _json(root, "pending-result.json")
                 inventory = root.rglob("*") if kind == "merge" else root.iterdir()
                 completed["files"] = {
-                    str(p.relative_to(root)): file_sha256(_read(root, str(p.relative_to(root))))
+                    name: file_sha256(_read(root, name))
                     for p in inventory
-                    if p.is_file() and p.name != "pending-result.json"
+                    if p.is_file() and (name := p.relative_to(root).as_posix()) != "pending-result.json"
                 }
                 write_json(root / "result.json", completed)
                 (root / "pending-result.json").unlink()
