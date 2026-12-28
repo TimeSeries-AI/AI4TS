@@ -160,17 +160,17 @@ def _class_problem(labels, train, val, purged):
     """Say what training holds and lacks, and whether the embargo took it: the numbers alone do not show why."""
 
     def named(rows):
-        names = sorted({labels[i] for i in rows})
-        shown = ", ".join(repr(name)[:40] for name in names[:5])
-        return (shown or "no class") + (f" and {len(names) - 5} more" if names[5:] else "")
+        names = [repr(name) for name in sorted({labels[i] for i in rows})]
+        shown = ", ".join(name if len(name) <= 40 else name[:39] + "…" for name in names[:5])
+        return (shown or "none") + (f" and {len(names) - 5} more" if names[5:] else "")
 
     kept = set(np.asarray(labels, dtype=object)[train])
-    lacking = [i for i in val if labels[i] not in kept]
-    message = f"Training must include at least two classes and every validation class. Training holds {named(train)}."
-    if lacking:
-        message += f" Validation also holds {named(lacking)}."
+    message = "Training must include at least two classes and every validation class."
+    message += f" Labels in training: {named(train)}."
+    if lacking := [i for i in val if labels[i] not in kept]:
+        message += f" Only in validation: {named(lacking)}."
     if removed := [i for i in purged if labels[i] not in kept]:
-        message += f" The embargo removed samples with {named(removed)} next to another role."
+        message += f" Removed by the embargo next to another role: {named(removed)}."
     return message
 
 
