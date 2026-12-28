@@ -156,6 +156,24 @@ def _entity_roles(groups, provided, validation_fraction, test_fraction, seed, la
     }, stratification
 
 
+def _class_problem(labels, train, val, purged):
+    """Say what training holds and lacks, and whether the embargo took it: the numbers alone do not show why."""
+
+    def named(rows):
+        names = sorted({labels[i] for i in rows})
+        shown = ", ".join(repr(name)[:40] for name in names[:5])
+        return (shown or "no class") + (f" and {len(names) - 5} more" if names[5:] else "")
+
+    kept = set(np.asarray(labels, dtype=object)[train])
+    lacking = [i for i in val if labels[i] not in kept]
+    message = f"Training must include at least two classes and every validation class. Training holds {named(train)}."
+    if lacking:
+        message += f" Validation also holds {named(lacking)}."
+    if removed := [i for i in purged if labels[i] not in kept]:
+        message += f" The embargo removed samples with {named(removed)} next to another role."
+    return message
+
+
 def create_plan(
     source,
     task,
@@ -235,7 +253,7 @@ def create_plan(
     classes = sorted({labels[i] for i in train}) if labels is not None else []
     if task == "classification" and (len(classes) < 2 or any(labels[i] not in classes for i in val)):
         raise refusal(
-            ValueError("Training must include at least two classes and every validation class."),
+            ValueError(_class_problem(labels, train, val, purged)),
             "TRAINING_CLASSES_INVALID",
             variant="correct",
         )

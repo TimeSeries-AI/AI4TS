@@ -256,3 +256,27 @@ def test_entity_intervals_remain_available_with_provenance(tmp_path):
         plan_bootstrap(path, plan, block=2)
     with pytest.raises(ValueError, match="--independent-samples"):
         plan_bootstrap(path, plan, independent_samples=True)
+
+
+def test_a_class_that_the_embargo_removes_is_named(tmp_path):
+    """The only 'rare' sample of training lies next to validation. The refusal must say where it went."""
+    np.save(tmp_path / "windows.npy", np.ones((50, 4, 1)))
+    labels = ["even", "odd"] * 25
+    labels[31], labels[35] = "rare", "rare"
+    manifest = {"values": "windows.npy", "labels": labels, "timelines": ["log"] * 50}
+    source = tmp_path / "source.json"
+    source.write_text(
+        json.dumps(manifest | {"starts": list(range(0, 200, 4)), "split": ["train"] * 40 + ["test"] * 10})
+    )
+    with pytest.raises(ValueError) as caught:
+        create_plan(source, "classification", validation_fraction=0.2)
+    assert caught.value.reason == "TRAINING_CLASSES_INVALID"
+    message = str(caught.value)
+    assert "Training holds 'even', 'odd'. Validation also holds 'rare'." in message
+    assert message.endswith("The embargo removed samples with 'rare' next to another role.")
+    labels[31] = "odd"
+    source.write_text(
+        json.dumps(manifest | {"starts": list(range(0, 200, 4)), "split": ["train"] * 40 + ["test"] * 10})
+    )
+    with pytest.raises(ValueError, match="Validation also holds 'rare'.$"):
+        create_plan(source, "classification", validation_fraction=0.2)
