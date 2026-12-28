@@ -168,7 +168,7 @@ def _class_problem(labels, train, val, purged):
     message = "Training must include at least two classes and every validation class."
     message += f" Labels in training: {named(train)}."
     if lacking := [i for i in val if labels[i] not in kept]:
-        message += f" Only in validation: {named(lacking)}."
+        message += f" In validation but not in training: {named(lacking)}."
     if removed := [i for i in purged if labels[i] not in kept]:
         message += f" Removed by the embargo next to another role: {named(removed)}."
     return message

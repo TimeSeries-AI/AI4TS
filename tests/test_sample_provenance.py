@@ -272,11 +272,11 @@ def test_a_class_that_the_embargo_removes_is_named(tmp_path):
         create_plan(source, "classification", validation_fraction=0.2)
     assert caught.value.reason == "TRAINING_CLASSES_INVALID"
     message = str(caught.value)
-    assert "Labels in training: 'even', 'odd'. Only in validation: 'rare'." in message
+    assert "Labels in training: 'even', 'odd'. In validation but not in training: 'rare'." in message
     assert message.endswith("Removed by the embargo next to another role: 'rare'.")
     labels[31] = "odd"
     source.write_text(
         json.dumps(manifest | {"starts": list(range(0, 200, 4)), "split": ["train"] * 40 + ["test"] * 10})
     )
-    with pytest.raises(ValueError, match="Only in validation: 'rare'.$"):
+    with pytest.raises(ValueError, match="In validation but not in training: 'rare'.$"):
         create_plan(source, "classification", validation_fraction=0.2)
