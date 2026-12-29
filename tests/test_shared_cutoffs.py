@@ -163,7 +163,8 @@ def test_the_choice_for_untrained_series_reaches_every_role(tmp_path, phase, str
     # No row of a series that is only tested reaches what is fitted or selected on.
     assert names["val"] == {"a", "b"}
     history = _plan(path, untrained_series="test-only", **options)["split"]["rows"]["history_only"]
-    frame = pd.read_csv(path)
+    # Before pandas 3 the default parser can change the last digit, and so the rows that must stay the same.
+    frame = pd.read_csv(path, float_precision="round_trip")
     assert set(frame["unit"].iloc[history]) == {"brief", "late"}
     frame.loc[history, "level"] += 10000
     frame.to_csv(path, index=False)
