@@ -1,0 +1,21 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "config set",
+  "status": "error",
+  "complete": true,
+  "payloads": 1,
+  "data": {},
+  "diagnostics": [
+    {
+      "severity": "error",
+      "origin": "ai4ts-cli",
+      "category": "INPUT",
+      "message": "The account_base_url setting could not be saved.",
+      "fix": "Use an HTTPS or loopback HTTP URL for an endpoint, and a writable shared settings directory.",
+      "requires_approval": true
+    }
+  ],
+  "questions": [],
+  "next_steps": []
+}

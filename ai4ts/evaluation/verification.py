@@ -1,15 +1,17 @@
 """Verify stored protocol receipts and raw forecasts without model checkpoints."""
 
-# SPDX-License-Identifier: BSD-3-Clause
+# SPDX-License-Identifier: Apache-2.0
 
 import numpy as np
 
 from ai4ts.data_protocols.preparation.registry import WindowRegistry
+from ai4ts.refusals import refusal
 
 from . import FORECAST_PROTOCOL_VERSION
-from .positions import positions_from_registry, read_forecast_source
-from .receipts import TEST_ARTIFACTS, check_artifacts, read_json, read_run
-from .scoring import block_steps, forecast_selection_winner, score, test_report
+from .bootstrap import SHARED_TIME_BLOCKS, bootstrap_settings
+from .positions import forecast_bootstrap_grid, positions_from_registry, read_forecast_source
+from .receipts import NO_CONFIRMATORY, _read_record, check_artifacts, confirmatory_evidence, read_json, read_run
+from .scoring import forecast_block, forecast_selection_winner, score, test_report
 from .tables import check_table_receipt, read_tables
 
 
@@ -17,11 +19,23 @@ def compare_values(actual, expected, path):
     """Compare recomputed receipt values and identify any differing field."""
     if isinstance(expected, dict) and isinstance(actual, dict):
         if actual.keys() != expected.keys():
-            raise ValueError(f"Metric fields mismatch at {path}.")
+            raise refusal(
+                ValueError(f"Metric fields mismatch at {path}."),
+                "ANALYSIS_BINDING_MISMATCH",
+                variant="restore",
+                details={"check": "metric_fields", "field": path},
+                message="The recorded metric fields differ from the recomputed fields.",
+            )
         for key, value in expected.items():
             compare_values(actual[key], value, f"{path}.{key}")
     elif actual != expected:
-        raise ValueError(f"Metric mismatch at {path}: recorded {actual!r}, recomputed {expected!r}.")
+        raise refusal(
+            ValueError(f"Metric mismatch at {path}: recorded {actual!r}, recomputed {expected!r}."),
+            "ANALYSIS_BINDING_MISMATCH",
+            variant="restore",
+            details={"check": "metric", "field": path},
+            message="The recorded metric differs from its recomputed value.",
+        )
 
 
 def verify_score(
@@ -49,9 +63,27 @@ def verify_score(
 
 
 def _forecasts(output, manifest, plan, role, raw, period, methods, reference_tables):
-    registry = WindowRegistry.from_dict(read_json(output / f"{role}_registry.json"))
-    positions = positions_from_registry(raw, plan, role, registry)
     receipt = manifest.get("forecast_protocol", {}).get(role)
+    if role == "test":
+        output, receipt = confirmatory_evidence(output, manifest)
+    registry_path = output / f"{role}_registry.json"
+    document = _read_record(registry_path)
+    try:
+        registry = WindowRegistry.from_dict(document)
+    except ValueError as error:
+        if getattr(error, "reason", None) != "DECLARATION_INVALID":
+            raise
+        raise refusal(
+            error,
+            "ANALYSIS_RECORD_INVALID",
+            variant="restore",
+            details={
+                "path": registry_path.name,
+                "field": error.details["field"],
+                "check": error.details["check"],
+            },
+        )
+    positions = positions_from_registry(raw, plan, role, registry)
     path = output / f"{role}_forecasts.csv"
     tables = read_tables(path, positions, methods)
     if reference_tables is not None:
@@ -59,12 +91,24 @@ def _forecasts(output, manifest, plan, role, raw, period, methods, reference_tab
         for name, expected in references.items():
             table = tables[name]
             if not np.array_equal(table.values, expected.values, equal_nan=True):
-                raise ValueError(f"Baseline forecast mismatch in {path.name} column {name}.")
-            if receipt is None:
+                raise refusal(
+                    ValueError(f"Baseline forecast mismatch in {path.name} column {name}."),
+                    "ANALYSIS_BINDING_MISMATCH",
+                    variant="restore",
+                    details={"check": "baseline_forecast", "path": path.name, "column": name},
+                    message="The recorded baseline forecast differs from the recomputed forecast.",
+                )
+            if receipt is None and table.fallback is None:
                 # Legacy CSVs lack fallback codes.
                 tables[name] = expected
             elif not np.array_equal(table.fallback, expected.fallback):
-                raise ValueError(f"Baseline fallback mismatch in {path.name} column {name}.")
+                raise refusal(
+                    ValueError(f"Baseline fallback mismatch in {path.name} column {name}."),
+                    "ANALYSIS_BINDING_MISMATCH",
+                    variant="restore",
+                    details={"check": "baseline_fallback", "path": path.name, "column": name},
+                    message="The recorded baseline fallback differs from the recomputed fallback.",
+                )
     if receipt is not None:
         check_table_receipt(path, positions, receipt)
     return tables, positions
@@ -79,8 +123,13 @@ def verify_run(output, *, reference_tables=None):
     manifest, source, plan = read_run(output)
     active = manifest["active_test"]
     attempt = manifest["test_access"][active] if active is not None else None
-    if attempt is not None and attempt["status"] != "completed":
-        raise ValueError("Test access is incomplete. Use backtest test --force_reevaluate to record a new attempt.")
+    if attempt is None and any(entry["status"] == "completed" for entry in manifest["test_access"]):
+        raise refusal(
+            ValueError(NO_CONFIRMATORY),
+            "CONFIRMATORY_RESULT_MISSING",
+            variant="recover",
+            details={"path": "manifest.json", "artifact": "test.json"},
+        )
     check_artifacts(output, manifest)
     selection = read_json(output / "selection.json")
     protocol = selection["protocol"]
@@ -97,8 +146,13 @@ def verify_run(output, *, reference_tables=None):
             FORECAST_PROTOCOL_VERSION,
             "manifest.forecast_protocol.val.version",
         )
-        if attempt is not None and "test" not in manifest["forecast_protocol"]:
-            raise ValueError("Missing test forecast protocol receipt.")
+        if attempt is not None and not attempt.get("sealed_late") and "test" not in manifest["forecast_protocol"]:
+            raise refusal(
+                ValueError("Missing test forecast protocol receipt."),
+                "CONFIRMATORY_RESULT_MISSING",
+                variant="recover",
+                details={"path": "manifest.json", "artifact": "forecast_protocol.test"},
+            )
     metric = protocol.get("selection_metric", "macro_mae")
     period = protocol["seasonal_period"]["steps"]
     baselines = selection["baselines"]
@@ -163,7 +217,12 @@ def verify_run(output, *, reference_tables=None):
             tables[best["forecast_column"]].values,
             equal_nan=True,
         ):
-            raise ValueError(f"Best trial forecasts differ from selected candidate {row['method']}.")
+            raise refusal(
+                ValueError(f"Best trial forecasts differ from selected candidate {row['method']}."),
+                "SELECTION_CHANGED",
+                variant="restore",
+                details={"check": "trial_forecasts", "path": "selection.json"},
+            )
     winner = forecast_selection_winner(rows, metric, protocol.get("tie_margin", 0))
     compare_values(selection["selected_method"], winner["method"], "selection.selected_method")
     compare_values(
@@ -205,25 +264,56 @@ def _verify_test(
     reference_tables,
 ):
     if attempt["selection_sha256"] != manifest["artifacts"]["selection.json"]:
-        raise ValueError("The test receipt references a different frozen selection.")
-    report = read_json(output / "test.json")
+        raise refusal(
+            ValueError("The test receipt references a different frozen selection."),
+            "SELECTION_CHANGED",
+            variant="restore",
+            details={"check": "selection_sha256", "path": "test.json"},
+        )
+    directory, _ = confirmatory_evidence(output, manifest)
+    report = read_json(directory / "test.json")
     failures = {name: row for name, row in report["non_selected_candidates"].items() if row.get("status") == "failed"}
     non_selected = {row["method"] for row in rows} - set(references) - {winner["method"]}
-    if not failures.keys() <= non_selected or any(
+    if not failures.keys() <= non_selected:
+        raise refusal(
+            ValueError("Unexpected test failure record for a non-selected candidate."),
+            "TEST_ALREADY_USED",
+            variant="choice",
+            details={"action": "verify_test", "test_access": "recorded"},
+        )
+    if any(
         set(row) != {"status", "error_type", "message"}
         or not all(isinstance(row[key], str) for key in ("error_type", "message"))
         for row in failures.values()
     ):
-        raise ValueError("Unexpected test failure record for a non-selected candidate.")
+        raise refusal(
+            ValueError("Unexpected test failure record for a non-selected candidate."),
+            "ANALYSIS_RECORD_INVALID",
+            variant="restore",
+            details={"path": "test.json", "field": "non_selected_candidates", "check": "structure"},
+        )
     methods = [row["method"] for row in rows if row["method"] not in failures]
     tables, positions = _forecasts(output, manifest, plan, "test", raw, period, methods, reference_tables)
     bootstrap = attempt["bootstrap"]
-    compare_values(
-        bootstrap["block_origins"],
-        block_steps(plan, bootstrap["block"]),
-        "test.bootstrap.block_origins",
-    )
+    grid = None
+    if "scheme" in bootstrap:
+        if bootstrap["scheme"] not in (SHARED_TIME_BLOCKS, None):
+            raise refusal(
+                ValueError(f"Unknown forecast bootstrap scheme {bootstrap['scheme']!r}."),
+                "ANALYSIS_RECORD_INVALID",
+                variant="restore",
+                details={"field": "bootstrap.scheme", "check": "unsupported"},
+            )
+        grid = forecast_bootstrap_grid(None, plan, raw=raw, registry=positions.registry)
+    # A default block is recomputed from the same plan, span and seasonal period it was decided by.
+    length, rule = forecast_block(plan, bootstrap["block"], grid[1] if grid else 0, period)
+    compare_values(bootstrap["block_origins"], length, "test.bootstrap.block_origins")
+    # A default block records the rule that decided it, and a declared block records none.
+    compare_values(bootstrap.get("block_rule"), rule, "test.bootstrap.block_rule")
     compare_values(bootstrap["seed"], manifest["seed"], "test.bootstrap.seed")
+    if grid is not None:
+        expected = bootstrap_settings(grid[1], length, bootstrap["replicates"], manifest["seed"], rule=rule)
+        compare_values({key: bootstrap.get(key) for key in expected}, expected, "test.bootstrap.settings")
     compare_values(
         report,
         test_report(
@@ -236,11 +326,7 @@ def _verify_test(
             bootstrap,
             failures,
             winner,
+            grid=grid,
         ),
         "test",
     )
-    if attempt["artifacts"].keys() != set(TEST_ARTIFACTS):
-        raise ValueError("Test receipt does not bind all test artifacts.")
-    for name, digest in attempt["artifacts"].items():
-        if digest != manifest["artifacts"].get(name):
-            raise ValueError(f"Test receipt hash mismatch for {name}.")

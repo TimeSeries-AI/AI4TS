@@ -1,0 +1,30 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "data convert",
+  "status": "ok",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "format": "npy",
+    "shape": [
+      2,
+      2
+    ],
+    "artifacts": [
+      {
+        "role": "data",
+        "access": "written",
+        "path": {
+          "path": "table.npy",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true
+      }
+    ]
+  },
+  "diagnostics": [],
+  "questions": [],
+  "next_steps": []
+}

@@ -1,4 +1,4 @@
-# Forecasting covariate roles
+# Covariate roles
 
 Declare which inputs are available at prediction time. A column's values alone
 cannot establish whether it was known at the forecast origin. For example, a
@@ -40,6 +40,15 @@ Columns omitted from the declaration are recorded as
 reserves the `default` origin for this purpose. Declare a categorical column
 explicitly. Targets, entity identifiers, timestamps, unselected columns, and
 unknown fields are invalid declaration entries.
+
+`data plan` takes the declaration from `--covariates FILE`, from the repeatable
+`--covariate COLUMN RULE` with one entry's JSON object, or from both; a column
+declared twice is refused. When a forecasting plan would use a text column with
+repeated values without a declared kind, it asks `CATEGORICAL_INPUT_UNDECLARED`.
+Its `past_input` choice declares `{"role": "past", "kind": "categorical"}`, and
+`leave_out` declares the inputs without the column. Values cannot show whether a
+categorical column is known at the forecast origin or static, so a `known` or
+`static` declaration, with its evidence, stays yours to make.
 
 ## Python API
 
@@ -140,6 +149,25 @@ the known values in history. The external CSV fingerprint and horizon
 timestamps are bound into the registry. The final `X_pred` stays missing and
 unscored. `export_forecasts` emits the target names in `target_features` order.
 
+The future table is read with the readings recorded for the history. When the
+history is a composition's `data.csv`, the composition's timestamp reading and
+time zone read the future's timestamps. A known covariate's recorded reading
+reads its future cells when it reads them as one of their own candidate
+readings does. When the history is not a composition, naive future timestamps
+are read as UTC only if the history's timestamps are naive. Any other open
+reading, such as a code the history never saw or another timestamp format, is
+refused as `FUTURE_TABLE_MISMATCH` with `check: reading`. Compose the future
+table with `data compose` and pass that composition's `data.csv`, which is
+verified and read as it recorded. A future whose columns are refused keeps
+that refusal before any reading is checked. A composed history is read through
+the ingestion plan that verified it: its receipt and data are checked against
+the plan's digests, so the composition's original sources are not needed.
+
+`data export-tsfm` reads an original `--future` table with the same inherited
+readings. A reading that stays open is asked about rather than refused, naming
+the column and `--future`, except naive future timestamps against a history
+that recorded instants, which are refused as above.
+
 ## History and future validation
 
 1. Provide nonempty history with unique, nonempty column names and a
@@ -175,6 +203,10 @@ unscored. `export_forecasts` emits the target names in `target_features` order.
    Different entities may have different values. Missing cells are preserved.
 
 An invalid declaration or table raises `ValueError` with the failed check.
+When the clock or a numeric column has an open reading, such as a `-999`
+code, `export_tsfm_frames` raises a `ValueError` whose `questions` attribute
+names the column; `data compose` records the reading. A saved result's
+`data.csv` is verified and read as the result recorded it.
 
 ## Export and manifest
 
@@ -209,7 +241,14 @@ ai4ts-cli data export-tsfm --input history.csv --future future.csv \
   --n-pred-steps 12 --frequency 1h --covariates covariates.json --output tsfm-input
 ```
 
+`--input` and `--future` take original sources or a saved result's
+`data.csv`. An open reading returns `needs_input` with the column named.
+Use the current [question](agent-contract.md#questions), not a continuation
+or a display command. Keep a future-table answer bound to `--future`, not
+the history input. Export does not suggest running a model.
 `--sample-id` is optional for a single series without an entity column.
 `--covariates`, `--future`, and `--frequency` follow the declaration and
-cadence rules above. On success the command prints the manifest as JSON.
+cadence rules above. On success the command prints the manifest as JSON; with
+`--json`, the response lists the written files and repeats the manifest's facts
+(see the [CLI guide](cli-guide.md)).
 Validation failures produce a JSON error and a nonzero exit.

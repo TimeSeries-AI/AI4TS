@@ -1,0 +1,28 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "analyze inspect",
+  "status": "error",
+  "complete": true,
+  "payloads": 1,
+  "data": {},
+  "diagnostics": [
+    {
+      "severity": "error",
+      "origin": "ai4ts-cli",
+      "category": "STATE",
+      "message": "The recorded production_supported is missing or has the wrong type",
+      "reason": "ANALYSIS_RECORD_INVALID",
+      "protects": "Verification interprets only supported finite, well-formed producer records.",
+      "fix": "Restore a valid original record; if its version is unsupported, ask for a supported environment. Never normalize the old record.",
+      "requires_approval": true,
+      "details": {
+        "path": "analysis.json",
+        "field": "production_supported",
+        "check": "type"
+      }
+    }
+  ],
+  "questions": [],
+  "next_steps": []
+}

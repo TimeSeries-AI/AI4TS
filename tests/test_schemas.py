@@ -7,28 +7,28 @@ Tests for ai4ts.data_protocols.schemas module.
 
 import pytest
 
-from ai4ts.data_protocols.schemas import (
-    ColumnDescriptor,
-    TimeSeriesMetadata,
-    ProcessingConfig,
-    ScalerParams,
-    TensorDescriptor,
-    ResultDescriptor,
-    DataUploadManifest,
+from ai4ts.data_protocols.constants import (
+    DEFAULT_ARTIFICIAL_MISSING_RATE,
+    DEFAULT_FORECASTING_HORIZON,
+    DEFAULT_N_ANCHOR_POINTS,
+    DEFAULT_TS_CONTEXT_LEN,
 )
 from ai4ts.data_protocols.enums import (
     ColumnRole,
     FeatureType,
+    InputFormat,
+    MissingValueStrategy,
     ScalerType,
     TaskType,
-    MissingValueStrategy,
-    InputFormat,
 )
-from ai4ts.data_protocols.constants import (
-    DEFAULT_TS_CONTEXT_LEN,
-    DEFAULT_FORECASTING_HORIZON,
-    DEFAULT_N_ANCHOR_POINTS,
-    DEFAULT_ARTIFICIAL_MISSING_RATE,
+from ai4ts.data_protocols.schemas import (
+    ColumnDescriptor,
+    DataUploadManifest,
+    ProcessingConfig,
+    ResultDescriptor,
+    ScalerParams,
+    TensorDescriptor,
+    TimeSeriesMetadata,
 )
 
 

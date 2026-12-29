@@ -16,8 +16,8 @@ from ai4ts.data_protocols.task_data import export_representations
 def test_representation_isolated_mapping_padding_export_and_rejections(tmp_path, labelled):
     source = tmp_path / "source.csv"
     source.write_text("id,label,a,b\n001,zebra,1,2\n001,zebra,3,4\n002,ant,5,6\n002,ant,7,8\n003,zebra,100,200\n")
-    roles = dict(sample_id_col="id", label_col="label" if labelled else None, feature_cols=["a", "b"])
-    options = dict(task="representation", schema_mapping=roles, preprocessing="standard-v1", missing_rate=0.1)
+    roles = {"sample_id_col": "id", "label_col": "label" if labelled else None, "feature_cols": ["a", "b"]}
+    options = {"task": "representation", "schema_mapping": roles, "preprocessing": "standard-v1", "missing_rate": 0.1}
     train = prepare_for_pypots(source, row_indices=[0, 1, 2, 3], **options)
     state = train["task_state"]
     val = prepare_for_pypots(source, set_type="val", row_indices=[4], task_state=state, **options)

@@ -1,11 +1,12 @@
-# Local diagnostics and forecast baselines
+# General analysis
 
-`ai4ts.data_protocols.analysis.create_analysis_plan` creates a source-bound
-preview for `diagnostics` or `forecast-baselines`. It imports no statistical
-backends, prepares no model tensors and never repairs the input.
+`ai4ts.data_protocols.profiling.analysis_plans.create_analysis_plan` creates a
+source-bound preview for `diagnostics` or `forecast-baselines`. It imports no
+statistical backends, prepares no model tensors and never repairs the input.
+Plans and analyses run locally, on your machine.
 
 ```python
-from ai4ts.data_protocols.analysis import create_analysis_plan, validate_analysis_plan
+from ai4ts.data_protocols.profiling.analysis_plans import create_analysis_plan, validate_analysis_plan
 
 roles = {"sample_id_col": "device_id", "timestamp_col": "time",
          "feature_cols": ["temperature"], "label_col": None}
@@ -73,6 +74,12 @@ ai4ts-cli analyze run --input source.csv --plan plans/diagnosis/plan.json \
 ai4ts-cli analyze inspect --analysis analyses/diagnosis --view feature --feature temperature
 ```
 
+The feature view above is a manual choice. A successful `analyze run --json`
+can suggest a summary inspection of the verified bundle. Check
+`requires_approval` and use [`next_steps[].argv`](agent-contract.md#following-a-suggested-step)
+directly, not the display `command`. A partial run offers no continuation;
+do not turn its advice into an automatic retry.
+
 The source must be a bounded UTF-8/BOM comma-separated wide CSV. Entity, time,
 feature, target and unit declarations are explicit; numeric identifiers are not
 automatically features. `--confirmed-plan` reuses source-matching declarations,
@@ -85,7 +92,9 @@ Plan/run/inspect never install packages or call a provider.
 All plans bind source bytes, column order, original rows, entities, roles, scope,
 method parameters, limits and implementation/dependency identities. A relocated
 unchanged source works; changing its contents requires a new plan. An explicit
-`--rows START:STOP` selects original rows without implicit sampling. An existing
+`--rows START:STOP` selects original rows without implicit sampling. Malformed explicit row or period-range syntax exits 2;
+unsupported statistical parameters or insufficient observed support exit 1
+(`STATISTICAL_PARAMETER_INVALID` or `STATISTICAL_SUPPORT_TOO_SHORT` as applicable). An existing
 ingestion `--scope-plan` can bind train/val/test diagnosis. Default whole-source
 diagnosis is descriptive, not isolated model-selection evidence.
 
@@ -155,8 +164,9 @@ the regular-grid correction. [Hamed and Rao (1998)](https://doi.org/10.1016/S002
 Evidence for gappy grids includes `n_bins_used`, `n_bins_missing` and
 zero-based `missing_bin_positions`, along with lag support in the assumption
 check. The existing complete-grid Mann–Kendall evidence format is preserved.
-Stationarity, seasonality, autocorrelation, cross-correlation and Granger
-tests require a complete grid.
+Seasonality uses the observed bins by design, and stationarity has its own gap
+path; both are described below.
+Autocorrelation, cross-correlation and Granger tests require a complete grid.
 
 ### Seasonal Mann–Kendall
 
@@ -192,6 +202,89 @@ inaccurate. The slope is a point estimate, and zero test variance leaves the
 statistic and p-value unavailable.
 [Hirsch and Slack (1984)](https://doi.org/10.1029/WR020i006p00727)
 
+## Planned seasonality tests
+
+`run_test("seasonality", values, period=24)` tests whether the mean differs
+across the phases of the period around a smooth trend. One method serves
+complete grids and grids with missing bins (`NaN` in their positions), because
+the regression uses only the observed rows:
+
+1. The trend is a cubic B-spline basis on every grid position, built with
+   `scipy.interpolate.BSpline.design_matrix`. It has
+   `max(4, ceil(bins / (1.5 * period)))` functions, is clamped at the first
+   and last bin and has equally spaced interior knots. The functions sum to
+   one, so the basis carries the intercept, and it depends on the grid, not on
+   which bins are missing. A function with no observed bin under it, as under
+   a long gap at either edge or a long outage, cannot be estimated and leaves
+   no trend to remove there, so it is dropped before both fits; the functions
+   that remain still sum to one on the observed bins.
+2. The seasonal terms are `period - 1` phase dummies, with phase
+   `position mod period` and phase 0 (the first bin of the grid) as the
+   reference.
+3. statsmodels OLS fits the observed values twice: on the trend basis alone and
+   on the trend basis plus the dummies. The statistic is the nested F-test
+   (`compare_f_test`), with `period - 1` and the full model's residual degrees
+   of freedom.
+4. The effect size is the seasonal strength `max(0, 1 - RSS(full) /
+   RSS(trend))`, the share of the variation around the trend that the phase
+   means explain.
+
+The test needs at least 8 observed bins, values that are not constant, two
+cycles on the grid, two observations at every phase, full column rank of both
+designs on the observed rows and at least 10 residual degrees of freedom. A
+series that misses one is refused with `STATISTICAL_SUPPORT_TOO_SHORT`, naming
+the requirement, the minimum and what is available; a phase refusal names the
+unsupported `phases` (the first 64, with their total). The rank requirement
+applies to the functions that remain after unsupported ones are dropped.
+Constant observed values are refused with their count and value, and infinite
+values with their count and first positions.
+
+The evidence is named `Seasonal-dummy F-test with a spline trend`. Its details
+record `trend_basis_functions` (the count the rule gives),
+`trend_basis_dropped`, `trend_basis_kept`, `numerator_df`, `residual_df` and
+`fewest_phase_observations`, and with missing bins `n_bins_used`,
+`n_bins_missing` and `missing_bin_positions`. The lag-1 autocorrelation of the
+full model's residuals is a recorded check: the mean product of observed
+adjacent pairs over the variance of the observed residuals, so missing bins do
+not pull it toward zero. Its caveats say that the test looks for a stable
+seasonal pattern (fixed phase means), so seasonality whose phase or shape
+drifts over the series can go undetected, and that phase 0 is the first bin of
+the grid. When the values have no variation around the trend (they are
+exactly a spline), the statistic, p-value and lag-1 value are null, the
+strength is zero, and a caveat says "No variation around the trend; nothing to
+test."
+
+When that lag-1 autocorrelation is at least 0.5, a third caveat names it and
+warns that the test rejects somewhat more often than its stated level. In
+simulations with AR(1) noise at φ = 0.6 and no seasonality, the test rejected
+about 0.01 to 0.08 of series at the 5% level for periods 4 and 12, and about
+0.09 to 0.14 for period 52 on 260 bins; with weaker dependence it stayed
+within 0.02 to 0.08. Scattered missing bins lower the share of series that get
+the caveat somewhat: with 40% missing at period 12 and φ = 0.6, about 0.25 to
+0.31 of series got it, against 0.46 to 0.56 on complete series.
+
+## Planned stationarity tests with missing bins
+
+On a grid with missing bins, `run_test("stationarity", values)` runs the same
+four records (ADF and KPSS, with intercept and with linear trend) on the
+longest run of consecutive observed bins. A tie keeps the earliest run. A run
+shorter than 16 bins is refused with `STATISTICAL_SUPPORT_TOO_SHORT`, with the
+run's `span_start`, `span_end_exclusive`, its length as `available` and the
+minimum. Each record's details add `span_start` and `span_end_exclusive`
+(zero-based grid positions), `n_bins_used`, `n_bins_missing` and
+`n_bins_outside_span`, and the caveat "Tested on the longest complete span of
+bins; the result describes that span." Standard ADF and KPSS need a contiguous
+series, so the result describes that span and not the whole grid.
+
+A span shorter than 100 bins adds a caveat to the two ADF records: ADF on a
+span this short rejects a random walk more often than its stated level. In
+simulation (1,000 random walks per length, level ADF at 5%), it rejected 0.145
+at 16 bins, 0.121 at 24, 0.101 at 32, 0.099 at 48 and 0.063 at 96, while KPSS
+stayed between 0.04 and 0.07. Spans are often short. With
+missing bins scattered at random on a 240-bin grid, about 27% of series have no
+complete run of 16 bins at 20% missing, 57% at 25% and 81% at 30%, so above
+about 20% a series is usually refused; longer grids keep a span more often.
+
 ## Fixed-origin forecast baselines
 
 ```sh
@@ -202,8 +295,9 @@ ai4ts-cli analyze run --input source.csv --plan plans/baselines/plan.json \
   --output analyses/baselines
 ```
 
-The example evaluates each device on its own future. For one series, omit
-`--sample-id` and choose `--split-policy chronological`. Methods are fixed
+The example evaluates each device on its own future. `--split-policy
+chronological` cuts all devices at the same times. For one series, omit
+`--sample-id` and choose `chronological`. Methods are fixed
 NumPy last-value and seasonal-naive. `--candidates last-value` explicitly
 requests a single reference.
 The seasonal period is declared, never selected from test results.
@@ -241,7 +335,19 @@ Use a new plan for a new method, data interval, model or computation budget.
 
 Python callers can use `ai4ts.analysis.diagnose`, `compare_baselines`,
 `inspect_analysis` and `available_methods`; plans come from the same CLI/shared
-analysis-plan API. For `run`, success, partial results, and failure return exit
-codes 0, 2, and 1 respectively. For `plan`, ready, needs clarification, and
-blocked return the same codes. A successful inspection exits 0 and preserves the
-recorded analysis outcome.
+analysis-plan API. For `run`, success exits 0, and partial results and failure
+exit 1. For `plan`, ready and needs clarification exit 0, and blocked exits 1.
+Invalid command lines exit 2. Read `status`, not only the exit code. A successful
+inspection exits 0 and preserves the recorded analysis outcome.
+
+With `--json`, the analysis outcome is `data.stage`: the plan's status for
+`plan`, and `success`, `partial`, `failed` or `running` for `run`. Run a plan only
+when the response is `ok` and its stage is `ready`. A partial run is an error
+that names the methods without a result; its verified bundle is still evidence,
+and `analyze inspect` reads it with an `ok` outcome and the `partial` stage. Each
+row of `data.records` gives a method's entity, feature, status, unit and finite
+observations, and a reason where one applies; baselines add `selected` and
+their validation and test scores. Read test statistics, p-values and other
+method-specific values from
+`results.json`, which the inspection verified. See the
+[CLI guide](cli-guide.md) for the response fields.

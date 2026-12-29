@@ -10,7 +10,7 @@ import pandas as pd
 import pytest
 
 from ai4ts.data_protocols import analysis as a
-from ai4ts.data_protocols.ingestion import create_ingestion_plan
+from ai4ts.data_protocols.ingestion import create_ingestion_plan, validate_ingestion_plan
 
 
 @pytest.fixture
@@ -19,7 +19,7 @@ def csv(tmp_path):
     pd.DataFrame(
         {
             "id": ["001"] * 240,
-            "time": pd.date_range("2024-01-01", periods=240, freq="5min"),
+            "time": pd.date_range("2024-01-01", periods=240, freq="5min", tz="UTC"),
             "x": np.sin(np.arange(240)),
             "note": ["keep"] * 240,
         }
@@ -27,11 +27,11 @@ def csv(tmp_path):
     return path
 
 
-ROLES = dict(sample_id_col="id", timestamp_col="time", feature_cols=["x"], label_col=None)
+ROLES = {"sample_id_col": "id", "timestamp_col": "time", "feature_cols": ["x"], "label_col": None}
 
 
 def test_plan_is_source_bound_relocatable_and_does_not_prepare(csv, tmp_path, monkeypatch):
-    import ai4ts.data_protocols.pipeline as pipeline
+    from ai4ts.data_protocols import pipeline
 
     monkeypatch.setattr(pipeline, "prepare_for_pypots", lambda *a, **k: pytest.fail("tensor preparation"))
     before = csv.read_bytes()
@@ -92,12 +92,16 @@ def test_mixed_frequencies_ids_and_missing_values(tmp_path):
     path = tmp_path / "mixed.csv"
     frames = [
         pd.DataFrame(
-            {"id": sid, "time": pd.date_range("2024-01-01", periods=40, freq=freq), "x": np.arange(40, dtype=float)}
+            {
+                "id": sid,
+                "time": pd.date_range("2024-01-01", periods=40, freq=freq, tz="UTC"),
+                "x": np.arange(40, dtype=float),
+            }
         )
         for sid, freq in (("001", "5min"), ("NA", "10min"))
     ]
     pd.concat(frames).to_csv(path, index=False)
-    source, roles, _ = a.read_analysis_source(path, ROLES)
+    source, _roles, _ = a.read_analysis_source(path, ROLES)
     assert set(source.id) == {"001", "NA"}
     plan = a.create_analysis_plan(path, roles=ROLES)
     assert [g["time"]["regular_step_seconds"] for g in plan["groups"]] == [300, 600]
@@ -157,3 +161,29 @@ def test_unknown_units_and_feature_role_conflicts(csv):
     confirmed = a.create_analysis_plan(csv, roles=ROLES, feature_units={"x": "degC"})
     assert confirmed["feature_semantics"]["units"]["x"] == "degC"
     assert a.create_analysis_plan(csv, roles={**ROLES, "feature_cols": ["id"]})["status"] == "blocked"
+
+
+@pytest.mark.parametrize("content", ["{not json", "[]", "42", "null", '{"version": 9}'])
+def test_a_scope_plan_that_is_not_an_ingestion_plan_is_refused_with_its_reason(csv, tmp_path, content):
+    import json
+
+    from click.testing import CliRunner
+
+    from ai4ts.cli import cli
+
+    scope_plan = tmp_path / "scope.json"
+    scope_plan.write_text(content)
+    reply = CliRunner().invoke(
+        cli,
+        ["analyze", "plan", "--input", str(csv), "--sample-id", "id", "--timestamp", "time", "--features", "x",
+         "--scope", "train", "--scope-plan", str(scope_plan), "--output", str(tmp_path / "plan"), "--json"],
+    )  # fmt: skip
+    assert reply.exit_code == 1, reply.output
+    diagnostic = json.loads(reply.stdout)["diagnostics"][0]
+    assert (diagnostic["category"], diagnostic["reason"]) == ("INPUT", "PLAN_KIND_MISMATCH")
+    assert diagnostic["details"] == {"expected_kind": "ingestion"}
+    assert not (tmp_path / "plan").exists()
+    if content != "{not json":
+        with pytest.raises(ValueError, match="supported ready plan") as caught:
+            validate_ingestion_plan(json.loads(content), csv)
+        assert caught.value.reason == "PLAN_KIND_MISMATCH"

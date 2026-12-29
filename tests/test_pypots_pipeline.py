@@ -72,7 +72,7 @@ def test_invalid_source_rejected(tmp_path, rows, message):
 def test_irregular_sampling_requires_consent(tmp_path):
     path = tmp_path / "input.csv"
     path.write_text("id,time,x,CLAF_TARGET\n001,2024-01-01,1,A\n001,2024-01-02,2,A\n001,2024-01-04,3,A\n")
-    with pytest.raises(ValueError, match="Irregular"):
+    with pytest.raises(ValueError, match="intervals between rows"):
         prepare_for_pypots(path, schema_mapping=ROLES)
     assert prepare_for_pypots(path, schema_mapping=ROLES, allow_irregular=True)["registry"].ordering == "timestamp"
 
@@ -126,7 +126,7 @@ def test_fixed_features_windows_and_mask_categories(tmp_path):
     assert not first["indicating_mask"][0, 5:].any()
     full = prepare_for_pypots(val, window_size=8, schema_mapping=roles, set_type="full")
     assert not full["indicating_mask"].any()
-    with pytest.raises(ValueError, match="Column roles"):
+    with pytest.raises(ValueError, match="no column 'missing'"):
         prepare_for_pypots(val, schema_mapping={"feature_cols": ["missing", "a"]})
 
 

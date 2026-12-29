@@ -1,6 +1,6 @@
 """Raw-unit forecasting scores and paired moving-block bootstrap."""
 
-# SPDX-License-Identifier: BSD-3-Clause
+# SPDX-License-Identifier: Apache-2.0
 
 import math
 
@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 
 from ai4ts.data_protocols.preparation.scaling import transform_targets
+from ai4ts.refusals import refusal
 
 from .tables import FALLBACK_ENTITY_MEAN, FALLBACK_GLOBAL_MEAN, _check_table
 
@@ -83,22 +84,83 @@ def block_steps(plan, value):
     cadence = {item["regular_step_seconds"] for item in plan["sampling"]}
     step = next(iter(cadence)) if len(cadence) == 1 else None
     if plan["time_basis"] != "regular_timestamp" or not step:
-        raise ValueError("Use --block with a positive number of origins for an observation-index plan.")
+        raise refusal(
+            ValueError("Use --block with a positive number of origins for an observation-index plan."),
+            "BOOTSTRAP_BLOCK_INVALID",
+            variant="declare_block",
+            details={"check": "unit", "unit": "origins"},
+        )
     try:
         origins = pd.Timedelta(value).total_seconds() / (step * plan["parameters"].get("window_stride", 1))
     except (ValueError, OverflowError) as error:
-        raise ValueError("Use --block with a positive duration such as 7d, or a number of origins.") from error
+        raise refusal(
+            ValueError("Use --block with a positive duration such as 7d, or a number of origins."),
+            "BOOTSTRAP_BLOCK_INVALID",
+            variant="declare_block",
+            details={"check": "unit", "unit": "origins"},
+        ) from error
     if not math.isfinite(origins) or origins <= 0:
-        raise ValueError("Use --block with a positive duration or number of origins.")
+        raise refusal(
+            ValueError("Use --block with a positive duration or number of origins."),
+            "BOOTSTRAP_BLOCK_INVALID",
+            variant="declare_block",
+            details={"check": "unit", "unit": "origins"},
+        )
     return math.ceil(origins)
 
 
-def bootstrap_comparisons(predictions, selected, baselines, truth, mask, registry, count, block, seed):
-    """Pair all methods on sampled contiguous origin blocks within each entity."""
+def forecast_block(plan, block, span, season=None):
+    """The block in origins: a declared BLOCK converted, or the default rule's length and inputs when it is None.
+
+    SPAN is the test span in origins on the shared grid; SEASON the recorded seasonal period in steps.
+    """
+    from .bootstrap import default_block, rows_in_time_order
+
+    if block is not None:
+        return block_steps(plan, str(block)), None
+    if not plan["roles"].get("timestamp_col") and not rows_in_time_order(plan):
+        raise refusal(
+            ValueError(
+                "Without a clock, a default block needs rows confirmed in time order by a chronological split. "
+                "Declare --block in origins, or plan with such a split."
+            ),
+            "BOOTSTRAP_BLOCK_REQUIRED",
+            variant="choice",
+            details={"method": "forecast_bootstrap"},
+        )
+    parameters = plan["parameters"]
+    # Forecasts from origins less than a horizon apart share target positions, so their errors are dependent.
+    return default_block(span, parameters["horizon"], season, parameters.get("window_stride", 1))
+
+
+def bootstrap_comparisons(predictions, selected, baselines, truth, mask, registry, count, block, seed, *, grid=None):
+    """Pair forecasts on shared origin blocks, or reproduce a legacy entity-specific draw."""
+    from .bootstrap import MIN_BLOCKS, block_wins, bootstrap_settings, paired_means
+
     errors = {name: np.abs(predictions[name] - truth) for name in {*baselines, selected}}
     groups = {}
     for entry in registry.entries:
         groups.setdefault(entry.original_sample_id, []).append(entry.window_id)
+
+    if grid is not None:
+        if not baselines:
+            return {}
+        indices, span = grid
+        settings = bootstrap_settings(span, block, count, seed)
+        sums = np.zeros((span, len(groups), len(baselines)))
+        counts = np.zeros(sums.shape[:2], dtype=int)
+        for group, windows in enumerate(groups.values()):
+            times = indices[windows]
+            valid = mask[windows]
+            np.add.at(counts[:, group], times, valid.sum(axis=(1, 2)))
+            for method, name in enumerate(baselines):
+                delta = np.where(valid, errors[selected][windows] - errors[name][windows], 0)
+                np.add.at(sums[:, group, method], times, delta.sum(axis=(1, 2)))
+        _, results = block_wins(np.concatenate((counts[..., None], sums), axis=-1), block)
+        # Blocks without observed truth tell nothing, however long the test span is.
+        if settings["scheme"] and results[0]["blocks"] >= MIN_BLOCKS:
+            results = paired_means(sums, counts, settings)
+        return dict(zip(baselines, results, strict=True))
 
     rng = np.random.default_rng(seed)
     total = {name: np.zeros(count) for name in baselines}
@@ -188,6 +250,8 @@ def test_report(
     bootstrap,
     failures,
     selected_candidate=None,
+    *,
+    grid=None,
 ):
     """Score the frozen forecasts and report paired comparisons to the registered baselines."""
     targets = positions.registry.target_features
@@ -216,6 +280,7 @@ def test_report(
         bootstrap["replicates"],
         bootstrap["block_origins"],
         bootstrap["seed"],
+        grid=grid,
     )
     comparison = {}
     for name in baselines:
@@ -226,7 +291,7 @@ def test_report(
             "bootstrap": intervals[name],
         }
     return {
-        "status": "completed",
+        "status": "tested",
         "selected_method": selected,
         "selected": reports[selected],
         "baselines": {name: reports[name] for name in baselines},

@@ -26,20 +26,20 @@ def sources(tmp_path):
         "device,clock,y\n001,2024-01-01T08:00:00+08:00,3\n001,2024-01-01T00:01:00.000001Z,\nNA,2024-01-01T00:00:00Z,4\n"
     )
     return [
-        dict(
-            source_id="a",
-            path=str(a),
-            roles=dict(sample_id_col="id", timestamp_col="time", feature_cols=["x"], label_col="label"),
-            retain_columns=["label"],
-            drop_columns=["note"],
-        ),
-        dict(
-            source_id="b",
-            path=str(b),
-            roles=dict(sample_id_col="device", timestamp_col="clock", feature_cols=["y"], label_col=None),
-            retain_columns=[],
-            drop_columns=[],
-        ),
+        {
+            "source_id": "a",
+            "path": str(a),
+            "roles": {"sample_id_col": "id", "timestamp_col": "time", "feature_cols": ["x"], "label_col": "label"},
+            "retain_columns": ["label"],
+            "drop_columns": ["note"],
+        },
+        {
+            "source_id": "b",
+            "path": str(b),
+            "roles": {"sample_id_col": "device", "timestamp_col": "clock", "feature_cols": ["y"], "label_col": None},
+            "retain_columns": [],
+            "drop_columns": [],
+        },
     ]
 
 
@@ -57,7 +57,7 @@ def test_exact_keys_literal_ids_order_and_preview_only(tmp_path):
         ("NA", {"a": 2, "b": 2}),
     ]
     assert value["preview"]["sources"]["b"]["excluded_rows"] == [1]
-    assert value["preview"]["features"]["x"] == dict(finite=2, original_missing=1, unmatched=0)
+    assert value["preview"]["features"]["x"] == {"finite": 2, "original_missing": 1, "unmatched": 0}
     assert not (tmp_path / "data.csv").exists()
 
 
@@ -112,9 +112,18 @@ def test_bounded_source_fan_in_and_actual_output_name_conflict(tmp_path, count):
     for i in range(2, count):
         path = tmp_path / f"source-{i}.csv"
         path.write_text(f"entity,time,f{i}\n001,2024-01-01T00:00:00Z,{i}\n")
-        inputs.append(dict(source_id=f"s{i}", path=str(path), roles=dict(sample_id_col="entity", timestamp_col="time", feature_cols=[f"f{i}"]), retain_columns=[], drop_columns=[]))
+        inputs.append(
+            {
+                "source_id": f"s{i}",
+                "path": str(path),
+                "roles": {"sample_id_col": "entity", "timestamp_col": "time", "feature_cols": [f"f{i}"]},
+                "retain_columns": [],
+                "drop_columns": [],
+            }
+        )
     assert plan(inputs)["status"] == "ready"
-    extra = copy.deepcopy(inputs[0]); extra["source_id"] = "extra"
+    extra = copy.deepcopy(inputs[0])
+    extra["source_id"] = "extra"
     assert plan(inputs + [extra])["status"] == "blocked"
     p = Path(inputs[1]["path"])
     p.write_text(p.read_text().replace("clock,y\n", "clock,x\n"))
@@ -165,12 +174,12 @@ def test_outer_lineage_independent_inspection_and_rehashed_tamper(tmp_path, monk
 def test_merge_handoff_is_unique_unsplit_and_time_choice_is_generic(tmp_path):
     from ai4ts.data_protocols.analysis import create_analysis_plan
     from ai4ts.data_protocols.ingestion import create_ingestion_plan
-    from ai4ts.data_protocols.time_basis import preview_time_basis
     from ai4ts.data_protocols.temporal_preprocessing import (
         create_temporal_plan,
-        run_temporal_preprocessing,
         inspect_temporal_result,
+        run_temporal_preprocessing,
     )
+    from ai4ts.data_protocols.time_basis import preview_time_basis
 
     inputs = sources(tmp_path)
     for item, feature in zip(inputs, ["x", "y"]):
@@ -196,12 +205,12 @@ def test_merge_handoff_is_unique_unsplit_and_time_choice_is_generic(tmp_path):
         split_policy="chronological",
         window_size=2,
         merge_result=merged,
-        time_selection=dict(
-            kind="observation_index",
-            reason="Accepted record counts",
-            impact_acknowledged=True,
-            context=dict(task="imputation"),
-        ),
+        time_selection={
+            "kind": "observation_index",
+            "reason": "Accepted record counts",
+            "impact_acknowledged": True,
+            "context": {"task": "imputation"},
+        },
     )
     assert chosen["status"] == "ready", chosen
     assert chosen["split"]["policy"] == "chronological" and "merge_result" in chosen
@@ -230,7 +239,7 @@ def test_reshape_temporal_parent_lineage_units_and_missing_parent(tmp_path):
     wide = tmp_path / "wide"
     rp = create_reshape_plan(
         long,
-        roles=dict(sample_id_col="id", timestamp_col="time", variable_col="variable", value_col="value"),
+        roles={"sample_id_col": "id", "timestamp_col": "time", "variable_col": "variable", "value_col": "value"},
         variables=["x"],
         feature_units={"x": "C"},
     )
@@ -238,9 +247,13 @@ def test_reshape_temporal_parent_lineage_units_and_missing_parent(tmp_path):
     grid = tmp_path / "grid"
     tp = create_temporal_plan(wide / "data.csv", mode="regularize", frequency="1min", reshape_result=wide)
     assert run_temporal_preprocessing(wide / "data.csv", tp, grid)["status"] == "success"
-    inputs[0] = dict(
-        source_id="a", path=str(grid / "data.csv"), temporal_result=str(grid), retain_columns=[], drop_columns=[]
-    )
+    inputs[0] = {
+        "source_id": "a",
+        "path": str(grid / "data.csv"),
+        "temporal_result": str(grid),
+        "retain_columns": [],
+        "drop_columns": [],
+    }
     value = api().create_merge_plan(inputs, join="outer", entity_meaning="same devices")
     assert value["status"] == "ready", value
     output = tmp_path / "merged"
@@ -257,9 +270,9 @@ def test_reshape_temporal_parent_lineage_units_and_missing_parent(tmp_path):
 def test_parent_aliases_cannot_bypass_bounded_fan_in(tmp_path):
     root = tmp_path / "wide"
     root.mkdir()
-    (root / "plan.json").write_text(json.dumps(dict(schema="timeseries-reshape-plan-v1")))
+    (root / "plan.json").write_text(json.dumps({"schema": "timeseries-reshape-plan-v1"}))
     with pytest.raises(ValueError, match="Duplicate/cyclic"):
-        api()._parents([dict(reshape_result=str(root)), dict(reshape_result=str(root / ".." / "wide"))])
+        api()._parents([{"reshape_result": str(root)}, {"reshape_result": str(root / ".." / "wide")}])
 
 
 def test_temporal_parent_retains_absent_measurement_cause(tmp_path):
@@ -272,20 +285,20 @@ def test_temporal_parent_retains_absent_measurement_cause(tmp_path):
     wide = tmp_path / "wide"
     rp = create_reshape_plan(
         long,
-        roles=dict(sample_id_col="id", timestamp_col="time", variable_col="variable", value_col="value"),
+        roles={"sample_id_col": "id", "timestamp_col": "time", "variable_col": "variable", "value_col": "value"},
         variables=["x", "z"],
     )
     assert run_reshape(long, rp, wide)["status"] == "success"
     temporal = tmp_path / "normalized"
     tp = create_temporal_plan(wide / "data.csv", mode="normalize", reshape_result=wide)
     assert run_temporal_preprocessing(wide / "data.csv", tp, temporal)["status"] == "success"
-    inputs[0] = dict(
-        source_id="a",
-        path=str(temporal / "data.csv"),
-        temporal_result=str(temporal),
-        retain_columns=[],
-        drop_columns=[],
-    )
+    inputs[0] = {
+        "source_id": "a",
+        "path": str(temporal / "data.csv"),
+        "temporal_result": str(temporal),
+        "retain_columns": [],
+        "drop_columns": [],
+    }
     selected = plan(inputs)
     assert selected["preview"]["features"]["x"]["original_missing"] == 0
     assert selected["preview"]["features"]["x"]["parent_missing"] == {"absent-measurement": 1}
@@ -321,6 +334,158 @@ def test_real_timeout_and_partial_write_failure_preserve_inputs(tmp_path, monkey
     monkeypatch.setattr(artifacts, "write_json", fail)
     partial = tmp_path / "partial"
     partial.mkdir()
-    result = artifacts._work(dict(operation="run", plan=selected, output=str(partial)))
+    result = artifacts._work({"operation": "run", "plan": selected, "output": str(partial)})
     assert result["status"] == "failed" and "Controlled write fault" in result["error"]
     assert (partial / "data.csv").is_file() and not (partial / "result.json").exists()
+
+
+def _declared_sources(tmp_path, **declared):
+    """Source a has a slash clock and -999 codes; each reading is declared in its --sources entry."""
+    a, b = tmp_path / "a.csv", tmp_path / "b.csv"
+    cells = ["1.5", "-999", "2.5", "1.0", "-999", "3.5", "2.0", "-999", "1.5", "2.5", "3.0", "1.0"]
+    a.write_text("time,x\n" + "".join(f"2024/01/02 {h:02d}:00:00,{c}\n" for h, c in enumerate(cells)))
+    b.write_text("time,y\n" + "".join(f"2024-01-02T{h:02d}:00:00Z,{h % 5}\n" for h in range(12)))
+    roles = {"sample_id_col": None, "timestamp_col": "time", "label_col": None}
+    keep = {"retain_columns": [], "drop_columns": []}
+    return [
+        {"source_id": "a", "path": str(a), "roles": {**roles, "feature_cols": ["x"]}, **keep, **declared},
+        {"source_id": "b", "path": str(b), "roles": {**roles, "feature_cols": ["y"]}, **keep},
+    ]
+
+
+def test_a_source_reading_is_asked_naming_the_source_then_recorded_and_verified(tmp_path):
+    def merged(**declared):
+        return api().create_merge_plan(_declared_sources(tmp_path, **declared), join="left", single_series=True)
+
+    expected = [
+        ("VALUE_READING_UNDECLARED", {"column": "x", "source": "a"}, "--sources"),
+        ("TIMESTAMP_FORMAT_UNDECLARED", {"column": "time", "source": "a"}, "--sources"),
+        ("TIMEZONE_UNDECLARED", {"column": "time", "source": "a"}, "--sources"),
+    ]
+    for declared, still_open in (({}, expected), ({"readings": {"x": {"missing": ["-999"]}}}, expected[1:])):
+        questions = merged(**declared)["questions"]
+        assert [(item["reason"], item["details"], item["target"]) for item in questions] == still_open
+        # The answer is an edit of --sources, so no choice runs a command.
+        choices = [choice for item in questions for choice in item.get("choices", ())]
+        assert all("run" not in choice and "argv" not in choice for choice in choices), questions
+    declared = {"readings": {"x": {"missing": ["-999"]}}, "timestamp_format": "%Y/%m/%d %H:%M:%S", "timezone": "UTC"}
+    value = merged(**declared)
+    assert value["status"] == "ready", value
+    assert {k: value["request"]["sources"][0][k] for k in declared} == declared
+    output = tmp_path / "merged"
+    assert api().run_merge(value, output)["status"] == "success"
+    data = pd.read_csv(output / "data.csv", dtype=str, keep_default_na=False)
+    assert list(data["time"][:2]) == ["2024-01-02T00:00:00Z", "2024-01-02T01:00:00Z"]
+    assert list(data["x"][:3]) == ["1.5", "", "2.5"]
+    for source in _declared_sources(tmp_path):
+        Path(source["path"]).unlink()
+    assert api().inspect_merge_result(output)["status"] == "success"
+
+
+CLOCK_RULE = {"field": "timestamp_reading", "check": "one_rule", "column": "time"}
+
+
+@pytest.mark.parametrize(
+    ("declared", "reason", "details"),
+    [
+        (
+            {"timestamp_format": "%Y/%m/%d %H:%M:%S", "epoch_unit": "s"},
+            "DECLARATION_INVALID",
+            {"field": "timestamp_reading", "check": "one_rule", "column": "time"},
+        ),
+        ({"epoch_unit": "minutes"}, "DECLARATION_INVALID", CLOCK_RULE),
+        ({"timestamp_format": " "}, "DECLARATION_INVALID", CLOCK_RULE),
+        ({"timestamp_format": 123}, "DECLARATION_INVALID", CLOCK_RULE),
+        # A whole map that is not one names no column.
+        ({"readings": [["x", {"missing": ["-999"]}]]}, "VALUE_READING_INVALID", {"field": "readings"}),
+        ({"readings": {"time": {"missing": ["-999"]}}}, "VALUE_READING_INVALID", {"field": "role", "column": "time"}),
+        ({"readings": {"x": {"missing": "-999"}}}, "VALUE_READING_INVALID", {"field": "missing", "column": "x"}),
+        ({"readings": {"x": {"decimal": ".."}}}, "VALUE_READING_INVALID", {"field": "decimal", "column": "x"}),
+    ],
+)
+def test_invalid_source_readings_are_refused(tmp_path, declared, reason, details):
+    """Each refusal names the source, and its fix is an edit of that source's --sources entry."""
+    from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
+
+    value = api().create_merge_plan(_declared_sources(tmp_path, **declared), join="left", single_series=True)
+    assert value["status"] == "blocked", value
+    assert_produced(value, REGISTRY, reason, "source_entry", details={**details, "source": "a"})
+
+
+@pytest.mark.parametrize(
+    ("declared", "cell", "reason", "details"),
+    [
+        (
+            {"readings": {"x": {"missing": []}}},
+            "oops",
+            "MEASUREMENT_UNREADABLE",
+            {"column": "x", "source": "a", "reading": "number_or_missing"},
+        ),
+        ({"epoch_unit": "s"}, None, "TIMESTAMP_UNREADABLE", {"check": "epoch", "column": "time", "source": "a"}),
+    ],
+)
+def test_a_source_cell_its_reading_does_not_fit_names_the_source(tmp_path, declared, cell, reason, details):
+    from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
+
+    sources = _declared_sources(tmp_path, timestamp_format="%Y/%m/%d %H:%M:%S", timezone="UTC", **declared)
+    path = Path(sources[0]["path"])
+    if cell is not None:
+        path.write_text(path.read_text().replace(",3.5\n", f",{cell}\n"))
+    else:  # fractional Unix seconds
+        sources[0].pop("timestamp_format")
+        path.write_text("time,x\n" + "".join(f"{1704153600 + h * 3600}.5,{h}\n" for h in range(12)))
+    value = api().create_merge_plan(sources, join="left", single_series=True)
+    assert value["status"] == "blocked", value
+    assert_produced(value, REGISTRY, reason, "source_entry", details=details)
+
+
+def test_a_naive_source_clock_asks_its_timezone_in_that_source_entry(tmp_path):
+    """merge plan has no --timezone: the question names the source and its clock, and targets --sources."""
+    sources = _declared_sources(tmp_path, readings={"x": {"missing": ["-999"]}}, timestamp_format="%Y/%m/%d %H:%M:%S")
+    value = api().create_merge_plan(sources, join="left", single_series=True)
+    (question,) = value["questions"]
+    assert (question["reason"], question["target"], question["details"]) == (
+        "TIMEZONE_UNDECLARED",
+        "--sources",
+        {"column": "time", "source": "a"},
+    ), question
+    assert '"timezone"' in " ".join(value["unresolved"]) and "argv" not in json.dumps(question)
+    sources[0]["timezone"] = "UTC"
+    assert api().create_merge_plan(sources, join="left", single_series=True)["status"] == "ready"
+
+
+def test_merge_accounts_show_retained_metadata_as_retained(tmp_path):
+    from click.testing import CliRunner
+
+    from ai4ts.cli import cli
+
+    declared = sources(tmp_path)
+    declared[0].update(retain_columns=["label", "note"], drop_columns=[])
+    path = tmp_path / "sources.json"
+    path.write_text(json.dumps({"sources": declared}))
+    args = ["data", "merge", "plan", "--sources", str(path), "--join", "left"]
+    args += ["--entity-meaning", "Same confirmed device identifiers", "--output", str(tmp_path / "plan"), "--json"]
+    reply = json.loads(CliRunner().invoke(cli, args).stdout)
+    columns = {row["column"]: row for row in reply["data"]["columns"] if row["source"] == "a"}
+    assert (columns["note"]["role"], columns["note"]["origin"]) == ("retained", "declared"), columns
+    assert columns["label"]["role"] == "label_col"  # a retained label keeps its own role
+
+
+@pytest.mark.parametrize(
+    ("cells", "timezone", "check"),
+    [
+        (["2024-01-02T00:00:00Z", "2024-01-02 01:00:00"], None, "mixed_awareness"),
+        (["2024-03-10T01:30:00", "2024-03-10T02:30:00"], "America/New_York", "interpretation"),
+    ],
+)
+def test_a_merge_source_local_time_refusal_names_its_sources_entry(tmp_path, cells, timezone, check):
+    from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
+
+    declared = _declared_sources(tmp_path)
+    Path(declared[0]["path"]).write_text("time,x\n" + "".join(f"{cell},{i}\n" for i, cell in enumerate(cells)))
+    if timezone:
+        declared[0]["timezone"] = timezone
+    value = api().create_merge_plan(declared, join="left", single_series=True)
+    details = {"check": check, "column": "time", "source": "a", **({"timezone": timezone} if timezone else {})}
+    entry = assert_produced(value, REGISTRY, "LOCAL_TIME_INVALID", "source_entry", details=details)
+    assert "--sources" in entry["fix"] and "data merge plan" in entry["fix"]

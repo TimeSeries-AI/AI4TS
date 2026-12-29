@@ -8,9 +8,11 @@ Version command for the AI4TS CLI.
 import click
 
 from ..version import __version__
+from .agent_contract import publish
 
 
 @click.command()
 def version():
     """Display the AI4TS version."""
-    click.echo(f"ai4ts v{__version__}")
+    if not publish({"version": __version__}):
+        click.echo(f"ai4ts v{__version__}")

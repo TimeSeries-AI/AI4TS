@@ -12,6 +12,7 @@ needing to load the actual data into their context window.
 from __future__ import annotations
 
 import csv
+import io
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -19,7 +20,10 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from ..contracts.constants import CLAF_TARGET_SYMBOL, COL_NAME_SAMPLE_ID, COL_NAME_TIMESTAMP, RESERVED_COLUMNS
+from ...refusals import refusal
+from ..contracts.csv_records import absent_columns, csv_header
+from ..temporal import formats
+from .column_account import protocol_profile_roles
 
 
 @dataclass
@@ -97,14 +101,25 @@ class DataProfile:
         )
 
 
+class _ObservedCSV(bytes):
+    """A bound input snapshot that the usual readers can open repeatedly without reopening a mutable path."""
+
+
+def _fresh(csv_path):
+    return io.BytesIO(csv_path) if isinstance(csv_path, _ObservedCSV) else csv_path
+
+
+def _literal_columns(csv_path, columns, *, engine="c"):
+    """Read declared roles and categorical values without numeric or missing-token inference."""
+    return pd.read_csv(_fresh(csv_path), usecols=columns, dtype=str, keep_default_na=False, engine=engine)[columns]
+
+
 def _parse_feature_values(df, csv_path, roles, features, categorical):
     """Preserve literal IDs and labels while retaining the numeric CSV defaults."""
     columns = [column for column in features if column in categorical]
     strings = roles + columns
     if strings:
-        df[strings] = pd.read_csv(
-            csv_path, usecols=strings, dtype=str, keep_default_na=False, engine="python" if columns else "c"
-        )[strings]
+        df[strings] = _literal_columns(csv_path, strings, engine="python" if columns else "c")
     if columns:
         df[columns] = df[columns].replace("", np.nan)
     numeric = [column for column in features if column not in categorical]
@@ -181,7 +196,13 @@ def analyze_dataset(
         Lightweight profile describing the dataset.
     """
     if (csv_path is None) == (temporal_result is None):
-        raise ValueError("Supply exactly one of --input and --temporal-result")
+        raise refusal(
+            ValueError("Supply exactly one of --input and --result"),
+            "SOURCE_SELECTION_INVALID",
+            variant="correct",
+            details={"check": "source_count"},
+            message="The request does not identify exactly one source.",
+        )
     context = None
     if temporal_result is not None:
         from ..temporal.results import temporal_context
@@ -195,40 +216,42 @@ def analyze_dataset(
         context = temporal_context(temporal_result, csv_path, roles)
         schema_mapping = context["roles"]
 
-    # Check raw names before pandas silently renames duplicate or empty headers.
-    with open(csv_path, encoding="utf-8-sig", newline="") as source:
-        columns = next(csv.reader(source), [])
-    if not columns or len(set(columns)) != len(columns) or any(not name.strip() for name in columns):
-        raise ValueError("CSV must have unique nonempty columns")
-    df = pd.read_csv(csv_path)
+    # Check raw names before pandas silently renames repeated ones.
+    with (
+        io.TextIOWrapper(_fresh(csv_path), encoding="utf-8-sig", newline="")
+        if isinstance(csv_path, _ObservedCSV)
+        else open(csv_path, encoding="utf-8-sig", newline="")
+    ) as source:
+        csv_header(csv.reader(source))
+    df = pd.read_csv(_fresh(csv_path))
     if df.empty:
-        raise ValueError("CSV must contain data")
+        raise refusal(
+            ValueError("CSV must contain data"),
+            "CSV_ROWS_MISSING",
+            variant="rerun",
+            details={"row_count": 0},
+            message="The source contains no observations.",
+        )
 
-    # Detect column roles
-    hints = context.get("role_hints", {}) if context else {}
-    sample_id_col = hints.get("sample_id_col", COL_NAME_SAMPLE_ID if COL_NAME_SAMPLE_ID in df.columns else None)
-    timestamp_col = hints.get("timestamp_col", COL_NAME_TIMESTAMP if COL_NAME_TIMESTAMP in df.columns else None)
-
-    label_col = None
-    for col in df.columns:
-        if CLAF_TARGET_SYMBOL in col:
-            label_col = col
-            break
-
-    reserved = RESERVED_COLUMNS | {sample_id_col, timestamp_col, label_col}
-    feature_cols = [
-        c
-        for c in df.columns
-        if c not in reserved and (c in categorical_columns or pd.api.types.is_numeric_dtype(df[c]))
-    ]
-    if schema_mapping is not None:
-        schema = SchemaMapping(**schema_mapping) if isinstance(schema_mapping, dict) else schema_mapping
-        sample_id_col, timestamp_col, label_col = schema.sample_id_col, schema.timestamp_col, schema.label_col
-        feature_cols = list(schema.feature_cols)
+    if schema_mapping is None:
+        schema_mapping = protocol_profile_roles(
+            df, context.get("role_hints", {}) if context else {}, categorical_columns
+        )
+    schema = SchemaMapping(**schema_mapping) if isinstance(schema_mapping, dict) else schema_mapping
+    sample_id_col, timestamp_col, label_col = schema.sample_id_col, schema.timestamp_col, schema.label_col
+    feature_cols = list(schema.feature_cols)
     roles = [c for c in (sample_id_col, timestamp_col, label_col) if c is not None]
     selected = roles + feature_cols
-    if len(set(selected)) != len(selected) or not set(selected).issubset(df.columns) or not feature_cols:
-        raise ValueError("Column roles must be distinct, present, and include numeric features")
+    if missing := [name for name in dict.fromkeys(selected) if name not in df.columns]:
+        raise absent_columns(missing, df.columns, "source_roles")
+    if len(set(selected)) != len(selected) or not feature_cols:
+        raise refusal(
+            ValueError("Column roles must be distinct and include numeric features"),
+            "COLUMN_ROLES_INVALID",
+            variant="rerun",
+            details={"check": "source_roles"},
+            message="The source roles are overlapping or lack measurement features.",
+        )
     numeric_cols = _parse_feature_values(df, csv_path, roles, feature_cols, categorical_columns)
 
     # Compute per-sample lengths
@@ -300,7 +323,7 @@ def _profile_timestamps(
     info = TimestampInfo(has_timestamp=True)
 
     try:
-        ts = pd.to_datetime(df[timestamp_col], format="mixed", utc=True)
+        ts = formats.strict(df[timestamp_col], timestamp_col)
     except Exception:  # noqa: BLE001 - an unparseable timestamp becomes a profile warning
         info.warning = f"Could not parse '{timestamp_col}' as datetime."
         return info, entity_rows

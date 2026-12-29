@@ -1,0 +1,3288 @@
+{
+  "reasons": {
+    "ANALYSIS_ARTIFACT_MISSING": {
+      "category": "STATE",
+      "details": {
+        "properties": {
+          "artifact": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "check": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "path": {
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "artifact",
+          "check"
+        ],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "ANALYSIS_BINDING_MISMATCH": {
+      "category": "STATE",
+      "details": {
+        "properties": {
+          "actual_number": {
+            "type": "number"
+          },
+          "actual_text": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "check": {
+            "known": [
+              "adf_observations",
+              "aggregate_value",
+              "all_missing_quantiles",
+              "applicability",
+              "backend_attribution",
+              "backend_version",
+              "baseline",
+              "baseline_fallback",
+              "baseline_forecast",
+              "baseline_parameters",
+              "candidate_period",
+              "constant_marker",
+              "contributor",
+              "copied_value",
+              "coverage",
+              "denominator",
+              "derived_identity",
+              "derived_split",
+              "diagnostic_call_kind",
+              "edge_scope",
+              "execution_accounting",
+              "entity_string",
+              "feature_support",
+              "figure_binding",
+              "figure_coverage",
+              "figure_source_mapping",
+              "forecast_denominator",
+              "forecast_horizon",
+              "forecast_mae",
+              "forecast_truth",
+              "grid",
+              "grid_bucket",
+              "identity",
+              "identity_roles",
+              "inherited_role",
+              "interval",
+              "kind",
+              "kpss_support",
+              "lag_dimensions",
+              "lag_parameters",
+              "lag_support",
+              "lag_zero",
+              "lineage_entity",
+              "lineage_position_time",
+              "low_support_lag",
+              "merge_parent",
+              "metadata",
+              "metadata_unknown",
+              "method_outcome",
+              "metric",
+              "metric_fields",
+              "missing_policy",
+              "missing_run_coverage",
+              "missing_run_mapping",
+              "normalized_source",
+              "null_hypothesis",
+              "outcome",
+              "output_coverage_summary",
+              "pacf_saved_array",
+              "parameters",
+              "physical_frequency",
+              "profile_denominator",
+              "profile_missing_rate",
+              "quantiles",
+              "reshape_parent",
+              "saved_lag_support",
+              "score_without_truth",
+              "shape",
+              "source_mapping",
+              "source_membership",
+              "source_unit_denominator",
+              "spectral_parameters",
+              "spectral_peak",
+              "spectral_source_mask",
+              "split_status",
+              "statistics",
+              "stl_period",
+              "stl_reconstruction",
+              "stl_reconstruction_error",
+              "stl_robust",
+              "stl_shapes",
+              "summary",
+              "support_denominator_contributor",
+              "target_mask",
+              "test_parameters",
+              "timestamp_timezone",
+              "training_context",
+              "training_cutoff",
+              "unexpected_split",
+              "unit",
+              "unit_lineage"
+            ],
+            "maxLength": 256,
+            "type": "string"
+          },
+          "column": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "expected_number": {
+            "type": "number"
+          },
+          "expected_text": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "field": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "method": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "path": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "row": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "check"
+        ],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "ANALYSIS_CALL_ORDER_INVALID": {
+      "category": "STATE",
+      "details": {
+        "properties": {
+          "call": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "check": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "method": {
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "check"
+        ],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "ANALYSIS_FILE_UNSAFE": {
+      "category": "STATE",
+      "details": {
+        "properties": {
+          "check": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "path": {
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "check"
+        ],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "ANALYSIS_METHODS_MISSING": {
+      "category": "STATE",
+      "details": {
+        "properties": {
+          "methods": {
+            "items": {
+              "maxLength": 64,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "methods_total": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "methods",
+          "methods_total"
+        ],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "ANALYSIS_RECORD_INVALID": {
+      "category": "STATE",
+      "details": {
+        "properties": {
+          "check": {
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "check"
+        ],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "ANALYSIS_VIEW_INVALID": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "selector": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "view": {
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "ANOMALY_RATE_INVALID": {
+      "category": "INPUT",
+      "details": {
+        "properties": {},
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "ANOMALY_RATE_UNDECLARED": {
+      "details": {
+        "properties": {},
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "ANOMALY_SETTINGS_INVALID": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "entity": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "mode": {
+            "maxLength": 32,
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "ARRAY_KEY_MISSING": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "candidates": {
+            "items": {
+              "maxLength": 128,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "candidates_total": {
+            "type": "integer"
+          },
+          "key": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "ARRAY_LABEL_COUNT_MISMATCH": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "actual": {
+            "type": "integer"
+          },
+          "axis": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "expected": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "ARRAY_SHAPE_INVALID": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "expected_rank": {
+            "type": "integer"
+          },
+          "shape": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "shape_total": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "ARRAY_VALUES_INVALID": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "check": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "column": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "dtype": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "row": {
+            "type": "integer"
+          },
+          "source": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "spellings": {
+            "items": {
+              "maxLength": 64,
+              "type": "string"
+            },
+            "maxItems": 8,
+            "type": "array"
+          },
+          "spellings_total": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "ARTIFACT_DIGEST_MISMATCH": {
+      "category": "STATE",
+      "details": {
+        "properties": {
+          "actual_sha256": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "check": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "expected_sha256": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "path": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "BOOTSTRAP_BLOCK_INVALID": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "allowed_units": {
+            "items": {
+              "maxLength": 128,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "allowed_units_total": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "check": {
+            "known": [
+              "unit",
+              "length",
+              "event_span"
+            ],
+            "maxLength": 256,
+            "type": "string"
+          },
+          "measured": {
+            "type": "integer"
+          },
+          "minimum": {
+            "type": "integer"
+          },
+          "unit": {
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "unit"
+        ],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "BOOTSTRAP_BLOCK_REQUIRED": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "cadence_seconds": {
+            "type": "number"
+          },
+          "method": {
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "method"
+        ],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "BOOTSTRAP_LABELS_INVALID": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "entity": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "role": {
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "BOOTSTRAP_OPTIONS_INVALID": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "allowed": {
+            "items": {
+              "maxLength": 128,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "allowed_total": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "field": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "task": {
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "task"
+        ],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "CATEGORICAL_INPUT_UNDECLARED": {
+      "details": {
+        "properties": {
+          "column": {
+            "type": "string"
+          },
+          "levels": {
+            "minimum": 2,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "CLOCK_AMBIGUOUS": {
+      "details": {
+        "properties": {
+          "candidates": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "candidates_total": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "CLOCK_CADENCE_MISMATCH": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "absent_rows": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "actual_time": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "check": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "column": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "common_step": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "entity": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "expected_frequency": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "expected_time": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "CLOCK_UNDECLARED": {
+      "details": {
+        "properties": {
+          "candidates": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "candidates_total": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "task": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "CLUSTER_COUNT_INVALID": {
+      "category": "INPUT",
+      "details": {
+        "properties": {},
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "CLUSTER_COUNT_UNDECLARED": {
+      "details": {
+        "properties": {},
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "COLUMN_ROLES_INVALID": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "candidates": {
+            "items": {
+              "maxLength": 128,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "candidates_total": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "check": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "column": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "columns": {
+            "items": {
+              "maxLength": 128,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "columns_total": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "role": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "COMPOSITION_DECLARATION_INVALID": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "check": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "field": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "COMPOSITION_HEADERS_MISMATCH": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "columns": {
+            "items": {
+              "maxLength": 128,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "columns_total": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "expected_columns": {
+            "items": {
+              "maxLength": 128,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "expected_columns_total": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "path": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "COMPOSITION_OPTIONS_INVALID": {
+      "category": "USAGE",
+      "details": {
+        "properties": {
+          "check": {
+            "maxLength": 80,
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "maxLength": 64,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "options_total": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "COMPOSITION_RECEIPT_INVALID": {
+      "category": "STATE",
+      "details": {
+        "properties": {
+          "check": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "path": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "CONFIRMATORY_RESULT_MISSING": {
+      "category": "STATE",
+      "details": {
+        "properties": {
+          "artifact": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "CONTEXT_LENGTH_INVALID": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "actual": {
+            "type": "integer"
+          },
+          "field": {
+            "maxLength": 80,
+            "type": "string"
+          },
+          "minimum": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "COUNTER_RESET_UNDECLARED": {
+      "details": {
+        "properties": {
+          "columns": {
+            "items": {
+              "maxLength": 256,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "columns_total": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "resets": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "COVARIATE_DECLARATION_INVALID": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "allowed": {
+            "items": {
+              "maxLength": 128,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "allowed_total": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "column": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "field": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "COVARIATE_EVIDENCE_MISSING": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "column": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "field": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "CSV_ROWS_MISSING": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "path": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "row_count": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "CSV_UNREADABLE": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "actual": {
+            "type": "integer"
+          },
+          "check": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "columns": {
+            "items": {
+              "maxLength": 128,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "columns_total": {
+            "type": "integer"
+          },
+          "expected": {
+            "type": "integer"
+          },
+          "row": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "DATE_PARTS_UNDECLARED": {
+      "details": {
+        "properties": {
+          "columns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "columns_total": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "DECLARATION_INVALID": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "check": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "column": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "expected_schema": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "field": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "path": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "source": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "DEPENDENCE_GRID_INVALID": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "actual_count": {
+            "type": "integer"
+          },
+          "entity": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "expected_count": {
+            "type": "integer"
+          },
+          "field": {
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "field"
+        ],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "ENTITY_AMBIGUOUS": {
+      "details": {
+        "properties": {
+          "candidates": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "candidates_total": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "ENTITY_MEANING_UNDECLARED": {
+      "details": {
+        "properties": {},
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "ENTITY_SPELLING_UNDECLARED": {
+      "details": {
+        "properties": {
+          "column": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "spellings": {
+            "items": {
+              "maxLength": 256,
+              "type": "string"
+            },
+            "maxItems": 8,
+            "type": "array"
+          },
+          "spellings_total": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "ENTITY_UNDECLARED": {
+      "details": {
+        "properties": {
+          "timestamp": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "ENTITY_VALUE_MISSING": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "column": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "row": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "EVALUATION_POSITIONS_MISMATCH": {
+      "category": "STATE",
+      "details": {
+        "properties": {
+          "actual_count": {
+            "type": "integer"
+          },
+          "check": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "expected_count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "check"
+        ],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "FEATURE_SEMANTICS_MISMATCH": {
+      "category": "STATE",
+      "details": {
+        "properties": {
+          "check": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "column": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "field": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "FILE_INACCESSIBLE": {
+      "category": "ENVIRONMENT",
+      "details": {
+        "properties": {
+          "error": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "path": {
+            "maxLength": 1024,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "FORECAST_WINDOWS_MISSING": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "horizon": {
+            "type": "integer"
+          },
+          "role": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "stride": {
+            "type": "integer"
+          },
+          "window": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "FREQUENCY_INVALID": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "field": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "unit": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "value": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "FREQUENCY_REQUIRED": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "entity": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "interval_count": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "FUTURE_COVARIATES_MISSING": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "columns": {
+            "items": {
+              "maxLength": 128,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "columns_total": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "FUTURE_TABLE_MISMATCH": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "actual_rows": {
+            "type": "integer"
+          },
+          "check": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "columns": {
+            "items": {
+              "maxLength": 128,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "columns_total": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "entity": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "expected_rows": {
+            "type": "integer"
+          },
+          "extra_entities": {
+            "items": {
+              "maxLength": 128,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "extra_entities_total": {
+            "type": "integer"
+          },
+          "missing_entities": {
+            "items": {
+              "maxLength": 128,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "missing_entities_total": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "GRID_FREQUENCY_UNDECLARED": {
+      "details": {
+        "properties": {
+          "timestamp_column": {
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "HELDOUT_READING_UNSAFE": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "column": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "role": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "row": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "HORIZON_UNDECLARED": {
+      "details": {
+        "properties": {},
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "JOIN_UNDECLARED": {
+      "details": {
+        "properties": {
+          "sources": {
+            "items": {
+              "maxLength": 64,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "sources_total": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "LABEL_ROLE_AMBIGUOUS": {
+      "details": {
+        "properties": {
+          "column": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "LAYOUT_KEYS_AMBIGUOUS": {
+      "details": {
+        "properties": {
+          "layouts": {
+            "type": "array"
+          },
+          "layouts_total": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "timestamp": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "LOCAL_TIME_INVALID": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "check": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "column": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "row": {
+            "type": "integer"
+          },
+          "source": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "timezone": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "MEASUREMENT_UNREADABLE": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "column": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "reading": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "row": {
+            "type": "integer"
+          },
+          "source": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "METADATA_RETENTION_UNDECLARED": {
+      "details": {
+        "properties": {
+          "source": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "OUTPUT_OCCUPIED": {
+      "category": "STATE",
+      "details": {
+        "properties": {
+          "output_kind": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "path": {
+            "maxLength": 512,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "OUTPUT_ROLE_OCCUPIED": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "column": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "role": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "PERIOD_RANGE_UNDECLARED": {
+      "details": {
+        "properties": {},
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "PLAN_CHANGED": {
+      "category": "STATE",
+      "details": {
+        "properties": {
+          "check": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "column": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "path": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "plan_kind": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "question": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "source": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "PLAN_KIND_MISMATCH": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "expected_kind": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "plan_kind": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "PLAN_NOT_READY": {
+      "category": "STATE",
+      "details": {
+        "properties": {
+          "open": {
+            "items": {
+              "type": "object"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "open_total": {
+            "type": "integer"
+          },
+          "plan_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "texts": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "texts_total": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "PLAN_OPTIONS_INVALID": {
+      "category": "USAGE",
+      "details": {
+        "properties": {
+          "check": {
+            "maxLength": 80,
+            "type": "string"
+          },
+          "column": {
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "PLAN_OVERRIDE_MISMATCH": {
+      "category": "STATE",
+      "details": {
+        "properties": {
+          "check": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "column": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "field": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "option": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "PRODUCER_IDENTITY_INVALID": {
+      "category": "STATE",
+      "details": {
+        "properties": {
+          "field": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "path": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "RECORDED_SPLIT_CHRONOLOGY_INVALID": {
+      "category": "STATE",
+      "details": {
+        "properties": {
+          "entity": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "role": {
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "RECORDED_SPLIT_ENTITY_ISOLATION_INVALID": {
+      "category": "STATE",
+      "details": {
+        "properties": {
+          "entity": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "maxLength": 128,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "roles_total": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "roles",
+          "roles_total"
+        ],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "REDUCERS_UNDECLARED": {
+      "details": {
+        "properties": {
+          "counters": {
+            "items": {
+              "maxLength": 256,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "counters_total": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "features": {
+            "items": {
+              "maxLength": 256,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "features_total": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "REPEATED_HOUR_UNDECLARED": {
+      "details": {
+        "properties": {
+          "column": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "time": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "timezone": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "RESOURCE_DECLARATION_INVALID": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "actual": {
+            "type": "number"
+          },
+          "actual_type": {
+            "maxLength": 80,
+            "type": "string"
+          },
+          "check": {
+            "maxLength": 80,
+            "type": "string"
+          },
+          "kind": {
+            "maxLength": 80,
+            "type": "string"
+          },
+          "maximum": {
+            "type": "number"
+          },
+          "minimum": {
+            "type": "number"
+          },
+          "parameter": {
+            "maxLength": 80,
+            "type": "string"
+          },
+          "requested_seconds": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "parameter"
+        ],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "RESOURCE_LIMIT_EXCEEDED": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "limit": {
+            "known": [
+              "analysis_csv_bytes",
+              "artifact_bytes",
+              "contribution_references",
+              "csv_bytes",
+              "declaration_bytes",
+              "feature_cells",
+              "forecast_window_cells",
+              "input_bytes",
+              "merge_ancestry",
+              "merge_sources",
+              "output_bytes",
+              "output_cells",
+              "output_rows",
+              "source_cells",
+              "window_cells",
+              "post_training_forecast_steps",
+              "sen_slope_points",
+              "analysis_series",
+              "analysis_rows_per_entity",
+              "numeric_archive_members",
+              "numeric_archive_bytes",
+              "analysis_manifest_files",
+              "analysis_result_records",
+              "baseline_prepare_calls",
+              "baseline_predict_calls",
+              "lineage_rows"
+            ],
+            "type": "string"
+          },
+          "maximum": {
+            "type": "integer"
+          },
+          "measured": {
+            "type": "integer"
+          },
+          "min_stride": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "stride_search": {
+            "known": [
+              "found",
+              "no_fit",
+              "not_evaluated"
+            ],
+            "type": "string"
+          },
+          "unit": {
+            "known": [
+              "bytes",
+              "cells",
+              "references",
+              "results",
+              "rows",
+              "sources",
+              "steps",
+              "series",
+              "members",
+              "files",
+              "records",
+              "calls",
+              "points"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "limit",
+          "measured",
+          "maximum",
+          "unit"
+        ],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "RESOURCE_OPTIONS_INVALID": {
+      "category": "USAGE",
+      "details": {
+        "properties": {
+          "actual": {
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "maximum": {
+            "type": "number"
+          },
+          "minimum": {
+            "type": "integer"
+          },
+          "option": {
+            "maxLength": 80,
+            "type": "string"
+          }
+        },
+        "required": [
+          "option"
+        ],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "RESULT_BINDING_MISMATCH": {
+      "category": "STATE",
+      "details": {
+        "properties": {
+          "check": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "field": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "path": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "RESULT_INPUT_UNSUPPORTED": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "path": {
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "schema": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "RESULT_RECEIPT_INVALID": {
+      "category": "STATE",
+      "details": {
+        "properties": {
+          "path": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "ROLES_UNDECLARED": {
+      "details": {
+        "properties": {
+          "layout": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "RUN_MANIFEST_MISSING": {
+      "category": "STATE",
+      "details": {
+        "properties": {
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "RUN_RECEIPT_LEGACY": {
+      "category": "STATE",
+      "details": {
+        "properties": {
+          "required_version": {
+            "type": "integer"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "required_version"
+        ],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "SAMPLE_DEPENDENCE_MISSING": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "candidate_columns": {
+            "items": {
+              "maxLength": 128,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "candidate_columns_total": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "field": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "sample_count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "field"
+        ],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "SEASONAL_PERIOD_UNDECLARED": {
+      "details": {
+        "properties": {},
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "SELECTION_CHANGED": {
+      "category": "STATE",
+      "details": {
+        "properties": {
+          "actual_sha256": {
+            "type": "string"
+          },
+          "check": {
+            "type": "string"
+          },
+          "expected_sha256": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "check"
+        ],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "SELECTION_NOT_DONE": {
+      "category": "STATE",
+      "details": {
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage"
+        ],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "SERVICE_MEDIA_UNSUPPORTED": {
+      "category": "ENVIRONMENT",
+      "details": {
+        "properties": {
+          "http_status": {
+            "enum": [
+              415
+            ],
+            "type": "integer"
+          },
+          "request_kind": {
+            "enum": [
+              "file",
+              "other",
+              "unknown"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "http_status",
+          "request_kind"
+        ],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "SINGLE_SERIES_NOT_CONFIRMED": {
+      "details": {
+        "properties": {},
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "SOURCE_CHANGED": {
+      "category": "STATE",
+      "details": {
+        "properties": {
+          "check": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "path": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "stage": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "SOURCE_COLUMNS_MISSING": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "candidate_columns": {
+            "items": {
+              "maxLength": 128,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "candidate_columns_total": {
+            "type": "integer"
+          },
+          "check": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "columns": {
+            "items": {
+              "maxLength": 128,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "columns_total": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "role": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "SOURCE_FILE_MISSING": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "path": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "SOURCE_FORMAT_UNSUPPORTED": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "expected_format": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "format": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "ndim": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "SOURCE_IDENTITY_UNDECLARED": {
+      "details": {
+        "properties": {
+          "sources": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "SOURCE_PATH_UNSAFE": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "check": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "path": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "SOURCE_SEGMENTS_AMBIGUOUS": {
+      "details": {
+        "properties": {
+          "sources": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "SOURCE_SELECTION_INVALID": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "check": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "SOURCE_TIMESTAMP_MISMATCH": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "column": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "entity": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "rows_total": {
+            "type": "integer"
+          },
+          "timestamp": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "SPLIT_COVERAGE_INVALID": {
+      "category": "STATE",
+      "details": {
+        "properties": {
+          "actual_rows": {
+            "type": "integer"
+          },
+          "check": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "expected_rows": {
+            "type": "integer"
+          },
+          "role": {
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "check"
+        ],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "SPLIT_DECLARATION_INVALID": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "check": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "field": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "maximum": {
+            "type": "number"
+          },
+          "minimum": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "check",
+          "field"
+        ],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "SPLIT_ISOLATION_INVALID": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "check": {
+            "known": [
+              "entity_overlap",
+              "window_overlap",
+              "chronology",
+              "embargo"
+            ],
+            "maxLength": 256,
+            "type": "string"
+          },
+          "embargo": {
+            "type": "integer"
+          },
+          "entity": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "minimum": {
+            "type": "integer"
+          },
+          "roles": {
+            "items": {
+              "maxLength": 128,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "roles_total": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "test_start": {
+            "type": "integer"
+          },
+          "timeline": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "train_end": {
+            "type": "integer"
+          },
+          "window": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "check"
+        ],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "SPLIT_POLICY_UNDECLARED": {
+      "details": {
+        "properties": {},
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "SPLIT_POLICY_UNSUPPORTED": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "boundary": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "operation": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "policy": {
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "SPLIT_ROLES_MISSING": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "required_roles": {
+            "items": {
+              "maxLength": 128,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "required_roles_total": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "roles": {
+            "items": {
+              "maxLength": 128,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "roles_total": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "roles_total",
+          "required_roles",
+          "required_roles_total"
+        ],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "SPLIT_SUPPORT_TOO_SHORT": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "columns": {
+            "items": {
+              "maxLength": 256,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "columns_total": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "entities": {
+            "items": {
+              "maxLength": 256,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "entities_total": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "entity": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "longest_horizon": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "measured": {
+            "type": "integer"
+          },
+          "minimum": {
+            "type": "integer"
+          },
+          "role": {
+            "maxLength": 256,
+            "type": "string"
+          },
+          "series_rows": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "series_rows_needed": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "unit": {
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "unit"
+        ],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "STATIC_COVARIATE_CHANGED": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "column": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "entity": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "STATISTICAL_PARAMETER_INVALID": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "actual": {
+            "type": "number"
+          },
+          "actual_type": {
+            "maxLength": 80,
+            "type": "string"
+          },
+          "check": {
+            "known": [
+              "type",
+              "range"
+            ],
+            "type": "string"
+          },
+          "maximum": {
+            "type": "number"
+          },
+          "minimum": {
+            "type": "number"
+          },
+          "parameter": {
+            "maxLength": 80,
+            "type": "string"
+          }
+        },
+        "required": [
+          "parameter",
+          "check"
+        ],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "STATISTICAL_SUPPORT_TOO_SHORT": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "available": {
+            "type": "integer"
+          },
+          "maximum": {
+            "type": "integer"
+          },
+          "minimum": {
+            "type": "integer"
+          },
+          "parameter": {
+            "maxLength": 80,
+            "type": "string"
+          },
+          "phases": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "phases_total": {
+            "type": "integer"
+          },
+          "span_end_exclusive": {
+            "type": "integer"
+          },
+          "span_start": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "parameter",
+          "available"
+        ],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "STL_PERIOD_UNDECLARED": {
+      "details": {
+        "properties": {},
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "TABLE_ROLE_COLUMNS_UNSUPPORTED": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "columns": {
+            "items": {
+              "maxLength": 128,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "columns_total": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "TARGETS_UNDECLARED": {
+      "details": {
+        "properties": {},
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "TEMPORAL_MODE_UNDECLARED": {
+      "details": {
+        "properties": {},
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "TEST_ALREADY_USED": {
+      "category": "STATE",
+      "details": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "test_access": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "test_access"
+        ],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "TEST_ATTEMPT_DECLARATION_INVALID": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "check": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "check"
+        ],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "TEST_ATTEMPT_NOT_READY": {
+      "category": "STATE",
+      "details": {
+        "properties": {
+          "attempt_id": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage"
+        ],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "TIMESTAMP_FORMAT_AMBIGUOUS": {
+      "details": {
+        "properties": {
+          "column": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "TIMESTAMP_FORMAT_UNDECLARED": {
+      "details": {
+        "properties": {
+          "column": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "TIMESTAMP_UNDECLARED": {
+      "details": {
+        "properties": {},
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "TIMESTAMP_UNREADABLE": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "check": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "column": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "part": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "reading": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "row": {
+            "type": "integer"
+          },
+          "source": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "TIMEZONE_INVALID": {
+      "category": "USAGE",
+      "details": {
+        "properties": {
+          "option": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "timezone": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "TIMEZONE_UNDECLARED": {
+      "details": {
+        "properties": {
+          "column": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "TIME_BASIS_UNDECLARED": {
+      "details": {
+        "properties": {},
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "TIME_CONSEQUENCES_NOT_CONFIRMED": {
+      "details": {
+        "properties": {},
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "TIME_GRID_PREPARATION_REQUIRED": {
+      "category": "INPUT",
+      "details": {
+        "properties": {},
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "TIME_REPRESENTATION_UNDECLARED": {
+      "details": {
+        "properties": {},
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "TIME_SELECTION_MISMATCH": {
+      "category": "STATE",
+      "details": {
+        "properties": {
+          "field": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "TRAINING_CLASSES_INVALID": {
+      "category": "INPUT",
+      "details": {
+        "properties": {},
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "TRAINING_CLASS_MISSING": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "classes": {
+            "items": {
+              "maxLength": 128,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "classes_total": {
+            "type": "integer"
+          },
+          "role": {
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "required": [
+          "classes_total"
+        ],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "UNIT_AMBIGUOUS": {
+      "details": {
+        "properties": {
+          "unit": {
+            "type": "string"
+          },
+          "variable": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "UNIT_DECLARATION_INVALID": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "column": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "field": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "UNIT_EVIDENCE_MISSING": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "column": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "field": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "UNIT_MISMATCH": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "units": {
+            "items": {
+              "maxLength": 128,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "units_total": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "variable": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "UNTRAINED_SERIES_UNDECLARED": {
+      "details": {
+        "properties": {
+          "cutoff": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "series": {
+            "items": {
+              "maxLength": 256,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "series_total": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "UPLOAD_LIMIT_EXCEEDED": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "maximum_bytes": {
+            "type": "integer"
+          },
+          "measured_bytes": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "measured_bytes",
+          "maximum_bytes"
+        ],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "VALIDATION_THRESHOLD_MISSING": {
+      "category": "STATE",
+      "details": {
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "threshold": {
+            "type": "number"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "VALUE_READING_INVALID": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "allowed": {
+            "items": {
+              "maxLength": 128,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "allowed_total": {
+            "type": "integer"
+          },
+          "column": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "field": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "source": {
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "VALUE_READING_UNDECLARED": {
+      "details": {
+        "properties": {
+          "column": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "VARIABLES_UNDECLARED": {
+      "details": {
+        "properties": {
+          "variable_column": {
+            "maxLength": 256,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "VARIABLE_NAME_MISSING": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "column": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "row": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    },
+    "WINDOW_UNDECLARED": {
+      "details": {
+        "properties": {},
+        "type": "object"
+      },
+      "form": "question",
+      "retired": false
+    },
+    "WORKER_TIME_LIMIT_EXCEEDED": {
+      "category": "INPUT",
+      "details": {
+        "properties": {
+          "limit_seconds": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "seconds": {
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "limit_seconds"
+        ],
+        "type": "object"
+      },
+      "form": "diagnostic",
+      "retired": false
+    }
+  },
+  "released": "0.2"
+}

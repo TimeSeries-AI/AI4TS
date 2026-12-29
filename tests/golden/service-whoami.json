@@ -1,0 +1,14 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "whoami",
+  "status": "ok",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "mfa_enabled": true
+  },
+  "diagnostics": [],
+  "questions": [],
+  "next_steps": []
+}

@@ -1,0 +1,24 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "config show",
+  "status": "ok",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "home": {
+      "path": "<home>",
+      "base": "absolute"
+    },
+    "ai4ts_home": {
+      "path": "<home>",
+      "base": "absolute"
+    },
+    "api_key_configured": true,
+    "default_service_url": false,
+    "default_account_url": false
+  },
+  "diagnostics": [],
+  "questions": [],
+  "next_steps": []
+}

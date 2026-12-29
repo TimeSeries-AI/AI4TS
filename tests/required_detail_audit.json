@@ -1,0 +1,447 @@
+{
+  "RESOURCE_LIMIT_EXCEEDED": {
+    "limit": {
+      "source": "closed tool budget vocabulary (limits.enforce_limit and verify._resource_bound callers)",
+      "max_value_bytes": 80,
+      "kind": "tool_enum",
+      "schema_type": "string"
+    },
+    "measured": {
+      "source": "computed size/count at limit checks",
+      "max_value_bytes": 64,
+      "kind": "number",
+      "schema_type": "integer"
+    },
+    "maximum": {
+      "source": "tool limit or validated budget",
+      "max_value_bytes": 64,
+      "kind": "number",
+      "schema_type": "integer"
+    },
+    "unit": {
+      "source": "closed unit vocabulary at resource checks",
+      "max_value_bytes": 32,
+      "kind": "tool_enum",
+      "schema_type": "string"
+    }
+  },
+  "RESOURCE_OPTIONS_INVALID": {
+    "option": {
+      "source": "tool-defined constant/closed vocabulary at producer call sites",
+      "max_value_bytes": 82,
+      "kind": "tool_enum",
+      "schema_type": "string"
+    },
+    "actual": {
+      "source": "user option n_pred_steps/seconds (or fixed invalid range marker)",
+      "max_value_bytes": null,
+      "kind": "optional_echo",
+      "schema_type": [
+        "number",
+        "string"
+      ]
+    }
+  },
+  "RESOURCE_DECLARATION_INVALID": {
+    "parameter": {
+      "source": "tool-defined constant/closed vocabulary at producer call sites",
+      "max_value_bytes": 82,
+      "kind": "tool_enum",
+      "schema_type": "string"
+    }
+  },
+  "EVALUATION_POSITIONS_MISMATCH": {
+    "check": {
+      "source": "tool-defined constant/closed vocabulary at producer call sites",
+      "max_value_bytes": 82,
+      "kind": "tool_enum",
+      "schema_type": "string"
+    }
+  },
+  "RECORDED_SPLIT_ENTITY_ISOLATION_INVALID": {
+    "roles": {
+      "source": "replayed ingestion plan: train, val, test only",
+      "max_value_bytes": 32,
+      "kind": "bounded_list",
+      "schema_type": "array"
+    },
+    "roles_total": {
+      "source": "tool-computed count/limit or fixed number",
+      "max_value_bytes": 64,
+      "kind": "number",
+      "schema_type": "integer"
+    }
+  },
+  "SPLIT_COVERAGE_INVALID": {
+    "check": {
+      "source": "tool-defined constant/closed vocabulary at producer call sites",
+      "max_value_bytes": 82,
+      "kind": "tool_enum",
+      "schema_type": "string"
+    }
+  },
+  "SPLIT_ISOLATION_INVALID": {
+    "check": {
+      "source": "tool-defined constant/closed vocabulary at producer call sites",
+      "max_value_bytes": 82,
+      "kind": "tool_enum",
+      "schema_type": "string"
+    }
+  },
+  "SPLIT_ROLES_MISSING": {
+    "roles": {
+      "source": "supplied sample manifest split values",
+      "max_value_bytes": null,
+      "kind": "optional_echo",
+      "schema_type": "array"
+    },
+    "roles_total": {
+      "source": "tool-computed count/limit or fixed number",
+      "max_value_bytes": 64,
+      "kind": "number",
+      "schema_type": "integer"
+    },
+    "required_roles": {
+      "source": "fixed [\"train\",\"test\"]",
+      "max_value_bytes": 20,
+      "kind": "bounded_list",
+      "schema_type": "array"
+    },
+    "required_roles_total": {
+      "source": "tool-computed count/limit or fixed number",
+      "max_value_bytes": 64,
+      "kind": "number",
+      "schema_type": "integer"
+    }
+  },
+  "SPLIT_SUPPORT_TOO_SHORT": {
+    "unit": {
+      "source": "tool-defined constant/closed vocabulary at producer call sites",
+      "max_value_bytes": 82,
+      "kind": "tool_enum",
+      "schema_type": "string"
+    }
+  },
+  "TRAINING_CLASS_MISSING": {
+    "role": {
+      "source": "role_keys caller-selected role, or fixed val/test in ingestion",
+      "max_value_bytes": null,
+      "kind": "optional_echo",
+      "schema_type": "string"
+    },
+    "classes": {
+      "source": "source manifest labels or CSV class values",
+      "max_value_bytes": null,
+      "kind": "optional_echo",
+      "schema_type": "array"
+    },
+    "classes_total": {
+      "source": "tool-computed count/limit or fixed number",
+      "max_value_bytes": 64,
+      "kind": "number",
+      "schema_type": "integer"
+    }
+  },
+  "SPLIT_DECLARATION_INVALID": {
+    "check": {
+      "source": "tool-defined constant/closed vocabulary at producer call sites",
+      "max_value_bytes": 82,
+      "kind": "tool_enum",
+      "schema_type": "string"
+    },
+    "field": {
+      "source": "tool-defined constant/closed vocabulary at producer call sites",
+      "max_value_bytes": 82,
+      "kind": "tool_enum",
+      "schema_type": "string"
+    }
+  },
+  "BOOTSTRAP_BLOCK_INVALID": {
+    "unit": {
+      "source": "tool-defined constant/closed vocabulary at producer call sites",
+      "max_value_bytes": 82,
+      "kind": "tool_enum",
+      "schema_type": "string"
+    }
+  },
+  "BOOTSTRAP_BLOCK_REQUIRED": {
+    "method": {
+      "source": "tool-defined constant/closed vocabulary at producer call sites",
+      "max_value_bytes": 82,
+      "kind": "tool_enum",
+      "schema_type": "string"
+    }
+  },
+  "BOOTSTRAP_LABELS_INVALID": {
+    "role": {
+      "source": "tool-defined constant/closed vocabulary at producer call sites",
+      "max_value_bytes": 82,
+      "kind": "tool_enum",
+      "schema_type": "string"
+    }
+  },
+  "BOOTSTRAP_OPTIONS_INVALID": {
+    "field": {
+      "source": "tool-defined constant/closed vocabulary at producer call sites",
+      "max_value_bytes": 82,
+      "kind": "tool_enum",
+      "schema_type": "string"
+    },
+    "task": {
+      "source": "tool-defined constant/closed vocabulary at producer call sites",
+      "max_value_bytes": 82,
+      "kind": "tool_enum",
+      "schema_type": "string"
+    }
+  },
+  "DEPENDENCE_GRID_INVALID": {
+    "field": {
+      "source": "tool-defined constant/closed vocabulary at producer call sites",
+      "max_value_bytes": 82,
+      "kind": "tool_enum",
+      "schema_type": "string"
+    }
+  },
+  "SAMPLE_DEPENDENCE_MISSING": {
+    "field": {
+      "source": "tool-defined constant/closed vocabulary at producer call sites",
+      "max_value_bytes": 82,
+      "kind": "tool_enum",
+      "schema_type": "string"
+    }
+  },
+  "STATISTICAL_PARAMETER_INVALID": {
+    "parameter": {
+      "source": "tool-defined constant/closed vocabulary at producer call sites",
+      "max_value_bytes": 82,
+      "kind": "tool_enum",
+      "schema_type": "string"
+    },
+    "check": {
+      "source": "tool-defined constant/closed vocabulary at producer call sites",
+      "max_value_bytes": 82,
+      "kind": "tool_enum",
+      "schema_type": "string"
+    }
+  },
+  "STATISTICAL_SUPPORT_TOO_SHORT": {
+    "parameter": {
+      "source": "tool-defined constant/closed vocabulary at producer call sites",
+      "max_value_bytes": 82,
+      "kind": "tool_enum",
+      "schema_type": "string"
+    },
+    "available": {
+      "source": "tool-computed count/limit or fixed number",
+      "max_value_bytes": 64,
+      "kind": "number",
+      "schema_type": "integer"
+    }
+  },
+  "UPLOAD_LIMIT_EXCEEDED": {
+    "measured_bytes": {
+      "source": "tool-computed count/limit or fixed number",
+      "max_value_bytes": 64,
+      "kind": "number",
+      "schema_type": "integer"
+    },
+    "maximum_bytes": {
+      "source": "tool-computed count/limit or fixed number",
+      "max_value_bytes": 64,
+      "kind": "number",
+      "schema_type": "integer"
+    }
+  },
+  "ANALYSIS_RECORD_INVALID": {
+    "field": {
+      "source": "tool-defined constant/closed vocabulary at producer call sites",
+      "max_value_bytes": 82,
+      "kind": "tool_enum",
+      "schema_type": "string"
+    },
+    "check": {
+      "source": "tool-defined constant/closed vocabulary at producer call sites",
+      "max_value_bytes": 82,
+      "kind": "tool_enum",
+      "schema_type": "string"
+    }
+  },
+  "CONFIRMATORY_RESULT_MISSING": {
+    "path": {
+      "source": "tool-defined constant/closed vocabulary at producer call sites",
+      "max_value_bytes": 82,
+      "kind": "tool_enum",
+      "schema_type": "string"
+    }
+  },
+  "RUN_MANIFEST_MISSING": {
+    "path": {
+      "source": "tool-defined constant/closed vocabulary at producer call sites",
+      "max_value_bytes": 82,
+      "kind": "tool_enum",
+      "schema_type": "string"
+    }
+  },
+  "RUN_RECEIPT_LEGACY": {
+    "version": {
+      "source": "recorded version exactly 1, checked before emission",
+      "max_value_bytes": 1,
+      "kind": "number",
+      "schema_type": "integer"
+    },
+    "required_version": {
+      "source": "constant 2",
+      "max_value_bytes": 1,
+      "kind": "number",
+      "schema_type": "integer"
+    }
+  },
+  "SELECTION_CHANGED": {
+    "check": {
+      "source": "tool-defined constant/closed vocabulary at producer call sites",
+      "max_value_bytes": 82,
+      "kind": "tool_enum",
+      "schema_type": "string"
+    }
+  },
+  "SELECTION_NOT_DONE": {
+    "stage": {
+      "source": "tool-defined constant/closed vocabulary at producer call sites",
+      "max_value_bytes": 82,
+      "kind": "tool_enum",
+      "schema_type": "string"
+    }
+  },
+  "TEST_ALREADY_USED": {
+    "action": {
+      "source": "validated attempt mode (first/retry/exploratory) or fixed action",
+      "max_value_bytes": 32,
+      "kind": "tool_enum",
+      "schema_type": "string"
+    },
+    "test_access": {
+      "source": "tool-defined constant/closed vocabulary at producer call sites",
+      "max_value_bytes": 82,
+      "kind": "tool_enum",
+      "schema_type": "string"
+    }
+  },
+  "TEST_ATTEMPT_NOT_READY": {
+    "stage": {
+      "source": "tool-defined constant/closed vocabulary at producer call sites",
+      "max_value_bytes": 82,
+      "kind": "tool_enum",
+      "schema_type": "string"
+    }
+  },
+  "TEST_ATTEMPT_DECLARATION_INVALID": {
+    "check": {
+      "source": "tool-defined constant/closed vocabulary at producer call sites",
+      "max_value_bytes": 82,
+      "kind": "tool_enum",
+      "schema_type": "string"
+    }
+  },
+  "ANALYSIS_ARTIFACT_MISSING": {
+    "path": {
+      "source": "tool-known artifact or bounded recorded locator; manifest fallback for overlong references",
+      "max_value_bytes": 1538,
+      "kind": "bounded_string",
+      "schema_type": "string"
+    },
+    "artifact": {
+      "source": "tool-defined constant/closed vocabulary at producer call sites",
+      "max_value_bytes": 82,
+      "kind": "tool_enum",
+      "schema_type": "string"
+    },
+    "check": {
+      "source": "tool-defined constant/closed vocabulary at producer call sites",
+      "max_value_bytes": 82,
+      "kind": "tool_enum",
+      "schema_type": "string"
+    }
+  },
+  "ANALYSIS_BINDING_MISMATCH": {
+    "check": {
+      "source": "tool-defined constant/closed vocabulary at producer call sites",
+      "max_value_bytes": 82,
+      "kind": "tool_enum",
+      "schema_type": "string"
+    }
+  },
+  "ANALYSIS_CALL_ORDER_INVALID": {
+    "check": {
+      "source": "tool-defined constant/closed vocabulary at producer call sites",
+      "max_value_bytes": 82,
+      "kind": "tool_enum",
+      "schema_type": "string"
+    }
+  },
+  "ANALYSIS_FILE_UNSAFE": {
+    "path": {
+      "source": "bounded recorded locator or constant manifest fallback",
+      "max_value_bytes": 1538,
+      "kind": "bounded_string",
+      "schema_type": "string"
+    },
+    "check": {
+      "source": "tool-defined constant/closed vocabulary at producer call sites",
+      "max_value_bytes": 82,
+      "kind": "tool_enum",
+      "schema_type": "string"
+    }
+  },
+  "ANALYSIS_VIEW_INVALID": {
+    "view": {
+      "source": "user requested view, not a tool-owned identifier",
+      "max_value_bytes": null,
+      "kind": "optional_echo",
+      "schema_type": "string"
+    }
+  },
+  "WORKER_TIME_LIMIT_EXCEEDED": {
+    "limit_seconds": {
+      "source": "the validated --seconds option of the stopped worker",
+      "max_value_bytes": 64,
+      "kind": "number",
+      "schema_type": "number"
+    }
+  },
+  "ANALYSIS_METHODS_MISSING": {
+    "methods": {
+      "source": "method names of the verified bundle's records, from the catalogue",
+      "max_value_bytes": 1400,
+      "kind": "bounded_list",
+      "schema_type": "array"
+    },
+    "methods_total": {
+      "source": "tool-computed count/limit or fixed number",
+      "max_value_bytes": 64,
+      "kind": "number",
+      "schema_type": "integer"
+    }
+  },
+  "SERVICE_MEDIA_UNSUPPORTED": {
+    "http_status": {
+      "max_value_bytes": 3,
+      "schema_type": "integer",
+      "kind": "number",
+      "source": "ai4ts/cli/services.py: fixed status 415"
+    },
+    "request_kind": {
+      "max_value_bytes": 9,
+      "schema_type": "string",
+      "kind": "tool_enum",
+      "source": "ai4ts/cli/services.py: bounded local request-kind classification"
+    }
+  },
+  "ANOMALY_SETTINGS_INVALID": {
+    "mode": {
+      "source": "closed mode vocabulary of a detection manifest",
+      "max_value_bytes": 34,
+      "kind": "tool_enum",
+      "schema_type": "string"
+    }
+  }
+}

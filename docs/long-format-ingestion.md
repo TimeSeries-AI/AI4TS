@@ -1,4 +1,4 @@
-# Explicit long-to-wide ingestion
+# Long-format ingestion
 
 The source has one measurement per row, with confirmed timestamp, variable-name
 and numeric value columns, optional entity/unit/label columns. A variable list
@@ -12,8 +12,29 @@ ai4ts-cli data reshape plan --input sensors-long.csv --output reshape-plan \
   --sample-id device --timestamp time --variable metric --value reading \
   --feature temperature --feature pressure --timezone Asia/Singapore
 ai4ts-cli data reshape run --input sensors-long.csv --plan reshape-plan/plan.json --output reshape-result
-ai4ts-cli data reshape inspect --result reshape-result
+ai4ts-cli data inspect --result reshape-result
 ```
+
+These are manual steps. With `--json`, a successful `data reshape run` can
+offer a read-only inspection of its verified output. Check `requires_approval`
+and use [`next_steps[].argv`](agent-contract.md#following-a-suggested-step)
+directly, not the display `command`. The inspection does not put the data on a grid.
+
+A table whose clock is not ISO 8601, or whose value column needs a reading,
+records both on the plan. Here the clock is `2024/01/02 00:00:00` local time and
+`-999` marks a missing reading:
+
+```sh
+ai4ts-cli data reshape plan --input meter-long.csv --output meter-plan \
+  --timestamp time --variable metric --value reading --feature load \
+  --timestamp-format '%Y/%m/%d %H:%M:%S' --timezone Europe/Berlin \
+  --reading reading '{"missing": ["-999"]}'
+```
+
+For `data inspect --result`, an absent or unsupported `result.json` is
+`DECLARATION_INVALID` (`INPUT`, exit 1). One that cannot be decoded is
+`RESULT_RECEIPT_INVALID` (`STATE`, exit 1), and an unreadable file is
+`FILE_INACCESSIBLE` (`ENVIRONMENT`, exit 1).
 
 ```python
 from ai4ts.data_protocols import create_reshape_plan, validate_reshape_plan
@@ -43,8 +64,12 @@ retain source identity and confirmed fields so a missing timezone can be added.
 
 Physical time defines each entity/time output key. Offset-equivalent timestamps
 coincide; three-second differences remain different rows. Naive clocks require
-an explicit timezone; numeric epoch, mixed naive/aware and ambiguous/nonexistent
-DST are unsupported. UTC output preserves timestamp precision. Entity IDs such
+an explicit timezone. A clock that is not ISO 8601, such as `2024/01/02 00:00`
+or Unix seconds, is asked about with the readings that fit it, and is read only
+by a declared `--timestamp-format FORMAT` or `--epoch-unit s|ms|us|ns`
+(`timestamp_rule={"format": ...}` or `{"epoch_unit": ...}` in Python). Mixed
+naive/aware and ambiguous/nonexistent DST are unsupported. UTC output preserves
+timestamp precision. Entity IDs such
 as `001` and `NA` remain strings; a missing entity column means one stream.
 
 The output row set is the union of selected measurement timestamps per entity.
@@ -57,7 +82,18 @@ Duplicates default to error on entity/time/variable. Explicit keep-first or
 keep-last chooses one complete original measurement, including its NaN, units
 and metadata. There is no averaging, summing or last-nonempty fallback. Missing
 measurement records and records with empty readings both become NaN with distinct
-lineage reasons; zero stays zero. Nonempty invalid/infinite readings are rejected.
+lineage reasons; zero stays zero. The standard missing spellings (`NaN`, `NA`,
+`NULL` and the like) are empty readings. A value column that needs a reading,
+such as repeated codes like `-999`, thousands separators, a decimal comma or
+yes/no labels, is asked about by name. It is read only by a declared
+`--reading COLUMN RULE` or `--readings FILE` (`readings={column: rule}` in
+Python), in the form described in the [CLI guide](cli-guide.md#read-values-by-a-declared-rule).
+Other nonempty invalid or infinite readings are rejected, including spellings
+only Python's own number grammar reads, such as `1_000` or `NAN`. The plan records
+the declared readings, and `run` and `inspect` apply them again; given
+`--confirmed-plan`, it keeps them unless declared again. A cell or timestamp that
+does not fit its declared reading is refused naming its column, with the
+`data reshape plan` option that declares it.
 
 Variable names become headers without renaming, trimming or numeric encoding.
 Header/role collisions block. Labels and metadata may be copied only when selected
@@ -126,16 +162,16 @@ verified wide source. For a separately confirmed new evaluation, use ingestion
 and raw-scale preparation (no model or scaler fitting):
 
 ```python
-from ai4ts.data_protocols.analysis import create_analysis_plan
-from ai4ts.data_protocols.ingestion import create_ingestion_plan
-from ai4ts.data_protocols.pipeline import prepare_for_pypots
+from ai4ts.data_protocols.preparation.ingestion_plans import create_ingestion_plan
+from ai4ts.data_protocols.preparation.pipeline import prepare_for_pypots
+from ai4ts.data_protocols.profiling.analysis_plans import create_analysis_plan
 
 wide = "new-reshape-result/data.csv"
 profile = create_analysis_plan(wide, reshape_result="new-reshape-result")
 assert profile["status"] == "ready", profile
 intake = create_ingestion_plan(
     wide, "imputation", reshape_result="new-reshape-result",
-    split_policy="entity_chronological", window_size=12, allow_irregular=True,
+    split_policy="chronological", window_size=12, allow_irregular=True,
 )
 assert intake["status"] == "ready", intake
 train = prepare_for_pypots(
@@ -170,8 +206,8 @@ assert train_profile["status"] == "ready", train_profile
 The declared `5min` schedule must actually contain the observed instants; planning
 blocks an off-grid source. These examples assume enough observations for the new
 partition/window declarations. Run local diagnostics with `ai4ts-cli analyze`.
-For model inputs, create a ready `ai4ts-cli data plan` with `--reshape-result`
-or the final `--temporal-result` and give PyPOTS the matching CSV and plan.
+For model inputs, create a ready `ai4ts-cli data plan` with `--result`
+or the final `--result` and give PyPOTS the matching CSV and plan.
 See [temporal preprocessing](temporal-preprocessing.md) for the time operations
 and the [PyPOTS CLI guide](https://docs.pypots.com/en/latest/pypots_cli.html#pypots-cli-preparation)
 for H5 output.

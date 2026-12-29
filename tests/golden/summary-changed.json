@@ -1,0 +1,28 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "data plan-summary",
+  "status": "error",
+  "complete": true,
+  "payloads": 1,
+  "data": {},
+  "diagnostics": [
+    {
+      "severity": "error",
+      "origin": "ai4ts-cli",
+      "category": "STATE",
+      "message": "The ingestion plan differs from its recorded content or replay.",
+      "reason": "PLAN_CHANGED",
+      "protects": "The plan being executed is the exact plan that was produced and reviewed.",
+      "fix": "restore original bound plan/inputs or obtain approval for an amendment.",
+      "requires_approval": true,
+      "details": {
+        "plan_kind": "ingestion",
+        "path": "plan.json",
+        "check": "digest"
+      }
+    }
+  ],
+  "questions": [],
+  "next_steps": []
+}

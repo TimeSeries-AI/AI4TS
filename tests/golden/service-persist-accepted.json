@@ -1,0 +1,15 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "service persist",
+  "status": "ok",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "operation": "persist",
+    "http_status": 202
+  },
+  "diagnostics": [],
+  "questions": [],
+  "next_steps": []
+}

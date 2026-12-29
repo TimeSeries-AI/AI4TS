@@ -3,7 +3,7 @@ Tests for ai4ts.data_protocols.conversion module.
 
 Tests the full data conversion pipeline including:
 - FeatureSeparator
-- TimeSeriesConverter (from_csv, from_numpy, from_dataframe)
+- TimeSeriesConverter (from_numpy, from_dataframe)
 - to_tensor_samples
 - Reconstruction (tensor_to_dataframe, tensor_to_numpy, tensor_to_csv)
 - NaN preservation with NAN_KEEP strategy
@@ -14,36 +14,36 @@ Tests the full data conversion pipeline including:
 # SPDX-License-Identifier: Apache-2.0
 
 import os
-import tempfile
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from ai4ts.data_protocols.conversion import FeatureSeparator, TimeSeriesConverter
-from ai4ts.data_protocols.schemas import ProcessingConfig, TimeSeriesMetadata, TensorDescriptor
 from ai4ts.data_protocols.constants import (
-    COL_NAME_SAMPLE_ID,
-    COL_NAME_TIMESTAMP,
     CLAF_TARGET_SYMBOL,
+    COL_NAME_SAMPLE_ID,
 )
-from ai4ts.data_protocols.enums import ScalerType, MissingValueStrategy
-
+from ai4ts.data_protocols.conversion import FeatureSeparator, TimeSeriesConverter
+from ai4ts.data_protocols.enums import MissingValueStrategy, ScalerType
+from ai4ts.data_protocols.schemas import ProcessingConfig, TensorDescriptor, TimeSeriesMetadata
 
 # ──────────────────────────────────────────────────
 # Fixtures
 # ──────────────────────────────────────────────────
+
 
 @pytest.fixture
 def single_sample_df():
     """Single-sample DataFrame with 20 timesteps and 3 features."""
     np.random.seed(42)
     n = 20
-    return pd.DataFrame({
-        "feat_0": np.random.randn(n),
-        "feat_1": np.random.randn(n),
-        "feat_2": np.random.randn(n),
-    })
+    return pd.DataFrame(
+        {
+            "feat_0": np.random.randn(n),
+            "feat_1": np.random.randn(n),
+            "feat_2": np.random.randn(n),
+        }
+    )
 
 
 @pytest.fixture
@@ -52,11 +52,13 @@ def multi_sample_df():
     np.random.seed(42)
     frames = []
     for sid in range(3):
-        df = pd.DataFrame({
-            COL_NAME_SAMPLE_ID: sid,
-            "feat_0": np.random.randn(10),
-            "feat_1": np.random.randn(10),
-        })
+        df = pd.DataFrame(
+            {
+                COL_NAME_SAMPLE_ID: sid,
+                "feat_0": np.random.randn(10),
+                "feat_1": np.random.randn(10),
+            }
+        )
         frames.append(df)
     return pd.concat(frames, ignore_index=True)
 
@@ -77,26 +79,16 @@ def df_with_claf():
     """Multi-sample DataFrame with classification target."""
     frames = []
     for sid in range(4):
-        df = pd.DataFrame({
-            COL_NAME_SAMPLE_ID: sid,
-            "feat_0": np.random.randn(8),
-            "feat_1": np.random.randn(8),
-            CLAF_TARGET_SYMBOL: sid % 2,
-        })
+        df = pd.DataFrame(
+            {
+                COL_NAME_SAMPLE_ID: sid,
+                "feat_0": np.random.randn(8),
+                "feat_1": np.random.randn(8),
+                CLAF_TARGET_SYMBOL: sid % 2,
+            }
+        )
         frames.append(df)
     return pd.concat(frames, ignore_index=True)
-
-
-@pytest.fixture
-def simple_csv(tmp_path):
-    """Create a simple CSV file."""
-    path = tmp_path / "data.csv"
-    df = pd.DataFrame({
-        "feat_0": np.random.randn(50),
-        "feat_1": np.random.randn(50),
-    })
-    df.to_csv(path, index=False)
-    return path
 
 
 @pytest.fixture
@@ -115,6 +107,7 @@ def csv_with_nan(tmp_path):
 # ──────────────────────────────────────────────────
 # FeatureSeparator
 # ──────────────────────────────────────────────────
+
 
 class TestFeatureSeparator:
     """Tests for FeatureSeparator."""
@@ -140,13 +133,14 @@ class TestFeatureSeparator:
 # TimeSeriesConverter: Input loading
 # ──────────────────────────────────────────────────
 
+
 class TestConverterInput:
     """Tests for loading data into TimeSeriesConverter."""
 
     def test_from_dataframe_single_sample(self, single_sample_df):
         config = ProcessingConfig(ts_context_len=10, n_anchor_points=0)
         converter = TimeSeriesConverter(config)
-        df, meta = converter.from_dataframe(single_sample_df)
+        _df, meta = converter.from_dataframe(single_sample_df)
         assert isinstance(meta, TimeSeriesMetadata)
         assert meta.n_features == 3
         assert meta.n_samples == 1
@@ -154,21 +148,57 @@ class TestConverterInput:
     def test_from_dataframe_multi_sample(self, multi_sample_df):
         config = ProcessingConfig(ts_context_len=10, n_anchor_points=0)
         converter = TimeSeriesConverter(config)
-        df, meta = converter.from_dataframe(multi_sample_df)
+        _df, meta = converter.from_dataframe(multi_sample_df)
         assert meta.n_samples == 3
 
-    def test_from_csv(self, simple_csv):
-        config = ProcessingConfig(ts_context_len=10, n_anchor_points=0)
-        converter = TimeSeriesConverter(config)
-        df, meta = converter.from_csv(simple_csv)
-        assert meta.n_features == 2
-        assert len(df) == 50
+    def test_a_csv_is_not_read_here(self):
+        """A CSV is planned with data plan, which reads it through the column account; there is no CSV loader."""
+        assert not hasattr(TimeSeriesConverter, "from_csv")
+
+    def test_a_text_clock_orders_by_instant(self):
+        times = [f"2024-01-01T{hour:02d}:00:00" for hour in reversed(range(12))]
+        df = pd.DataFrame({"TIMESTAMP": times, "feat_0": np.arange(12.0)})
+        prepared, _ = TimeSeriesConverter(ProcessingConfig(ts_context_len=10, n_anchor_points=0)).from_dataframe(df)
+        assert list(prepared["TIMESTAMP"]) == list(pd.date_range("2024-01-01", periods=12, freq="h"))
+
+    @pytest.mark.parametrize("objects", [False, True], ids=["iso-text", "aware-objects"])
+    def test_an_aware_clock_written_with_several_offsets_orders_by_instant(self, objects):
+        """Each value carries its offset, so the instants are known: they are read in UTC, never refused as mixed."""
+        utc = pd.date_range("2024-01-01", periods=12, freq="h", tz="UTC")
+        local = [time.tz_convert("Asia/Shanghai") if i % 2 else time for i, time in enumerate(utc)][::-1]
+        times = local if objects else [time.isoformat() for time in local]
+        df = pd.DataFrame({"TIMESTAMP": pd.Series(times, dtype=object), "feat_0": np.arange(12.0)[::-1]})
+        prepared, _ = TimeSeriesConverter(ProcessingConfig(ts_context_len=10, n_anchor_points=0)).from_dataframe(df)
+        assert list(prepared["TIMESTAMP"]) == list(utc)
+        assert prepared["feat_0"].is_monotonic_increasing  # the rows moved with their times; scaling keeps the order
+
+    @pytest.mark.parametrize(
+        ("times", "reason", "variant"),
+        [
+            ([f"01/{day:02d}/2024 00:00" for day in range(1, 13)], "TIMESTAMP_UNREADABLE", "repair_clock"),
+            (
+                [f"2024-01-01T{hour:02d}:00:00" + ("Z" if hour % 2 else "") for hour in range(12)],
+                "LOCAL_TIME_INVALID",
+                "resolve_local_time",
+            ),
+        ],
+    )
+    def test_a_clock_it_cannot_read_is_refused_not_sorted_as_text(self, times, reason, variant):
+        from ai4ts.tsa_cli_core import from_error
+        from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
+
+        df = pd.DataFrame({"TIMESTAMP": times, "feat_0": np.arange(12.0)})
+        with pytest.raises(ValueError) as caught:
+            TimeSeriesConverter(ProcessingConfig(ts_context_len=10, n_anchor_points=0)).from_dataframe(df)
+        document = from_error(caught.value, "ai4ts-cli")
+        assert_produced(document, REGISTRY, reason, variant)
+        assert document["details"]["column"] == "TIMESTAMP"
 
     def test_from_numpy_2d(self):
         arr = np.random.randn(30, 4)
         config = ProcessingConfig(ts_context_len=10, n_anchor_points=0)
         converter = TimeSeriesConverter(config)
-        df, meta = converter.from_numpy(arr)
+        _df, meta = converter.from_numpy(arr)
         assert meta.n_features == 4
         assert meta.n_samples == 1
 
@@ -176,7 +206,7 @@ class TestConverterInput:
         arr = np.random.randn(5, 10, 3)
         config = ProcessingConfig(ts_context_len=10, n_anchor_points=0)
         converter = TimeSeriesConverter(config)
-        df, meta = converter.from_numpy(arr)
+        _df, meta = converter.from_numpy(arr)
         assert meta.n_samples == 5
         assert meta.n_features == 3
 
@@ -184,7 +214,7 @@ class TestConverterInput:
         arr = np.random.randn(20, 2)
         config = ProcessingConfig(ts_context_len=10, n_anchor_points=0)
         converter = TimeSeriesConverter(config)
-        df, meta = converter.from_numpy(arr, feature_names=["temp", "pressure"])
+        _df, meta = converter.from_numpy(arr, feature_names=["temp", "pressure"])
         assert "temp" in meta.numeric_feature_names
         assert "pressure" in meta.numeric_feature_names
 
@@ -192,6 +222,7 @@ class TestConverterInput:
 # ──────────────────────────────────────────────────
 # TimeSeriesConverter: Scaling
 # ──────────────────────────────────────────────────
+
 
 class TestConverterScaling:
     """Tests for scaler behavior in the converter."""
@@ -220,7 +251,7 @@ class TestConverterScaling:
         original = single_sample_df.copy()
         config = ProcessingConfig(scaler_type=ScalerType.NONE, ts_context_len=10)
         converter = TimeSeriesConverter(config)
-        df, meta = converter.from_dataframe(single_sample_df)
+        df, _meta = converter.from_dataframe(single_sample_df)
         assert converter.scaler is None
         # Values should be unchanged (modulo sorting/index reset)
         for col in ["feat_0", "feat_1", "feat_2"]:
@@ -253,6 +284,7 @@ class TestConverterScaling:
 # ──────────────────────────────────────────────────
 # TimeSeriesConverter: to_tensor_samples
 # ──────────────────────────────────────────────────
+
 
 class TestConverterTensorOutput:
     """Tests for to_tensor_samples conversion."""
@@ -358,6 +390,7 @@ class TestConverterTensorOutput:
 # NaN preservation with NAN_KEEP strategy
 # ──────────────────────────────────────────────────
 
+
 class TestNanKeepStrategy:
     """Tests that NAN_KEEP strategy preserves NaN values through the pipeline."""
 
@@ -403,9 +436,7 @@ class TestNanKeepStrategy:
         for i in range(X.shape[0]):
             actual_len = result["sample_actual_lengths"][i]
             data_region = X[i, :actual_len, :]
-            assert not np.isnan(data_region).any(), (
-                "NaN should be forward-filled in data region"
-            )
+            assert not np.isnan(data_region).any(), "NaN should be forward-filled in data region"
 
     def test_nan_keep_mask_still_correct(self, df_with_missing):
         """Missing mask should still correctly indicate NaN positions under NAN_KEEP."""
@@ -476,6 +507,7 @@ class TestNanKeepStrategy:
 # ──────────────────────────────────────────────────
 # Reconstruction
 # ──────────────────────────────────────────────────
+
 
 class TestConverterReconstruction:
     """Tests for converting tensors back to user-friendly formats."""
@@ -567,7 +599,7 @@ class TestConverterReconstruction:
             artificial_missing_rate=0.0,
         )
         converter = TimeSeriesConverter(config)
-        df, meta = converter.from_dataframe(single_sample_df)
+        _df, _meta = converter.from_dataframe(single_sample_df)
         result = converter.to_tensor_samples(training_mode=False)
 
         # Take first sample from tensor and reconstruct
@@ -584,6 +616,7 @@ class TestConverterReconstruction:
 # CSV with NaN end-to-end
 # ──────────────────────────────────────────────────
 
+
 class TestCsvNanEndToEnd:
     """End-to-end tests with CSV files containing NaN values."""
 
@@ -597,7 +630,7 @@ class TestCsvNanEndToEnd:
             artificial_missing_rate=0.0,
         )
         converter = TimeSeriesConverter(config)
-        df, meta = converter.from_csv(csv_with_nan)
+        _df, meta = converter.from_dataframe(pd.read_csv(csv_with_nan))
 
         assert meta.has_missing_values is True
 
@@ -620,7 +653,7 @@ class TestCsvNanEndToEnd:
             artificial_missing_rate=0.0,
         )
         converter = TimeSeriesConverter(config)
-        df, meta = converter.from_csv(csv_with_nan)
+        _df, _meta = converter.from_dataframe(pd.read_csv(csv_with_nan))
 
         result = converter.to_tensor_samples(training_mode=False)
         X = result["X"]
@@ -635,6 +668,7 @@ class TestCsvNanEndToEnd:
 # ──────────────────────────────────────────────────
 # Numpy 3D array end-to-end
 # ──────────────────────────────────────────────────
+
 
 class TestNumpy3dEndToEnd:
     """End-to-end tests with 3D numpy arrays."""
@@ -654,7 +688,7 @@ class TestNumpy3dEndToEnd:
             artificial_missing_rate=0.0,
         )
         converter = TimeSeriesConverter(config)
-        df, meta = converter.from_numpy(arr)
+        _df, meta = converter.from_numpy(arr)
         assert meta.n_samples == 4
         assert meta.has_missing_values is True
 
@@ -707,6 +741,7 @@ class TestNumpy3dEndToEnd:
 # Edge cases
 # ──────────────────────────────────────────────────
 
+
 class TestEdgeCases:
     """Edge case tests for the conversion pipeline."""
 
@@ -733,10 +768,12 @@ class TestEdgeCases:
 
     def test_all_nan_column(self):
         """Column with all NaN should still work with NAN_KEEP."""
-        df = pd.DataFrame({
-            "feat_0": np.random.randn(10),
-            "feat_1": [np.nan] * 10,
-        })
+        df = pd.DataFrame(
+            {
+                "feat_0": np.random.randn(10),
+                "feat_1": [np.nan] * 10,
+            }
+        )
         config = ProcessingConfig(
             ts_context_len=5,
             n_anchor_points=0,

@@ -12,19 +12,23 @@ import numpy as np
 import pandas as pd
 
 from ai4ts.data_protocols.preparation.registry import file_sha256
+from ai4ts.refusals import refusal
 
 from . import ANOMALY_PROTOCOL_VERSION
 from .receipts import (
+    ANOMALY_TEST_ARTIFACTS as ANOMALY_TEST_ARTIFACTS,  # noqa: PLC0414
+)
+from .receipts import (
     check_artifacts,
+    confirmatory_evidence,
     read_receipts,
     read_run,
 )
 from .tables import TableSchema, _check_table, read_tables
 from .verification import compare_values
 
-ANOMALY_TEST_ARTIFACTS = ("test.json", "test_anomaly_scores.csv")
 KEYS = ("entity", "time_row")
-SCHEMAS = {version: TableSchema("Anomaly", version, KEYS, ("entity",)) for version in (1, ANOMALY_PROTOCOL_VERSION)}
+_TABLE_SCHEMA = TableSchema("Anomaly", ANOMALY_PROTOCOL_VERSION, KEYS, ("entity",))
 UCR_HIT_RULE = "start - max(100, length) < row < end + max(100, length)"
 SOURCE_ROLES = {
     "point": ("train", "val", "val_truth", "test", "test_truth"),
@@ -53,11 +57,7 @@ class AnomalyPositions:
     role: str
     sha256: str
 
-    version: int = ANOMALY_PROTOCOL_VERSION
-
-    @property
-    def table_schema(self):
-        return SCHEMAS[self.version]
+    table_schema: TableSchema = _TABLE_SCHEMA
 
     @property
     def truth(self):
@@ -66,6 +66,29 @@ class AnomalyPositions:
     @property
     def mask(self):
         return np.ones(len(self.frame), dtype=bool)
+
+
+def _refused(message, check, variant="anomaly_source"):
+    return refusal(ValueError(message), "DECLARATION_INVALID", variant=variant, details={"check": check})
+
+
+def _manifest(raw):
+    """Return a source manifest's mode and entities. Anything else is refused with the format to write."""
+    try:
+        data = loads(raw)
+    except ValueError as error:
+        raise _refused("The anomaly source is not a JSON manifest.", "decode") from error
+    if isinstance(data, dict) and (unknown := data.keys() - {"mode", "entities"}):
+        raise _refused(f"Unknown anomaly fields {sorted(unknown)}. Known fields are mode and entities.", "manifest")
+    mode, entities = (data.get("mode"), data.get("entities")) if isinstance(data, dict) else (None, None)
+    if (
+        mode not in tuple(SOURCE_ROLES)
+        or not isinstance(entities, dict)
+        or not entities
+        or any(not name or not isinstance(refs, dict) for name, refs in entities.items())
+    ):
+        raise _refused("Provide a supported anomaly mode and named entities.", "manifest")
+    return mode, entities
 
 
 def build_plan(source, *, seed=2024, seasonal_period=None, quantile=None, anomaly_rate=None):
@@ -79,51 +102,82 @@ def _build_plan(
     seasonal_period,
     quantile,
     anomaly_rate,
-    *,
-    version=ANOMALY_PROTOCOL_VERSION,
 ):
-    if type(version) is not int or version not in SCHEMAS:
-        raise ValueError("Unsupported anomaly protocol version.")
-    data = loads(raw)
-    mode, entities = data["mode"], data["entities"]
-    if mode not in SOURCE_ROLES or not entities or any(not name for name in entities):
-        raise ValueError("Provide a supported anomaly mode and named entities.")
+    mode, entities = _manifest(raw)
     if type(seed) is not int or seed < 0:
         raise ValueError("Seed must be a nonnegative integer.")
     if seasonal_period is not None and (type(seasonal_period) is not int or seasonal_period < 2):
         raise ValueError("Seasonal period must be at least two observation steps.")
     if quantile is not None and (mode != "point" or isinstance(quantile, bool) or not 0 <= quantile <= 1):
-        raise ValueError("A threshold quantile between zero and one requires point labels.")
+        raise refusal(
+            ValueError("A threshold quantile between zero and one requires point labels."),
+            "ANOMALY_SETTINGS_INVALID",
+            variant="quantile",
+            details={"mode": mode},
+        )
     if anomaly_rate is not None and (
         mode != "unlabelled" or isinstance(anomaly_rate, bool) or not 0 < anomaly_rate <= 1
     ):
-        raise ValueError("An expected anomaly rate in (0, 1] requires unlabelled data.")
+        raise refusal(
+            ValueError("An expected anomaly rate in (0, 1] requires unlabelled data."),
+            "ANOMALY_RATE_INVALID",
+            variant="correct",
+        )
     for entity, refs in entities.items():
-        if set(refs) != set(SOURCE_ROLES[mode]):
-            raise ValueError(f"Source roles do not match {mode} for {entity}.")
-        for ref in refs.values():
-            digest = ref["sha256"]
+        optional = {"train_truth", "time_grid"} if mode == "point" else {"time_grid"}
+        known = optional.union(SOURCE_ROLES[mode])
+        if unknown := refs.keys() - known:
+            raise _refused(
+                f"Unknown fields for {entity}: {sorted(unknown)}. Known fields are {sorted(known)}.", "roles"
+            )
+        if set(refs) - optional != set(SOURCE_ROLES[mode]):
+            raise _refused(f"Source roles do not match {mode} for {entity}.", "roles")
+        for name, ref in refs.items():
+            if name == "time_grid":
+                continue
+            path, rows, digest = map(ref.get, ("path", "rows", "sha256")) if isinstance(ref, dict) else (None,) * 3
             if (
-                type(ref["rows"]) is not int
-                or ref["rows"] < 1
-                or not ref["path"]
+                type(rows) is not int
+                or rows < 1
+                or not isinstance(path, str)
+                or not path
+                or not isinstance(digest, str)
                 or len(digest) != 64
                 or any(c not in "0123456789abcdef" for c in digest)
             ):
-                raise ValueError(f"Invalid array reference for {entity}.")
-        for role in ("val", "test"):
+                raise _refused(f"Invalid array reference for {entity}/{name}.", "reference")
+        for role in ("train", "val", "test"):
             if role + "_truth" in refs and refs[role]["rows"] != refs[role + "_truth"]["rows"]:
-                raise ValueError(f"Observations and truth have different lengths for {entity}/{role}.")
+                raise _refused(f"Observations and truth have different lengths for {entity}/{role}.", "rows")
+    times = None
+    if any("time_grid" in refs for refs in entities.values()):
+        from .anomaly_bootstrap import declared_grid, declared_times
+
+        if mode == "point":  # Only point labels are resampled over a grid that all entities share.
+            declared_grid(entities)
+        else:
+            times, _ = declared_times(entities)
     names = sorted(entities)
     roles = {"val": names, "test": names if mode == "point" else []}
     if mode == "single":
         if len(names) < 2:
-            raise ValueError("Single-anomaly evaluation needs at least two separate series.")
+            raise refusal(
+                ValueError(
+                    f"Single-anomaly evaluation needs at least two separate series, and this source has {len(names)}."
+                ),
+                "ANOMALY_SETTINGS_INVALID",
+                variant="series",
+                details={"mode": mode},
+            )
         shuffled = np.random.default_rng(seed).permutation(names).tolist()
+        if times is not None:
+            # The detector is chosen on the earlier series and tested on the later ones. Equal times stay shuffled.
+            shuffled.sort(key=lambda name: times[name].asi8[entities[name]["train"]["rows"]])
         half = len(names) // 2
         roles = {"val": sorted(shuffled[:half]), "test": sorted(shuffled[half:])}
     return {
-        "version": version,
+        "schema": "timeseries-anomaly-plan-v1",
+        "version": ANOMALY_PROTOCOL_VERSION,
         "source_sha256": sha256(raw).hexdigest(),
         "mode": mode,
         "roles": roles,
@@ -142,17 +196,29 @@ def _load(root, ref):
     path = root / ref["path"]
     payload = path.read_bytes()
     if sha256(payload).hexdigest() != ref["sha256"]:
-        raise ValueError(f"Source array hash mismatch for {path}.")
-    array = np.load(BytesIO(payload), allow_pickle=False)
+        raise refusal(
+            ValueError(f"Source array hash mismatch for {path}."),
+            "SOURCE_CHANGED",
+            variant="bound",
+            message="The source differs from its recorded fingerprint.",
+            details={"check": "digest", "stage": "anomaly"},
+        )
+    try:
+        array = np.load(BytesIO(payload), allow_pickle=False)
+    except (EOFError, ValueError) as error:  # NumPy's own message suggests unpickling the file.
+        raise _refused(f"Source array is not an NPY file: {path}.", "array") from error
     if not isinstance(array, np.ndarray) or array.ndim == 0 or len(array) != ref["rows"]:
-        raise ValueError(f"Invalid source array shape for {path}.")
+        raise _refused(f"Invalid source array shape for {path}.", "array")
     if array.dtype.kind not in "biuf":
-        raise ValueError(f"Source array must be real numeric for {path}.")
+        raise _refused(f"Source array must be real numeric for {path}.", "array")
     return array.astype(float, copy=False)
 
 
 def build_positions(source, plan, role):
     """Load only the requested role, separating its truth from candidate inputs."""
+    from .receipts import require_plan_kind
+
+    require_plan_kind(plan, "anomaly")
     source = Path(source)
     raw = source.read_bytes()
     expected = _build_plan(
@@ -161,10 +227,23 @@ def build_positions(source, plan, role):
         plan["seasonal_period"],
         plan["quantile"],
         plan["anomaly_rate"],
-        version=plan["version"],
     )
-    if plan != expected or role not in expected["roles"] or not expected["roles"][role]:
-        raise ValueError("Anomaly plan or requested role does not match the bound source.")
+    if plan != expected:
+        raise refusal(
+            ValueError("Anomaly plan or requested role does not match the bound source."),
+            "PLAN_CHANGED",
+            variant="bound_or_unknown",
+            details={"plan_kind": "anomaly", "check": "replay"},
+            message="The anomaly plan differs from its source replay.",
+        )
+    if role not in expected["roles"] or not expected["roles"][role]:
+        raise refusal(
+            ValueError("Anomaly plan or requested role does not match the bound source."),
+            "PLAN_OVERRIDE_MISMATCH",
+            variant="inherit",
+            details={"field": "role", "check": "split"},
+            message="The requested role is not present in the anomaly plan.",
+        )
     entities = loads(raw)["entities"]
     mode = plan["mode"]
     frames, inputs = [], []
@@ -173,21 +252,32 @@ def build_positions(source, plan, role):
         key = "test" if mode == "single" else role
         train, values = (_load(source.parent, refs[part]) for part in ("train", key))
         if train.ndim != 2 or values.ndim != 2 or train.shape[1] != values.shape[1]:
-            raise ValueError(f"Expected [row, feature] arrays with matching features for {entity}.")
-        if (
-            np.isinf(train).any()
-            or np.isinf(values).any()
-            or not np.isfinite(train).any(axis=0).all()
-            or not np.isfinite(values).any(axis=1).all()
-        ):
-            raise ValueError(f"Invalid values or missing training channels/evaluation rows for {entity}.")
+            raise _refused(f"Expected [row, feature] arrays with matching features for {entity}.", "array")
+        found = []
+        # An infinite value counts as missing here: that is what the remedy makes of it.
+        if len(unseen := np.flatnonzero(~np.isfinite(train).any(axis=0))):
+            features = "feature" if len(unseen) == 1 else "features"
+            indices = ", ".join(map(str, unseen[:20]))
+            total = f", {len(unseen)} total" if len(unseen) > 20 else ""
+            found.append(f"no training value of {features} {indices} (counted from 0{total})")
+        if empty := int((~np.isfinite(values).any(axis=1)).sum()):
+            found.append(f"{empty} rows without any value in its {key} array")
+        if np.isinf(train).any() or np.isinf(values).any():
+            found.append("an infinite value")
+        if found:
+            raise _refused(f"Entity {entity} has {' and '.join(found)}.", "values", "anomaly_values")
         truth = np.full(len(values), np.nan)
         if mode != "unlabelled":
             truth = _load(source.parent, refs[key + "_truth"])
             if truth.ndim != 1 or not np.isin(truth, [0, 1]).all():
-                raise ValueError(f"Expected one binary label per row for {entity}.")
-            if mode == "single" and len(_event_bounds(truth.astype(bool))[0]) != 1:
-                raise ValueError(f"Expected exactly one contiguous labelled anomaly for {entity}.")
+                raise _refused(f"Expected one binary label per row for {entity}.", "array")
+            if mode == "single" and (events := len(_event_bounds(truth.astype(bool))[0])) != 1:
+                raise refusal(
+                    ValueError(f"Expected exactly one contiguous labelled anomaly for {entity}, and it has {events}."),
+                    "ANOMALY_SETTINGS_INVALID",
+                    variant="events",
+                    details={"mode": mode, "entity": str(entity)[:128]},
+                )
         gap = refs["val"]["rows"] if role == "test" and mode == "point" else 0
         offset = len(train) + gap
         frames.append(
@@ -202,8 +292,8 @@ def build_positions(source, plan, role):
         inputs.append(AnomalyInput(entity, train, values, gap))
     frame = pd.concat(frames, ignore_index=True)
     digest = sha256(dumps([plan, role], sort_keys=True).encode())
-    digest.update(frame.to_csv(index=False).encode())
-    return AnomalyPositions(frame, mode, plan["quantile"], role, digest.hexdigest(), plan["version"]), tuple(inputs)
+    digest.update(frame.to_csv(index=False, lineterminator="\n").encode())
+    return AnomalyPositions(frame, mode, plan["quantile"], role, digest.hexdigest()), tuple(inputs)
 
 
 def _event_bounds(flags):
@@ -235,47 +325,14 @@ def _pr_auc(tp, predictions, positives):
     return float(np.sum(np.diff(recall) * (precision[1:] + precision[:-1]) / 2))
 
 
-def _event_curve(truth, groups, order, boundaries):
-    """Sweep score ties, counting detected truth events and false alarm runs."""
-    size = len(truth)
-    events = np.full(size, -1, dtype=int)
-    start = np.zeros(size, dtype=bool)
-    end = start.copy()
-    n_events = 0
+def _event_counts(truth, groups, scores, threshold):
+    found = total = 0
     for indices in groups:
-        start[indices[0]] = end[indices[-1]] = True
-        first, last = _event_bounds(truth[indices])
-        for a, b in zip(first, last):
-            events[indices[a : b + 1]] = n_events
-            n_events += 1
-    parents = np.full(size, -1, dtype=int)
-    positive = truth.copy()
-    seen = np.zeros(n_events, dtype=bool)
-    detected, false = 0, 0
-    tps = np.empty(size, dtype=int)
-    fps = np.empty(size, dtype=int)
-    for i, row in enumerate(order):
-        parents[row] = row
-        if truth[row]:
-            event = events[row]
-            detected += not seen[event]
-            seen[event] = True
-        else:
-            false += 1
-        for neighbor, edge in ((row - 1, start[row]), (row + 1, end[row])):
-            if edge or parents[neighbor] < 0:
-                continue
-            root = neighbor
-            while parents[root] != root:
-                parents[root] = parents[parents[root]]
-                root = parents[root]
-            if root != row:
-                false -= not positive[root] and not positive[row]
-                false -= positive[root] != positive[row]
-                positive[row] |= positive[root]
-                parents[root] = row
-        tps[i], fps[i] = detected, false
-    return tps[boundaries], fps[boundaries], n_events
+        starts, ends = _event_bounds(truth[indices])
+        flags = scores[indices] >= threshold
+        total += len(starts)
+        found += sum(bool(flags[start : end + 1].any()) for start, end in zip(starts, ends))
+    return found, total
 
 
 def score(table, positions, *, threshold=None):
@@ -301,6 +358,10 @@ def score(table, positions, *, threshold=None):
             "series": len(hits),
         }
 
+    return _point_metrics(scores, truth, groups, threshold, positions.role, positions.quantile)
+
+
+def _point_metrics(scores, truth, groups, threshold, role="test", quantile=None):
     order = np.argsort(-scores, kind="stable")
     sorted_scores = scores[order]
     boundaries = np.r_[np.flatnonzero(sorted_scores[1:] != sorted_scores[:-1]), len(scores) - 1]
@@ -308,17 +369,22 @@ def score(table, positions, *, threshold=None):
     tp = np.cumsum(truth[order])[boundaries]
     totals = boundaries + 1
     point_f1 = _f1(tp, totals, positives)
-    event_tp, event_fp, event_total = _event_curve(truth, groups, order, boundaries)
     if threshold is None:
-        if positions.role == "test":
-            raise ValueError("Point test scoring requires a frozen validation threshold.")
+        if role == "test":
+            raise refusal(
+                ValueError("Point test scoring requires a frozen validation threshold."),
+                "VALIDATION_THRESHOLD_MISSING",
+                variant="used_or_unknown",
+                details={},
+            )
         threshold = (
-            float(np.quantile(scores, positions.quantile))
-            if positions.quantile is not None
+            float(np.quantile(scores, quantile))
+            if quantile is not None
             else float(sorted_scores[boundaries[np.argmax(point_f1)]])
         )
     if not np.isfinite(threshold):
         raise ValueError("Anomaly threshold must be finite.")
+    found, event_total = _event_counts(truth, groups, scores, threshold)
     chosen = int(np.searchsorted(-sorted_scores[boundaries], -threshold, side="right")) - 1
     result = {
         "threshold": threshold,
@@ -328,15 +394,11 @@ def score(table, positions, *, threshold=None):
         "positive_points": positives,
         "events": event_total,
     }
-    event_prefix = "" if positions.version == 1 else "legacy_"
-    result[f"{event_prefix}event_pr_auc"] = _pr_auc(event_tp, event_tp + event_fp, event_total)
-    result[f"{event_prefix}event_f1"] = (
-        float(_f1(event_tp, event_tp + event_fp, event_total)[chosen]) if chosen >= 0 else 0.0
-    )
-    if positions.version != 1:
-        precision = float(tp[chosen] / totals[chosen]) if chosen >= 0 else 0.0
-        recall = float(event_tp[chosen] / event_total) if chosen >= 0 and event_total else 0.0
-        result["composite_f1"] = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+    precision = float(tp[chosen] / totals[chosen]) if chosen >= 0 else 0.0
+    recall = found / event_total if event_total else 0.0
+    result["point_precision"] = precision
+    result["events_found"] = found
+    result["composite_f1"] = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
     return result
 
 
@@ -363,25 +425,20 @@ def rank_csv(path, positions, tables, rate):
     from .receipts import write_text
 
     frames = [rank_scores(table, positions, rate).assign(method=name) for name, table in tables.items()]
-    write_text(path, pd.concat(frames, ignore_index=True).to_csv(index=False))
+    write_text(path, pd.concat(frames, ignore_index=True).to_csv(index=False, lineterminator="\n"))
 
 
 def verify_run(output):
     """Verify shared receipts, score tables, validation thresholds and held-out access."""
+    from .anomaly_bootstrap import verify_intervals
+    from .receipts import read_json
+
     output = Path(output)
     manifest, source, plan = read_run(output)
+    state = read_json(output / "run.json")
     check_artifacts(output, manifest)
     selection, tested, _ = read_receipts(output, selection=True, test=True)
-    access, active = manifest["test_access"], manifest["active_test"]
-    compare_values(active, len(access) - 1 if access else None, "active_test")
-    if active is not None and tested is None:
-        raise ValueError("Test access is incomplete. Inspect the recorded attempt.")
-    if tested is not None:
-        compare_values(
-            access[active]["artifacts"],
-            {name: manifest["artifacts"][name] for name in ANOMALY_TEST_ARTIFACTS},
-            "test_access.artifacts",
-        )
+    access = manifest["test_access"]
     thresholds = {}
     for role, result in (("val", selection), ("test", tested)):
         if result is None:
@@ -389,12 +446,10 @@ def verify_run(output):
         compare_values(result["plan"], plan, f"{role}.plan")
         positions, _ = build_positions(source, plan, role)
         methods = {row["method"]: row for row in result["candidates"] if row["status"] == "evaluated"}
-        tables = read_tables(
-            output / f"{role}_anomaly_scores.csv",
-            positions,
-            methods,
-            receipt=manifest["anomaly_protocol"][role],
+        directory, receipt = (
+            confirmatory_evidence(output, manifest) if role == "test" else (output, manifest["anomaly_protocol"][role])
         )
+        tables = read_tables(directory / f"{role}_anomaly_scores.csv", positions, methods, receipt=receipt)
         for method, table in tables.items():
             if plan["mode"] == "unlabelled":
                 continue
@@ -402,6 +457,8 @@ def verify_run(output):
             compare_values(methods[method]["metrics"], metrics, f"{role}.{method}")
             if role == "val" and "threshold" in metrics:
                 thresholds[method] = metrics["threshold"]
+        if role == "test":
+            verify_intervals(source, plan, state, selection, result, access[manifest["active_test"]], tables, positions)
         if plan["mode"] == "unlabelled":
             from tempfile import TemporaryDirectory
 

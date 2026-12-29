@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 
 from ai4ts.data_protocols.preparation.registry import file_sha256
+from ai4ts.refusals import refusal
 
 from . import FORECAST_PROTOCOL_VERSION
 from .positions import POSITION_KEYS
@@ -54,7 +55,16 @@ class PredictionTable:
 
 def _check_table(positions, table):
     if table.positions_sha256 != positions.sha256 or table.values.shape != positions.truth.shape:
-        raise ValueError(f"Prediction table does not match {_schema(positions).name.lower()} evaluation positions.")
+        raise refusal(
+            ValueError(f"Prediction table does not match {_schema(positions).name.lower()} evaluation positions."),
+            "EVALUATION_POSITIONS_MISMATCH",
+            variant="bound",
+            details={
+                "check": "table_binding",
+                "expected_count": int(positions.truth.size),
+                "actual_count": int(table.values.size),
+            },
+        )
     if not np.isfinite(table.values[positions.mask]).all():
         if _schema(positions) != FORECAST_TABLE_SCHEMA:
             raise ValueError("Predictions must be finite at every scorable position.")
@@ -104,14 +114,16 @@ def write_tables(path, positions, tables):
         frame[method] = table.values.ravel()
         if table.fallback is not None:
             frame[method + FALLBACK_SUFFIX] = table.fallback.astype(int).ravel()
-    write_text(path, frame.to_csv(index=False))
+    write_text(path, frame.to_csv(index=False, lineterminator="\n"))
     return table_receipt(path, positions)
 
 
 def table_receipt(path, positions):
     """Bind stored table bytes to the protocol version and the positions with truth."""
+    schema = _schema(positions)
     return {
-        "version": _schema(positions).version,
+        "version": schema.version,
+        **({key: positions.settings[key] for key in ("context", "delay")} if schema.name == "Imputation" else {}),
         "positions_sha256": positions.sha256,
         "table_sha256": file_sha256(path),
     }
@@ -119,7 +131,13 @@ def table_receipt(path, positions):
 
 def check_table_receipt(path, positions, receipt):
     if receipt != table_receipt(path, positions):
-        raise ValueError(f"{_schema(positions).name} protocol receipt mismatch for {path.name}.")
+        raise refusal(
+            ValueError(f"{_schema(positions).name} protocol receipt mismatch for {path.name}."),
+            "RESULT_BINDING_MISMATCH",
+            variant="bound",
+            message="The evaluation evidence differs from its bound protocol.",
+            details={"field": "evaluation", "check": "protocol"},
+        )
 
 
 def read_tables(path, positions, methods, *, receipt=None):
@@ -142,7 +160,12 @@ def read_tables(path, positions, methods, *, receipt=None):
         or not columns <= set(table)
         or set(table) - columns - {name + FALLBACK_SUFFIX for name in methods}
     ):
-        raise ValueError(f"{schema.name} columns or row count mismatch in {path.name}.")
+        raise refusal(
+            ValueError(f"{schema.name} columns or row count mismatch in {path.name}."),
+            "ANALYSIS_BINDING_MISMATCH",
+            variant="restore",
+            details={"check": "shape", "path": path.name},
+        )
     for column in expected:
         if column in text_fields:
             valid = np.array_equal(table[column], expected[column].fillna("").astype(str))
@@ -153,7 +176,13 @@ def read_tables(path, positions, methods, *, receipt=None):
                 equal_nan=True,
             )
         if not valid:
-            raise ValueError(f"Source alignment or truth mismatch in {path.name} column {column}.")
+            raise refusal(
+                ValueError(f"Source alignment or truth mismatch in {path.name} column {column}."),
+                "RESULT_BINDING_MISMATCH",
+                variant="bound",
+                message="The evaluation evidence differs from its bound alignment.",
+                details={"field": "evaluation", "check": "alignment"},
+            )
     shape = positions.truth.shape
     return {
         name: prediction_table(

@@ -1,0 +1,24 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "logout",
+  "status": "ok",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "signed_out": true,
+    "revocation": "unconfirmed"
+  },
+  "diagnostics": [
+    {
+      "severity": "warning",
+      "origin": "ai4ts-cli",
+      "category": "ENVIRONMENT",
+      "message": "Signed out on this machine, but the server did not confirm the token revocation.",
+      "fix": "Revoke the token at https://dash.time-series.ai/account.",
+      "requires_approval": true
+    }
+  ],
+  "questions": [],
+  "next_steps": []
+}

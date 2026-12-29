@@ -7,14 +7,18 @@ from __future__ import annotations
 
 import itertools
 from collections import Counter
+from dataclasses import dataclass
 
 import numpy as np
-import pandas as pd
 
+from ...refusals import stated
+from ..contracts.entries import PlanBlocked, asked, blocked
 from ..contracts.fingerprints import content_sha256
 from ..contracts.limits import REDUCE_TIME_INPUT, temporal_limit_remedy
-from ..preparation.ingestion_plans import COMPOSE_TIME_COMMAND, inspect_csv
+from ..preparation.ingestion_plans import COMPOSE_TIME_COMMAND, _inspect_csv, inspect_csv
 from ..preparation.registry import file_sha256
+from ..profiling.column_account import account_columns
+from . import formats
 from .plans import create_temporal_plan
 from .sources import Clarification, _source
 
@@ -76,6 +80,15 @@ def _grid_support(source, plan):
     }
 
 
+@dataclass
+class _PreviewScan:
+    """Transient source binding for the CLI, outside the signed preview and plan."""
+
+    sha256: str | None = None
+    verified: bool = False
+    grid_limit: dict | None = None
+
+
 def preview_time_basis(
     csv_path,
     roles=None,
@@ -90,6 +103,8 @@ def preview_time_basis(
     reshape_result=None,
     merge_result=None,
     _plan_snapshot=False,
+    _description=None,
+    _scan=None,
 ):
     """Preview physical intervals and optional fixed-grid support without producing data.
 
@@ -132,10 +147,9 @@ def preview_time_basis(
         ],
     }
     try:
-        facts = inspect_csv(
-            csv_path,
-            date_parts=not _plan_snapshot,
-            _cell_remedy=temporal_limit_remedy(REDUCE_TIME_INPUT, temporal_result),
+        remedy = temporal_limit_remedy(REDUCE_TIME_INPUT, temporal_result)
+        facts, frame = _inspect_csv(
+            csv_path, date_parts=not _plan_snapshot, cell_remedy=remedy, legacy=_plan_snapshot, roles=roles
         )
         value["source"] = facts
         derived = _derived(csv_path, roles, temporal_result, reshape_result, merge_result)
@@ -143,18 +157,52 @@ def preview_time_basis(
             roles = derived["roles"]
             value["derived_reference"] = derived["reference"]
             value["inherited_split"] = derived["split"]
+        if not _plan_snapshot or _description is not None:
+            if derived and roles and not roles.get("sample_id_col"):
+                entity = derived.get("role_hints", {}).get("sample_id_col")
+                if entity is not None:
+                    roles = dict(roles, sample_id_col=entity)
+            if derived and not _plan_snapshot:
+                facts = inspect_csv(
+                    csv_path, _roles=roles, _composition=derived.get("composition"), _cell_remedy=remedy, _result=True
+                )
+                value["source"] = facts
+            account = (
+                account_columns(
+                    csv_path, frame, roles=roles, composition=(derived or {}).get("composition"), result=bool(derived)
+                )
+                if _plan_snapshot
+                else facts["column_account"]
+            )
+            if _description is not None:
+                _description["column_account"] = account
+            if account["questions"]:
+                raise Clarification(" ".join(account["questions"]), questions=account["decisions"])
         if not roles or not roles.get("feature_cols"):
             raise Clarification(
-                f"Confirm entity, timestamp and ordered feature roles or use {COMPOSE_TIME_COMMAND} for date parts"
+                f"Confirm entity, timestamp and ordered feature roles or use {COMPOSE_TIME_COMMAND} for date parts",
+                reason="ROLES_UNDECLARED",
+                why="Roles decide which columns are measurements, which identify series and which is the clock.",
+                target="--features",
+                answer={"supply": "features", "value_type": "string"},
             )
         if not roles.get("timestamp_col"):
-            raise Clarification(f"Confirm a physical timestamp column or use {COMPOSE_TIME_COMMAND} for date parts")
-        source, roles, observed, times = _source(csv_path, roles, timezone)
+            raise Clarification(
+                f"Confirm a physical timestamp column or use {COMPOSE_TIME_COMMAND} for date parts",
+                reason="TIMESTAMP_UNDECLARED",
+                why="The clock orders every observation and decides the time grid.",
+                target="--timestamp",
+                answer={"supply": "timestamp", "value_type": "string"},
+            )
+        from ..preparation.values import result_readings
+
+        readings = result_readings(roles.get("feature_cols"), derived.get("composition")) if derived else None
+        source, roles, observed, times = _source(csv_path, roles, timezone, readings=readings)
         if facts["sha256"] != observed["sha256"]:
             raise ValueError("Source changed while previewing time")
         value["roles"] = roles
         value["roles_sha256"] = content_sha256(roles)
-        naive = all(pd.Timestamp(item).tzinfo is None for item in source[roles["timestamp_col"]])
+        naive = all(formats.instant(item).tzinfo is None for item in source[roles["timestamp_col"]])
         value["requires_normalization"] = naive
         groups = source.groupby(roles["sample_id_col"], sort=False) if roles["sample_id_col"] else [("0", source)]
         for entity, frame in groups:
@@ -194,9 +242,19 @@ def preview_time_basis(
             }
             for feature in roles["feature_cols"]
         }
+        if _scan is not None:
+            _scan.sha256 = observed["sha256"]
+            _scan.verified = True
         if frequency is not None:
             if mode not in ("regularize", "aggregate"):
-                raise ValueError("A grid requires regularize or aggregate semantics")
+                raise stated(
+                    ValueError("A grid requires regularize or aggregate semantics"),
+                    "Use --grid-mode regularize or --grid-mode aggregate according to the confirmed operation.",
+                    requires_approval=False,
+                )
+            if _scan is not None:
+                # The planner must independently observe the same source.
+                _scan.verified = False
             grid_plan = create_temporal_plan(
                 csv_path,
                 mode=mode,
@@ -207,20 +265,47 @@ def preview_time_basis(
                 reducers=reducers,
                 drop_columns=drop_columns,
                 _preview_temporal_result=derived["reference"] if temporal_result is not None else None,
+                _preview_readings=readings,
+                _preview_scan=_scan,
             )
             if grid_plan["status"] == "needs_clarification":
-                raise Clarification("; ".join(grid_plan["unresolved"]))
+                raise Clarification("; ".join(grid_plan["unresolved"]), questions=grid_plan.get("questions", []))
             if grid_plan["status"] != "ready":
-                raise ValueError("; ".join(grid_plan["errors"]))
+                # PlanBlocked forwards the first refusal only. Do not lose a competing blocker.
+                if _scan is not None and (
+                    len(grid_plan.get("diagnostics", ())) != 1
+                    or len(grid_plan["errors"]) != 1
+                    or grid_plan.get("questions")
+                    or grid_plan.get("unresolved")
+                ):
+                    _scan.grid_limit = None
+                raise PlanBlocked(grid_plan)
             value["grid"] = _grid_support(source, grid_plan)
         elif reducers or drop_columns or mode != "regularize":
-            raise Clarification("Declare a target frequency for the candidate grid")
+            raise Clarification(
+                "Declare a target frequency for the candidate grid",
+                reason="GRID_FREQUENCY_UNDECLARED",
+                why="The frequency decides the regular grid that every observation is placed on.",
+                target="--frequency",
+                details={"timestamp_column": roles["timestamp_col"]},
+                answer={"supply": "frequency", "value_type": "string"},
+            )
         if file_sha256(csv_path) != facts["sha256"]:
+            if _scan is not None:
+                _scan.verified = False
             raise ValueError("Source changed during time preview")
         value["status"] = "ready"
     except Clarification as error:
-        value["unresolved"] = [str(error)]
+        value.update(unresolved=[str(error)], **asked(error))
     except (ValueError, TypeError, KeyError, OSError, OverflowError) as error:
-        value.update(status="blocked", errors=[str(error)])
+        if _scan is not None and isinstance(error, OSError):
+            _scan.verified = False
+        blocked(value, error)
+    if _scan is not None and _scan.verified and value["status"] != "ready":
+        # A refusal or late question bypassed the normal final fingerprint check.
+        try:
+            _scan.verified = file_sha256(csv_path) == _scan.sha256
+        except OSError:
+            _scan.verified = False
     value["sha256"] = content_sha256(value)
     return value

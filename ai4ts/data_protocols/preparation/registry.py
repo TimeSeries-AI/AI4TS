@@ -14,11 +14,51 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import asdict, dataclass, field
+from dataclasses import MISSING, asdict, dataclass, field, fields
+from numbers import Integral, Real
 from pathlib import Path
 from typing import Any
 
 import numpy as np
+
+from ai4ts.refusals import refusal
+
+
+def _string_list(value):
+    return isinstance(value, list) and all(isinstance(item, str) for item in value)
+
+
+def _integer(value):
+    return isinstance(value, Integral) and not isinstance(value, (bool, np.bool_))
+
+
+def _comparable_ids(entries):
+    """Sample IDs are all text or all numbers, so outputs can be ordered by them."""
+
+    def kind(value):
+        if isinstance(value, str):
+            return "text"
+        return "number" if isinstance(value, Real) and not isinstance(value, (bool, np.bool_)) else None
+
+    kinds = {kind(entry["original_sample_id"]) for entry in entries}
+    return None not in kinds and len(kinds) <= 1
+
+
+def _entry_shape(entry):
+    """Field types and step order a consumer relies on; NumPy scalars from an in-memory registry are accepted."""
+    return (
+        all(_integer(entry.get(key, 0)) for key in ("window_id", "start_step", "end_step", "pad_length"))
+        and 0 <= entry["start_step"] < entry["end_step"]
+        and isinstance(entry.get("is_padded", False), (bool, np.bool_))
+        and not isinstance(entry["original_sample_id"], (dict, list))
+        # A NaN sample id never equals itself, so its window would silently drop out of the reconstruction.
+        and entry["original_sample_id"] == entry["original_sample_id"]
+        and all(
+            isinstance(entry.get(key, []), list) and all(_integer(item) for item in entry.get(key, []))
+            for key in ("row_indices", "target_row_indices")
+        )
+        and (entry.get("forecast_origin") is None or _integer(entry["forecast_origin"]))
+    )
 
 
 @dataclass
@@ -178,12 +218,38 @@ class WindowRegistry:
     def to_json(self, path: str | Path) -> None:
         """Save registry to a JSON file."""
         path = Path(path)
-        with open(path, "w") as f:
+        with open(path, "w", encoding="utf-8") as f:
             json.dump(self.to_dict(), f, indent=2, default=_json_serializer)
 
     @classmethod
     def from_dict(cls, d: dict) -> WindowRegistry:
         """Reconstruct from a plain dict."""
+        entry_fields = {item.name for item in fields(WindowEntry)}
+        required = {
+            item.name for item in fields(WindowEntry) if item.default is MISSING and item.default_factory is MISSING
+        }
+        if (
+            not isinstance(d, dict)
+            or not {"window_size", "n_features"} <= d.keys()
+            or not all(_integer(d[key]) and d[key] >= 0 for key in ("window_size", "n_features"))
+            or not isinstance(d.get("column_roles", {}), dict)
+            or not _string_list(d.get("column_roles", {}).get("feature_cols", []))
+            or not all(_string_list(d.get(key, [])) for key in ("columns", "feature_columns", "target_features"))
+            or not isinstance(d.get("entries", []), list)
+            or any(
+                not isinstance(entry, dict) or not required <= entry.keys() <= entry_fields or not _entry_shape(entry)
+                for entry in d.get("entries", [])
+            )
+            # Each window id indexes one prediction window: producers number them 0..n-1.
+            or sorted(entry["window_id"] for entry in d.get("entries", [])) != list(range(len(d.get("entries", []))))
+            or not _comparable_ids(d.get("entries", []))
+        ):
+            raise refusal(
+                ValueError("Invalid registry structure"),
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "registry", "check": "structure"},
+            )
         reg = cls(
             window_size=d["window_size"],
             n_features=d["n_features"],
@@ -216,15 +282,35 @@ class WindowRegistry:
             },
         )
         if reg.format_version not in (1, 2):
-            raise ValueError(f"Unsupported registry format: {reg.format_version}")
+            raise refusal(
+                ValueError(f"Unsupported registry format: {reg.format_version}"),
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "registry", "check": "format_version"},
+            )
         if reg.preprocessing not in (None, "standard-v1") or bool(reg.preprocessing) != bool(reg.scaler_sha256):
-            raise ValueError("Invalid registry preprocessing binding")
+            raise refusal(
+                ValueError("Invalid registry preprocessing binding"),
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "registry", "check": "preprocessing"},
+            )
         if ("feature_semantics" in d or "feature_semantics_sha256" in d) and (
             d.get("feature_semantics") is None or not d.get("feature_semantics_sha256")
         ):
-            raise ValueError("Incomplete registry feature semantics")
+            raise refusal(
+                ValueError("Incomplete registry feature semantics"),
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "registry", "check": "feature_semantics"},
+            )
         if ("covariates" in d or "covariates_sha256" in d) and d.get("covariates") is None:
-            raise ValueError("Incomplete registry covariate binding")
+            raise refusal(
+                ValueError("Incomplete registry covariate binding"),
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "registry", "check": "covariates"},
+            )
         for entry_dict in d.get("entries", []):
             reg.add(WindowEntry(**entry_dict))
         reg.validate_semantics()
@@ -234,8 +320,13 @@ class WindowRegistry:
     def from_json(cls, path: str | Path) -> WindowRegistry:
         """Load registry from a JSON file."""
         path = Path(path)
-        with open(path, "r") as f:
-            d = json.load(f)
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                d = json.load(f)
+        except (json.JSONDecodeError, UnicodeDecodeError) as error:
+            raise refusal(
+                error, "DECLARATION_INVALID", variant="recover", details={"field": "registry", "check": "decode"}
+            )
         return cls.from_dict(d)
 
     def fingerprint(self) -> str:
@@ -275,13 +366,28 @@ class WindowRegistry:
         )
         if self.covariates is not None or self.covariates_sha256:
             if self.task_type != "forecasting":
-                raise ValueError("Covariate declarations require forecasting")
-            validate_covariate_binding(self.covariates, self.covariates_sha256, features, self.target_features)
+                raise refusal(
+                    ValueError("Covariate declarations require forecasting"),
+                    "DECLARATION_INVALID",
+                    variant="recover",
+                    details={"field": "registry", "check": "task"},
+                )
+            try:
+                validate_covariate_binding(self.covariates, self.covariates_sha256, features, self.target_features)
+            except ValueError as error:
+                if getattr(error, "reason", None) != "FEATURE_SEMANTICS_MISMATCH":
+                    raise
+                raise refusal(
+                    error,
+                    "DECLARATION_INVALID",
+                    variant="recover",
+                    details={"field": "registry", "check": error.details["check"]},
+                )
 
     def validate_task_binding(self, source_csv, binding, task_state) -> None:
         """Check split-aware source, training state, and task-specific positions."""
         from .forecast_inputs import categorical_columns
-        from .forecast_windows import forecast_starts, phase_position
+        from .forecast_windows import clock_offsets, forecast_starts, phase_position
         from .scaling import state_sha256
         from .task_state import validate_task_state
 
@@ -297,9 +403,19 @@ class WindowRegistry:
             or self.n_features != len(self.feature_columns)
             or self.feature_columns != task_state.get("input_features", source_features)
         ):
-            raise ValueError("Task prediction/source/state/registry binding mismatch")
+            raise refusal(
+                ValueError("Task prediction/source/state/registry binding mismatch"),
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "registry", "check": "task_binding"},
+            )
         if self.preprocessing and state_sha256(task_state["scaler_state"]) != self.scaler_sha256:
-            raise ValueError("Task scaler/registry binding mismatch")
+            raise refusal(
+                ValueError("Task scaler/registry binding mismatch"),
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "registry", "check": "scaler"},
+            )
         if self.covariates is not None or task_state.get("covariates") is not None:
             from ..metadata.feature_semantics import resolve_covariates
 
@@ -307,20 +423,33 @@ class WindowRegistry:
             if saved_covariates is None:
                 saved_covariates = resolve_covariates(None, source_features, self.target_features)
             if self.covariates != saved_covariates:
-                raise ValueError("Task covariate/registry binding mismatch")
+                raise refusal(
+                    ValueError("Task covariate/registry binding mismatch"),
+                    "DECLARATION_INVALID",
+                    variant="recover",
+                    details={"field": "registry", "check": "covariates"},
+                )
         if task_state.get("feature_semantics") is not None:
             from ..metadata.feature_semantics import prepare_feature_semantics
 
             if self.feature_semantics is None:
-                raise ValueError("Registry is missing declared training units")
+                raise refusal(
+                    ValueError("Registry is missing declared training units"),
+                    "DECLARATION_INVALID",
+                    variant="recover",
+                    details={"field": "registry", "check": "feature_semantics"},
+                )
             prepare_feature_semantics(
                 self.feature_semantics["units"], source_features, self.source_sha256, task_state["feature_semantics"]
             )
         selected = set(self.split_info.get("rows", {}).get(self.split_info.get("role"), range(self.source_row_count)))
         from .source_data import read_source
+        from .source_splits import is_shared_split, kept_rows
 
         categorical = categorical_columns(task_state.get("covariates")) if "input_features" in task_state else []
         source, _ = read_source(source_csv, self.task_type, self.column_roles, True, categorical)
+        source = kept_rows(source, self.split_info)
+        offsets = clock_offsets(self.window_phase, source, self.column_roles)
         id_col = self.column_roles["sample_id_col"]
         original_groups = (
             {sid: list(g.index) for sid, g in source.groupby(id_col, sort=True)} if id_col else {0: list(source.index)}
@@ -343,12 +472,19 @@ class WindowRegistry:
                     self.n_pred_steps,
                     self.window_stride,
                     full,
-                    phase_position(self.window_phase, rows, positions),
+                    phase_position(self.window_phase, rows, positions, offsets.get(sid, 0)),
                 )
             ]
             actual = [(e.original_sample_id, e.start_step, e.end_step) for e in self.entries]
-            if not expected or any(len(rows) < minimum for rows in groups.values()) or actual != expected:
-                raise ValueError("Invalid forecast window stride or coverage")
+            short = not is_shared_split(self.split_info) or full
+            short = short and any(len(rows) < minimum for rows in groups.values())
+            if not expected or short or actual != expected:
+                raise refusal(
+                    ValueError("Invalid forecast window stride or coverage"),
+                    "DECLARATION_INVALID",
+                    variant="recover",
+                    details={"field": "registry", "check": "forecast_window_coverage"},
+                )
         seen, samples = set(), set()
         for i, e in enumerate(self.entries):
             rows = groups.get(e.original_sample_id, [])
@@ -361,14 +497,29 @@ class WindowRegistry:
                 or e.is_padded != bool(e.pad_length)
                 or not set(e.row_indices).issubset(selected)
             ):
-                raise ValueError("Invalid task input window coverage")
+                raise refusal(
+                    ValueError("Invalid task input window coverage"),
+                    "DECLARATION_INVALID",
+                    variant="recover",
+                    details={"field": "registry", "check": "window_coverage"},
+                )
             if e.row_indices != rows[e.start_step : e.end_step]:
-                raise ValueError("Task window/sample/source position mismatch")
+                raise refusal(
+                    ValueError("Task window/sample/source position mismatch"),
+                    "DECLARATION_INVALID",
+                    variant="recover",
+                    details={"field": "registry", "check": "source_positions"},
+                )
             if self.task_type in ("classification", "clustering", "anomaly_detection", "representation"):
                 if (
                     self.task_type != "anomaly_detection" and samples.intersection([e.original_sample_id])
                 ) or seen.intersection(e.row_indices):
-                    raise ValueError("Duplicate classification sample/rows")
+                    raise refusal(
+                        ValueError("Duplicate classification sample/rows"),
+                        "DECLARATION_INVALID",
+                        variant="recover",
+                        details={"field": "registry", "check": "duplicate_sample_rows"},
+                    )
                 samples.add(e.original_sample_id)
                 seen.update(e.row_indices)
             else:
@@ -381,12 +532,22 @@ class WindowRegistry:
                     or e.forecast_origin != positions[e.row_indices[-1]]
                     or e.target_row_indices != rows[e.end_step : e.end_step + self.n_pred_steps]
                 ):
-                    raise ValueError("Invalid future target coverage")
+                    raise refusal(
+                        ValueError("Invalid future target coverage"),
+                        "DECLARATION_INVALID",
+                        variant="recover",
+                        details={"field": "registry", "check": "future_target_coverage"},
+                    )
         if (
             self.task_type in ("classification", "clustering", "anomaly_detection", "representation")
             and seen != selected
         ):
-            raise ValueError("Classification rows must be covered exactly once")
+            raise refusal(
+                ValueError("Classification rows must be covered exactly once"),
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "registry", "check": "row_coverage"},
+            )
 
     def validate_binding(self, predictions: np.ndarray, source_csv: str | Path, binding: dict) -> None:
         """Validate a complete semantic prediction before any CSV is written.
@@ -401,13 +562,33 @@ class WindowRegistry:
             Metadata saved with the predictions.
         """
         if self.format_version != 2 or not self.source_sha256 or not self.columns:
-            raise ValueError("Semantic export requires a version 2 source-aware registry")
+            raise refusal(
+                ValueError("Semantic export requires a version 2 source-aware registry"),
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "registry", "check": "format_version"},
+            )
         if file_sha256(source_csv) != self.source_sha256 or binding != self.prediction_binding():
-            raise ValueError("Prediction/source/registry binding mismatch")
+            raise refusal(
+                ValueError("Prediction/source/registry binding mismatch"),
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "registry", "check": "prediction_binding"},
+            )
         if predictions.shape != (self.n_windows, self.window_size, self.n_features):
-            raise ValueError("Prediction shape does not match registry")
+            raise refusal(
+                ValueError("Prediction shape does not match registry"),
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "registry", "check": "prediction_shape"},
+            )
         if len(self.feature_columns) != self.n_features or len(set(self.feature_columns)) != self.n_features:
-            raise ValueError("Invalid registry feature order")
+            raise refusal(
+                ValueError("Invalid registry feature order"),
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "registry", "check": "feature_order"},
+            )
         rows = []
         for i, entry in enumerate(self.entries):
             if (
@@ -417,10 +598,20 @@ class WindowRegistry:
                 or entry.is_padded != bool(entry.pad_length)
                 or len(entry.row_indices) != entry.actual_length
             ):
-                raise ValueError("Invalid window coverage or padding")
+                raise refusal(
+                    ValueError("Invalid window coverage or padding"),
+                    "DECLARATION_INVALID",
+                    variant="recover",
+                    details={"field": "registry", "check": "window_coverage"},
+                )
             rows.extend(entry.row_indices)
         if sorted(rows) != list(range(self.source_row_count)):
-            raise ValueError("Source rows must be covered exactly once")
+            raise refusal(
+                ValueError("Source rows must be covered exactly once"),
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "registry", "check": "row_coverage"},
+            )
 
 
 def file_sha256(path: str | Path) -> str:

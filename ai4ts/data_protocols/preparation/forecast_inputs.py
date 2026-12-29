@@ -10,7 +10,9 @@ import math
 import numpy as np
 import pandas as pd
 
-from .covariates import _read_csv, validate_future_covariates
+from ai4ts.refusals import refusal
+
+from .covariates import _frame_columns, read_live_future, validate_future_covariates
 from .scaling import transform_targets
 
 
@@ -36,7 +38,12 @@ def input_layout(features, targets, covariates):
             layout.append((name, feature, None))
     names = [name for name, _, _ in layout]
     if len(names) != len(set(names)) or any(name != source and name in features for name, source, _ in layout):
-        raise ValueError("Generated forecast input names collide with source or model columns")
+        raise refusal(
+            ValueError("Generated forecast input names collide with source or model columns"),
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "forecast_encoding", "check": "input_layout"},
+        )
     return layout
 
 
@@ -75,7 +82,12 @@ def _finite_mean(value):
 
 def validate_categorical_encoding(encoding, columns, targets):
     if not isinstance(encoding, dict) or set(encoding) != (set(targets) if columns else set()):
-        raise ValueError("Invalid forecast categorical encoding targets")
+        raise refusal(
+            ValueError("Invalid forecast categorical encoding targets"),
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "forecast_encoding", "check": "encoding_targets"},
+        )
     for target in encoding.values():
         if (
             not isinstance(target, dict)
@@ -84,7 +96,12 @@ def validate_categorical_encoding(encoding, columns, targets):
             or not target["entities"]
             or any(not isinstance(sid, str) for sid in target["entities"])
         ):
-            raise ValueError("Invalid forecast categorical encoding target statistics")
+            raise refusal(
+                ValueError("Invalid forecast categorical encoding target statistics"),
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "forecast_encoding", "check": "encoding_target_statistics"},
+            )
         for entity in target["entities"].values():
             if (
                 not isinstance(entity, dict)
@@ -92,7 +109,12 @@ def validate_categorical_encoding(encoding, columns, targets):
                 or not isinstance(entity.get("columns"), dict)
                 or set(entity["columns"]) != set(columns)
             ):
-                raise ValueError("Invalid forecast categorical encoding entity statistics")
+                raise refusal(
+                    ValueError("Invalid forecast categorical encoding entity statistics"),
+                    "DECLARATION_INVALID",
+                    variant="recover",
+                    details={"field": "forecast_encoding", "check": "encoding_entity_statistics"},
+                )
             for table in entity["columns"].values():
                 if (
                     not isinstance(table, dict)
@@ -101,7 +123,12 @@ def validate_categorical_encoding(encoding, columns, targets):
                     or any(not isinstance(k, str) or not _finite_mean(v) for k, v in table["values"].items())
                     or (table.get("missing") is not None and not _finite_mean(table["missing"]))
                 ):
-                    raise ValueError("Invalid forecast categorical encoding lookup")
+                    raise refusal(
+                        ValueError("Invalid forecast categorical encoding lookup"),
+                        "DECLARATION_INVALID",
+                        variant="recover",
+                        details={"field": "forecast_encoding", "check": "encoding_lookup"},
+                    )
 
 
 def _encode(values, target_state, sid, column):
@@ -115,12 +142,37 @@ def _encode(values, target_state, sid, column):
     return labels.map(lookup["values"]).fillna(mean).mask(labels.isna(), missing).to_numpy(dtype=float)
 
 
-def prepare_live_future(history, roles, targets, horizon, covariates, future_csv, frequency):
-    """Validate the external horizon against the selected history before using any values."""
+def prepare_live_future(
+    history, roles, targets, horizon, covariates, future_csv, frequency, *, history_csv, plan=None, left_out=()
+):
+    """Validate the external horizon against the selected history before using any values.
+
+    HISTORY_CSV is the table HISTORY was read from, and PLAN the verified plan it was prepared under: the future is
+    read with the readings the history recorded. LEFT_OUT names the entities of that table that the caller does not
+    forecast: a future table made for the whole table may hold them, and their rows are not used.
+    """
     timestamp = roles["timestamp_col"]
     if not timestamp:
-        raise ValueError("A timestamp column is required to validate future covariates")
-    future, sha256 = _read_csv(future_csv)
+        raise refusal(
+            ValueError("A timestamp column is required to validate future covariates"),
+            "COLUMN_ROLES_INVALID",
+            variant="rerun",
+            details={"check": "future_timestamp", "role": "timestamp"},
+        )
+    known = [column for column, item in covariates.items() if item.get("role") == "known"]
+    numeric = [column for column in known if covariates[column].get("kind") == "numeric"]
+    future, sha256 = read_live_future(
+        history_csv,
+        future_csv,
+        columns=_frame_columns(history, "History"),
+        keys=(roles["sample_id_col"], timestamp),
+        targets=targets,
+        known=known,
+        numeric=numeric,
+        plan=plan,
+    )
+    if left_out and roles["sample_id_col"]:
+        future = future.loc[~future[roles["sample_id_col"]].map(str).isin(set(left_out))]
     user_roles = {col: item for col, item in covariates.items() if item.get("evidence", {}).get("origin") != "default"}
     validated = validate_future_covariates(
         history,

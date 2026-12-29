@@ -1,0 +1,185 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "data reshape plan",
+  "status": "ok",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "stage": "ready",
+    "impact": {
+      "input_rows": 12,
+      "output_rows": 6,
+      "feature_cells": 12,
+      "absent_measurements": 0,
+      "recorded_missing": 0,
+      "finite_measurements": 12,
+      "unselected_duplicates": 0,
+      "excluded_variable_records": 0,
+      "dropped_columns": [],
+      "estimated_csv_bytes_upper_bound": 702,
+      "split_status": "unsplit"
+    },
+    "artifacts": [
+      {
+        "role": "plan",
+        "access": "written",
+        "path": {
+          "path": "out/plan.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      },
+      {
+        "role": "preview",
+        "access": "written",
+        "path": {
+          "path": "out/preview.md",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "998e107feb46e4e8433e1a5bcc64a8c93913bdd453175c86ee66001621c9fee0",
+        "bytes": 1408
+      }
+    ],
+    "columns": [
+      {
+        "role": "timestamp_col",
+        "reason": "Role supplied by the caller or verified result.",
+        "origin": "declared",
+        "evidence": {
+          "dtype": "str",
+          "distinct_values": 6,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "time",
+        "position": 0,
+        "entity_candidate": false,
+        "timestamp_candidate": true
+      },
+      {
+        "role": "variable_col",
+        "reason": "Role supplied by the caller or verified result.",
+        "origin": "declared",
+        "evidence": {
+          "dtype": "str",
+          "distinct_values": 2,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "variable",
+        "position": 1,
+        "entity_candidate": false,
+        "timestamp_candidate": false
+      },
+      {
+        "role": "value_col",
+        "reason": "Role supplied by the caller or verified result.",
+        "origin": "declared",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 9,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "value",
+        "position": 2,
+        "entity_candidate": false,
+        "timestamp_candidate": false
+      }
+    ],
+    "unstable": {
+      "semantic_version": "reshape-1",
+      "producer": "<environment>",
+      "column_account": {
+        "header": [
+          "time",
+          "variable",
+          "value"
+        ],
+        "columns": {
+          "time": {
+            "role": "timestamp_col",
+            "reason": "Role supplied by the caller or verified result.",
+            "origin": "declared",
+            "evidence": {
+              "dtype": "str",
+              "distinct_values": 6,
+              "empty_cells": 0,
+              "unique_with_timestamp": false,
+              "constant_and_distinct_by_source": false,
+              "shared_across_nonoverlapping_sources": false
+            }
+          },
+          "variable": {
+            "role": "variable_col",
+            "reason": "Role supplied by the caller or verified result.",
+            "origin": "declared",
+            "evidence": {
+              "dtype": "str",
+              "distinct_values": 2,
+              "empty_cells": 0,
+              "unique_with_timestamp": false,
+              "constant_and_distinct_by_source": false,
+              "shared_across_nonoverlapping_sources": false
+            }
+          },
+          "value": {
+            "role": "value_col",
+            "reason": "Role supplied by the caller or verified result.",
+            "origin": "declared",
+            "evidence": {
+              "dtype": "int64",
+              "distinct_values": 9,
+              "empty_cells": 0,
+              "unique_with_timestamp": false,
+              "constant_and_distinct_by_source": false,
+              "shared_across_nonoverlapping_sources": false
+            }
+          }
+        },
+        "sample_rows": [
+          [
+            "2024-01-01T00:00:00Z",
+            "a",
+            "0"
+          ],
+          [
+            "2024-01-01T00:00:00Z",
+            "b",
+            "0"
+          ],
+          [
+            "2024-01-01T01:00:00Z",
+            "a",
+            "1"
+          ]
+        ],
+        "timestamp_candidates": [
+          "time"
+        ],
+        "timestamp_rules": {},
+        "value_rules": {},
+        "entity_candidates": [],
+        "source_identity_candidate": false,
+        "nonoverlapping_source_ranges": false,
+        "long_layouts": [],
+        "questions": []
+      }
+    }
+  },
+  "diagnostics": [],
+  "questions": [],
+  "next_steps": []
+}

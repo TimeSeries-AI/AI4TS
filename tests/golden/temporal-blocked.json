@@ -1,0 +1,55 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "data temporal plan",
+  "status": "error",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "stage": "blocked",
+    "artifacts": [
+      {
+        "role": "plan",
+        "access": "written",
+        "path": {
+          "path": "out/plan.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": false,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      },
+      {
+        "role": "preview",
+        "access": "written",
+        "path": {
+          "path": "out/preview.md",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": false,
+        "sha256": "4544a3e4b034cf050e043890c6064317660774c5bc6d550fa66eb5c1d70b04b9",
+        "bytes": 1010
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "severity": "error",
+      "origin": "ai4ts-cli",
+      "category": "INPUT",
+      "message": "An observation is outside the declared grid.",
+      "reason": "CLOCK_CADENCE_MISMATCH",
+      "protects": "Regular-time analysis does not silently snap irregular observations or fabricate future instants.",
+      "fix": "Confirm the cadence with the user. Add absent rows with data compose --frequency or data temporal plan --mode regularize and a fitting --origin; combine uneven times with --mode aggregate; or count rows with data plan --time-basis observation_index.",
+      "requires_approval": true,
+      "details": {
+        "check": "off_grid",
+        "entity": "0"
+      }
+    }
+  ],
+  "questions": [],
+  "next_steps": []
+}

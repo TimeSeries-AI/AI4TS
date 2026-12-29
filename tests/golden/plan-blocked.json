@@ -1,0 +1,73 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "data plan",
+  "status": "error",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "stage": "blocked",
+    "artifacts": [
+      {
+        "role": "plan",
+        "access": "written",
+        "path": {
+          "path": "out/plan.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": false,
+        "sha256": "6c191071aaa1f8cad1c7a37f545c0f771d08b32bf42212efad2c74cd7978a281",
+        "bytes": 2389
+      },
+      {
+        "role": "preview",
+        "access": "written",
+        "path": {
+          "path": "out/preview.md",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": false,
+        "sha256": "2d959a0edbb66ad10e1fba33dd934177b826bb8a9f56971920ea6fcf477cbdc3",
+        "bytes": 606
+      },
+      {
+        "role": "evidence",
+        "access": "written",
+        "path": {
+          "path": "out/column-account.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "476d0ab64bf8ef511d7d467be89a24bf6e999fc26d84432af75ece19f2e3751e",
+        "bytes": 1994
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "severity": "error",
+      "origin": "ai4ts-cli",
+      "category": "INPUT",
+      "message": "A split role is shorter than one forecast window and its horizon.",
+      "reason": "SPLIT_SUPPORT_TOO_SHORT",
+      "protects": "Each required role has enough independent data to evaluate the agreed task.",
+      "fix": "Ask the user what to do with each short series (details.entity or details.entities): supply more data (details.series_rows_needed), shorten the window or horizon (details.longest_horizon), leave it out of a copy of the source, or forecast it apart.",
+      "requires_approval": true,
+      "details": {
+        "role": "val",
+        "entity": "0",
+        "measured": 4,
+        "minimum": 21,
+        "unit": "rows",
+        "longest_horizon": 0,
+        "series_rows": 48,
+        "series_rows_needed": 210
+      }
+    }
+  ],
+  "questions": [],
+  "next_steps": []
+}

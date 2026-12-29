@@ -54,8 +54,8 @@ module names, and keep modules under about 400 lines unless they are cohesive.
 
 ## CLI conventions
 
-- `--json` prints one `ai4ts-cli-summary-v1` document of at most 8 KiB on stdout with `status`, `errors`, `notices`,
-  `next_steps` and `artifacts`. Diagnostics go to stderr. Errors name the option or file to change.
+- `--json` prints one `tsa-cli/1` document of at most 8 KiB on stdout. Use `diagnostics` for actionable errors,
+  `next_steps` for commands and reasons, and `data` for the operation payload. Prose goes to stderr.
 - Update `docs/cli-guide.md` and the help snapshot for CLI changes.
 - Keep remote operations in `ai4ts/client.py` and their wrappers in `ai4ts/cli/services.py`. Service errors return a
   failing exit code. Use mocks in service and account tests, and keep credentials out of logs, output and fixtures.
@@ -67,7 +67,7 @@ module names, and keep modules under about 400 lines unless they are cohesive.
 - Install and test from the repository root:
 
   ```sh
-  python -m pip install '.[analysis]' pytest 'benchpots==1'
+  python -m pip install '.[analysis]' pytest jsonschema
   python -m pytest tests -q
   ```
 

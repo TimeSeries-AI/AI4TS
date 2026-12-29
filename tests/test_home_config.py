@@ -25,7 +25,8 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(path))
     monkeypatch.setenv("USERPROFILE", str(path))
     for name in (
-        "TIMESERIES_AI_HOME",
+        "XDG_STATE_HOME",
+        "TIMESERIESAI_HOME",
         "AI4TS_HOME",
         "TIMESERIESAI_API_KEY",
         "TIMESERIESAI_BASE_URL",
@@ -57,7 +58,7 @@ def test_read_empty_home(home):
 
 def test_overrides_and_resolution(home, tmp_path, monkeypatch):
     shared, product = tmp_path / "shared", tmp_path / "product"
-    monkeypatch.setenv("TIMESERIES_AI_HOME", str(shared))
+    monkeypatch.setenv("TIMESERIESAI_HOME", str(shared))
     monkeypatch.setenv("AI4TS_HOME", str(product))
     assert "file-key-123456" not in run_config("set", "api_key", "file-key-123456")
     assert not (shared / "config.toml").exists()
@@ -125,7 +126,7 @@ def test_atomic_updates(home, monkeypatch, setting, name):
 
 
 @pytest.mark.parametrize("symlink", [False, True])
-def test_cleanup_on_first_use_and_never_on_import(home, symlink, caplog):
+def test_notice_once_on_human_use_only(home, symlink):
     legacy = home / ".ai4ts"
     new_home = home / ".timeseries_ai"
     agentictsa = new_home / "agentictsa"
@@ -139,15 +140,23 @@ def test_cleanup_on_first_use_and_never_on_import(home, symlink, caplog):
         (legacy / "config.json").write_text('{"api_key": "old-key"}')
     subprocess.run([sys.executable, "-c", "import ai4ts; import ai4ts.cli; import ai4ts.client"], check=True)
     assert legacy.exists()
-    if symlink:
-        assert not load_config()
-    else:
-        assert CliRunner().invoke(cli, ["--help"]).exit_code == 0
-    run_config("show")
-    assert not legacy.exists() and not legacy.is_symlink()
+    assert not load_config()
+    marker = home / ".local/state/ai4ts/retired-home-notified"
+    machine = CliRunner().invoke(cli, ["config", "show", "--json"])
+    assert machine.exit_code == 0 and "retired" not in machine.stderr and not marker.exists()
+    first = CliRunner().invoke(cli, ["--help"])
+    assert first.exit_code == 0 and "~/.ai4ts is retired." in first.stderr
+    assert ("not its target" in first.stderr) == symlink
+    assert "retired" not in run_config("show")
+    assert marker.read_bytes() == b""
+    if os.name == "posix":
+        assert stat.S_IMODE(marker.stat().st_mode) == 0o600
+        assert stat.S_IMODE(marker.parent.stat().st_mode) == 0o700
+    assert legacy.is_symlink() == symlink
+    if not symlink:
+        assert (legacy / "config.json").read_text() == '{"api_key": "old-key"}'
     assert sentinel.is_file()
     assert list(new_home.iterdir()) == [agentictsa]
-    assert sum(str(new_home) in message for message in caplog.messages) == 1
 
 
 def test_invalid_config_is_unchanged(home):
@@ -238,7 +247,7 @@ def test_account_credential_updates_are_private_and_atomic(home, monkeypatch):
         get_account_token("http://localhost")
     set_account_token(None)
     assert get_account_token(origin) is None
-    assert dict(tomlkit.parse(path.read_text())) == dict(api_key="updated-model-key", other_client="test-value")
+    assert dict(tomlkit.parse(path.read_text())) == {"api_key": "updated-model-key", "other_client": "test-value"}
 
 
 def test_concurrent_model_key_and_account_token_updates(home):
@@ -259,16 +268,38 @@ def test_concurrent_model_key_and_account_token_updates(home):
     assert get_account_token(origin) == "test-account-token"
 
 
-def test_client_first_use_unlinks_dangling_legacy_link(home, monkeypatch, caplog):
+def test_client_preserves_dangling_legacy_link(home, monkeypatch):
     legacy = home / ".ai4ts"
     legacy.symlink_to(home / "missing", target_is_directory=True)
     shared = home / "account"
-    monkeypatch.setenv("TIMESERIES_AI_HOME", str(shared))
+    monkeypatch.setenv("TIMESERIESAI_HOME", str(shared))
     client = TimeSeriesAI("argument-key", base_url="https://argument.example")
     client.http_session.close()
-    assert not legacy.is_symlink()
-    assert not list(home.iterdir())
-    assert sum(str(shared) in message for message in caplog.messages) == 1
+    assert legacy.is_symlink()
+    assert list(home.iterdir()) == [legacy]
+    assert "not its target" in run_config("show")
+    assert legacy.is_symlink() and not legacy.exists()
+
+
+def test_missing_retired_entry_under_another_home_spelling(home, monkeypatch):
+    from ai4ts.home_config import _avoids_retired_home
+
+    alias = home.parent / "alias"
+    alias.mkdir()
+    original = Path.samefile
+    monkeypatch.setattr(Path, "samefile", lambda self, other: original(home if self == alias else self, other))
+    assert not _avoids_retired_home(alias / ".ai4ts" / "new")
+
+
+def test_notice_fallback_never_opens_a_dangling_marker(home, monkeypatch):
+    from ai4ts.cli.lifecycle import _claim_notice
+
+    marker = home / ".local/state/ai4ts/retired-home-notified"
+    marker.parent.mkdir(parents=True)
+    marker.symlink_to(home / "absent")
+    monkeypatch.setattr(os, "supports_dir_fd", set())
+    monkeypatch.setattr(os, "open", lambda *args: pytest.fail("opened a dangling marker"))
+    assert not _claim_notice()
 
 
 def test_legacy_overlap_is_rejected(home, monkeypatch):
@@ -276,7 +307,224 @@ def test_legacy_overlap_is_rejected(home, monkeypatch):
     legacy.mkdir()
     config = legacy / "config.toml"
     config.write_text('base_url = "https://file.example"\n')
-    monkeypatch.setenv("TIMESERIES_AI_HOME", str(legacy))
+    monkeypatch.setenv("TIMESERIESAI_HOME", str(legacy))
     result = CliRunner().invoke(cli, ["config", "show"])
-    assert result.exit_code == 1 and "TIMESERIES_AI_HOME" in result.output
+    assert result.exit_code == 1 and "TIMESERIESAI_HOME" in result.output
     assert config.is_file()
+
+
+@pytest.mark.parametrize("entry", ["credentials", "config.toml", ".settings.lock"])
+def test_settings_symlink_cannot_reach_the_retired_home(home, entry, monkeypatch):
+    import json
+
+    from ai4ts import client
+
+    old = home / ".ai4ts"
+    old.mkdir()
+    sentinel = old / "private"
+    sentinel.write_text('api_key = "private-value"\n')
+    shared = home / ".timeseries_ai"
+    shared.mkdir()
+    (shared / entry).symlink_to(sentinel)
+    before = sentinel.read_bytes(), sentinel.stat().st_mtime_ns
+    monkeypatch.setattr(client, "_account_request", lambda *a, **k: pytest.fail("Unexpected sign-in"))
+    monkeypatch.setattr(client.requests, "request", lambda *a, **k: pytest.fail("Unexpected revocation"))
+    runner = CliRunner()
+    assert runner.invoke(cli, ["--help"]).exit_code == 0
+    assert not (home / ".local").exists()
+    args = ["config", "set-url" if entry == "config.toml" else "set-key", "private-replacement"]
+    for command in (args, ["config", "show"]):
+        result = runner.invoke(cli, [*command, "--json"])
+        assert result.exit_code == 1, result.output
+        doc = json.loads(result.stdout)
+        assert doc["command"] == " ".join(command[:2]) and doc["data"] == {}
+        error = doc["diagnostics"][0]
+        assert error["category"] == "ENVIRONMENT" and error["requires_approval"]
+        assert "TIMESERIESAI_HOME" in error["fix"] and "private" not in result.output
+    if entry != "config.toml":
+        with pytest.raises(ValueError, match="retired"):
+            client.login_account(None)
+        with pytest.raises(ValueError, match="retired"):
+            client.account_revocation()
+    assert (sentinel.read_bytes(), sentinel.stat().st_mtime_ns) == before
+    assert (shared / entry).is_symlink()
+
+
+@pytest.mark.parametrize("env", ["TIMESERIESAI_HOME", "AI4TS_HOME"])
+@pytest.mark.parametrize("alias", ["missing", "ancestor", "link", "traverse"])
+def test_conflicting_home_is_scoped(home, env, alias, monkeypatch):
+    old = home / ".ai4ts"
+    configured = old / "new"
+    if alias == "ancestor":
+        (home / "alias").symlink_to(home, target_is_directory=True)
+        configured = home / "alias/.ai4ts/new"
+    elif alias == "link":
+        old.symlink_to(home / "target", target_is_directory=True)
+        (home / "alias").symlink_to(old, target_is_directory=True)
+        configured = home / "alias/new"
+    elif alias == "traverse":
+        configured = old / "../elsewhere"
+    monkeypatch.setenv(env, str(configured))
+    with TimeSeriesAI("explicit", base_url="https://service.example").http_session:
+        pass
+    runner = CliRunner()
+    assert runner.invoke(cli, ["version"]).exit_code == 0
+    source = home / "input.csv"
+    source.write_text("value\n1\n")
+    assert runner.invoke(cli, ["data", "inspect", str(source)]).exit_code == 0
+    assert not (home / ".local").exists()
+    monkeypatch.setenv("TIMESERIESAI_API_KEY", "private-key")
+    monkeypatch.setenv("TIMESERIESAI_BASE_URL", "https://service.example")
+    monkeypatch.setenv("TIMESERIESAI_ACCOUNT_BASE_URL", "https://account.example")
+    result = runner.invoke(cli, ["config", "show", "--json"])
+    assert result.exit_code == 1 and "TIMESERIESAI_HOME" in result.stdout
+    if env == "TIMESERIESAI_HOME":
+        with pytest.raises(ValueError, match="retired"):
+            set_api_key("private-key")
+    assert not old.exists() and not (home / "elsewhere").exists()
+
+
+@pytest.mark.parametrize("command", [["service", "restore", "private"], ["whoami"], ["logout"]])
+def test_settings_failure_preserves_the_actual_leaf(home, command, monkeypatch):
+    import json
+
+    from ai4ts import client
+
+    monkeypatch.setattr(client.requests, "request", lambda *a, **k: pytest.fail("Unexpected request"))
+    monkeypatch.setenv("TIMESERIESAI_HOME", str(home / ".ai4ts"))
+    for mode in ([], ["--json"]):
+        result = CliRunner().invoke(cli, [*command, *mode])
+        assert result.exit_code == 1 and "TIMESERIESAI_HOME" in result.output
+        assert "private" not in result.output and "set-key" not in result.output
+        if mode:
+            response = json.loads(result.stdout)
+            assert response["command"] == " ".join(command[:2]) and response["payloads"] == 1
+            assert response["diagnostics"][0]["requires_approval"] is True
+
+
+def test_retired_link_does_not_retire_its_independent_target(home, monkeypatch):
+    target = home / "current"
+    target.mkdir()
+    (home / ".ai4ts").symlink_to(target, target_is_directory=True)
+    monkeypatch.setenv("TIMESERIESAI_HOME", str(target))
+    set_api_key("test-key")
+    assert "not its target" in run_config("show")
+    assert (home / ".ai4ts").is_symlink() and (target / "credentials").is_file()
+
+
+def test_explicit_and_implicit_json_never_claim_a_notice(home, monkeypatch):
+    import json
+
+    old = home / ".ai4ts"
+    old.write_bytes(b"private")
+    state = home / "state"
+    monkeypatch.setenv("XDG_STATE_HOME", str(state))
+    runner = CliRunner()
+    source = home / "x.csv"
+    source.write_text("x\n1\n")
+    for args in (
+        ["--json", "version"],
+        ["version", "--json"],
+        ["--help", "--json"],
+        ["version", "--detail-output", str(home / "detail")],
+        ["version", "--detail-output"],
+        ["data", "inspect", str(source), "--record-output", str(home / "record")],
+        ["data", "--json", "no-command"],
+        ["analyze", "capabilities"],
+        ["data", "plan-summary"],
+        ["data", "plan-summary", "--plan", str(home / "absent")],
+    ):
+        result = runner.invoke(cli, args)
+        json.loads(result.stdout)
+        assert "retired" not in result.stderr and not state.exists(), args
+    marker = state / "ai4ts/retired-home-notified"
+    result = runner.invoke(cli, ["config", "set-key", "--", "--json"])
+    assert result.exit_code == 0 and "retired" in result.stderr and marker.read_bytes() == b""
+    assert old.read_bytes() == b"private"
+
+
+@pytest.mark.parametrize("fault", ["conflict", "relative", "link", "existing", "blocked"])
+def test_notice_defers_when_marker_is_not_safe(home, monkeypatch, fault):
+    old = home / ".ai4ts"
+    old.mkdir()
+    state = home / "state"
+    marker = state / "ai4ts/retired-home-notified"
+    if fault == "conflict":
+        state.symlink_to(old, target_is_directory=True)
+    elif fault == "relative":
+        state = Path("relative")
+    elif fault == "blocked":
+        state.write_bytes(b"blocked")
+    else:
+        marker.parent.mkdir(parents=True)
+        if fault == "link":
+            marker.symlink_to(old / "link-target")
+        else:
+            marker.write_bytes(b"do not truncate")
+    monkeypatch.setenv("XDG_STATE_HOME", str(state))
+    result = CliRunner().invoke(cli, ["version"])
+    assert result.exit_code == 0 and "retired" not in result.stderr
+    assert not list(old.iterdir())
+    if fault == "existing":
+        assert marker.read_bytes() == b"do not truncate"
+    if fault == "link":
+        assert marker.is_symlink()
+    monkeypatch.delenv("XDG_STATE_HOME")
+    assert "retired" in run_config("show")
+
+
+def test_simultaneous_human_invocations_only_one_notice(home):
+    (home / ".ai4ts").mkdir()
+    cmd = [sys.executable, "-c", "from ai4ts.cli import cli; cli.main()", "version"]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        runs = list(pool.map(lambda _: subprocess.run(cmd, capture_output=True, check=True, timeout=90), range(2)))
+    assert runs[0].stdout == runs[1].stdout
+    assert sum(run.stderr.count(b"~/.ai4ts is retired.") for run in runs) == 1
+    assert "retired" not in run_config("show")
+
+
+def test_resilient_parse_and_failed_notice_do_not_change_outcomes(home, monkeypatch):
+    import click
+
+    (home / ".ai4ts").mkdir()
+    marker = home / ".local/state/ai4ts/retired-home-notified"
+    with cli.make_context("ai4ts-cli", [], resilient_parsing=True):
+        pass
+    assert not marker.exists()
+    original = click.echo
+
+    def broken_stderr(message=None, **kwargs):
+        if kwargs.get("err") and "retired" in str(message):
+            raise BrokenPipeError
+        return original(message, **kwargs)
+
+    monkeypatch.setattr(click, "echo", broken_stderr)
+    result = CliRunner().invoke(cli, ["version"])
+    assert result.exit_code == 0 and "ai4ts v" in result.stdout and marker.is_file()
+    assert "retired" not in run_config("show")
+
+
+@pytest.mark.parametrize("args", [[], ["absent"], ["service", "--session-id", "--json", "absent"]])
+def test_human_usage_including_flag_shaped_operands(home, args):
+    (home / ".ai4ts").mkdir()
+    result = CliRunner().invoke(cli, args)
+    assert result.exit_code == 2 and "retired" in result.stderr and not result.stdout
+    assert "retired" not in run_config("show")
+
+
+def test_unwritable_state_is_deferred(home, monkeypatch):
+    import errno
+
+    (home / ".ai4ts").mkdir()
+    marker = home / ".local/state/ai4ts/retired-home-notified"
+    original = os.open
+
+    def denied(path, *args, **kwargs):
+        if Path(path).name == marker.name:
+            raise PermissionError(errno.EACCES, "denied")
+        return original(path, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "open", denied)
+        assert "retired" not in run_config("show") and not marker.exists()
+    assert "retired" in run_config("show") and marker.is_file()

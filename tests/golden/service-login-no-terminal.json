@@ -1,0 +1,21 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "login",
+  "status": "error",
+  "complete": true,
+  "payloads": 1,
+  "data": {},
+  "diagnostics": [
+    {
+      "severity": "error",
+      "origin": "ai4ts-cli",
+      "category": "ENVIRONMENT",
+      "message": "Sign-in with --json needs the user's terminal to show the verification code.",
+      "fix": "Run ai4ts-cli login without --json in a terminal, then retry the command.",
+      "requires_approval": true
+    }
+  ],
+  "questions": [],
+  "next_steps": []
+}

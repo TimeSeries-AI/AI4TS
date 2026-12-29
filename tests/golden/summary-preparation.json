@@ -1,0 +1,162 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "data plan-summary",
+  "status": "ok",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "stage": "needs_preparation",
+    "plan_version": 2,
+    "plan_sha256": "00953deaddc92124d3399bfa29a5a48d0c25bb550e29d0369579e3af241494e5",
+    "task": "forecasting",
+    "split_policy": "chronological",
+    "source_rows": 48,
+    "artifacts": [
+      {
+        "role": "plan",
+        "access": "read",
+        "path": {
+          "path": "saved/plan.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "092f2cc0ec4bbc210daf8214f935b2e7a4c963ce405317bb7f61a14652199799",
+        "bytes": 9068
+      },
+      {
+        "role": "evidence",
+        "access": "read",
+        "path": {
+          "path": "saved/column-account.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "bb1d630e87da6a352fddcf804175a61736c1d2437caf7b6e93a027b8562ea3f9",
+        "bytes": 1994
+      }
+    ],
+    "columns": [
+      {
+        "role": "timestamp_col",
+        "reason": "Role supplied by the caller or verified result.",
+        "origin": "declared",
+        "evidence": {
+          "dtype": "str",
+          "distinct_values": 48,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "time",
+        "position": 0,
+        "entity_candidate": false,
+        "timestamp_candidate": true
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Role supplied by the caller or verified result.",
+        "origin": "declared",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 7,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "y",
+        "position": 1,
+        "entity_candidate": false,
+        "timestamp_candidate": false
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Role supplied by the caller or verified result.",
+        "origin": "declared",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 3,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "x",
+        "position": 2,
+        "entity_candidate": false,
+        "timestamp_candidate": false
+      }
+    ],
+    "recorded": {
+      "preparation": {
+        "operation": "temporal",
+        "parameters_json": "{\"mode\":\"aggregate\",\"timezone\":\"UTC\",\"grid\":{\"mode\":\"aggregate\",\"frequency\":\"2h\",\"origin\":\"epoch\",\"reducers\":{\"y\":\"mean\",\"x\":\"mean\"},\"drop_columns\":null}}",
+        "reason": "Use the existing plan/run/inspect, then pass the verified derived source; do not repeat the time choice."
+      }
+    },
+    "unstable": {
+      "time_selection": {
+        "kind": "regular_grid",
+        "reason": "Two-hour-means",
+        "impact_acknowledged": true,
+        "timezone": "UTC",
+        "grid": {
+          "mode": "aggregate",
+          "frequency": "2h",
+          "origin": "epoch",
+          "reducers": {
+            "y": "mean",
+            "x": "mean"
+          },
+          "drop_columns": null
+        },
+        "context": {
+          "task": "forecasting",
+          "operation": {
+            "window_size": 2,
+            "horizon": 1,
+            "targets": [
+              "y"
+            ],
+            "split_policy": "chronological",
+            "clustering_model": null,
+            "n_clusters": null,
+            "anomaly_rate": null
+          }
+        },
+        "schema": "timeseries-time-selection-v1",
+        "origin_source_sha256": "bb043aed35947dbe6c67f7d99d456c4ddbb3d16e63df71d554bce07bee8d3fc2",
+        "input_sha256": "bb043aed35947dbe6c67f7d99d456c4ddbb3d16e63df71d554bce07bee8d3fc2",
+        "roles_sha256": "75b7db25715931409aa67d48a3559fa0d325dddda017d056c70cd1c2ee942414",
+        "horizon_unit": "record_steps",
+        "future_wall_clock": "unknown",
+        "inherited_fitted_state": "none",
+        "sha256": "dee63123105b680aa66714bf1f096f84b1e361e7c33983a99dfa314cb13b55ec"
+      },
+      "sample_rows": [
+        [
+          "2024-01-01T00:00:00Z",
+          "0",
+          "0"
+        ],
+        [
+          "2024-01-01T01:00:00Z",
+          "1",
+          "1"
+        ],
+        [
+          "2024-01-01T02:00:00Z",
+          "2",
+          "2"
+        ]
+      ]
+    }
+  },
+  "diagnostics": [],
+  "questions": [],
+  "next_steps": []
+}

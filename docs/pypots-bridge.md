@@ -1,7 +1,8 @@
-# Local PyPOTS bridge
+# PyPOTS bridge
 
 AI4TS owns the source roles, split and window plan, and prepared array
-semantics. PyPOTS consumes the plan and matching CSV and writes its model H5
+semantics. AI4TS prepares them on your machine, without calling a service.
+PyPOTS consumes the plan and matching CSV and writes its model H5
 input. See the [CLI plan example](cli-guide.md#prepare-a-model-input-plan),
 [task data and exports](task-data-and-exports.md), and
 [PyPOTS CLI guide](https://docs.pypots.com/en/latest/pypots_cli.html#pypots-cli-preparation).
@@ -10,6 +11,12 @@ input. See the [CLI plan example](cli-guide.md#prepare-a-model-input-plan),
 
 `prepare_for_pypots` accepts a confirmed `SchemaMapping` (or its dict) containing
 `sample_id_col`, `timestamp_col`, `feature_cols`, and optional `label_col`.
+Without an `ingestion_plan`, it refuses a saved result's `data.csv`
+(`RESULT_INPUT_UNSUPPORTED`): create the plan with `ai4ts-cli data plan --result`
+so that the arrays keep the result's lineage and units.
+A ready plan's [suggested inspection](agent-contract.md#following-a-suggested-step)
+uses `next_steps[].argv` with `requires_approval: false`. It only reads the
+saved plan. Packaging in PyPOTS is a separate decision, not an AI4TS step.
 Identifiers and timestamps retain their source strings; only the selected
 features are converted to numbers. Imputation treats labels and notes as
 passthrough columns, without classification encoding.
@@ -25,8 +32,14 @@ created. Irregular sampling requires `allow_irregular=True`, acknowledging
 analysis by observation index without resampling. Values remain on their raw
 scale; non-overlapping windows limit context across window boundaries.
 
-Legacy registries remain readable for array reconstruction. Semantic CSV export
-requires source and prediction fingerprints and exact source-row coverage.
+Legacy registries remain readable for array reconstruction. A registry must
+number its windows 0 to n-1, one per prediction window, with each span inside
+its window, and sample IDs that are all text or all numbers. Outside forecasting,
+each sample's windows must cover it from step 0 once, and a row list must match
+its span. A registry without windows, or one that breaks these rules, is refused
+(`DECLARATION_INVALID`)
+rather than misplace or drop values. Semantic CSV export requires source and prediction
+fingerprints and exact source-row coverage.
 
 `split_source_rows` assigns entities (at least three) to independent splits or
 partitions one series in chronological/row order. Each single-series partition
@@ -44,7 +57,7 @@ receive repeatable MCAR masking; `full` retains natural missingness alone.
 ## Opt-in standard-v1 preprocessing
 
 The legacy bridge remains on the raw scale. The `standard-v1` profile uses
-`data_protocols.preprocessing.fit_scaler` on unmasked training observations only.
+`data_protocols.preparation.scaling.fit_scaler` on unmasked training observations only.
 `save_scaler` / `load_scaler` store finite JSON (mean, positive scale, variance,
 observation counts, ordered features and a training-observation SHA-256), without
 pickle. `transform_values(..., inverse=True)` restores original units, including
@@ -57,7 +70,9 @@ Use `prepare_for_pypots(..., preprocessing="standard-v1", set_type="train",
 row_indices=split["rows"]["train"], split_info=split)` first. Its `scaler_state`
 is passed unchanged to val/test/full; a missing state is rejected. Each evaluation
 split derives an independent seed with `SeedSequence([seed, split_index])` and
-uses BenchPOTS point missingness while restoring the caller's NumPy RNG. Train,
+applies point missingness with its own RNG, leaving the global NumPy RNG unchanged.
+The mask matches BenchPOTS' `create_missingness(..., "point")` under
+`np.random.seed(split_seed)`, without importing BenchPOTS. Train,
 val and test keep `X_ori` and static indicating masks; full keeps only natural
 missingness. Padding and unknown targets are excluded. SAITS may additionally
 apply its existing dynamic training mask. Registries/predictions bind the scaler
@@ -79,31 +94,36 @@ plan = create_ingestion_plan(
     "source.csv", "imputation",
     roles={"sample_id_col": "device_id", "timestamp_col": "time",
            "feature_cols": ["temperature"], "label_col": None},
-    split_policy="entity_chronological", window_size=8,
+    split_policy="chronological", window_size=8,
 )
 print(render_ingestion_preview(plan))
 ```
 
 `entity` holds out independent samples/devices (at least three entities).
-`chronological`/`row_order` apply to a single stream. Explicit
-`entity_chronological` partitions each entity's ordered original rows: validation
-=max(2,floor(0.1*n)), test=max(2,floor(0.2*n)), training is the remainder.
-It evaluates the same devices' future, not unseen-device generalization or one
-global calendar cutoff. No split borrows another split's history. Short entities
-fail rather than being dropped. Classification, clustering and representations
-require independent samples and cannot use this policy. Unspecified legacy
-policies keep their old behavior, including rejecting two independent entities.
+`row_order` applies to a single stream. `chronological` cuts one stream, or
+every entity of a source at the same two times, so that no entity
+trains on a period in which another is tested. Explicit `entity_chronological`
+partitions each entity's ordered original rows: validation =max(2,floor(0.1*n)),
+test=max(2,floor(0.2*n)), training is the remainder. It evaluates the same
+devices' future, not unseen-device generalization or one global calendar cutoff.
+No split borrows another split's history. Short entities fail rather than being
+dropped; a chronological split of several entities names those without a window
+in a role, and a forecasting plan asks about those without a training window.
+Classification, clustering and representations require independent samples and
+cannot use either of these two policies. Unspecified legacy policies keep their old behavior, including rejecting
+two independent entities.
 
 The preview reports history length, forecast horizon, and stride. Forecast
-windows advance one record. Imputation and anomaly windows are non-overlapping,
-and independent samples are padded as whole samples. It also reports counts,
+windows advance one record unless a stride is declared. Imputation and anomaly
+windows are non-overlapping, and independent samples are padded as whole
+samples. It also reports counts,
 padding, source missingness and a bounded array-memory estimate. The automatic
 imputation L rule is an engineering default, not an inferred signal period.
 Only a common regular sampling interval supports exact durations such as `24h`.
 At five-minute sampling, 24h/2h means 288 history observations and 24 future
 steps (history endpoint span is 287 intervals). Gaps/mixed frequency require
 explicit observation counts and consent or upstream preprocessing. No resampling,
-unit inference, timestamp fabrication, long-table pivot or arbitrary stride is
+unit inference, timestamp fabrication, long-table pivot or undeclared stride is
 performed. Actual mask denominators and model quality are unknown at preview.
 
 `validate_ingestion_plan(plan, source)` recomputes source/role/split/window facts,

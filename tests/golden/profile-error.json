@@ -1,0 +1,26 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "data profile",
+  "status": "error",
+  "complete": true,
+  "payloads": 1,
+  "data": {},
+  "diagnostics": [
+    {
+      "severity": "error",
+      "origin": "ai4ts-cli",
+      "category": "INPUT",
+      "message": "The source has no observations.",
+      "reason": "CSV_ROWS_MISSING",
+      "protects": "No analysis is performed on a header or empty observation population.",
+      "fix": "Rerun with the intended existing nonempty CSV; never add artificial rows.",
+      "requires_approval": false,
+      "details": {
+        "row_count": 0
+      }
+    }
+  ],
+  "questions": [],
+  "next_steps": []
+}

@@ -65,42 +65,58 @@ def _artifacts(result, files):
     return {key: _artifact(path) for key, path in paths.items() if Path(path).is_file()}
 
 
-def next_steps(result, command):
-    if result.get("next_steps"):
-        return result["next_steps"]
-    steps = [result["next_step"]] if result.get("next_step") else []
+def inspection_argv(result, command):
+    """Construct the next read-only inspection from known command and result fields."""
     args = None
     if command == ["data", "plan"] and result.get("plan"):
         args = ["data", "plan-summary", "--plan", result["plan"]]
-    elif result.get("result") and len(command) == 3 and command[-1] in ("compose", "run"):
-        args = [*command[:-1], "inspect", "--result", result["result"]]
+    elif result.get("result") and command[:1] == ["data"] and command[-1] == "run":
+        args = ["data", "inspect", "--result", result["result"]]  # one inspection verifies every result kind
     elif result.get("analysis") and command == ["analyze", "run"] and result["status"] != "failed":
         args = ["analyze", "inspect", "--analysis", result["analysis"]]
-    elif result["status"] == "failed" and command:
-        steps.append(join(["ai4ts-cli", *command, "--help"]))
-    if args:
-        steps.append(join(["ai4ts-cli", *args, "--json"]))
+    return ["ai4ts-cli", *args, "--json"] if args else None
+
+
+def next_steps(result, command):
+    """Legacy display only: the machine contract never parses these strings."""
+    if result.get("next_steps"):
+        return result["next_steps"]
+    steps = [result["next_step"]] if result.get("next_step") else []
+    if argv := inspection_argv(result, command):
+        steps.append(join(argv))
     return steps
 
 
-def summarize(result, command, project=None, detail_output=None, files=None, params=None):
+def summarize(result, command, project=None, detail_output=None, files=None, params=None, uncut=False):
+    """The machine presentation of RESULT. UNCUT keeps every value whole for tsa-cli/1, where only the shared core
+    compacts stdout; legacy records are written by the same rules either way."""
     artifacts = _artifacts(result, files)
-    original = presentation(result, params or {}, summary=True)
+    original = presentation(result, params or {}, summary=not uncut)
     original["errors"] = original.get("errors") or ([original["error"]] if original.get("error") else [])
     original.setdefault("notices", [])
-    original["next_steps"] = next_steps(original, command)
+    if uncut:
+        # The TSA envelope gets typed actions from its producer, not a hypothetical display path.
+        # A record below still writes the original object, including any historical display hints.
+        original.pop("next_steps", None)
+    else:
+        original["next_steps"] = next_steps(original, command)
     value = project(original) if project else original
 
     if detail_output or project:
         artifacts["detail"] = _write_detail(result, detail_output)
 
     reply = {"summary_schema": SUMMARY_SCHEMA, "status": result["status"], "artifacts": artifacts, "truncated": []}
-    identity = (key for key in ("semantic_version", "producer") if key in value)
-    for key in ("errors", "notices", "next_steps", *identity, *value):
-        if key in reply:
+    identity = [key for key in ("semantic_version", "producer") if key in value]
+    order = ("errors", "notices", "next_steps", "unresolved", *identity, "column_account", "column_accounts", *value)
+    for key in order:
+        if key in reply or key not in value:
             continue
         # Signed selections and executable commands must be complete when included.
-        item, cut = (value[key], False) if key in ("time_selection", "next_steps") else _compact(value[key])
+        item, cut = (
+            (value[key], False)
+            if key in ("time_selection", "next_steps", "column_account", "column_accounts")
+            else _compact(value[key])
+        )
         reply[key] = item
         if len(encode(reply).encode("utf-8")) + 512 >= MAX_STDOUT_BYTES:
             reply.pop(key)
@@ -114,9 +130,18 @@ def summarize(result, command, project=None, detail_output=None, files=None, par
     if (
         reply["truncated"]
         and "detail" not in artifacts
-        and (not artifacts or (command and command[-1] == "inspect" and "view" not in artifacts))
+        and (
+            not artifacts
+            or {"column_account", "column_accounts"} & set(reply["truncated"])
+            or (command and command[-1] == "inspect" and "view" not in artifacts)
+        )
     ):
         artifacts["detail"] = _write_detail(result)
+
+    if uncut:
+        whole = {"summary_schema": SUMMARY_SCHEMA, "status": result["status"], "artifacts": artifacts, "truncated": []}
+        whole.update((key, value[key]) for key in order if key in value and key not in whole)
+        return encode(whole)
 
     if len(encode(reply).encode("utf-8")) >= MAX_STDOUT_BYTES:
         # Keep full paths and diagnostics retrievable even for unusually deep output paths.

@@ -1,6 +1,6 @@
 """Keyed prediction tables, scoring and receipt verification for sample-level tasks."""
 
-# SPDX-License-Identifier: BSD-3-Clause
+# SPDX-License-Identifier: Apache-2.0
 
 from __future__ import annotations
 
@@ -21,14 +21,15 @@ from sklearn.metrics import (
     silhouette_score,
 )
 
-from .receipts import check_artifacts, read_receipts, read_run, write_text
+from ai4ts.refusals import refusal
+
+from .receipts import SAMPLE_TEST_ARTIFACTS as SAMPLE_TEST_ARTIFACTS  # noqa: PLC0414
+from .receipts import check_artifacts, confirmatory_evidence, read_receipts, read_run, write_text
 from .sample_data import VERSIONS, create_plan, load_split, role_keys, validate_source
 from .tables import TableSchema, check_table_receipt, table_receipt
 from .verification import compare_values
 
 __all__ = ["create_plan", "load_split", "validate_source"]
-
-SAMPLE_TEST_ARTIFACTS = ("test.json", "test_predictions.csv")
 
 
 @dataclass(frozen=True)
@@ -74,7 +75,12 @@ class SamplePredictionTable:
 def _check_table(positions, table):
     count = len(positions.ids)
     if table.positions_sha256 != positions.sha256 or table.predictions.shape != (count,):
-        raise ValueError("Predictions must match the evaluation positions.")
+        raise refusal(
+            ValueError("Predictions must match the evaluation positions."),
+            "EVALUATION_POSITIONS_MISMATCH",
+            variant="bound",
+            details={"check": "table_binding", "expected_count": count, "actual_count": int(table.predictions.size)},
+        )
     if not np.isin(table.predictions, np.arange(positions.prediction_count)).all():
         raise ValueError("Predicted codes must be within the declared class or cluster range.")
     classification = positions.table_schema.name == "classification"
@@ -156,7 +162,7 @@ def write_tables(path, positions, tables):
             columns.update({f"{method}__p{i}": p for i, p in enumerate(table.probabilities.T)})
         if table.features is not None:
             columns[f"{method}__features"] = [json.dumps(row) for row in table.features.tolist()]
-    write_text(path, pd.DataFrame(columns).to_csv(index=False))
+    write_text(path, pd.DataFrame(columns).to_csv(index=False, lineterminator="\n"))
     return table_receipt(path, positions)
 
 
@@ -170,12 +176,23 @@ def read_tables(path, positions, methods, receipt):
         float_precision="round_trip",
     )
     if rows["sample"].tolist() != list(positions.ids) or rows.pop("truth").tolist() != _truth(positions):
-        raise ValueError("Stored sample keys or truth do not match the source.")
+        raise refusal(
+            ValueError("Stored sample keys or truth do not match the source."),
+            "RESULT_BINDING_MISMATCH",
+            variant="bound",
+            message="The samples evidence differs from its bound truth.",
+            details={"field": "samples", "check": "truth"},
+        )
     tables = {}
     columns = {"sample"}
     for method in methods:
         if method not in rows:
-            raise ValueError(f"Missing predictions for {method}.")
+            raise refusal(
+                ValueError(f"Missing predictions for {method}."),
+                "ANALYSIS_BINDING_MISMATCH",
+                variant="restore",
+                details={"check": "coverage"},
+            )
         extras = [column for column in rows if column.startswith(method + "__")]
         columns.update([method, *extras])
         selected = rows[["sample", method, *extras]].rename(
@@ -186,7 +203,12 @@ def read_tables(path, positions, methods, receipt):
         )
         tables[method] = prediction_table_from_rows(positions, selected)
     if columns != set(rows):
-        raise ValueError("Unexpected columns in the sample prediction table.")
+        raise refusal(
+            ValueError("Unexpected columns in the sample prediction table."),
+            "ANALYSIS_BINDING_MISMATCH",
+            variant="restore",
+            details={"check": "shape"},
+        )
     return tables
 
 
@@ -216,24 +238,24 @@ def score(table, positions):
 
 def verify_run(output, *, task=None):
     """Verify the shared ledger, sample plans and predictions without executing candidates."""
+    from .classification_bootstrap import verify_intervals
+    from .receipts import read_json
+
     output = Path(output)
     manifest, source, plan = read_run(output)
     protocol = plan["protocol"]
     if task is not None and task != protocol:
-        raise ValueError(f"Expected a {task} run, received {protocol}.")
+        raise refusal(
+            ValueError(f"Expected a {task} run, received {protocol}."),
+            "PLAN_KIND_MISMATCH",
+            variant="matching_run",
+            details={"expected_kind": task, "plan_kind": str(protocol)},
+        )
     check_artifacts(output, manifest)
     validate_source(source, plan)
+    state = read_json(output / "run.json")
     selection, tested, _ = read_receipts(output, selection=True, test=True)
-    access, active = manifest["test_access"], manifest["active_test"]
-    compare_values(active, len(access) - 1 if access else None, "active_test")
-    if active is not None and tested is None:
-        raise ValueError("Test access is incomplete. Inspect the recorded attempt.")
-    if tested is not None:
-        compare_values(
-            access[active]["artifacts"],
-            {name: manifest["artifacts"][name] for name in SAMPLE_TEST_ARTIFACTS},
-            "test_access.artifacts",
-        )
+    access = manifest["test_access"]
     evaluated = {row["method"] for row in selection["candidates"] if row["status"] == "evaluated"}
     for role, result in (("val", selection), ("test", tested)):
         if result is None:
@@ -242,15 +264,22 @@ def verify_run(output, *, task=None):
         compare_values(result["sample_count"], len(positions.ids), f"{role}.sample_count")
         scores = {row["method"]: row["score"] for row in result["candidates"] if row["status"] == "evaluated"}
         if set(scores) != evaluated:
-            raise ValueError("Test methods differ from the frozen validation methods.")
-        tables = read_tables(
-            output / f"{role}_predictions.csv",
-            positions,
-            scores,
-            manifest[f"{protocol}_protocol"][role],
+            raise refusal(
+                ValueError("Test methods differ from the frozen validation methods."),
+                "TEST_ALREADY_USED",
+                variant="choice",
+                details={"action": "verify_test", "test_access": "recorded"},
+            )
+        directory, receipt = (
+            confirmatory_evidence(output, manifest)
+            if role == "test"
+            else (output, manifest[f"{protocol}_protocol"][role])
         )
+        tables = read_tables(directory / f"{role}_predictions.csv", positions, scores, receipt=receipt)
         for name, table in tables.items():
             compare_values(scores[name], score(table, positions), f"{role}.{name}")
+        if protocol == "classification" and role == "test":
+            verify_intervals(source, plan, state, selection, result, access[manifest["active_test"]], tables, positions)
     return {
         "status": "verified",
         "artifacts_checked": len(manifest["artifacts"]),

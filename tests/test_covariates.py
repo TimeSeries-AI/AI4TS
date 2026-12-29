@@ -16,6 +16,8 @@ from ai4ts.data_protocols import WindowRegistry, prepare_for_pypots
 from ai4ts.data_protocols.preprocessing import state_sha256
 from ai4ts.data_protocols.registry import file_sha256
 from ai4ts.data_protocols.task_data import validate_task_state
+from ai4ts.tsa_cli_core import from_error
+from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
 
 OPTIONS = {
     "sample_id_col": "id",
@@ -90,6 +92,17 @@ def test_declaration_validation(frames, declaration, message):
         validate(frames, covariates=declaration)
 
 
+def test_a_long_evidence_text_is_refused_with_its_limit():
+    from ai4ts.data_protocols.metadata.feature_semantics import resolve_covariates
+
+    declaration = {"promo": {"role": "known", "kind": "numeric", "evidence": dict(EVIDENCE, reference="x" * 257)}}
+    with pytest.raises(ValueError) as refused:
+        resolve_covariates(declaration, ["promo", "sales"], ["sales"])
+    assert refused.value.diagnostic_message.endswith("1 to 256 characters. It has 257.")
+    assert refused.value.diagnostic_message in str(refused.value)
+    assert refused.value.__cause__ is None  # It once said that a unit label is wrong.
+
+
 @pytest.mark.parametrize(
     ("edit", "message"),
     [
@@ -124,6 +137,57 @@ def test_future_validation(frames, edit, message):
     history, future = frames
     with pytest.raises(ValueError, match=message):
         validate((history, edit(future)))
+
+
+def test_a_future_table_of_other_entities_names_the_difference(frames):
+    """A person who is only told that the sets differ has to guess which series the forecast covers."""
+    history, future = frames
+    with pytest.raises(ValueError, match=r"which has 2: 1 missing \(002\) and 1 extra \(003\)") as refused:
+        validate((history, future.assign(id=future.id.replace("002", "003"))))
+    assert refused.value.details == {
+        "check": "entities",
+        "missing_entities": ["002"],
+        "missing_entities_total": 1,
+        "extra_entities": ["003"],
+        "extra_entities_total": 1,
+    }
+    assert_produced(from_error(refused.value, "ai4ts-cli"), REGISTRY, "FUTURE_TABLE_MISMATCH", "replace_table")
+    many = pd.concat([future, *(future[future.id == "001"].assign(id=f"new{i:02}") for i in range(30))])
+    with pytest.raises(ValueError, match=r"which has 2: 30 extra \(new00, new01, new02, \.\.\.\)") as refused:
+        validate((history, many))
+    assert len(refused.value.details["extra_entities"]) == 20
+    assert_produced(from_error(refused.value, "ai4ts-cli"), REGISTRY, "FUTURE_TABLE_MISMATCH", "leave_out")
+    with pytest.raises(ValueError, match="exactly 2 rows per entity, and 001 has 1") as refused:
+        validate((history, future.iloc[:-1]))
+    assert (refused.value.details["entity"], refused.value.details["actual_rows"]) == ("001", 1)
+
+
+def test_a_misnamed_future_column_is_reported_as_missing(frames):
+    """Leaving the misnamed column out would not help, so its removal is not what the table needs first."""
+    history, future = frames
+    with pytest.raises(ValueError, match=r"Missing future columns: \['promo'\]"):
+        validate((history, future.rename(columns={"promo": "prmo"})))
+
+
+def test_one_series_without_a_name_gets_none(frames):
+    history, future = (frame[frame.id == "001"].drop(columns="id") for frame in frames)
+    for rows in (1, 0):
+        with pytest.raises(ValueError, match=f"exactly 2 rows, and it has {rows}$") as refused:
+            validate((history, future.iloc[:rows]), sample_id_col=None)
+        assert "entity" not in refused.value.details
+
+
+def test_a_future_table_at_other_times_names_the_first(frames):
+    history, future = frames
+    with pytest.raises(ValueError, match="T05:00:00.* is due for 002, and the table has .*T06:00:00") as refused:
+        validate((history, future.assign(time=future.time.replace("2024-01-01 05:00Z", "2024-01-01 07:00Z"))))
+    document = from_error(refused.value, "ai4ts-cli")
+    assert_produced(document, REGISTRY, "CLOCK_CADENCE_MISMATCH", "future_grid")
+    assert document["details"]["entity"] == "002"
+    history, future = (frame.rename(columns={"time": "due"}) for frame in frames)
+    with pytest.raises(ValueError, match="T05:00:00.* is due for 002, and the table has .*T06:00:00"):
+        late = future.due.replace("2024-01-01 05:00Z", "2024-01-01 07:00Z")
+        validate((history, future.assign(due=late)), timestamp_col="due")
 
 
 @pytest.mark.parametrize(
@@ -295,13 +359,21 @@ def test_export_rejects_static_values_that_change_within_an_entity(tmp_path, kin
 
     source, output = tmp_path / "history.csv", tmp_path / "output"
     history = pd.DataFrame(
-        {"id": "a", "time": pd.date_range("2024-01-01", periods=12, freq="h"), "sales": 1,
-         "s": [constant] * 11 + [different]},
+        {
+            "id": "a",
+            "time": pd.date_range("2024-01-01", periods=12, freq="h"),
+            "sales": 1,
+            "s": [constant] * 11 + [different],
+        },
     )
     history.to_csv(source, index=False)
-    options = dict(OPTIONS, feature_columns=["sales", "s"], covariates={
-        "s": {"role": "static", "kind": kind, "evidence": EVIDENCE},
-    })
+    options = dict(
+        OPTIONS,
+        feature_columns=["sales", "s"],
+        covariates={
+            "s": {"role": "static", "kind": kind, "evidence": EVIDENCE},
+        },
+    )
     with pytest.raises(ValueError, match=r"Static covariate 's'.*entity 'a'"):
         export_tsfm_frames(source, output, **options)
     assert not output.exists()
@@ -320,7 +392,10 @@ def test_export_single_series_with_no_identifier_and_supplied_known_covariates(t
     history = pd.DataFrame({"time": ["2024-01-01", "2024-02-01", "2024-03-01"], "sales": [1, 2, 3], "promo": 0})
     future = pd.DataFrame({"time": ["2024-04-01", "2024-05-01"], "promo": [1, 0]})
     opts = dict(
-        OPTIONS, sample_id_col=None, feature_columns=["sales", "promo"], covariates={"promo": COVARIATES["promo"]},
+        OPTIONS,
+        sample_id_col=None,
+        feature_columns=["sales", "promo"],
+        covariates={"promo": COVARIATES["promo"]},
     )
     validated = validate_future_covariates(history, future, **opts)
     source, ahead, output = (tmp_path / name for name in ("history.csv", "future.csv", "out"))
@@ -341,10 +416,25 @@ def test_export_single_series_with_no_identifier_and_supplied_known_covariates(t
 def test_cli_without_sample_id_generates_an_entity_and_grid(tmp_path):
     source, output = tmp_path / "history.csv", tmp_path / "out"
     source.write_text("time,sales,item_id\n2024-01-01,1,9\n2024-01-02,2,10\n2024-01-03,3,11\n")
-    result = CliRunner().invoke(cli, [
-        "data", "export-tsfm", "--input", str(source), "--timestamp", "time", "--features", "sales,item_id",
-        "--targets", "sales", "--n-pred-steps", "2", "--output", str(output),
-    ])
+    result = CliRunner().invoke(
+        cli,
+        [
+            "data",
+            "export-tsfm",
+            "--input",
+            str(source),
+            "--timestamp",
+            "time",
+            "--features",
+            "sales,item_id",
+            "--targets",
+            "sales",
+            "--n-pred-steps",
+            "2",
+            "--output",
+            str(output),
+        ],
+    )
     assert result.exit_code == 0, result.output
     manifest = json.loads(result.stdout)
     assert manifest["sample_id_col"] == "item_id_"
@@ -400,7 +490,8 @@ def test_export_rejects_numeric_tokens_with_embedded_null(tmp_path):
 
     source, output = tmp_path / "history.csv", tmp_path / "output"
     source.write_bytes(b"id,time,sales\n001,2024-01-01,5\x00c\n")
-    with pytest.raises(ValueError, match="real numeric"):
+    # Python < 3.11's csv module rejects the NUL byte before numeric validation.
+    with pytest.raises(ValueError, match="real numeric|line contains NUL"):
         export_tsfm_frames(source, output, **dict(OPTIONS, feature_columns=["sales"], frequency="1h"))
     assert not output.exists()
 
@@ -412,9 +503,26 @@ def test_cli_export_and_invalid_input(frames, tmp_path):
     future.to_csv(ahead, index=False)
     declared.write_text(json.dumps(COVARIATES), encoding="utf-8")
     args = [
-        "data", "export-tsfm", "--input", str(source), "--future", str(ahead), "--covariates", str(declared),
-        "--sample-id", "id", "--timestamp", "time", "--features", ",".join(OPTIONS["feature_columns"]),
-        "--targets", "sales", "--n-pred-steps", "2", "--output", str(output),
+        "data",
+        "export-tsfm",
+        "--input",
+        str(source),
+        "--future",
+        str(ahead),
+        "--covariates",
+        str(declared),
+        "--sample-id",
+        "id",
+        "--timestamp",
+        "time",
+        "--features",
+        ",".join(OPTIONS["feature_columns"]),
+        "--targets",
+        "sales",
+        "--n-pred-steps",
+        "2",
+        "--output",
+        str(output),
     ]
     runner = CliRunner()
     result = runner.invoke(cli, args)
@@ -517,13 +625,14 @@ def test_cli_plan_covariates_match_api_and_validate_declaration(tmp_path, error)
             "forecasting",
             "--features",
             "y,promo,zone",
-            "--split_policy",
+            "--split-policy",
             "chronological",
-            "--window_size",
+            "--rows-are-time",
+            "--window-size",
             "2",
-            "--n_pred_steps",
+            "--n-pred-steps",
             "2",
-            "--target_features",
+            "--target-features",
             "y",
             "--covariates",
             str(declared),
@@ -531,23 +640,29 @@ def test_cli_plan_covariates_match_api_and_validate_declaration(tmp_path, error)
             str(output),
         ],
     )
-    summary = json.loads(result.stdout)
+    response = json.loads(result.stdout)
+    summary = response["data"]
     if error:
-        assert error in " ".join(summary["errors"]), summary
+        # A refused declaration is diagnosed; a blocked plan also keeps its legacy error texts.
+        texts = [item["message"] for item in response["diagnostics"]]
+        if (output / "plan.json").is_file():
+            texts += json.loads((output / "plan.json").read_text())["errors"]
+        assert error in " ".join(texts), response
         return
 
-    assert result.exit_code == 0 and summary["status"] == "ready", summary
+    assert result.exit_code == 0 and summary["stage"] == "ready", summary
     path = output / "plan.json"
     plan = json.loads(path.read_text())
     expected = create_ingestion_plan(
         source,
         "forecasting",
-        roles=dict(feature_cols=["y", "promo", "zone"], sample_id_col=None, timestamp_col=None, label_col=None),
+        roles={"feature_cols": ["y", "promo", "zone"], "sample_id_col": None, "timestamp_col": None, "label_col": None},
         split_policy="chronological",
         window_size="2",
         horizon="2",
         targets=["y"],
         covariates=declaration,
+        rows_are_time=True,
     )
     assert plan == expected and plan["request"]["covariates"] == declaration
     declared.unlink()
@@ -555,3 +670,16 @@ def test_cli_plan_covariates_match_api_and_validate_declaration(tmp_path, error)
     inspected = runner.invoke(cli, ["data", "plan-summary", "--plan", str(path)])
     assert inspected.exit_code == 0, inspected.output
     assert json.loads(inspected.stdout)["covariate_roles"] == {"promo": "known", "zone": "static"}
+
+
+@pytest.mark.skipif(pd.__version__.startswith("2."), reason="pandas 2 reads text only in the nanosecond range")
+@pytest.mark.parametrize("year", [1600, 2400])
+def test_cadence_is_inferred_for_dates_outside_the_nanosecond_range(tmp_path, year):
+    from ai4ts.data_protocols import export_tsfm_frames
+
+    source = tmp_path / "source.csv"
+    source.write_text("time,y\n" + "".join(f"{year}-01-{day:02}T00:00:00Z,{day}\n" for day in range(1, 7)))
+    manifest = export_tsfm_frames(
+        source, tmp_path / "x", timestamp_col="time", feature_columns=["y"], target_features=["y"], n_pred_steps=2
+    )
+    assert manifest["frequency"] == "D"

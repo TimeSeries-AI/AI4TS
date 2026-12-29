@@ -1,0 +1,21 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "data select-entities",
+  "status": "ok",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "selected": false,
+    "population": 3,
+    "n_entities": 3,
+    "max_entities": 3,
+    "seed": 1,
+    "sample_id_col": "id",
+    "timestamp_col": "t",
+    "source_sha256": "9049bd66abc0edce0d8c9ee75595da0e7a7ddb7c50ac38c536216ab5a9c434c7"
+  },
+  "diagnostics": [],
+  "questions": [],
+  "next_steps": []
+}

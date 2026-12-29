@@ -1,8 +1,8 @@
 """Producer drift, legacy compatibility, and versioned output fingerprints."""
 
 import csv
-from functools import partial
 import json
+from functools import partial
 
 import numpy as np
 import pytest
@@ -11,8 +11,15 @@ from ai4ts.analysis import artifacts as analysis
 from ai4ts.analysis.capabilities import implementation_identity
 from ai4ts.analysis.verify import inspect_analysis
 from ai4ts.cli.summaries import summarize
-from ai4ts.data_protocols import merge, reshape, semantic_identity, temporal_preprocessing as temporal
-from ai4ts.data_protocols import merge_artifacts, reshape_artifacts, temporal_artifacts
+from ai4ts.data_protocols import (
+    merge,
+    merge_artifacts,
+    reshape,
+    reshape_artifacts,
+    semantic_identity,
+    temporal_artifacts,
+)
+from ai4ts.data_protocols import temporal_preprocessing as temporal
 from ai4ts.data_protocols.ingestion import content_sha256
 from ai4ts.data_protocols.registry import file_sha256
 
@@ -53,8 +60,10 @@ def transform(request, tmp_path):
     kind = request.param
     source = tmp_path / "source.csv"
     stamps = [f"2024-01-{i + 1:02d}T00:00:00Z" for i in range(18)]
-    source.write_text("id,time,x\n" + "".join(f"001,{t},{i % 4}\n" for i, t in enumerate(stamps)))
-    roles = dict(sample_id_col="id", timestamp_col="time", feature_cols=["x"], label_col=None)
+    source.write_text(
+        "id,time,x\n" + "".join(f"001,{t},{i % 4}\n" for i, t in enumerate(stamps)), encoding="utf-8", newline=""
+    )
+    roles = {"sample_id_col": "id", "timestamp_col": "time", "feature_cols": ["x"], "label_col": None}
     if kind == "temporal":
         return (
             kind,
@@ -69,7 +78,7 @@ def transform(request, tmp_path):
             "id,time,metric,value\n001,2024-01-01T00:00:00Z,x,1\n001,2024-01-01T00:00:00Z,y,2\n"
             "001,2024-01-02T00:00:00Z,x,3\n"
         )
-        long_roles = dict(sample_id_col="id", timestamp_col="time", variable_col="metric", value_col="value")
+        long_roles = {"sample_id_col": "id", "timestamp_col": "time", "variable_col": "metric", "value_col": "value"}
         return (
             kind,
             reshape,
@@ -80,15 +89,17 @@ def transform(request, tmp_path):
         )
     if kind == "merge":
         aux = tmp_path / "aux.csv"
-        aux.write_text("id,time,y\n" + "".join(f"001,{t},{i}\n" for i, t in enumerate(stamps[::2])))
+        aux.write_text(
+            "id,time,y\n" + "".join(f"001,{t},{i}\n" for i, t in enumerate(stamps[::2])), encoding="utf-8", newline=""
+        )
         sources = [
-            dict(
-                source_id=name,
-                path=str(path),
-                roles=dict(roles, feature_cols=[feature]),
-                retain_columns=[],
-                drop_columns=[],
-            )
+            {
+                "source_id": name,
+                "path": str(path),
+                "roles": dict(roles, feature_cols=[feature]),
+                "retain_columns": [],
+                "drop_columns": [],
+            }
             for name, path, feature in (("source", source, "x"), ("aux", aux, "y"))
         ]
         return (
@@ -124,7 +135,7 @@ def reseal_analysis_meta(root):
     complete = read_json(marker)
     for name in ("plan.json", "analysis.json"):
         path = root / name
-        complete["files"][name] = dict(sha256=file_sha256(path), bytes=path.stat().st_size)
+        complete["files"][name] = {"sha256": file_sha256(path), "bytes": path.stat().st_size}
     analysis.write_json(marker, complete)
 
 
@@ -185,12 +196,12 @@ def test_transform_identity_and_golden(transform, tmp_path, monkeypatch):
         plan["request"]["execution_identity"] = saved["execution_identity"] = implementation_identity()
     else:
         del plan["semantic_version"], plan["producer"]
-        plan["implementation"] = dict(
-            schema=reshape.PLAN_SCHEMA if kind == "reshape" else temporal.PLAN_SCHEMA,
-            code_sha256=semantic_identity.code_sha256(),
-            pandas="legacy-pandas",
-            numpy="legacy-numpy",
-        )
+        plan["implementation"] = {
+            "schema": reshape.PLAN_SCHEMA if kind == "reshape" else temporal.PLAN_SCHEMA,
+            "code_sha256": semantic_identity.code_sha256(),
+            "pandas": "legacy-pandas",
+            "numpy": "legacy-numpy",
+        }
     seal_plan(plan)
     saved["plan_sha256"] = plan["sha256"]
     analysis.write_json(root / "plan.json", plan)

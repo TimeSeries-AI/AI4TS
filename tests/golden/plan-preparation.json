@@ -1,0 +1,94 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "data plan",
+  "status": "error",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "stage": "needs_preparation",
+    "artifacts": [
+      {
+        "role": "plan",
+        "access": "written",
+        "path": {
+          "path": "out/plan.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "092f2cc0ec4bbc210daf8214f935b2e7a4c963ce405317bb7f61a14652199799",
+        "bytes": 9068
+      },
+      {
+        "role": "preview",
+        "access": "written",
+        "path": {
+          "path": "out/preview.md",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "a8775e90cf9e6d006af763fb713609b78165bdca246142db343505daf65e30e0",
+        "bytes": 1170
+      },
+      {
+        "role": "evidence",
+        "access": "written",
+        "path": {
+          "path": "out/column-account.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "bb1d630e87da6a352fddcf804175a61736c1d2437caf7b6e93a027b8562ea3f9",
+        "bytes": 1994
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "severity": "error",
+      "origin": "ai4ts-cli",
+      "category": "INPUT",
+      "message": "This plan needs the source on an explicit time grid first.",
+      "reason": "TIME_GRID_PREPARATION_REQUIRED",
+      "protects": "Windows are cut from a verified time grid, not from guessed gaps or cadences.",
+      "fix": "prepare the time grid using the emitted data temporal plan step, run it into fresh output, inspect and pass --result and saved --time-selection to data plan; no changed declarations.",
+      "requires_approval": false,
+      "fix_commands": [
+        {
+          "command": "ai4ts-cli data temporal plan --mode aggregate --input source.csv --timestamp time --features y,x --timezone UTC --frequency 2h --origin epoch --reducers y=mean,x=mean --output temporal-plan --json",
+          "argv": [
+            "ai4ts-cli",
+            "data",
+            "temporal",
+            "plan",
+            "--mode",
+            "aggregate",
+            "--input",
+            "source.csv",
+            "--timestamp",
+            "time",
+            "--features",
+            "y,x",
+            "--timezone",
+            "UTC",
+            "--frequency",
+            "2h",
+            "--origin",
+            "epoch",
+            "--reducers",
+            "y=mean,x=mean",
+            "--output",
+            "temporal-plan",
+            "--json"
+          ],
+          "requires_approval": false
+        }
+      ]
+    }
+  ],
+  "questions": [],
+  "next_steps": []
+}

@@ -1,6 +1,6 @@
 """Plan-bound raw forecast positions and truth."""
 
-# SPDX-License-Identifier: BSD-3-Clause
+# SPDX-License-Identifier: Apache-2.0
 
 from dataclasses import dataclass
 from hashlib import sha256
@@ -10,10 +10,13 @@ import pandas as pd
 
 from ai4ts._deprecations import warn_deprecated_import
 from ai4ts.data_protocols.preparation.forecast_inputs import categorical_columns
+from ai4ts.data_protocols.preparation.forecast_windows import clock_offsets
 from ai4ts.data_protocols.preparation.ingestion_plans import validate_ingestion_plan
 from ai4ts.data_protocols.preparation.ingestion_preview import _descriptors, _groups, registry_mapping_sha256
 from ai4ts.data_protocols.preparation.registry import WindowEntry, WindowRegistry
 from ai4ts.data_protocols.preparation.source_data import read_source
+from ai4ts.data_protocols.temporal import formats
+from ai4ts.refusals import refusal
 
 POSITION_KEYS = ["entity", "origin_row", "horizon", "target"]
 POSITION_COLUMNS = [
@@ -38,6 +41,12 @@ class ForecastPositions:
     sha256: str
 
 
+def _known_rows(plan, role):
+    """The rows before the end of ROLE, also those of series that are only tested."""
+    rows = plan["split"]["rows"]
+    return rows["train"] + rows["val"] + rows.get("history_only", []) + (rows["test"] if role == "test" else [])
+
+
 def read_forecast_source(source_path, plan, role):
     """Read source rows in the order used by the forecasting registry."""
     params, roles = plan["parameters"], plan["roles"]
@@ -49,18 +58,18 @@ def read_forecast_source(source_path, plan, role):
         categorical_columns(plan["request"].get("covariates")),
     )
     columns = [name for name in (roles["sample_id_col"], roles["timestamp_col"]) if name]
-    rows = plan["split"]["rows"]
-    available = rows["train"] + rows["val"] + (rows["test"] if role == "test" else [])
-    return raw.loc[raw.index.isin(available), columns + params["targets"]]
+    return raw.loc[raw.index.isin(_known_rows(plan, role)), columns + params["targets"]]
 
 
 def seasonal_period(plan, value):
-    """Resolve a period in observation steps from the plan's regular cadence."""
+    """Resolve a period in observation steps from the plan's regular cadence: by default a day, or a week of daily rows."""
     cadence = {entity["regular_step_seconds"] for entity in plan["sampling"]}
     step = cadence.pop() if plan["time_basis"] == "regular_timestamp" and len(cadence) == 1 else None
     if value is None:
         if step is None or 86400 % step:
             raise ValueError("Set --seasonal_period to a positive number of observation steps for this plan.")
+        if step == 86400:
+            return {"steps": 7, "source": "default", "value": "7d"}
         return {"steps": int(86400 / step), "source": "default", "value": "24h"}
     if value.isdecimal() and int(value) > 0:
         steps = int(value)
@@ -91,12 +100,10 @@ def build_positions(source, plan, role):
     return positions_from_registry(raw, plan, role)
 
 
-def positions_from_registry(raw, plan, role, registry=None):
-    """Build positions from loaded source rows and check alignment against the plan."""
-    if role not in ("val", "test") or plan["request"]["task"] != "forecasting":
-        raise ValueError("Forecast evaluation requires a forecasting plan and role 'val' or 'test'.")
+def _forecast_registry(raw, plan, role, registry=None):
     if registry is None:
         parameters, roles = plan["parameters"], plan["roles"]
+        phase = parameters.get("window_phase", "split")
         # The validation prefix contains all earlier rows needed by validation origins.
         entries = _descriptors(
             _groups(raw, roles),
@@ -106,7 +113,8 @@ def positions_from_registry(raw, plan, role, registry=None):
             parameters["horizon"],
             False,
             parameters.get("window_stride", 1),
-            parameters.get("window_phase", "split"),
+            phase,
+            clock_offsets(phase, raw, roles),
         )
         registry = WindowRegistry(
             entries=[
@@ -135,8 +143,50 @@ def positions_from_registry(raw, plan, role, registry=None):
         != plan["preview"][role]["X_pred_shape"]
         or registry_mapping_sha256(registry) != plan["preview"][role]["mapping_sha256"]
     ):
-        raise ValueError(f"{role}_registry.json does not match the plan's forecast window mapping.")
+        raise refusal(
+            ValueError(f"{role}_registry.json does not match the plan's forecast window mapping."),
+            "EVALUATION_POSITIONS_MISMATCH",
+            variant="bound",
+            details={"check": "forecast_registry"},
+        )
+    return registry
+
+
+def positions_from_registry(raw, plan, role, registry=None):
+    """Build positions from loaded source rows and check alignment against the plan."""
+    if role not in ("val", "test") or plan["request"]["task"] != "forecasting":
+        raise ValueError("Forecast evaluation requires a forecasting plan and role 'val' or 'test'.")
+    registry = _forecast_registry(raw, plan, role, registry)
     return build_registry_positions(raw, registry)
+
+
+def forecast_bootstrap_grid(source, plan, *, raw=None, registry=None):
+    """Return the common test-origin indices and span using ordering metadata."""
+    from .bootstrap import read_time_metadata, time_grid
+
+    if raw is None:
+        raw = read_time_metadata(source, plan)
+        raw = raw.loc[raw.index.isin(_known_rows(plan, "test"))]
+    registry = _forecast_registry(raw, plan, "test", registry)
+    stride = plan["parameters"].get("window_stride", 1)
+    if time_column := plan["roles"]["timestamp_col"]:
+        step = None
+        if plan["time_basis"] == "regular_timestamp":
+            cadence = {entry["regular_step_seconds"] for entry in plan["sampling"]}
+            if len(cadence) == 1 and None not in cadence:
+                step = cadence.pop() * stride
+        return time_grid(raw.loc[[entry.row_indices[-1] for entry in registry.entries], time_column], step)
+    if len(registry.original_sample_ids) != 1:
+        # Without a clock, row k of one entity is not the same moment as row k of another.
+        raise refusal(
+            ValueError("Shared forecast blocks require timestamps for multiple entities."),
+            "DEPENDENCE_GRID_INVALID",
+            variant="choice",
+            details={"field": "timestamp"},
+        )
+    indices = np.array([entry.forecast_origin for entry in registry.entries])
+    indices = (indices - indices.min()) // stride
+    return indices, int(indices.max()) + 1
 
 
 def build_registry_positions(raw, registry):
@@ -148,7 +198,13 @@ def build_registry_positions(raw, registry):
         entry.window_id != index or len(entry.target_row_indices) != registry.n_pred_steps
         for index, entry in enumerate(registry.entries)
     ):
-        raise ValueError("The forecast registry contains unknown future rows. Use complete held-out windows.")
+        raise refusal(
+            ValueError("The forecast registry contains unknown future rows. Use complete held-out windows."),
+            "FORECAST_WINDOWS_MISSING",
+            variant="choice",
+            details={"horizon": registry.n_pred_steps},
+            message="The forecast registry lacks complete held-out windows.",
+        )
     truth = np.empty(shape)
     metadata = []
     for entry in registry.entries:
@@ -173,16 +229,27 @@ def build_registry_positions(raw, registry):
 
     mask = np.isfinite(truth)
     if not mask.any():
-        raise ValueError("No scorable forecast targets. Generate a plan with observed held-out truth.")
+        raise refusal(
+            ValueError("No scorable forecast targets. Generate a plan with observed held-out truth."),
+            "FORECAST_WINDOWS_MISSING",
+            variant="choice",
+            details={"horizon": registry.n_pred_steps},
+            message="No forecast targets have observed held-out truth.",
+        )
     frame = pd.DataFrame.from_records(metadata, columns=POSITION_COLUMNS)
     if frame.duplicated(POSITION_KEYS).any():
-        raise ValueError("Duplicate forecast evaluation positions.")
+        raise refusal(
+            ValueError("Duplicate forecast evaluation positions."),
+            "EVALUATION_POSITIONS_MISMATCH",
+            variant="bound",
+            details={"check": "duplicate_positions"},
+        )
     if time_col:
-        origin = pd.to_datetime(frame["origin_time"], format="mixed", utc=True)
-        target = pd.to_datetime(frame["target_time"], format="mixed", utc=True)
+        origin = formats.instants(frame["origin_time"])
+        target = formats.instants(frame["target_time"])
         frame["horizon_seconds"] = (target - origin).dt.total_seconds()
     frame["truth"] = np.where(mask, truth, np.nan).ravel()
-    digest = sha256(frame.to_csv(index=False).encode("utf-8")).hexdigest()
+    digest = sha256(frame.to_csv(index=False, lineterminator="\n").encode("utf-8")).hexdigest()
     return ForecastPositions(registry, frame, truth, mask, digest)
 
 

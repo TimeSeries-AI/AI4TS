@@ -13,6 +13,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from ...refusals import digests, mapping, refusal, require_binding, require_record, require_typed, sequence, text
 from ..contracts.limits import REDUCE_TRANSFORM, enforce_limit
 from ..metadata.feature_semantics import prepare_feature_semantics
 from ..metadata.semantic_identity import producer_provenance, verified_result_identity
@@ -70,7 +71,12 @@ def _parent_rows(items):
             for line in stream:
                 value = json.loads(line)
                 if value["row"] != len(values):
-                    raise ValueError("Parent lineage row order differs")
+                    raise refusal(
+                        ValueError("Parent lineage row order differs"),
+                        "ANALYSIS_BINDING_MISMATCH",
+                        variant="restore",
+                        details={"check": "lineage_position_time"},
+                    )
                 values.append(value)
                 for feature in item["roles"]["feature_cols"]:
                     cell = value["cells"][feature]
@@ -91,9 +97,16 @@ def _parent_rows(items):
                     "Parent cell contributions",
                     "references",
                     REDUCE_TRANSFORM,
+                    budget="contribution_references",
+                    bound=True,
                 )
         if len(values) != len(item["frame"]):
-            raise ValueError("Parent lineage shape differs")
+            raise refusal(
+                ValueError("Parent lineage shape differs"),
+                "ANALYSIS_BINDING_MISMATCH",
+                variant="restore",
+                details={"check": "shape"},
+            )
         rows[item["source_id"]] = values
     return rows
 
@@ -174,12 +187,20 @@ def _produce(_source, plan, root):
                     "Merge cell contributions",
                     "references",
                     REDUCE_TRANSFORM,
+                    budget="contribution_references",
                 )
                 record[feature] = format(float(value), ".17g") if np.isfinite(value) else ""
                 trace["cells"][feature] = cell
             writer.writerow(record)
             lineage.write(json.dumps(trace, ensure_ascii=False, allow_nan=False) + "\n")
-    enforce_limit((root / "data.csv").stat().st_size, LIMITS["output_bytes"], "Merge output", "bytes", REDUCE_TRANSFORM)
+    enforce_limit(
+        (root / "data.csv").stat().st_size,
+        LIMITS["output_bytes"],
+        "Merge output",
+        "bytes",
+        REDUCE_TRANSFORM,
+        budget="output_bytes",
+    )
     digest = file_sha256(root / "data.csv")
     semantics = prepare_feature_semantics(None, plan["roles"]["feature_cols"], digest, plan["feature_semantics"])
     write_json(root / "feature-semantics.json", semantics)
@@ -242,8 +263,14 @@ def _verify(root):
     root = safe_path(root)
     saved = _json(root, "result.json")
     _require(
-        saved.get("schema") == RESULT_SCHEMA and saved.get("status") == "success", "Incomplete/unsupported merge result"
+        saved.get("schema") == RESULT_SCHEMA and saved.get("status") == "success",
+        "Incomplete/unsupported merge result",
+        reason="ANALYSIS_RECORD_INVALID",
+        variant="restore",
+        details={"field": "schema", "check": "schema_status"},
     )
+    fields = {"files": digests, "derived_sha256": text, "plan_sha256": text, "sources": sequence, "roles": mapping}
+    require_record(saved, {**fields, "split_status": text})
     required = {
         "plan.json",
         "data.csv",
@@ -257,12 +284,28 @@ def _verify(root):
         "worker.stdout.log",
         "worker.stderr.log",
     }
-    _require(required.issubset(saved["files"]), "Incomplete merge inventory")
+    _require(
+        required.issubset(saved["files"]),
+        "Incomplete merge inventory",
+        reason="ANALYSIS_ARTIFACT_MISSING",
+        variant="restore",
+        details={"path": "result.json", "artifact": "artifact inventory", "check": "artifact_inventory"},
+    )
     for name, digest in saved["files"].items():
-        _require(file_sha256(_read(root, name)) == digest, "Artifact hash mismatch: " + name)
+        if file_sha256(_read(root, name)) != digest:
+            raise refusal(
+                ValueError("Artifact hash mismatch: " + name),
+                "ARTIFACT_DIGEST_MISMATCH",
+                variant="recover",
+                details={"check": "merge_artifact"},
+            )
     plan = _json(root, "plan.json")
     snapshots = {s["source_id"]: _read(root, "sources/" + s["source_id"] + "/source.csv") for s in plan["sources"]}
-    _require(all("sources/" + sid + "/source.csv" in saved["files"] for sid in snapshots), "Unbound snapshot")
+    require_binding(
+        all("sources/" + sid + "/source.csv" in saved["files"] for sid in snapshots),
+        "Unbound snapshot",
+        "source_mapping",
+    )
     validate_merge_plan(plan, snapshots=snapshots, verify=True)
     identity = verified_result_identity(saved, plan, MERGE_RESULT_VERSIONS[0], plan.get("implementation"))
     items = _inputs(plan["request"]["sources"], snapshots)
@@ -278,18 +321,31 @@ def _verify(root):
     order = {entity: i for i, entity in enumerate(entities)}
     keys = sorted(keys, key=lambda key: (order[key[0]], key[1]))
     data_path = _read(root, "data.csv")
-    enforce_limit(data_path.stat().st_size, LIMITS["output_bytes"], "Merged CSV", "bytes", REDUCE_TRANSFORM)
+    enforce_limit(
+        data_path.stat().st_size,
+        LIMITS["output_bytes"],
+        "Merged CSV",
+        "bytes",
+        REDUCE_TRANSFORM,
+        budget="output_bytes",
+        bound=True,
+    )
     data = pd.read_csv(data_path, dtype=str, keep_default_na=False)
-    _require(list(data.columns) == plan["columns"] and len(data) == len(keys), "Merged shape/order differs")
+    require_binding(
+        list(data.columns) == plan["columns"] and len(data) == len(keys), "Merged shape/order differs", "shape"
+    )
     digest = file_sha256(data_path)
-    _require(
+    require_binding(
         digest == saved["derived_sha256"]
         and saved["plan_sha256"] == plan["sha256"]
         and saved["sources"] == plan["sources"]
         and saved["roles"] == plan["roles"]
         and saved["split_status"] == "unsplit",
         "Merge result identity differs",
+        "identity_roles",
     )
+    require_typed(saved["sources"], plan["sources"], "sources")
+    require_typed(saved["roles"], plan["roles"], "roles")
     disposition = {s["source_id"]: [] for s in items}
     destinations = {key: i for i, key in enumerate(keys)}
     for s in items:
@@ -302,43 +358,60 @@ def _verify(root):
             }
             for i in range(len(s["frame"]))
         ]
-    _require(_json(root, "row-disposition.json") == disposition, "Source row disposition differs")
-    _require(_json(root, "match-summary.json") == plan["preview"], "Match/support summary differs")
+    recorded = _json(root, "row-disposition.json")
+    require_binding(recorded == disposition, "Source row disposition differs", "source_mapping")
+    require_typed(recorded, disposition, "disposition", "row-disposition.json")
+    matched = _json(root, "match-summary.json")
+    require_binding(matched == plan["preview"], "Match/support summary differs", "summary")
+    require_typed(matched, plan["preview"], "summary", "match-summary.json")
     with _read(root, "lineage.jsonl").open(encoding="utf-8") as stream:
         for number, key in enumerate(keys):
             entity, time = key
             trace = json.loads(next(stream))
             actual = data.iloc[number]
-            _require(
+            require_binding(
                 trace["row"] == number and trace["entity"] == entity and trace["time"] == iso(time),
                 "Lineage key differs",
+                "lineage_position_time",
             )
-            _require(actual[plan["roles"]["timestamp_col"]] == iso(time), "Output physical time differs")
+            require_typed(trace["row"], number, "row", "lineage.jsonl")
+            require_binding(
+                actual[plan["roles"]["timestamp_col"]] == iso(time),
+                "Output physical time differs",
+                "lineage_position_time",
+            )
             if plan["roles"]["sample_id_col"]:
-                _require(actual[plan["roles"]["sample_id_col"]] == entity, "Output entity differs")
+                require_binding(
+                    actual[plan["roles"]["sample_id_col"]] == entity, "Output entity differs", "entity_string"
+                )
             row = main["index"].get(key)
-            _require(
+            require_binding(
                 trace["metadata_unknown"] == (list(plan["retained"]) if row is None else []),
                 "Metadata unknown facts differ",
+                "metadata_unknown",
             )
             for column in plan["retained"]:
-                _require(
+                require_binding(
                     actual[column] == (str(main["frame"].at[row, column]) if row is not None else ""),
                     "Metadata/label differs",
+                    "metadata",
                 )
-            _require(set(trace["cells"]) == set(plan["feature_sources"]), "Lineage feature coverage differs")
+            require_binding(
+                set(trace["cells"]) == set(plan["feature_sources"]),
+                "Lineage feature coverage differs",
+                "feature_support",
+            )
             for feature, sid in plan["feature_sources"].items():
                 source = by_id[sid]
                 position = source["index"].get(key)
                 value = source["frame"].at[position, feature] if position is not None else np.nan
                 finite = np.isfinite(value)
-                _require(
-                    (
-                        actual[feature] == ""
-                        if not finite
-                        else actual[feature] != "" and float(actual[feature]) == float(value)
-                    ),
+                require_binding(
+                    actual[feature] == ""
+                    if not finite
+                    else actual[feature] != "" and float(actual[feature]) == float(value),
                     "Merged cell differs from source snapshot",
+                    "copied_value",
                 )
                 expected = {
                     "source_id": sid,
@@ -360,24 +433,29 @@ def _verify(root):
                     }
                     if _missing_reason(evidence):
                         expected["status"] = "parent-" + _missing_reason(evidence)
-                _require(trace["cells"][feature] == expected, "Cell provenance differs")
-        _require(next(stream, None) is None, "Extra lineage rows")
+                require_binding(trace["cells"][feature] == expected, "Cell provenance differs", "source_mapping")
+                require_typed(trace["cells"][feature], expected, "cells", "lineage.jsonl")
+        require_binding(next(stream, None) is None, "Extra lineage rows", "coverage")
     semantics = prepare_feature_semantics(None, plan["roles"]["feature_cols"], digest, plan["feature_semantics"])
-    _require(_json(root, "feature-semantics.json") == semantics, "Derived units differ")
+    units = _json(root, "feature-semantics.json")
+    require_binding(units == semantics, "Derived units differ", "unit_lineage")
+    require_typed(units, semantics, "units", "feature-semantics.json")
     execution = _json(root, "execution.json")
-    _require(
-        execution
-        == {
-            "status": "success",
-            "merge_runs": 1,
-            "model_fit": 0,
-            "model_predict": 0,
-            "statistical_estimation": 0,
-            "replay": 0,
-            "provider": 0,
-        },
+    expected_execution = {
+        "status": "success",
+        "merge_runs": 1,
+        "model_fit": 0,
+        "model_predict": 0,
+        "statistical_estimation": 0,
+        "replay": 0,
+        "provider": 0,
+    }
+    require_binding(
+        execution == expected_execution,
         "Unexpected execution facts",
+        "execution_accounting",
     )
+    require_typed(execution, expected_execution, "execution", "execution.json")
     return dict(
         status="success",
         derived_sha256=digest,
@@ -385,6 +463,7 @@ def _verify(root):
         feature_semantics=semantics,
         split=None,
         split_status="unsplit",
+        plan_sha256=saved["plan_sha256"],
         result=str(root),
         limitations=MERGE_LIMITATIONS,
         **identity,
@@ -401,6 +480,13 @@ def _work(request):
             return _produce(None, request["plan"], Path(request["output"]))
         return _verify(Path(request["source"]))
     except Exception as error:  # noqa: BLE001 - report worker failures as a failed result
-        return {"status": "failed", "error": f"{type(error).__name__}: {error}"}
+        from ..contracts.entries import entry, verifier_entry
+
+        result = {"status": "failed", "error": f"{type(error).__name__}: {error}"}
+        if request["operation"] == "inspect":
+            result.update(verifier_entry(error))
+        elif getattr(error, "reason", None):
+            result.update(entry(error))
+        return result
     finally:
         temporal_artifacts._IN_WORKER = previous

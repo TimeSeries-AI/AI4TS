@@ -1,0 +1,183 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "data time-basis",
+  "status": "needs_input",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "entity_count": 1,
+    "regular_step_seconds": 3600.0,
+    "duplicate_row_count": 0,
+    "reversed_row_count": 0,
+    "entities": [
+      {
+        "entity": "0",
+        "row_count": 2,
+        "interval_seconds": {
+          "min": 3600.0,
+          "median": 3600.0,
+          "max": 3600.0
+        },
+        "regular_step_seconds": 3600.0,
+        "duplicate_row_count": 0,
+        "reversed_row_count": 0
+      }
+    ],
+    "finite_support": [
+      {
+        "column": "001",
+        "finite": 2,
+        "missing": 0,
+        "missing_rate": 0.0
+      },
+      {
+        "column": "x",
+        "finite": 1,
+        "missing": 1,
+        "missing_rate": 0.5
+      }
+    ],
+    "roles": {
+      "feature_cols": [
+        "x",
+        "001"
+      ],
+      "sample_id_col": null,
+      "timestamp_col": "time",
+      "label_col": null
+    },
+    "source": {
+      "sha256": "4673b6290de9a55e8334c3717c938c5e030ab70be8d2240bc1356b5ffdd9bec7",
+      "bytes": 60,
+      "rows": 2
+    },
+    "requires_normalization": false,
+    "artifacts": [
+      {
+        "role": "record",
+        "access": "written",
+        "path": {
+          "path": "record.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "21356e7982fefd49c622752404d7a9e5bbe805da2e90b8a5037fefc0c35f5476",
+        "bytes": 6109
+      }
+    ],
+    "columns": [
+      {
+        "role": "timestamp_col",
+        "reason": "Role supplied by the caller or verified result.",
+        "origin": "declared",
+        "evidence": {
+          "dtype": "str",
+          "distinct_values": 2,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "time",
+        "position": 0,
+        "entity_candidate": false,
+        "timestamp_candidate": true
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Role supplied by the caller or verified result.",
+        "origin": "declared",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 2,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "001",
+        "position": 1,
+        "entity_candidate": false,
+        "timestamp_candidate": false
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Role supplied by the caller or verified result.",
+        "origin": "declared",
+        "evidence": {
+          "dtype": "float64",
+          "distinct_values": 2,
+          "empty_cells": 1,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "x",
+        "position": 2,
+        "entity_candidate": false,
+        "timestamp_candidate": false
+      }
+    ],
+    "unstable": {
+      "schema": "timeseries-time-preview-v1",
+      "limitations": [
+        "Interval variation alone does not establish dropped samples.",
+        "Grid support is not imputation truth or a prediction-quality estimate.",
+        "No resampling, interpolation, fitting or model execution occurred."
+      ],
+      "roles_sha256": "6985a340628e794f7511737c0cee399cc1eaaad669013a11fd10edf4fa42e68a",
+      "sha256": "2bbe3b7b4f4f37c94577dc87c2771fd0a20fc091d3f88131ff388572316d40dc",
+      "sample_rows": [
+        [
+          "2024-01-01T00:00:00Z",
+          "5",
+          "8"
+        ],
+        [
+          "2024-01-01T01:00:00Z",
+          "9",
+          ""
+        ]
+      ]
+    }
+  },
+  "diagnostics": [],
+  "questions": [
+    {
+      "id": "q1",
+      "origin": "ai4ts-cli",
+      "reason": "GRID_FREQUENCY_UNDECLARED",
+      "question": "How much time is between two rows in time, and when does the first step start?",
+      "why": "Each measurement is placed on these steps.",
+      "target": "--frequency",
+      "details": {
+        "timestamp_column": "time"
+      },
+      "answer": {
+        "form": "supply",
+        "command": "ai4ts-cli data time-basis --input source.csv --timestamp time --features x,001 --grid-mode aggregate --record-output record-2.json --json",
+        "argv": [
+          "ai4ts-cli",
+          "data",
+          "time-basis",
+          "--input",
+          "source.csv",
+          "--timestamp",
+          "time",
+          "--features",
+          "x,001",
+          "--grid-mode",
+          "aggregate",
+          "--record-output",
+          "record-2.json",
+          "--json"
+        ],
+        "option": "--frequency",
+        "value_type": "string"
+      }
+    }
+  ],
+  "next_steps": []
+}

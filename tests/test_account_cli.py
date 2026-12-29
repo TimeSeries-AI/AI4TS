@@ -43,7 +43,7 @@ def run(*args):
 def shared_home(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
-    for name in ("TIMESERIES_AI_HOME", "AI4TS_HOME", "TIMESERIESAI_API_KEY", "TIMESERIESAI_ACCOUNT_BASE_URL"):
+    for name in ("TIMESERIESAI_HOME", "AI4TS_HOME", "TIMESERIESAI_API_KEY", "TIMESERIESAI_ACCOUNT_BASE_URL"):
         monkeypatch.delenv(name, raising=False)
     return tmp_path / ".timeseries_ai"
 
@@ -71,7 +71,7 @@ def account_api(monkeypatch, request):
         elif method == "DELETE" and path == "/v1/tokens/current" and auth == f"Bearer {TOKEN}":
             return 204, None
         elif path == "/v1/me" and auth == f"Bearer {TOKEN}":
-            return 200, dict(email=EMAIL, mfa_enabled=True, display_name=None, updates_opt_in=False)
+            return 200, {"email": EMAIL, "mfa_enabled": True, "display_name": None, "updates_opt_in": False}
         else:
             status, code = 401, "invalid_api_token"
         return status, {"error": {"code": code, "message": "Fake message", "fix": None}}
@@ -156,9 +156,10 @@ def test_login_pending_slow_down_and_whoami(account_api, clock, shared_home, mon
     assert result.exit_code == 0 and EMAIL in result.output and "enabled" in result.output
     result = run("whoami", "--json")
     assert result.exit_code == 0 and not result.stderr
-    record = loads(result.stdout)
-    assert record["summary_schema"] == "ai4ts-cli-summary-v1" and record["status"] == "success"
-    assert record["email"] == EMAIL and record["mfa_enabled"] is True
+    response = loads(result.stdout)
+    assert response["schema"] == "tsa-cli/1" and response["status"] == "ok"
+    # The machine response carries the MFA state only: the email identifies the user (round 8b privacy).
+    assert response["data"] == {"mfa_enabled": True} and EMAIL not in result.stdout
     assert seen[-2:] == [("GET", "/v1/me", None, f"Bearer {TOKEN}")] * 2
 
     monkeypatch.setenv("TIMESERIESAI_ACCOUNT_BASE_URL", "http://localhost")
@@ -249,9 +250,12 @@ def test_whoami_json_bad_token(account_api):
     result = run("whoami", "--json")
     assert result.exit_code == 1 and not result.stderr
     record = loads(result.stdout)
-    assert record["summary_schema"] == "ai4ts-cli-summary-v1" and record["status"] == "failed"
-    assert "ai4ts-cli login" in record["errors"][0] and "bad-token" not in result.output
+    assert record["schema"] == "tsa-cli/1" and record["status"] == "error"
+    assert record["diagnostics"][0]["category"] == "ENVIRONMENT"
+    assert "ai4ts-cli login" in record["diagnostics"][0]["message"] and "bad-token" not in result.output
     assert seen == [("GET", "/v1/me", None, "Bearer bad-token")]
+    human = run("whoami")
+    assert human.exit_code == 1 and "ai4ts-cli login" in human.output and "bad-token" not in human.output
 
 
 @pytest.mark.parametrize(
@@ -265,3 +269,7 @@ def test_network_errors_are_actionable_and_redacted(monkeypatch, error_type, rea
     result = run("login", "--no-browser")
     assert result.exit_code == 1 and reason in result.output and "ai4ts-cli login" in result.output
     assert "do-not-echo" not in result.output and "Traceback" not in result.output
+    machine = run("login", "--no-browser", "--json")
+    assert machine.exit_code == 1
+    assert loads(machine.stdout)["diagnostics"][0]["category"] == "ENVIRONMENT"
+    assert "do-not-echo" not in machine.output

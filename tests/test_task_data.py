@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import copy
+import hashlib
 
 import numpy as np
 import pandas as pd
@@ -18,9 +19,13 @@ def classification_source(tmp_path):
     source.write_text("id,label,a,b\n001,zebra,1,2\n001,zebra,3,4\n002,ant,5,6\n002,ant,7,8\n003,zebra,100,200\n")
     roles = {"sample_id_col": "id", "label_col": "label", "feature_cols": ["a", "b"]}
     split = {"policy": "entity", "rows": {"train": [0, 1, 2, 3], "val": [4], "test": []}}
-    options = dict(
-        task="classification", schema_mapping=roles, preprocessing="standard-v1", split_info=split, missing_rate=0.3
-    )
+    options = {
+        "task": "classification",
+        "schema_mapping": roles,
+        "preprocessing": "standard-v1",
+        "split_info": split,
+        "missing_rate": 0.3,
+    }
     train = prepare_for_pypots(source, row_indices=split["rows"]["train"], **options)
     return source, options, train
 
@@ -43,6 +48,15 @@ def test_classification_training_state_subset_padding_and_numeric_labels(tmp_pat
     np.testing.assert_equal(numeric["y"], [1, 0])
     raw = prepare_for_pypots(source, row_indices=[0, 1, 2, 3], **dict(options, preprocessing=None, missing_rate=0.9))
     np.testing.assert_equal(raw["X"], raw["X_ori"])
+
+
+def test_saved_windows_training_hash(tmp_path):
+    source, options, train = classification_source(tmp_path)
+    rows = source.read_bytes().splitlines()[:5]
+    digest = hashlib.sha256(b"\r\n".join([*rows, b""])).hexdigest()
+    state = dict(train["task_state"], training_sha256=digest)
+    val = prepare_for_pypots(source, row_indices=[4], set_type="val", task_state=state, **options)
+    assert val["task_state"] == state
 
 
 def test_classification_rejections_and_binding(tmp_path):
@@ -80,8 +94,6 @@ def test_classification_rejections_and_binding(tmp_path):
 
 
 def test_forecast_targets_split_order_benchpots_and_live_future(tmp_path):
-    from benchpots.utils.task_type import convert_processed_dataset_by_task_type
-
     source = tmp_path / "forecast.csv"
     df = pd.DataFrame({"a": np.arange(60), "b": np.arange(60) * 10, "c": np.arange(60) * 100})
     df.loc[45, "c"] = np.nan
@@ -90,16 +102,16 @@ def test_forecast_targets_split_order_benchpots_and_live_future(tmp_path):
         "policy": "row_order",
         "rows": {"train": list(range(30)), "val": list(range(30, 45)), "test": list(range(45, 60))},
     }
-    options = dict(
-        task="forecasting",
-        window_size=4,
-        n_pred_steps=2,
-        target_features=["c", "a"],
-        schema_mapping={"feature_cols": ["a", "b", "c"]},
-        split_info=split,
-        preprocessing="standard-v1",
-        missing_rate=0,
-    )
+    options = {
+        "task": "forecasting",
+        "window_size": 4,
+        "n_pred_steps": 2,
+        "target_features": ["c", "a"],
+        "schema_mapping": {"feature_cols": ["a", "b", "c"]},
+        "split_info": split,
+        "preprocessing": "standard-v1",
+        "missing_rate": 0,
+    }
     train = prepare_for_pypots(source, row_indices=split["rows"]["train"], **options)
     assert train["scaler_state"]["mean"] == [14.5, 145, 1450]
     state = train["task_state"]
@@ -111,17 +123,12 @@ def test_forecast_targets_split_order_benchpots_and_live_future(tmp_path):
     assert e.forecast_origin == 48
     standardized = (df.to_numpy() - state["scaler_state"]["mean"]) / state["scaler_state"]["scale"]
     np.testing.assert_allclose(test["X_pred"][0], standardized[49:51, [2, 0]])
-    # The same complete history+future block follows BenchPOTS' target conversion.
-    block = standardized[:6][None]
-    ref_data = {"n_steps": 6, "n_features": 3}
-    for role in ("train", "val", "test"):
-        ref_data.update({f"{role}_X": block.copy(), f"{role}_X_ori": block.copy()})
-    ref = convert_processed_dataset_by_task_type(
-        ref_data, task_type="forecasting", n_pred_steps=2, forecast_feature_indices=[2, 0]
-    )
+    # BenchPOTS' forecasting conversion of a 6-step block: X is the first 4 steps with all features,
+    # X_pred the last 2 steps with forecast_feature_indices=[2, 0]. AI4TS puts the targets first.
+    block = standardized[:6]
     assert train["registry"].feature_columns == ["c", "a", "b"]
-    np.testing.assert_allclose(train["X"][0], ref["train_X"][0][:, [2, 0, 1]])
-    np.testing.assert_allclose(train["X_pred"][0], ref["train_X_pred"][0])
+    np.testing.assert_allclose(train["X"][0], block[:4][:, [2, 0, 1]])
+    np.testing.assert_allclose(train["X_pred"][0], block[4:6][:, [2, 0]])
     live = prepare_for_pypots(source, set_type="full", task_state=state, **options)
     assert not live["X_pred_valid_mask"][-1].any() and np.isnan(live["X_pred"][-1]).all()
     assert live["registry"].entries[-1].row_indices == [56, 57, 58, 59]
@@ -160,16 +167,16 @@ def test_forecast_export_preserves_timezone_or_observation_index(tmp_path, timez
     )
     frame.to_csv(path, index=False)
     split = {"rows": {"train": list(range(12)), "val": list(range(12, 18)), "test": list(range(18, 24))}}
-    options = dict(
-        task="forecasting",
-        window_size=4,
-        n_pred_steps=2,
-        target_features=["b", "a"],
-        schema_mapping={"timestamp_col": "time", "feature_cols": ["a", "b"]},
-        split_info=split,
-        preprocessing="standard-v1",
-        missing_rate=0,
-    )
+    options = {
+        "task": "forecasting",
+        "window_size": 4,
+        "n_pred_steps": 2,
+        "target_features": ["b", "a"],
+        "schema_mapping": {"timestamp_col": "time", "feature_cols": ["a", "b"]},
+        "split_info": split,
+        "preprocessing": "standard-v1",
+        "missing_rate": 0,
+    }
     train = prepare_for_pypots(path, row_indices=split["rows"]["train"], **options)
     full = prepare_for_pypots(path, set_type="full", task_state=train["task_state"], **options)
     reg = full["registry"]
@@ -190,3 +197,17 @@ def test_forecast_export_preserves_timezone_or_observation_index(tmp_path, timez
         np.zeros_like(index_full["X_pred"]), reg, path, reg.prediction_binding(), train["task_state"]
     )
     assert table.iloc[-4:].time_basis.eq("observation_index").all() and table.iloc[-4:].target_time.isna().all()
+
+
+def test_point_masking_matches_benchpots_reference():
+    from ai4ts.data_protocols.preparation.window_preparation import _inject_artificial_missing
+
+    X = np.arange(24, dtype=float).reshape(2, 4, 3)
+    X[0, 1, 2] = np.nan
+    state = np.random.get_state()
+    masked = _inject_artificial_missing(X, 0.3, 20260)
+    # Reference: np.random.seed(20260); benchpots.utils.missingness.create_missingness(X, 0.3, "point") (BenchPOTS 1).
+    expected = [[0, 0, 1], [0, 0, 2], [0, 1, 2], [0, 3, 0], [0, 3, 2], [1, 1, 1], [1, 3, 0], [1, 3, 1], [1, 3, 2]]
+    assert np.argwhere(np.isnan(masked)).tolist() == expected
+    assert np.isnan(X).sum() == 1
+    assert np.array_equal(np.random.get_state()[1], state[1])

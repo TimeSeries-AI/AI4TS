@@ -1,0 +1,80 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "data time-basis",
+  "status": "error",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "entities": [
+      {
+        "entity": "0",
+        "row_count": 2,
+        "interval_seconds": {
+          "min": 3600.0,
+          "median": 3600.0,
+          "max": 3600.0
+        },
+        "regular_step_seconds": 3600.0,
+        "duplicate_row_count": 0,
+        "reversed_row_count": 0
+      }
+    ],
+    "finite_support": [
+      {
+        "column": "001",
+        "finite": 2,
+        "missing": 0,
+        "missing_rate": 0.0
+      },
+      {
+        "column": "x",
+        "finite": 1,
+        "missing": 1,
+        "missing_rate": 0.5
+      }
+    ],
+    "roles": {
+      "feature_cols": [
+        "x",
+        "001"
+      ],
+      "sample_id_col": null,
+      "timestamp_col": "time",
+      "label_col": null
+    },
+    "requires_normalization": false,
+    "artifacts": [
+      {
+        "role": "record",
+        "access": "written",
+        "path": {
+          "path": "record.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": false,
+        "sha256": "3a3cb77148d81e368073a23a51da7529b16612711f381b612605a0404239bb6e",
+        "bytes": 6481
+      }
+    ]
+  },
+  "diagnostics": [
+    {
+      "severity": "error",
+      "origin": "ai4ts-cli",
+      "category": "INPUT",
+      "message": "An observation is outside the declared grid.",
+      "reason": "CLOCK_CADENCE_MISMATCH",
+      "protects": "Regular-time analysis does not silently snap irregular observations or fabricate future instants.",
+      "fix": "Confirm the cadence with the user. Add absent rows with data compose --frequency or data temporal plan --mode regularize and a fitting --origin; combine uneven times with --mode aggregate; or count rows with data plan --time-basis observation_index.",
+      "requires_approval": true,
+      "details": {
+        "check": "off_grid",
+        "entity": "0"
+      }
+    }
+  ],
+  "questions": [],
+  "next_steps": []
+}

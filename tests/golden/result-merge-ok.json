@@ -1,0 +1,69 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "data merge run",
+  "status": "ok",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "stage": "success",
+    "artifacts": [
+      {
+        "role": "result",
+        "access": "written",
+        "path": {
+          "path": "out/result.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      },
+      {
+        "role": "data",
+        "access": "written",
+        "path": {
+          "path": "out/data.csv",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "681ed20e8d9b7b9c7de54cbd93aae28ab422444bea2ae1e746b409c561d93851",
+        "bytes": 193
+      }
+    ],
+    "derived_result": {
+      "path": {
+        "path": "out",
+        "base": "cwd"
+      },
+      "result_sha256": "<verified>",
+      "derived_sha256": "681ed20e8d9b7b9c7de54cbd93aae28ab422444bea2ae1e746b409c561d93851"
+    },
+    "plan_sha256": "<verified>",
+    "split_status": "unsplit",
+    "unstable": {
+      "semantic_version": "<environment>",
+      "producer": "<environment>",
+      "worker_seconds": "<environment>"
+    }
+  },
+  "diagnostics": [],
+  "questions": [],
+  "next_steps": [
+    {
+      "command": "ai4ts-cli data inspect --result out --json",
+      "argv": [
+        "ai4ts-cli",
+        "data",
+        "inspect",
+        "--result",
+        "out",
+        "--json"
+      ],
+      "requires_approval": false,
+      "why": "Verify the newly written merge result and its source bindings."
+    }
+  ]
+}

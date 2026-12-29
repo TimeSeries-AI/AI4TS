@@ -54,7 +54,7 @@ def test_help_snapshot(command, tmp_path):
         [*command.split(), "--help"],
         prog_name="ai4ts-cli",
         terminal_width=80,
-        env={"HOME": str(tmp_path), "USERPROFILE": str(tmp_path), "TIMESERIES_AI_HOME": None, "AI4TS_HOME": None},
+        env={"HOME": str(tmp_path), "USERPROFILE": str(tmp_path), "TIMESERIESAI_HOME": None, "AI4TS_HOME": None},
     )
     assert result.exit_code == 0, result.output
     assert result.output == HELP[command]
@@ -74,7 +74,7 @@ def test_data_plan_reports_missing_dependencies(tmp_path, monkeypatch):
     result = CliRunner().invoke(
         cli,
         ["data", "plan", "--task", "imputation", "--input", str(source), "--output", str(tmp_path / "plan")],
-        env={"HOME": str(tmp_path), "USERPROFILE": str(tmp_path), "TIMESERIES_AI_HOME": None, "AI4TS_HOME": None},
+        env={"HOME": str(tmp_path), "USERPROFILE": str(tmp_path), "TIMESERIESAI_HOME": None, "AI4TS_HOME": None},
     )
     assert result.exit_code == 1
     assert result.stderr == "Error: Installed AI4TS lacks ingestion plans; install matching packages\n"

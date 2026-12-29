@@ -17,6 +17,8 @@ from pathlib import Path
 
 import numpy as np
 
+from ...refusals import refusal
+from ..contracts.entries import PlanNotReady, entry, verifier_entry
 from ..metadata.feature_semantics import prepare_feature_semantics
 from ..metadata.semantic_identity import producer_provenance
 from ..preparation.registry import file_sha256
@@ -24,6 +26,7 @@ from .artifact_files import LIMITATIONS as LIMITATIONS
 from .artifact_files import _json as _json
 from .artifact_files import _read as _read
 from .artifact_files import _require as _require
+from .increments import SUFFIX, counter_increments
 from .plans import RESULT_SCHEMA, TEMPORAL_SEMANTICS, validate_temporal_plan
 from .sources import _role, _source, iso
 from .verification import _verify_data as _verify_data
@@ -61,13 +64,39 @@ def _rows(plan):
             number += 1
 
 
+def _increments(plan, source):
+    """Each counter's increment cell by output row number, and its counts, as the plan's mode places the rows."""
+    counters = plan["request"].get("increments") or []
+    by_entity = {}
+    for number, group, _, _, rows in _rows(plan):
+        by_entity.setdefault(group["entity"], []).append((number, rows))
+    cells, counts = {}, []
+    for name in counters:
+        found = {"column": name, "resets": 0, "corrections": 0, "missing_increments": 0}
+        for positions in by_entity.values():
+            values, tally = counter_increments(
+                [rows for _, rows in positions], source[name], (plan["request"]["counter_resets"] or {}).get(name)
+            )
+            for (number, _), cell in zip(positions, values, strict=True):
+                cells[number, name] = cell
+            for key, value in tally.items():
+                found[key] += value
+        counts.append(found)
+    return counters, cells, counts
+
+
 def _produce(source_path, plan, root):
     validate_temporal_plan(plan, source_path)
     shutil.copyfile(source_path, root / "source.csv")
     validate_temporal_plan(plan, root / "source.csv")
     write_json(root / "plan.json", plan)
-    source, roles, _, _ = _source(root / "source.csv", plan["roles"], plan["request"]["timezone"])
+    from ..profiling.analysis_source import plan_readings
+
+    source, roles, _, _ = _source(
+        root / "source.csv", plan["roles"], plan["request"]["timezone"], readings=plan_readings(plan)
+    )
     features, mode = roles["feature_cols"], plan["request"]["mode"]
+    counters, increments, counts = _increments(plan, source)
     summary = {
         "output_missing": 0,
         "empty_buckets": 0,
@@ -159,6 +188,14 @@ def _produce(source_path, plan, root):
                     "selected_row": selected,
                     "unknown_reason": reason,
                 }
+            for name in counters:
+                value, contributors, reason = increments[number, name]
+                record[name + SUFFIX] = "" if reason else format(value, ".17g")
+                item["cells"][name + SUFFIX] = {
+                    "method": "increment",
+                    "contributors": contributors,
+                    "unknown_reason": reason,
+                }
             writer.writerow(record)
             lineage.write(json.dumps(item, ensure_ascii=False, allow_nan=False) + "\n")
     derived_sha = file_sha256(root / "data.csv")
@@ -174,6 +211,10 @@ def _produce(source_path, plan, root):
         }
         write_json(root / "split.json", split_record)
     semantics = prepare_feature_semantics(None, features, derived_sha, unit_state=plan["feature_semantics"])
+    if semantics and counters:
+        # An increment has the unit of its level.
+        semantics["feature_columns"] = features + [name + SUFFIX for name in counters]
+        semantics["units"].update({name + SUFFIX: semantics["units"][name] for name in counters})
     if semantics:
         write_json(root / "feature-semantics.json", semantics)
     report = [
@@ -187,6 +228,7 @@ def _produce(source_path, plan, root):
         f"Timezone: {plan['request']['timezone'] or 'source offsets'}",
         f"Frequency: {plan['request']['frequency']}; origin: {iso(plan['origin_ns'])}",
         f"Reducers: {json.dumps(plan['request']['reducers'])}",
+        *([f"Increments: {json.dumps(counts)}"] if counters else []),
         "",
         *LIMITATIONS,
     ]
@@ -215,14 +257,15 @@ def _produce(source_path, plan, root):
         "producer": producer_provenance(),
         "files": files,
         "summary": summary,
-        "roles": roles,
+        "roles": dict(roles, feature_cols=features + [name + SUFFIX for name in counters]) if counters else roles,
         "split_status": "inherited" if split_record else "unsplit",
         "limitations": LIMITATIONS,
     }
-    if plan.get("reshape_result"):
-        result["reshape_result"] = plan["reshape_result"]
-    if plan.get("merge_result"):
-        result["merge_result"] = plan["merge_result"]
+    if counters:
+        result["increments"] = counts
+    for parent in ("temporal_result", "reshape_result", "merge_result"):
+        if plan.get(parent):
+            result[parent] = plan[parent]
     write_json(root / "pending-result.json", result)
     return {
         "status": "success",
@@ -239,7 +282,12 @@ def _produce(source_path, plan, root):
 def _verify(root):
     key = str(root.resolve())
     if key in _VERIFY_STACK:
-        raise ValueError("Cyclic temporal source references")
+        raise refusal(
+            ValueError("Cyclic temporal source references"),
+            "ANALYSIS_FILE_UNSAFE",
+            variant="restore",
+            details={"path": ".", "check": "cyclic_reference"},
+        )
     _VERIFY_STACK.add(key)
     try:
         return _verify_data(root)
@@ -256,9 +304,34 @@ def _work(request):
             return _produce(Path(request["source"]), request["plan"], Path(request["output"]))
         return _verify(Path(request["source"]))
     except Exception as error:  # noqa: BLE001 - report worker and publication failures as a failed result
-        return {"status": "failed", "error": f"{type(error).__name__}: {error}"}
+        result = {"status": "failed", "error": f"{type(error).__name__}: {error}"}
+        if request["operation"] == "inspect":
+            result.update(verifier_entry(error))
+        elif getattr(error, "reason", None):
+            result.update(entry(error))
+        return result
     finally:
         _IN_WORKER = previous
+
+
+def valid_timeout(timeout, operation):
+    """Use the same resource predicate at invocation and library boundaries."""
+    maximum = 60 if operation == "run" else 30
+    return math.isfinite(timeout) and 0 < timeout <= maximum
+
+
+def timeout_refusal(message, seconds, limit, *, variant="rerun"):
+    """A worker stopped at its time limit (LIMIT seconds) after SECONDS: never retried, never a result."""
+    details = {"limit_seconds": float(limit)}
+    if isinstance(seconds, float) and math.isfinite(seconds):
+        details["seconds"] = seconds
+    return refusal(
+        TimeoutError(message),
+        "WORKER_TIME_LIMIT_EXCEEDED",
+        variant=variant,
+        message="The worker was stopped at its time limit; nothing was retried.",
+        details=details,
+    )
 
 
 def supervise(operation, source, plan, output, timeout, *, kind="temporal"):
@@ -266,17 +339,43 @@ def supervise(operation, source, plan, output, timeout, *, kind="temporal"):
     maximum = 60 if operation == "run" else 30
     if kind not in ("temporal", "reshape", "merge"):
         raise ValueError("Unsupported preparation worker")
-    if not math.isfinite(timeout) or not 0 < timeout <= maximum:
-        raise ValueError(f"Budget must be in (0,{maximum}] seconds")
+    if not valid_timeout(timeout, operation):
+        details = {"parameter": "timeout", "minimum": 0, "maximum": maximum}
+        if math.isfinite(timeout):
+            details["actual"] = float(timeout)
+        else:
+            details["actual_type"] = "nonfinite"
+        raise refusal(
+            ValueError(f"Budget must be in (0,{maximum}] seconds"),
+            "RESOURCE_DECLARATION_INVALID",
+            variant="correct_timeout",
+            details=details,
+        )
     root = None
     if operation == "run":
-        if kind == "temporal" and not plan.get("reshape_result") and not plan.get("merge_result"):
+        if kind == "temporal" and not any(
+            plan.get(key) for key in ("temporal_result", "reshape_result", "merge_result")
+        ):
             validate_temporal_plan(plan, source)
-        elif plan.get("schema") != f"timeseries-{kind}-plan-v1" or plan.get("status") != "ready":
-            raise ValueError("A ready supported preparation plan is required")
+        elif plan.get("schema") != f"timeseries-{kind}-plan-v1":
+            raise refusal(
+                ValueError("A ready supported preparation plan is required"),
+                "PLAN_KIND_MISMATCH",
+                variant="matching",
+                message="The supplied plan does not describe the requested operation or a supported plan kind.",
+                details={"expected_kind": "preparation"},
+            )
+        elif plan.get("status") != "ready":
+            raise PlanNotReady(plan, kind)
         root = Path(output).absolute()
         if root.exists() or root.is_symlink():
-            raise FileExistsError("Output exists; choose a new directory")
+            raise refusal(
+                FileExistsError("Output exists; choose a new directory"),
+                "OUTPUT_OCCUPIED",
+                variant="rerun",
+                message="The requested output destination already exists.",
+                details={"output_kind": "preparation"},
+            )
         root.mkdir(parents=True, exist_ok=False)
     request = {
         "operation": operation,
@@ -288,7 +387,7 @@ def supervise(operation, source, plan, output, timeout, *, kind="temporal"):
     code = (
         "import contextlib,json,sys\nwith contextlib.redirect_stdout(sys.stderr):\n"
         f" from ai4ts.data_protocols.{worker_module} import _work\n"
-        " result=_work(json.load(sys.stdin))\nprint(json.dumps(result,ensure_ascii=False,allow_nan=False))\n"
+        " result=_work(json.load(sys.stdin))\nprint(json.dumps(result,allow_nan=False))\n"
     )
     start = time.monotonic()
     stdout = stderr = ""
@@ -303,9 +402,13 @@ def supervise(operation, source, plan, output, timeout, *, kind="temporal"):
             env=dict(os.environ, PYTHONDONTWRITEBYTECODE="1"),
         )
         stdout, stderr = process.stdout, process.stderr
-        result = json.loads(stdout)
         if process.returncode:
-            raise ValueError(f"{kind.capitalize()} worker failed")
+            # Name the worker's own failure: an empty stdout would otherwise surface as a JSON decode error.
+            last = (stderr.strip().splitlines() or [""])[-1][:300]
+            raise ValueError(
+                f"{kind.capitalize()} worker failed (exit {process.returncode}); see worker.stderr.log: {last}"
+            )
+        result = json.loads(stdout)
     except subprocess.TimeoutExpired as error:
         stdout = (
             (error.stdout or b"").decode(errors="replace") if isinstance(error.stdout, bytes) else error.stdout or ""
@@ -320,7 +423,13 @@ def supervise(operation, source, plan, output, timeout, *, kind="temporal"):
         }
     except Exception as error:  # noqa: BLE001 - report worker and publication failures as a failed result
         result = {"status": "failed", "error": f"{type(error).__name__}: {error}"}
-    result["worker_seconds"] = time.monotonic() - start
+    elapsed = time.monotonic() - start
+    if operation == "inspect" and result["status"] == "failed" and not result.get("diagnostics"):
+        failure = (
+            timeout_refusal(result["error"], elapsed, timeout, variant="check") if result.get("timed_out") else None
+        )
+        result.update(verifier_entry(failure or RuntimeError(result["error"])))
+    result["worker_seconds"] = elapsed
     if root:
         try:
             with (root / "worker.stdout.log").open("x", encoding="utf-8") as stream:
@@ -340,9 +449,9 @@ def supervise(operation, source, plan, output, timeout, *, kind="temporal"):
                 completed = _json(root, "pending-result.json")
                 inventory = root.rglob("*") if kind == "merge" else root.iterdir()
                 completed["files"] = {
-                    str(p.relative_to(root)): file_sha256(_read(root, str(p.relative_to(root))))
+                    name: file_sha256(_read(root, name))
                     for p in inventory
-                    if p.is_file() and p.name != "pending-result.json"
+                    if p.is_file() and (name := p.relative_to(root).as_posix()) != "pending-result.json"
                 }
                 write_json(root / "result.json", completed)
                 (root / "pending-result.json").unlink()

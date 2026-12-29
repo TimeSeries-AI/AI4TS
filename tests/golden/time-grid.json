@@ -1,0 +1,179 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "data time-basis",
+  "status": "ok",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "entity_count": 1,
+    "regular_step_seconds": 3600.0,
+    "duplicate_row_count": 0,
+    "reversed_row_count": 0,
+    "entities": [
+      {
+        "entity": "0",
+        "row_count": 2,
+        "interval_seconds": {
+          "min": 3600.0,
+          "median": 3600.0,
+          "max": 3600.0
+        },
+        "regular_step_seconds": 3600.0,
+        "duplicate_row_count": 0,
+        "reversed_row_count": 0
+      }
+    ],
+    "finite_support": [
+      {
+        "column": "001",
+        "finite": 2,
+        "missing": 0,
+        "missing_rate": 0.0
+      },
+      {
+        "column": "x",
+        "finite": 1,
+        "missing": 1,
+        "missing_rate": 0.5
+      }
+    ],
+    "grid": {
+      "output_rows": 3,
+      "feature_cells": 6,
+      "features": [
+        {
+          "column": "001",
+          "finite": 2,
+          "missing": 1,
+          "longest_unsupported_run": 1,
+          "missing_rate": 0.3333333333333333
+        },
+        {
+          "column": "x",
+          "finite": 1,
+          "missing": 2,
+          "longest_unsupported_run": 2,
+          "missing_rate": 0.6666666666666666
+        }
+      ],
+      "frequency_ns": 1800000000000,
+      "origin_ns": 0,
+      "mode": "regularize",
+      "estimated_csv_bytes_upper_bound": 406,
+      "bucket_rule": null
+    },
+    "roles": {
+      "feature_cols": [
+        "x",
+        "001"
+      ],
+      "sample_id_col": null,
+      "timestamp_col": "time",
+      "label_col": null
+    },
+    "source": {
+      "sha256": "4673b6290de9a55e8334c3717c938c5e030ab70be8d2240bc1356b5ffdd9bec7",
+      "bytes": 60,
+      "rows": 2
+    },
+    "requires_normalization": false,
+    "artifacts": [
+      {
+        "role": "record",
+        "access": "written",
+        "path": {
+          "path": "record.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "949d8274e0bcd445b3edef4f5f6f3c0df9ae9c76907eb4644ced8d5f9f69d133",
+        "bytes": 6228
+      }
+    ],
+    "columns": [
+      {
+        "role": "timestamp_col",
+        "reason": "Role supplied by the caller or verified result.",
+        "origin": "declared",
+        "evidence": {
+          "dtype": "str",
+          "distinct_values": 2,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "time",
+        "position": 0,
+        "entity_candidate": false,
+        "timestamp_candidate": true
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Role supplied by the caller or verified result.",
+        "origin": "declared",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 2,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "001",
+        "position": 1,
+        "entity_candidate": false,
+        "timestamp_candidate": false
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Role supplied by the caller or verified result.",
+        "origin": "declared",
+        "evidence": {
+          "dtype": "float64",
+          "distinct_values": 2,
+          "empty_cells": 1,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "x",
+        "position": 2,
+        "entity_candidate": false,
+        "timestamp_candidate": false
+      }
+    ],
+    "unstable": {
+      "schema": "timeseries-time-preview-v1",
+      "limitations": [
+        "Interval variation alone does not establish dropped samples.",
+        "Grid support is not imputation truth or a prediction-quality estimate.",
+        "No resampling, interpolation, fitting or model execution occurred."
+      ],
+      "roles_sha256": "6985a340628e794f7511737c0cee399cc1eaaad669013a11fd10edf4fa42e68a",
+      "sha256": "20cf4d2c0f47e41ff1c201fa7cdfaa860d8bba8f15dcf0311795d221f39f2819",
+      "grid_limits": {
+        "output_rows": 100000,
+        "feature_cells": 1000000,
+        "contribution_references": 10000000
+      },
+      "sample_rows": [
+        [
+          "2024-01-01T00:00:00Z",
+          "5",
+          "8"
+        ],
+        [
+          "2024-01-01T01:00:00Z",
+          "9",
+          ""
+        ]
+      ]
+    }
+  },
+  "diagnostics": [],
+  "questions": [],
+  "next_steps": []
+}

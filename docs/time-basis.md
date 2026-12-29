@@ -1,12 +1,11 @@
-# Explicit time representation
+# Time basis
 
 `ai4ts.data_protocols.preview_time_basis(csv_path, roles, ...)` works on one raw
-wide CSV or a verified reshape, temporal, or merge result. Supply at most one
-of `--reshape-result`, `--temporal-result`, and `--merge-result` to use that
-result's `data.csv` and bind its lineage. The preview reports physical
+wide CSV or a verified composition, reshape, temporal or merge result. Supply the result
+directory with `--result` to use that result's `data.csv` and bind its lineage. The preview reports physical
 timestamps, original row indices, per-entity positive interval min/median/max, duplicate and reversed
 rows, and finite measurement counts. Without a sampling declaration, missing
-time points remain unknown.
+time points remain unknown. The preview guesses no frequency or timezone; you declare them when needed.
 
 ```sh
 ai4ts-cli data time-basis --input sensors.csv --timestamp time \
@@ -15,6 +14,24 @@ ai4ts-cli data time-basis --input sensors.csv --timestamp time \
 
 This example uses ISO timestamps with offsets. For a source with naive
 timestamps, pass a confirmed `--timezone`.
+
+Add `--json` for the machine response. Match `data.entities` by the exact
+`entity` string and compare `data.finite_support` with `data.grid.features`
+by `column` when the grid is present. Both lists follow header order.
+`data.roles.feature_cols` keeps the requested order. An early question has
+no support yet. A refused grid may retain entities, roles, source support,
+normalization requirements and a record artifact for diagnosis. Check
+`diagnostics` before retrying. For original row positions and timestamps
+read the record selected by role `record` from `data.artifacts`.
+
+A live preview of a verified composition or temporal result can offer a
+retry without the requested grid when omitting it addresses the sole
+blocking limit. This inspects the clock; it does not approve a different
+grid. A source-size limit, stale digest or another blocker rules out this
+retry. Check `requires_approval` on the outer
+diagnostic and the step. Use only the diagnostic's `fix_commands[].argv` as described
+in the [contract](agent-contract.md#acting-on-a-fix). Never execute a saved
+preview's `next_steps` strings, even if they mention a retry.
 
 Naive clocks require an explicit timezone. Numeric epochs, mixed aware/naive
 timestamps and ambiguous/nonexistent DST interpretations are rejected. Physical
@@ -63,14 +80,26 @@ applicable task parameters. Equivalent integer/string step declarations normaliz
 to the same record count. Fixed AgenticTSA workflows additionally check that the
 profile context describes their actual model, without limiting generic AI4TS use.
 
-`observation_index` maps to existing `allow_irregular=True`; its default False
+Here `observation_index` means that steps count the observations of a clocked
+series; a source without a clock declares instead that its rows stand in for
+time, with `rows_are_time=True` (`data plan --rows-are-time`). The two are not
+combined. `observation_index` maps to existing `allow_irregular=True`; its default False
 does not negate the new explicit choice. History and horizon count records, not
 physical durations; future wall-clock time is unknown. `regular_grid` records
 `grid={mode,frequency,origin,reducers,drop_columns}`. Conflicting old True flags
 are rejected. An already matching regular source can continue. Otherwise the
-plan returns `needs_preparation` with the existing temporal next step. Naive
-observation-index data uses explicit normalize; naive grid data can normalize
-and construct the grid in the same existing temporal transform.
+plan returns `needs_preparation`. Its saved `next_step` records the decision,
+not an executable command. Naive observation-index data uses explicit normalize;
+naive grid data can normalize and construct the grid in the same existing
+temporal transform.
+
+On a live `data plan --json` refusal, `TIME_GRID_PREPARATION_REQUIRED` can
+offer one `data temporal plan` fix. It uses `--input` for a raw source or
+`--result` for a verified composition, reshape or merge, including a parent
+discovered from its CSV. A temporal run cannot parent another temporal plan.
+If the parent, roles or grid cannot be expressed faithfully, there is no
+command. Do not reconstruct one from `data plan-summary`: its
+`data.recorded.preparation` is for display only.
 
 Run temporal plan/run/inspect separately. Reuse the saved choice with its verified
 derived source and sole `temporal_result`: `origin_source_sha256` remains the

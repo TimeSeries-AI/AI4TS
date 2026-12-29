@@ -2,15 +2,17 @@
 
 # SPDX-License-Identifier: Apache-2.0
 
-import logging
 import os
-import shutil
+import stat
+from collections import deque
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from urllib.parse import urlsplit
 
 import tomlkit
 from tomlkit.exceptions import TOMLKitError
+
+from .refusals import classified
 
 DEFAULT_BASE_URL = "https://dash.time-series.ai"
 DEFAULT_ACCOUNT_BASE_URL = "https://api.time-series.ai"
@@ -22,68 +24,128 @@ def _home_path(env_name, default):
 
 
 def timeseries_home() -> Path:
-    return _home_path("TIMESERIES_AI_HOME", Path.home() / ".timeseries_ai")
+    return _home_path("TIMESERIESAI_HOME", Path.home() / ".timeseries_ai")
 
 
 def ai4ts_home() -> Path:
     return _home_path("AI4TS_HOME", timeseries_home() / "ai4ts")
 
 
-def remove_legacy_home() -> None:
-    legacy = Path.home() / ".ai4ts"
-    symlink = legacy.is_symlink()
-    if not symlink and not legacy.exists():
-        return
+def _avoids_retired_home(path: Path) -> bool:
+    """Walk components without descending into the retired entry, even through another symlink.
 
-    for path in (timeseries_home(), ai4ts_home()):
-        overlaps = legacy == path or legacy in path.parents
-        if not symlink:
-            resolved_legacy, resolved_path = legacy.resolve(), path.resolve()
-            overlaps = overlaps or resolved_legacy == resolved_path or resolved_legacy in resolved_path.parents
-        if overlaps:
-            raise ValueError("Set TIMESERIES_AI_HOME and AI4TS_HOME outside the retired ~/.ai4ts directory.")
-
+    The retired entry itself may be a link. Compare its lstat identity, not that of its target, so a
+    current home independently pointing to that target is still usable. Check missing descendants too.
+    """
+    home = Path.home().resolve()
+    retired = home / ".ai4ts"
     try:
-        if not symlink and legacy.is_dir():
-            shutil.rmtree(legacy)
-        else:
-            legacy.unlink()
+        identity = retired.lstat()
     except FileNotFoundError:
-        return
-    logging.getLogger(__name__).warning("Removed %s. Time-Series.AI now uses %s.", legacy, timeseries_home())
+        identity = None
+    path = path.absolute()
+    current = Path(path.anchor)
+    pending = deque(path.parts[1:])
+    hops = 0
+    while pending:
+        name = pending.popleft()
+        if name == "..":
+            current = current.parent
+            continue
+        entry = current / name
+        # Windows readlink can spell the same home with a device prefix even before .ai4ts exists.
+        if entry == retired or (
+            Path(name) == Path(".ai4ts") and current.exists() and home.exists() and current.samefile(home)
+        ):
+            return False
+        try:
+            info = entry.lstat()
+        except FileNotFoundError:
+            current = entry
+            continue
+        if identity and os.path.samestat(info, identity):
+            return False
+        if stat.S_ISLNK(info.st_mode):
+            hops += 1
+            if hops > 40:
+                return False
+            target = entry.readlink()
+            if target.is_absolute():
+                current = Path(target.anchor)
+                target = target.relative_to(target.anchor)
+            pending.extendleft(reversed(target.parts))
+        else:
+            current = entry
+    return True
+
+
+def _validate_home_paths(path=None, *, writing=False):
+    """Guard just the settings in use, or both reported homes for config show and the optional notice."""
+    try:
+        shared = timeseries_home()
+        paths = (
+            [path]
+            if path is not None
+            else [
+                shared / "config.toml",
+                shared / "credentials",
+                shared / ".settings.lock",
+                ai4ts_home() / "config.toml",
+            ]
+        )
+        if writing:
+            paths.append(shared / ".settings.lock")
+        # A lexical abspath normalization can erase a traversal via a link followed by "..".
+        for key in ("TIMESERIESAI_HOME", "AI4TS_HOME") if path is None else ("TIMESERIESAI_HOME",):
+            if override := os.getenv(key):
+                paths.append(Path(override).expanduser())
+        if all(_avoids_retired_home(candidate) for candidate in paths):
+            return
+    except (OSError, RuntimeError, ValueError):
+        pass  # An unresolved alias is not proof that settings are safe.
+    error = classified(
+        ValueError("The settings location cannot be verified outside the retired ~/.ai4ts path."), "ENVIRONMENT"
+    )
+    error.home_conflict = True
+    error.fix = "Set TIMESERIESAI_HOME and AI4TS_HOME outside ~/.ai4ts and check the settings links."
+    error.requires_approval = True
+    raise error
+
+
+def _preflight_credentials():
+    """Before granting or revoking a token, check where it will be saved or removed."""
+    _validate_home_paths(timeseries_home() / "credentials", writing=True)
 
 
 def _read_toml(path):
+    _validate_home_paths(path)
     try:
         return tomlkit.parse(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
         return tomlkit.document()
     except (TOMLKitError, UnicodeError):
-        raise ValueError(f"Expected UTF-8 TOML in {path}.") from None
+        raise classified(ValueError(f"Expected UTF-8 TOML in {path}."), "ENVIRONMENT") from None
 
 
 def _read_setting(path, name):
     value = _read_toml(path).get(name, "")
     if not isinstance(value, str):
-        raise ValueError(f"Expected a string for {name} in {path}.")  # noqa: TRY004 - preserve the public exception type
+        raise classified(ValueError(f"Expected a string for {name} in {path}."), "ENVIRONMENT")
     return value
 
 
 def load_config():
     """Read the shared settings. A missing file gives an empty document."""
-    remove_legacy_home()
     return _read_toml(timeseries_home() / "config.toml")
 
 
 def get_api_key(api_key: str | None = None) -> str | None:
-    remove_legacy_home()
     if api_key is not None:
         return api_key
     return os.getenv("TIMESERIESAI_API_KEY") or _read_setting(timeseries_home() / "credentials", "api_key") or None
 
 
 def get_base_url(base_url: str | None = None) -> str:
-    remove_legacy_home()
     url = (
         base_url
         or os.getenv("TIMESERIESAI_BASE_URL")
@@ -119,17 +181,18 @@ def _normalize_account_base_url(url):
 
 
 def get_account_base_url() -> str:
-    remove_legacy_home()
-    return _normalize_account_base_url(
-        os.getenv("TIMESERIESAI_ACCOUNT_BASE_URL")
-        or _read_setting(timeseries_home() / "config.toml", "account_base_url")
-        or DEFAULT_ACCOUNT_BASE_URL
-    )
+    try:
+        return _normalize_account_base_url(
+            os.getenv("TIMESERIESAI_ACCOUNT_BASE_URL")
+            or _read_setting(timeseries_home() / "config.toml", "account_base_url")
+            or DEFAULT_ACCOUNT_BASE_URL
+        )
+    except ValueError as error:
+        raise classified(error, "ENVIRONMENT")
 
 
 def get_saved_account_token() -> tuple[str | None, str | None]:
     """Return the saved account token and the API URL that issued it."""
-    remove_legacy_home()
     document = _read_toml(timeseries_home() / "credentials")
     token, base_url = document.get("account_token"), document.get("account_token_base_url")
     if not isinstance(token, str) or not isinstance(base_url, str):
@@ -138,14 +201,23 @@ def get_saved_account_token() -> tuple[str | None, str | None]:
 
 
 def get_account_token(base_url: str) -> str | None:
-    remove_legacy_home()
     document = _read_toml(timeseries_home() / "credentials")
     token = document.get("account_token")
     if token is None:
         return None
     if not isinstance(token, str) or document.get("account_token_base_url") != base_url:
-        raise ValueError("The stored account token does not match this API URL. Run ai4ts-cli login for this URL.")
+        error = classified(
+            ValueError("The stored account token does not match this API URL. Run ai4ts-cli login for this URL."),
+            "ENVIRONMENT",
+        )
+        error.vetted = True  # fixed text, safe to publish in machine mode
+        raise error
     return token
+
+
+def account_token_saved() -> bool:
+    """Whether the credentials hold an account token entry at all, valid or not."""
+    return "account_token" in _read_toml(timeseries_home() / "credentials")
 
 
 def _write_toml(path, document):
@@ -162,6 +234,7 @@ def _write_toml(path, document):
 
 
 def _update_toml(path, **values):
+    _validate_home_paths(path, writing=True)
     if not path.exists() and all(value is None for value in values.values()):
         return
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -188,21 +261,17 @@ def _update_toml(path, **values):
 
 
 def set_api_key(api_key: str) -> None:
-    remove_legacy_home()
     _update_toml(timeseries_home() / "credentials", api_key=api_key)
 
 
 def set_account_token(token: str | None, base_url: str | None = None) -> None:
-    remove_legacy_home()
     issuer = _normalize_account_base_url(base_url or get_account_base_url()) if token is not None else None
     _update_toml(timeseries_home() / "credentials", account_token=token, account_token_base_url=issuer)
 
 
 def set_base_url(base_url: str) -> None:
-    remove_legacy_home()
     _update_toml(timeseries_home() / "config.toml", base_url=base_url)
 
 
 def set_account_base_url(base_url: str) -> None:
-    remove_legacy_home()
     _update_toml(timeseries_home() / "config.toml", account_base_url=_normalize_account_base_url(base_url))

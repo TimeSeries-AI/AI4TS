@@ -33,7 +33,8 @@ assert CliRunner().invoke(cli, ['--help']).exit_code == 0
 result = CliRunner().invoke(cli, ['analyze', 'capabilities', '--json'])
 assert result.exit_code == 0, result.output
 import json
-facts = json.loads(result.stdout)
+facts = json.loads(result.stdout)["data"]
+facts['methods'] = {row['method']: row for row in facts['methods']}  # a keyed list (tsa-cli/1 generation 1)
 assert facts['methods']['acf']['dependency_status'] == 'not_installed'
 assert facts['methods']['seasonal-naive']['backend'] == 'numpy'
 assert facts['methods']['seasonal-naive']['dependency_status'] == 'installed_not_probed'
@@ -50,7 +51,7 @@ assert seasonal['references'] == [
 assert not any(m in sys.modules for m in ('numpy','torch','statsmodels','sktime','scipy'))
 print('lazy_optional_failure_check_passed')
 """
-    result = subprocess.run([sys.executable, "-c", code], text=True, capture_output=True, timeout=30)
+    result = subprocess.run([sys.executable, "-c", code], text=True, capture_output=True, timeout=30, check=False)
     assert result.returncode == 0, result.stderr
 
 
@@ -59,7 +60,7 @@ def test_clarification_and_source_matching_role_reuse(tmp_path):
     source.write_text("id,time,x\n001,2024-01-01T00:00:00Z,1\n001,2024-01-01T00:05:00Z,2\n")
     runner = CliRunner()
     result = runner.invoke(analyze, ["plan", "--input", str(source), "--output", str(tmp_path / "pending")])
-    assert result.exit_code == 2 and json.loads(result.stdout)["status"] == "needs_clarification"
+    assert result.exit_code == 0 and json.loads(result.stdout)["status"] == "needs_clarification"
     result = runner.invoke(
         analyze,
         [
@@ -93,7 +94,7 @@ def test_clarification_and_source_matching_role_reuse(tmp_path):
             "stl",
         ],
     )
-    assert result.exit_code == 2, result.output
+    assert result.exit_code == 0, result.output
     plan = json.loads((tmp_path / "reuse/plan.json").read_text())
     assert plan["roles"]["sample_id_col"] == "id" and plan["roles"]["timestamp_col"] == "time"
     assert plan["unresolved"] == ["Declare the STL period in observations"]
@@ -102,7 +103,7 @@ def test_clarification_and_source_matching_role_reuse(tmp_path):
 
 def test_parse_failure_is_one_json():
     result = CliRunner().invoke(analyze, ["run", "--unknown"])
-    assert result.exit_code == 1 and json.loads(result.stdout)["status"] == "failed"
+    assert result.exit_code == 2 and json.loads(result.stdout)["status"] == "failed"
 
 
 def test_run_uses_the_same_api(monkeypatch, tmp_path):
@@ -110,15 +111,16 @@ def test_run_uses_the_same_api(monkeypatch, tmp_path):
 
     source, plan = tmp_path / "source.csv", tmp_path / "plan.json"
     source.touch()
-    plan.write_text(json.dumps(dict(request=dict(kind="diagnostics"))))
+    plan.write_text(json.dumps({"request": {"kind": "diagnostics"}}))
     calls = []
 
     def diagnose(*args):
         calls.append(args)
-        return dict(status="partial", fact="same-public-api")
+        return {"status": "partial", "fact": "same-public-api"}
 
     monkeypatch.setattr(analysis, "diagnose", diagnose)
     result = CliRunner().invoke(
         analyze, ["run", "--input", str(source), "--plan", str(plan), "--output", str(tmp_path / "result")]
     )
-    assert result.exit_code == 2 and json.loads(result.stdout)["fact"] == "same-public-api" and len(calls) == 1
+    # A partial result fails in both output modes, so its exit code is 1.
+    assert result.exit_code == 1 and json.loads(result.stdout)["fact"] == "same-public-api" and len(calls) == 1

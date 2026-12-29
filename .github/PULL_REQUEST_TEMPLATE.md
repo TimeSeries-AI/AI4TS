@@ -1,4 +1,4 @@
-<!-- Target the main branch. -->
+<!-- Target the dev branch for ordinary contributions, not main. -->
 
 ## Summary
 

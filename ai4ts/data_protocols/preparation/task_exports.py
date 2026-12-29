@@ -8,6 +8,9 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from ai4ts.refusals import refusal
+
+from ..temporal import formats
 from .forecast_inputs import (
     categorical_columns,
 )
@@ -17,7 +20,12 @@ from .task_state import _labels
 def export_representations(vectors, registry, source_csv, binding, task_state, probabilities=None):
     """Export finite sample vectors and optional fixed-probe predictions with bound identities."""
     if registry.task_type != "representation":
-        raise ValueError("Representation export requires representation registry")
+        raise refusal(
+            ValueError("Representation export requires representation registry"),
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "prediction", "check": "registry_task"},
+        )
     registry.validate_task_binding(source_csv, binding, task_state)
     vectors = np.asarray(vectors)
     if (
@@ -26,7 +34,12 @@ def export_representations(vectors, registry, source_csv, binding, task_state, p
         or not vectors.shape[1]
         or not np.isfinite(vectors).all()
     ):
-        raise ValueError("Invalid bound sample representations")
+        raise refusal(
+            ValueError("Invalid bound sample representations"),
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "prediction", "check": "representation_shape"},
+        )
     records = [
         {
             "sample_id": e.original_sample_id,
@@ -46,7 +59,12 @@ def export_representations(vectors, registry, source_csv, binding, task_state, p
             or (probabilities > 1).any()
             or not np.allclose(probabilities.sum(1), 1, rtol=0, atol=1e-6)
         ):
-            raise ValueError("Invalid bound representation probe probabilities")
+            raise refusal(
+                ValueError("Invalid bound representation probe probabilities"),
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "prediction", "check": "probe_probabilities"},
+            )
         for i, record in enumerate(records):
             record.update(
                 predicted_class=classes[int(probabilities[i].argmax())],
@@ -58,7 +76,12 @@ def export_representations(vectors, registry, source_csv, binding, task_state, p
 def export_classifications(probabilities, registry, source_csv, binding, task_state):
     """Return decoded sample predictions after verifying their source binding."""
     if registry.task_type != "classification":
-        raise ValueError("Classification export requires classification registry")
+        raise refusal(
+            ValueError("Classification export requires classification registry"),
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "prediction", "check": "registry_task"},
+        )
     registry.validate_task_binding(source_csv, binding, task_state)
     probabilities = np.asarray(probabilities)
     classes = task_state["classes"]
@@ -69,7 +92,12 @@ def export_classifications(probabilities, registry, source_csv, binding, task_st
         or (probabilities > 1).any()
         or not np.allclose(probabilities.sum(axis=1), 1, atol=1e-6, rtol=0)
     ):
-        raise ValueError("Invalid bound class probabilities")
+        raise refusal(
+            ValueError("Invalid bound class probabilities"),
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "prediction", "check": "class_probabilities"},
+        )
     return pd.DataFrame(
         [
             {
@@ -88,14 +116,24 @@ def export_forecasts(predictions, registry, source_csv, binding, task_state):
     from .source_data import read_source
 
     if registry.task_type != "forecasting":
-        raise ValueError("Forecast export requires forecasting registry")
+        raise refusal(
+            ValueError("Forecast export requires forecasting registry"),
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "prediction", "check": "registry_task"},
+        )
     registry.validate_task_binding(source_csv, binding, task_state)
     values = np.asarray(predictions)
     if (
         values.shape != (registry.n_windows, registry.n_pred_steps, len(registry.target_features))
         or not np.isfinite(values).all()
     ):
-        raise ValueError("Invalid bound future predictions")
+        raise refusal(
+            ValueError("Invalid bound future predictions"),
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "prediction", "check": "forecast_shape"},
+        )
     if task_state["preprocessing"]:
         values = transform_targets(values, task_state["scaler_state"], registry.target_features, inverse=True)
     categorical = categorical_columns(task_state.get("covariates")) if "input_features" in task_state else []
@@ -108,7 +146,7 @@ def export_forecasts(predictions, registry, source_csv, binding, task_state):
         origin_time = source.at[e.row_indices[-1], ts_col] if ts_col else None
         if ts_col and registry.split_info.get("time_basis") == "regular_timestamp":
             group = source[source[id_col] == e.original_sample_id] if id_col else source
-            times = pd.to_datetime(group[ts_col], format="mixed", utc=True)
+            times = formats.strict(group[ts_col], ts_col)
             differences = times.diff().dropna()
             if len(differences) and differences.nunique() == 1:
                 frequency = differences.iloc[0]
@@ -119,7 +157,7 @@ def export_forecasts(predictions, registry, source_csv, binding, task_state):
             if supplied_time:
                 future_time = live_times[str(e.original_sample_id)][h]
             elif row is None and frequency is not None:
-                future_time = (pd.Timestamp(origin_time) + (h + 1) * frequency).isoformat()
+                future_time = (formats.instant(origin_time) + (h + 1) * frequency).isoformat()
             for j, target in enumerate(registry.target_features):
                 truth = source.at[row, target] if row is not None else np.nan
                 records.append(
@@ -147,7 +185,12 @@ def export_forecasts(predictions, registry, source_csv, binding, task_state):
 def export_clusters(clusters, registry, source_csv, binding, task_state):
     """Export sample IDs and cluster numbers; reference labels never name clusters."""
     if registry.task_type != "clustering":
-        raise ValueError("Cluster export requires clustering state")
+        raise refusal(
+            ValueError("Cluster export requires clustering state"),
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "prediction", "check": "registry_task"},
+        )
     registry.validate_task_binding(source_csv, binding, task_state)
     clusters = np.asarray(clusters)
     if (
@@ -156,7 +199,12 @@ def export_clusters(clusters, registry, source_csv, binding, task_state):
         or (clusters < 0).any()
         or not np.equal(clusters, np.floor(clusters)).all()
     ):
-        raise ValueError("Invalid sample cluster assignments")
+        raise refusal(
+            ValueError("Invalid sample cluster assignments"),
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "prediction", "check": "cluster_assignments"},
+        )
     from .source_data import read_source
 
     source, _ = read_source(source_csv, "clustering", task_state["roles"], True)
@@ -177,7 +225,12 @@ def export_clusters(clusters, registry, source_csv, binding, task_state):
 def export_anomalies(predictions, registry, source_csv, binding, task_state):
     """Export each real source point, including explicit unscorable positions."""
     if registry.task_type != "anomaly_detection":
-        raise ValueError("Anomaly export requires anomaly state")
+        raise refusal(
+            ValueError("Anomaly export requires anomaly state"),
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "prediction", "check": "registry_task"},
+        )
     registry.validate_task_binding(source_csv, binding, task_state)
     from .source_data import read_source
 
@@ -193,16 +246,31 @@ def export_anomalies(predictions, registry, source_csv, binding, task_state):
         or threshold < 0
         or not np.isfinite(scores[valid.astype(bool)]).all()
     ):
-        raise ValueError("Invalid anomaly score/decision/threshold geometry")
+        raise refusal(
+            ValueError("Invalid anomaly score/decision/threshold geometry"),
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "prediction", "check": "anomaly_geometry"},
+        )
     if not np.array_equal(decisions[valid.astype(bool)], scores[valid.astype(bool)] > threshold):
-        raise ValueError("Anomaly decisions differ from saved threshold")
+        raise refusal(
+            ValueError("Anomaly decisions differ from saved threshold"),
+            "DECLARATION_INVALID",
+            variant="recover",
+            details={"field": "prediction", "check": "anomaly_threshold"},
+        )
     rows = []
     roles = task_state["roles"]
     groups = source.groupby(roles["sample_id_col"], sort=True) if roles["sample_id_col"] else [(0, source)]
     positions = {row: step for _, group in groups for step, row in enumerate(group.index)}
     for e in registry.entries:
         if valid[e.window_id, e.actual_length :].any():
-            raise ValueError("Anomaly padding cannot be scored")
+            raise refusal(
+                ValueError("Anomaly padding cannot be scored"),
+                "DECLARATION_INVALID",
+                variant="recover",
+                details={"field": "prediction", "check": "anomaly_padding"},
+            )
         for t, row in enumerate(e.row_indices):
             available = bool(valid[e.window_id, t])
             label = (

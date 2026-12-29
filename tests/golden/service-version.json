@@ -1,0 +1,14 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "version",
+  "status": "ok",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "version": "<package>"
+  },
+  "diagnostics": [],
+  "questions": [],
+  "next_steps": []
+}

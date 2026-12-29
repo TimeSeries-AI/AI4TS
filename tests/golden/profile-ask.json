@@ -1,0 +1,101 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "data profile",
+  "status": "needs_input",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "artifacts": [
+      {
+        "role": "record",
+        "access": "written",
+        "path": {
+          "path": "record.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "15967250bca0a3d58fdf2a4939319765108fdc646affa6f6596d6f8d8a8c55be",
+        "bytes": 3466
+      }
+    ],
+    "columns": [
+      {
+        "role": "feature_cols",
+        "reason": "Numeric values are eligible measurements.",
+        "origin": "default",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 2,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "x",
+        "position": 0,
+        "entity_candidate": false,
+        "timestamp_candidate": false
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Numeric values are eligible measurements.",
+        "origin": "default",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 2,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "y",
+        "position": 1,
+        "entity_candidate": false,
+        "timestamp_candidate": false
+      }
+    ],
+    "unstable": {
+      "schema": "ai4ts-data-profile-v1",
+      "sample_rows": [
+        [
+          "4",
+          "3"
+        ],
+        [
+          "8",
+          "5"
+        ]
+      ]
+    }
+  },
+  "diagnostics": [],
+  "questions": [
+    {
+      "id": "q1",
+      "origin": "ai4ts-cli",
+      "reason": "CLOCK_UNDECLARED",
+      "question": "Which column says when each row was measured? If there is none, are the rows in time order at equal steps?",
+      "why": "Without times, gaps and uneven steps in the data cannot be seen.",
+      "details": {
+        "task": "forecasting",
+        "candidates": [],
+        "candidates_total": 0
+      },
+      "choices": [
+        {
+          "id": "c1",
+          "value": "other_column",
+          "label": "Another column is the clock"
+        },
+        {
+          "id": "c2",
+          "value": "rows_are_time",
+          "label": "Rows are in time order at a regular interval"
+        }
+      ]
+    }
+  ],
+  "next_steps": []
+}

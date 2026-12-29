@@ -1,0 +1,193 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "data plan-summary",
+  "status": "ok",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "stage": "needs_clarification",
+    "plan_version": 1,
+    "plan_sha256": "d9325a46112a9c893bb0fad57d1c65c4e8b40d748a3f89a2c627341c712d4f34",
+    "task": "forecasting",
+    "split_policy": null,
+    "source_rows": 48,
+    "artifacts": [
+      {
+        "role": "plan",
+        "access": "read",
+        "path": {
+          "path": "saved/plan.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "05fa9883fa0260d42d7f918b8ce01cd9b9306372e589885adad5c52415dd3a34",
+        "bytes": 4318
+      },
+      {
+        "role": "evidence",
+        "access": "read",
+        "path": {
+          "path": "saved/column-account.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "ebd37d0832e2e6b38d52820dc37cf19d74e53dc7c1a4722f9f0e3226708df08e",
+        "bytes": 2908
+      }
+    ],
+    "columns": [
+      {
+        "role": "timestamp_col",
+        "reason": "Every row contains a parseable timestamp.",
+        "origin": "structural",
+        "evidence": {
+          "dtype": "str",
+          "distinct_values": 48,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "time",
+        "position": 0,
+        "entity_candidate": false,
+        "timestamp_candidate": true
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Numeric values are eligible measurements.",
+        "origin": "default",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 7,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "y",
+        "position": 1,
+        "entity_candidate": false,
+        "timestamp_candidate": false
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Numeric values are eligible measurements.",
+        "origin": "default",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 3,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "x",
+        "position": 2,
+        "entity_candidate": false,
+        "timestamp_candidate": false
+      }
+    ],
+    "recorded": {
+      "questions": [
+        {
+          "reason": "CLOCK_UNDECLARED",
+          "text": "Which column says when each row was measured? If there is none, are the rows in time order at equal steps?",
+          "why": "Without times, gaps and uneven steps in the data cannot be seen.",
+          "details_json": "{\"task\":\"forecasting\",\"candidates\":[\"time\"],\"candidates_total\":1}",
+          "choices": [
+            {
+              "label": "time is the clock",
+              "value_json": "\"time\""
+            },
+            {
+              "label": "Rows are in time order at a regular interval",
+              "value_json": "\"rows_are_time\""
+            }
+          ]
+        },
+        {
+          "reason": "ROLES_UNDECLARED",
+          "text": "Which columns name the series, give the time, hold the measurements and, if there is one, hold the label?",
+          "why": "Each column is used according to what it holds.",
+          "target": "--features"
+        },
+        {
+          "reason": "SPLIT_POLICY_UNDECLARED",
+          "text": "Should the test show how well this works for later times, or for series that were not seen before?",
+          "why": "The test data are chosen to match how you will use the result.",
+          "target": "--split-policy",
+          "choices": [
+            {
+              "label": "hold whole entities out: how well does it work for new entities",
+              "value_json": "\"entity\""
+            },
+            {
+              "label": "the same cutoff times for every series: training never sees a period that is tested",
+              "value_json": "\"chronological\""
+            },
+            {
+              "label": "rows of one series in their order, without a clock",
+              "value_json": "\"row_order\""
+            },
+            {
+              "label": "cut each series over its own time: one may train on a period in which another is tested",
+              "value_json": "\"entity_chronological\""
+            }
+          ]
+        },
+        {
+          "reason": "WINDOW_UNDECLARED",
+          "text": "How much recent history should a model look at for one prediction?",
+          "why": "It must be long enough to show the patterns that matter, such as one week.",
+          "target": "--window-size"
+        },
+        {
+          "reason": "HORIZON_UNDECLARED",
+          "text": "How far ahead do you need to know?",
+          "why": "The methods are tested at exactly that distance.",
+          "target": "--n-pred-steps"
+        },
+        {
+          "reason": "TARGETS_UNDECLARED",
+          "text": "Which columns do you want to predict, in which order?",
+          "why": "Only these columns are predicted and scored.",
+          "target": "--target-features"
+        }
+      ],
+      "unresolved": [
+        "time reads as a clock but was not declared for forecasting. Declare it with `--timestamp time`, or declare that rows are in time order at a regular interval with `--rows-are-time`, which leaves it unused.",
+        "Confirm sample/entity, time, ordered feature and label/target roles; see column candidates",
+        "Confirm independent/new-entity evaluation versus the same entities' future",
+        "Confirm history/window length",
+        "Confirm horizon and ordered forecast targets"
+      ]
+    },
+    "unstable": {
+      "time_selection": null,
+      "sample_rows": [
+        [
+          "2024-01-01T00:00:00Z",
+          "0",
+          "0"
+        ],
+        [
+          "2024-01-01T01:00:00Z",
+          "1",
+          "1"
+        ],
+        [
+          "2024-01-01T02:00:00Z",
+          "2",
+          "2"
+        ]
+      ]
+    }
+  },
+  "diagnostics": [],
+  "questions": [],
+  "next_steps": []
+}

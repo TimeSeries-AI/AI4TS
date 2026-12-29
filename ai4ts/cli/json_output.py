@@ -4,12 +4,15 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import contextlib
+import json
 import sys
 import warnings
 from pathlib import Path
 
 import click
 
+from ..refusals import shown
+from .agent_contract import machine_options, machine_requested, publish
 from .guidance import presentation
 from .summaries import encode, next_steps, summarize
 
@@ -24,23 +27,23 @@ json_option = click.option(
 )
 
 
-def _set_detail(ctx, param, value):
+def _set_record(ctx, param, value):
     if value:
-        ctx.meta["detail_output"] = value
+        ctx.meta["record_output"] = value
         ctx.meta["json_summary"] = True
 
 
-detail_option = click.option(
-    "--detail-output",
+record_option = click.option(
+    "--record-output",
     type=click.Path(dir_okay=False),
     expose_value=False,
-    callback=_set_detail,
-    help="Write full JSON detail to a new file and emit a JSON summary",
+    callback=_set_record,
+    help="Write the command's full result record to this new file",
 )
 
 
 def summary_requested():
-    return click.get_current_context().meta.get("json_summary", False)
+    return machine_requested() or click.get_current_context().meta.get("json_summary", False)
 
 
 @contextlib.contextmanager
@@ -87,41 +90,75 @@ def render_legacy(result, human, command):
             lines.append(f"  {key}: {' '.join(str(item).splitlines())[:500]}")
         if len(items) > 4:
             lines.append(f"  {key}: … ({len(items) - 4} more)")
+    for diagnostic in result.get("diagnostics", ()):
+        if diagnostic.get("reason") == "RESOURCE_LIMIT_EXCEEDED" and diagnostic.get("fix"):
+            lines.append(f"  fix: {diagnostic['fix']}")
     if not steps and command[-1:] in (["inspect"], ["capabilities"], ["time-basis"]):
         lines.append("Use --json for details.")
     return "\n".join(lines)
 
 
-def emit_json_result(action, *, project=None, files=None, keep_plan_exit=False):
+# Statuses whose machine response is an error; human output exits 1 for them too, and 0 otherwise.
+FAILED = {"blocked", "failed", "partial", "error", "needs_preparation"}
+
+
+def emit_json_result(action, *, project=None, files=None, observe=False, usage=False, response_diagnostics=None):
+    """Render one command result; OBSERVE marks a command that only displays a saved plan or result.
+
+    USAGE marks a rejected invocation, which exits 2 as in machine mode.
+    """
     ctx = click.get_current_context()
     bounded = summary_requested()
     human = not bounded and sys.stdout.isatty()
+    if not human:
+        from .lifecycle import veto_notice
+
+        veto_notice()
     command = ctx.command_path.split()[1:]
     log_run = not bounded and command[-1:] == ["run"]
     if log_run:
         click.echo(f"Running {' '.join(command[:-1])} worker…", err=True)
+    failure = None
     try:
         with cli_diagnostics(redirect_stdout=True):
             result = action()
             if bounded:
-                payload = summarize(result, command, project, ctx.meta.get("detail_output"), files, ctx.params)
+                payload = summarize(
+                    result,
+                    command,
+                    project,
+                    ctx.meta.get("record_output"),
+                    files,
+                    ctx.params,
+                    uncut=machine_requested(),
+                )
             else:
                 payload = render_legacy(presentation(result, ctx.params, summary=human), human, command)
-        status = result["status"]
-        code = (
-            0
-            if keep_plan_exit or status in ("ready", "success")
-            else 2
-            if status in ("needs_clarification", "needs_preparation", "partial")
-            else 1
-        )
+        # The same outcome in both modes; exit 2 is reserved for usage errors.
+        code = 2 if usage else 1 if result["status"] in FAILED and not observe else 0
     except Exception as error:  # noqa: BLE001 - report unexpected command failures as a failed JSON summary
-        result = {"status": "failed", "error": f"{type(error).__name__}: {error}"}
-        code = 1
+        failure = error
+        result = {"status": "failed", "error": f"{type(error).__name__}: {shown(error)}"}
+        code = 2 if getattr(error, "exit_code", None) == 2 else 1  # as the machine response's category decides
         if bounded:
-            payload = summarize(result, command, params=ctx.params)
+            payload = summarize(result, command, params=ctx.params, uncut=machine_requested())
         else:
             payload = render_legacy(presentation(result, ctx.params), human, command)
+    if machine_requested():
+        # Structured entries come from the full result: the bounded summary may truncate them.
+        entries = (
+            dict(result, diagnostics=response_diagnostics(result))
+            if response_diagnostics and failure is None
+            else result
+        )
+        publish(
+            json.loads(payload),
+            stage=result["status"],
+            error=failure,
+            entries=entries,
+            observe=observe,
+        )
+        return
     click.echo(payload)
     if log_run:
         config = (
@@ -140,16 +177,15 @@ class JsonCommand(click.Command):
     """Keep option parsing and callback failures in the command's JSON contract."""
 
     def parse_args(self, ctx, args):
-        options = args[: args.index("--")] if "--" in args else args
-        if "--json" in options or any(arg.split("=", 1)[0] == "--detail-output" for arg in options):
+        if machine_options(self, args):
             ctx.meta["json_summary"] = True
         try:
             return super().parse_args(ctx, args)
         except click.UsageError as error:
-            if not self.json_errors(ctx):
+            if machine_requested() or not self.json_errors(ctx):
                 raise
             message = error.format_message()
-            emit_json_result(lambda: {"status": "failed", "error": message})
+            emit_json_result(lambda: {"status": "failed", "error": message}, usage=True)
 
     def json_errors(self, ctx):
         return True
@@ -158,10 +194,10 @@ class JsonCommand(click.Command):
         try:
             return super().invoke(ctx)
         except click.ClickException as error:
-            if not summary_requested():
+            if machine_requested() or not summary_requested():
                 raise
             message = error.format_message()
-            emit_json_result(lambda: {"status": "failed", "error": message})
+            emit_json_result(lambda: {"status": "failed", "error": message}, usage=isinstance(error, click.UsageError))
 
 
 class OptionalJsonCommand(JsonCommand):
@@ -180,5 +216,7 @@ class JsonCommandGroup(click.Group):
         try:
             return super().invoke(ctx)
         except click.ClickException as error:
+            if machine_requested():
+                raise
             message = error.format_message()
-            emit_json_result(lambda: {"status": "failed", "error": message})
+            emit_json_result(lambda: {"status": "failed", "error": message}, usage=isinstance(error, click.UsageError))

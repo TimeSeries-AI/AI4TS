@@ -17,7 +17,7 @@ from ai4ts.cli import cli
 def service(monkeypatch, tmp_path):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
-    monkeypatch.setenv("TIMESERIES_AI_HOME", str(tmp_path / "shared"))
+    monkeypatch.setenv("TIMESERIESAI_HOME", str(tmp_path / "shared"))
     monkeypatch.delenv("AI4TS_HOME", raising=False)
     monkeypatch.delenv("TIMESERIESAI_BASE_URL", raising=False)
     monkeypatch.delenv("TIMESERIESAI_API_KEY", raising=False)
@@ -145,19 +145,19 @@ def test_learn_saves_full_stream_with_quiet_output(tmp_path, service):
     assert learned.exit_code == 0, learned.output
     assert learned.stdout.splitlines() == ["Session ID: trained"]
     assert learned.stderr.splitlines() == [f"Training log: {output / 'training.log'}"]
-    assert (output / "training.log").read_text().splitlines() == messages
+    assert (output / "training.log").read_text(encoding="utf-8").splitlines() == messages
     assert [name for name, _ in calls] == ["init_chat", "learn"]
     blocked = run("learn", str(source), "--output", str(output))
     assert blocked.exit_code == 1
     assert "Choose a writable --output without training.log." in blocked.stderr
-    assert (output / "training.log").read_text().splitlines() == messages
+    assert (output / "training.log").read_text(encoding="utf-8").splitlines() == messages
 
 
 @pytest.mark.parametrize(
     ("status", "remedy"),
     [
         (401, "ai4ts-cli config set-key"),
-        (415, "ai4ts-cli data validate FILE"),
+        (415, "operation's supported request format"),
         (503, "ai4ts-cli config show"),
         (200, "Inspect the supplied --session-id"),
     ],
@@ -168,3 +168,95 @@ def test_service_errors_name_the_next_action(service, status, remedy):
     result = run("--session-id", "known", "forecast")
     assert result.exit_code == 1
     assert remedy in result.stderr
+
+
+@pytest.mark.parametrize("command", ["forecast", "impute", "classify", "detect", "cluster", "clean"])
+@pytest.mark.parametrize("upload", [True, False])
+def test_media_refusal_uses_the_actual_request(service, tmp_path, command, upload):
+    from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
+
+    run, calls, replies = service
+    source = tmp_path / "private-file.bin"
+    source.write_bytes(b"\xff\x00uninterpreted bytes")
+    args = ["--session-id", "private-session", command, *([str(source)] if upload else [])]
+    for mode in ([], ["--json"]):
+        replies.append((415, b"untrusted-response"))
+        result = run(*args, *mode)
+        assert result.exit_code == 1, result.output
+        assert ("ai4ts-cli data inspect FILE --json" in result.output) == upload
+        assert all(
+            value not in result.output for value in ("private-session", source.name, "untrusted-response", "test-key")
+        )
+        if mode:
+            response = json.loads(result.stdout)
+            kind = "file" if upload else "other"
+            assert_produced(
+                response,
+                REGISTRY,
+                "SERVICE_MEDIA_UNSUPPORTED",
+                kind,
+                details={"http_status": 415, "request_kind": kind},
+            )
+            assert response["next_steps"] == []
+        if upload:
+            assert calls[-1][1]["files"]["file"][1].closed
+    assert len(calls) == 2
+
+
+@pytest.mark.parametrize("args", [["--session-id", "private", "persist"], ["restore", "private"]])
+def test_session_media_refusal_has_no_file_advice(service, args):
+    run, calls, replies = service
+    replies.append((415, None))
+    result = run(*args, "--json")
+    assert result.exit_code == 1 and len(calls) == 1
+    error = json.loads(result.stdout)["diagnostics"][0]
+    assert error["details"] == {"http_status": 415, "request_kind": "other"} and "FILE" not in error["fix"]
+
+
+@pytest.mark.parametrize("redirect", [True, False])
+def test_unattributed_media_refusal_does_not_infer_upload(service, tmp_path, monkeypatch, redirect):
+    run, _, _ = service
+    source = tmp_path / "private"
+    source.write_bytes(b"\x00\xffnot csv")
+    requests_made = []
+
+    def post(_session, **kwargs):
+        requests_made.append(kwargs)
+        filename, handle, media = kwargs["files"]["file"]
+        assert (filename, handle.read(), media) == (source.name, source.read_bytes(), "text/csv")
+        response = requests.Response()
+        response.status_code, response._content_consumed = 415, True
+        if redirect:
+            response.history = [requests.Response()]
+            return response
+        raise requests.HTTPError("private", response=response)
+
+    monkeypatch.setattr(requests.Session, "post", post)
+    result = run("--session-id", "private", "forecast", str(source), "--json")
+    assert result.exit_code == 1 and len(requests_made) == 1
+    error = json.loads(result.stdout)["diagnostics"][0]
+    assert error["details"] == {"http_status": 415, "request_kind": "unknown"}
+    assert "FILE" not in error["fix"] and "private" not in result.stdout
+
+
+def test_service_media_branch_coverage(service, tmp_path):
+    from tests.test_tsa_cli_reasons import REGISTRY, assert_produced, assert_producing_coverage
+
+    run, calls, replies = service
+    path = tmp_path / "input.csv"
+    path.write_text("x\n1\n")
+    pairs = set()
+    for args, kind in (([str(path)], "file"), ([], "other")):
+        replies.append((415, None))
+        result = run("--session-id", "session", "forecast", *args, "--json")
+        assert result.exit_code == 1, result.output
+        diagnostic = assert_produced(
+            json.loads(result.stdout),
+            REGISTRY,
+            "SERVICE_MEDIA_UNSUPPORTED",
+            kind,
+            details={"http_status": 415, "request_kind": kind},
+        )
+        pairs.add((diagnostic["reason"], kind))
+    assert len(calls) == 2
+    assert_producing_coverage(REGISTRY, pairs, ["branched_conditions"])

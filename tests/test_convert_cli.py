@@ -1,4 +1,4 @@
-"""Regression coverage for table, sample, and archive conversion."""
+"""Regression coverage for table, stored-sample, and archive conversion."""
 
 # Created by Wenjie Du <wdu@time-series.ai>
 # SPDX-License-Identifier: Apache-2.0
@@ -13,40 +13,19 @@ from click.testing import CliRunner
 from ai4ts.cli import cli
 
 
-def test_convert_keeps_nan_unless_forward_fill_is_requested(tmp_path):
+def test_a_csv_converts_only_as_a_table(tmp_path):
     source = tmp_path / "source.csv"
     source.write_text("x,y\n1,10\n,20\n3,30\n")
     runner = CliRunner()
-    args = ["data", "convert", str(source), "--context-len", "4"]
-    default_output = tmp_path / "default.npy"
-    default = runner.invoke(cli, [*args, "--output", str(default_output)])
+    samples = runner.invoke(cli, ["data", "convert", str(source), "--mode", "samples"])
+    assert samples.exit_code == 2 and "pypots-cli data prepare" in samples.stderr
+    for option, value in (("--context-len", "4"), ("--scaler", "standard"), ("--missing-value-strategy", "nan_keep")):
+        removed = runner.invoke(cli, ["data", "convert", str(source), option, value])
+        assert removed.exit_code == 2 and "No such option" in removed.stderr
+    assert not source.with_suffix(".npy").exists()
+    default = runner.invoke(cli, ["data", "convert", str(source)])
     assert default.exit_code == 0, default.output
-    samples = np.load(default_output)
-    assert samples.shape == (1, 6, 2)
-    np.testing.assert_array_equal(samples[0, 2:5], [[1, 10], [np.nan, 20], [3, 30]])
-
-    explicit_output = tmp_path / "explicit.npy"
-    explicit = runner.invoke(cli, [*args, "--output", str(explicit_output), "--mode", "samples"])
-    assert explicit.exit_code == 0, explicit.output
-    np.testing.assert_array_equal(np.load(explicit_output), samples)
-
-    filled_output = tmp_path / "filled.npy"
-    filled = runner.invoke(
-        cli, [*args, "--output", str(filled_output), "--missing-value-strategy", "forward_fill"]
-    )
-    assert filled.exit_code == 0, filled.output
-    samples[0, 3, 0] = 1
-    np.testing.assert_array_equal(np.load(filled_output), samples)
-
-
-def test_convert_missing_value_option_applies_only_to_csv_input(tmp_path):
-    source = tmp_path / "source.npy"
-    np.save(source, np.array([[1.0], [np.nan]]))
-    result = CliRunner().invoke(cli, ["data", "convert", str(source), "--missing-value-strategy", "forward_fill"])
-    assert result.exit_code == 2
-    assert "Only supported for CSV to NPY" in result.stderr
-    assert not source.with_suffix(".csv").exists()
-
+    np.testing.assert_array_equal(np.load(source.with_suffix(".npy")), [[1, 10], [np.nan, 20], [3, 30]])
 
 
 def test_table_round_trip_retains_row_order_column_order_and_nan(tmp_path):
@@ -97,28 +76,19 @@ def test_table_rejects_role_columns_and_non_numeric_content(tmp_path, content):
     assert not source.with_suffix(".npy").exists()
 
 
-def test_sample_export_requires_conversion_dependencies(tmp_path, monkeypatch):
+def test_table_conversion_requires_conversion_dependencies(tmp_path, monkeypatch):
     source = tmp_path / "source.csv"
     source.write_text("x\n1\n2\n")
     original = builtins.__import__
 
     def unavailable(name, *args, **kwargs):
-        if name == "ai4ts.data_protocols.tabular.conversion":
-            raise ImportError("simulated converter import failure")
+        if name == "ai4ts.data_protocols.profiling.column_account":
+            raise ImportError("simulated reader import failure")
         return original(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", unavailable)
     result = CliRunner().invoke(cli, ["data", "convert", str(source)])
     assert result.exit_code == 1 and "Conversion dependencies unavailable" in result.stderr
-    assert not source.with_suffix(".npy").exists()
-
-
-def test_samples_keep_validation_errors_at_the_cli_boundary(tmp_path):
-    source = tmp_path / "source.csv"
-    source.write_text("SAMPLE_ID,x\n1,1\n1,2\n1,3\n2,4\n2,5\n")
-    result = CliRunner().invoke(cli, ["data", "convert", str(source), "--mode", "samples", "--context-len", "2"])
-    assert result.exit_code == 1
-    assert "Sample with 3 timesteps exceeds ts_context_len=2" in result.stderr
     assert not source.with_suffix(".npy").exists()
 
 

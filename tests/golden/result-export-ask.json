@@ -1,0 +1,73 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "data export-tsfm",
+  "status": "needs_input",
+  "complete": true,
+  "payloads": 1,
+  "data": {},
+  "diagnostics": [],
+  "questions": [
+    {
+      "id": "q1",
+      "origin": "ai4ts-cli",
+      "reason": "VALUE_READING_UNDECLARED",
+      "question": "How should the values in column y be read, and which of them mean that a value is missing?",
+      "why": "A code such as -999 would otherwise count as a measurement.",
+      "target": "y",
+      "details": {
+        "column": "y"
+      },
+      "choices": [
+        {
+          "id": "c1",
+          "value": {
+            "missing": [
+              "-"
+            ]
+          },
+          "label": "missing ['-']",
+          "evidence": "1 cells become missing; values 0 to 5",
+          "argv": [
+            "ai4ts-cli",
+            "data",
+            "compose",
+            "--input",
+            "ambiguous.csv",
+            "--output",
+            "composed",
+            "--timestamp-column",
+            "time",
+            "--reading",
+            "y",
+            "{\"missing\": [\"-\"]}",
+            "--json"
+          ]
+        }
+      ],
+      "answer": {
+        "form": "choose",
+        "command": "ai4ts-cli data export-tsfm --input ambiguous.csv --timestamp time --features y --targets y --n-pred-steps 1 --output out --json",
+        "argv": [
+          "ai4ts-cli",
+          "data",
+          "export-tsfm",
+          "--input",
+          "ambiguous.csv",
+          "--timestamp",
+          "time",
+          "--features",
+          "y",
+          "--targets",
+          "y",
+          "--n-pred-steps",
+          "1",
+          "--output",
+          "out",
+          "--json"
+        ]
+      }
+    }
+  ],
+  "next_steps": []
+}

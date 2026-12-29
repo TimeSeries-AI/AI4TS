@@ -27,6 +27,7 @@ import numpy as np
 import pandas as pd
 
 from ai4ts._deprecations import warn_deprecated_import
+from ai4ts.refusals import refusal
 
 from ..profiling.dataset import SchemaMapping
 from .forecast_windows import validate_window_phase, validate_window_stride
@@ -38,6 +39,7 @@ from .reconstruction import (
 )
 from .registry import file_sha256
 from .source_data import read_source
+from .source_splits import is_shared_split, split_option_problem
 from .source_splits import (
     split_by_sample_id as split_by_sample_id,
 )
@@ -165,6 +167,11 @@ def prepare_for_pypots(
         - "registry": WindowRegistry
         - "profile": DataProfile
     """
+    if ingestion_plan is None:
+        from ...derived_sources import refuse_saved_result
+
+        # A saved result keeps its lineage and units only through a plan bound to it.
+        refuse_saved_result(csv_path, "prepare_plan")
     if covariates is not None and task != "forecasting":
         raise ValueError("Covariate declarations require forecasting")
     if (future_csv is not None or frequency is not None) and (task != "forecasting" or set_type != "full"):
@@ -185,44 +192,101 @@ def prepare_for_pypots(
         validate_ingestion_plan(ingestion_plan, csv_path)
         params = ingestion_plan["parameters"]
         if task != ingestion_plan["request"]["task"] or set_type not in ingestion_plan["preview"]:
-            raise ValueError("Plan/task/split mismatch")
+            raise refusal(
+                ValueError("Plan/task/split mismatch"),
+                "PLAN_OVERRIDE_MISMATCH",
+                variant="inherit",
+                message="The current task/role differs from the verified declaration.",
+                details={"check": "task", "field": "task/role"},
+            )
         if schema_mapping is not None and schema_mapping != ingestion_plan["roles"]:
             raise ValueError("Plan/column role override conflict")
         if window_size is not None and window_size != params["window_size"]:
-            raise ValueError("Plan/window override conflict")
+            raise refusal(
+                ValueError("Plan/window override conflict"),
+                "PLAN_OVERRIDE_MISMATCH",
+                variant="inherit",
+                message="The current window_size differs from the verified declaration.",
+                details={"check": "window", "field": "window_size"},
+            )
         planned_stride = params.get("window_stride", 1)
         if window_stride is not None and window_stride != planned_stride:
-            raise ValueError("Plan/window stride override conflict")
+            raise refusal(
+                ValueError("Plan/window stride override conflict"),
+                "PLAN_OVERRIDE_MISMATCH",
+                variant="inherit",
+                message="The current window_stride differs from the verified declaration.",
+                details={"check": "window", "field": "window_stride"},
+            )
         window_stride = planned_stride
         planned_phase = params.get("window_phase", "split")
         if window_phase is not None and window_phase != planned_phase:
-            raise ValueError("Plan/window phase override conflict")
+            raise refusal(
+                ValueError("Plan/window phase override conflict"),
+                "PLAN_OVERRIDE_MISMATCH",
+                variant="inherit",
+                message="The current window_phase differs from the verified declaration.",
+                details={"check": "window", "field": "window_phase"},
+            )
         window_phase = planned_phase
         if missing_rate != params["missing_rate"] or seed != params["seed"]:
-            raise ValueError("Plan/masking override conflict")
+            raise refusal(
+                ValueError("Plan/masking override conflict"),
+                "PLAN_OVERRIDE_MISMATCH",
+                variant="inherit",
+                message="The current missing_rate/seed differs from the verified declaration.",
+                details={"check": "mask", "field": "missing_rate/seed"},
+            )
         if n_pred_steps is not None and n_pred_steps != params["horizon"]:
-            raise ValueError("Plan/horizon override conflict")
+            raise refusal(
+                ValueError("Plan/horizon override conflict"),
+                "PLAN_OVERRIDE_MISMATCH",
+                variant="inherit",
+                message="The current n_pred_steps differs from the verified declaration.",
+                details={"check": "horizon", "field": "n_pred_steps"},
+            )
         if target_features is not None and target_features != params["targets"]:
-            raise ValueError("Plan/target override conflict")
+            raise refusal(
+                ValueError("Plan/target override conflict"),
+                "PLAN_OVERRIDE_MISMATCH",
+                variant="inherit",
+                message="The current target_features differs from the verified declaration.",
+                details={"check": "target", "field": "target_features"},
+            )
         planned_covariates = ingestion_plan["request"].get("covariates")
         if planned_covariates is not None:
             if covariates is not None and covariates != planned_covariates:
-                raise ValueError("Plan/covariate override conflict")
+                raise refusal(
+                    ValueError("Plan/covariate override conflict"),
+                    "PLAN_OVERRIDE_MISMATCH",
+                    variant="inherit",
+                    message="The current covariates differs from the verified declaration.",
+                    details={"check": "covariate", "field": "covariates"},
+                )
             covariates = planned_covariates
         planned_input_width = ingestion_plan["preview"][set_type]["X_shape"][-1]
         expected_rows = ingestion_plan["split"]["rows"].get(set_type)
         if row_indices is not None and row_indices != expected_rows:
             raise ValueError("Plan/source row override conflict")
         if split_info is not None and any(split_info.get(k) != v for k, v in ingestion_plan["split"].items()):
-            raise ValueError("Plan/split override conflict")
+            raise refusal(
+                ValueError("Plan/split override conflict"),
+                "PLAN_OVERRIDE_MISMATCH",
+                variant="inherit",
+                message="The current split differs from the verified declaration.",
+                details={"check": "split", "field": "split"},
+            )
         schema_mapping, window_size = ingestion_plan["roles"], params["window_size"]
         allow_irregular = params["allow_irregular"]
         row_indices, split_info = expected_rows, dict(ingestion_plan["split"], role=set_type)
         n_pred_steps, target_features = params["horizon"], params["targets"]
         if ingestion_plan.get("feature_semantics") and unit_state is None:
             unit_state = ingestion_plan["feature_semantics"]
-    if set_type not in ("train", "val", "test", "full") or not np.isfinite(missing_rate) or not 0 <= missing_rate <= 1:
-        raise ValueError("Invalid split role or artificial missing rate")
+    if field := split_option_problem(set_type, missing_rate):
+        error = ValueError("Invalid split role or artificial missing rate")
+        if ingestion_plan is not None:
+            raise refusal(error, "SPLIT_COVERAGE_INVALID", variant="bound", details={"check": field})
+        raise refusal(error, "SPLIT_DECLARATION_INVALID", variant="correct", details={"check": "range", "field": field})
     if task in ("classification", "forecasting", "clustering", "anomaly_detection", "representation"):
         from .task_data import prepare_task
 
@@ -250,6 +314,7 @@ def prepare_for_pypots(
             planned_input_width=planned_input_width,
             window_stride=1 if window_stride is None else window_stride,
             window_phase="split" if window_phase is None else window_phase,
+            ingestion_plan=ingestion_plan,
         )
         if ingestion_plan is not None:
             verify_prepared_plan(ingestion_plan, set_type, result)
@@ -261,7 +326,7 @@ def prepare_for_pypots(
     if scaler_state is not None and preprocessing is None:
         raise ValueError("Scaler state requires explicit standard-v1 preprocessing")
     df, profile = read_source(csv_path, task, schema_mapping, allow_irregular)
-    if split_info and split_info.get("policy") == "entity_chronological":
+    if split_info and (split_info.get("policy") == "entity_chronological" or is_shared_split(split_info)):
         validate_source_split(df, vars(profile.schema_mapping), split_info, task, row_indices, set_type)
     source_df = df
     source_row_count = len(df)
@@ -348,16 +413,9 @@ def prepare_for_pypots(
 
     # Build X (with artificial missing for val/test)
     if preprocessing and set_type != "full":
-        from benchpots.utils.missingness import create_missingness
-
         split_seed = int(np.random.SeedSequence([seed, ("train", "val", "test").index(set_type)]).generate_state(1)[0])
-        # BenchPOTS point masking uses the global NumPy RNG; restore the caller's state.
-        rng_state = np.random.get_state()
-        try:
-            np.random.seed(split_seed)
-            X = create_missingness(X_ori, missing_rate, "point") if missing_rate else X_ori.copy()
-        finally:
-            np.random.set_state(rng_state)
+        # Same MT19937 draws as BenchPOTS point masking under np.random.seed(split_seed), without global RNG state.
+        X = _inject_artificial_missing(X_ori, missing_rate, split_seed)
         registry.split_info = dict(
             registry.split_info, masking={"pattern": "point", "seed": split_seed, "rate": missing_rate}
         )

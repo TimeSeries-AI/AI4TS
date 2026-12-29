@@ -1,0 +1,159 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "data plan",
+  "status": "ok",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "stage": "ready",
+    "plan_version": 1,
+    "plan_sha256": "a2730373a830a2b18f00c40d1985da736bd5e7dd109be8e3cec441d50a6485c8",
+    "task": "forecasting",
+    "split_policy": "chronological",
+    "source_rows": 48,
+    "unknown_future_windows": 1,
+    "windows": {
+      "train": 33,
+      "val": 2,
+      "test": 7,
+      "full": 47
+    },
+    "parameters": {
+      "window_size": 2,
+      "horizon": 1,
+      "targets": [
+        "y"
+      ]
+    },
+    "artifacts": [
+      {
+        "role": "plan",
+        "access": "written",
+        "path": {
+          "path": "out/plan.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "34d1a02125ddad2043937770ace7ef3edf7f7ec6624ee1fecdf19f678367d9a8",
+        "bytes": 4809
+      },
+      {
+        "role": "preview",
+        "access": "written",
+        "path": {
+          "path": "out/preview.md",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "de75fc17056086f06f378abd6492e647dee9cc6b05e4ad4056824652ab70f102",
+        "bytes": 1508
+      },
+      {
+        "role": "evidence",
+        "access": "written",
+        "path": {
+          "path": "out/column-account.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "61fa27b122582a0669bd129f83b22db9721b4d140d21b030564def287793128e",
+        "bytes": 1994
+      }
+    ],
+    "columns": [
+      {
+        "role": "timestamp_col",
+        "reason": "Role supplied by the caller or verified result.",
+        "origin": "declared",
+        "evidence": {
+          "dtype": "str",
+          "distinct_values": 48,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "time",
+        "position": 0,
+        "entity_candidate": false,
+        "timestamp_candidate": true
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Role supplied by the caller or verified result.",
+        "origin": "declared",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 7,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "y",
+        "position": 1,
+        "entity_candidate": false,
+        "timestamp_candidate": false
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Role supplied by the caller or verified result.",
+        "origin": "declared",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 3,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "x",
+        "position": 2,
+        "entity_candidate": false,
+        "timestamp_candidate": false
+      }
+    ],
+    "unstable": {
+      "time_selection": null,
+      "next_step": null,
+      "sample_rows": [
+        [
+          "2024-01-01T00:00:00Z",
+          "0",
+          "0"
+        ],
+        [
+          "2024-01-01T01:00:00Z",
+          "1",
+          "1"
+        ],
+        [
+          "2024-01-01T02:00:00Z",
+          "2",
+          "2"
+        ]
+      ]
+    }
+  },
+  "diagnostics": [],
+  "questions": [],
+  "next_steps": [
+    {
+      "command": "ai4ts-cli data plan-summary --plan <cwd>/out/plan.json --json",
+      "argv": [
+        "ai4ts-cli",
+        "data",
+        "plan-summary",
+        "--plan",
+        "<cwd>/out/plan.json",
+        "--json"
+      ],
+      "requires_approval": false,
+      "why": "Read the saved plan and its recorded decisions without reopening the source."
+    }
+  ]
+}

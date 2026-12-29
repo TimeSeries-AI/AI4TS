@@ -12,13 +12,13 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from ai4ts.data_protocols.analysis import read_analysis_source
 from ai4ts.analysis import artifacts as a
 from ai4ts.analysis.baselines import compute_baselines
 from ai4ts.analysis.diagnostics import calculate, compute_diagnostics, profile_series
 from ai4ts.analysis.verify import inspect_analysis, verify_analysis
+from ai4ts.data_protocols.analysis import read_analysis_source
 
-ROLES = dict(feature_cols=["x"], sample_id_col="id", timestamp_col="time", label_col=None)
+ROLES = {"feature_cols": ["x"], "sample_id_col": "id", "timestamp_col": "time", "label_col": None}
 
 
 @pytest.fixture(autouse=True)
@@ -32,7 +32,7 @@ def numeric_reference_ledger(monkeypatch):
 
     def record(method):
         with open(path, "a") as stream:
-            stream.write(json.dumps(dict(phase="development_numeric_reference", method=method)) + "\n")
+            stream.write(json.dumps({"phase": "development_numeric_reference", "method": method}) + "\n")
 
     for module, name in [(stattools, n) for n in ("acf", "pacf", "adfuller", "kpss")] + [(signal, "lombscargle")]:
         original = getattr(module, name)
@@ -63,12 +63,12 @@ def numeric_reference_ledger(monkeypatch):
 def csv(tmp_path):
     path = tmp_path / "source.csv"
     pd.DataFrame(
-        dict(
-            id="001",
-            time=pd.date_range("2024-01-01", periods=240, freq="5min"),
-            x=np.tile(np.arange(12, dtype=float), 20),
-            note="unchanged",
-        )
+        {
+            "id": "001",
+            "time": pd.date_range("2024-01-01", periods=240, freq="5min", tz="UTC"),
+            "x": np.tile(np.arange(12, dtype=float), 20),
+            "note": "unchanged",
+        }
     ).to_csv(path, index=False)
     return path
 
@@ -93,7 +93,7 @@ def compute(csv, plan, ledger=None):
 def test_profiles_keep_denominators_and_runs():
     result = profile_series(np.array([1.0, np.nan, np.nan, 4.0]), [10, 12, 13, 15])
     assert result["missing_rate"] == 0.5 and result["finite_observations"] == 2
-    assert result["missing_runs"] == [dict(start_row=12, end_row=13, observations=2)]
+    assert result["missing_runs"] == [{"start_row": 12, "end_row": 13, "observations": 2}]
     assert profile_series(np.full(3, np.nan), [0, 1, 2])["quantiles"] is None
     assert profile_series(np.ones(2), [0, 1])["constant"]
 
@@ -152,14 +152,14 @@ def test_spectral_physical_time_and_reference():
     seconds -= seconds[0]
     values = np.sin(2 * np.pi * seconds / 3600)
     values[5] = np.nan
-    facts, arrays = calculate("lombscargle", values, dict(seconds=seconds), period_range=[1800.0, 7200.0])
+    facts, arrays = calculate("lombscargle", values, {"seconds": seconds}, period_range=[1800.0, 7200.0])
     assert abs(facts["candidate_period_seconds"] - 3600) < 60 and facts["significance"] is None
     omega = np.linspace(2 * np.pi / 7200, 2 * np.pi / 1800, 256)
     valid = np.isfinite(values)
     np.testing.assert_allclose(
         arrays["power"], lombscargle(seconds[valid], values[valid], omega, floating_mean=True, normalize=True)
     )
-    converted, _ = calculate("lombscargle", values, dict(seconds=seconds / 60 * 60), period_range=[30 * 60, 120 * 60])
+    converted, _ = calculate("lombscargle", values, {"seconds": seconds / 60 * 60}, period_range=[30 * 60, 120 * 60])
     assert converted["candidate_period_seconds"] == facts["candidate_period_seconds"]
 
 
@@ -169,7 +169,7 @@ def test_inapplicable_methods_make_no_statistical_calls(csv, monkeypatch, values
     frame["x"] = values
     frame.to_csv(csv, index=False)
     plan = a.create_plan(csv, roles=ROLES, methods=["acf", "pacf", "adf", "kpss", "stl"], period=12)
-    import ai4ts.analysis.diagnostics as diagnostics
+    from ai4ts.analysis import diagnostics
 
     monkeypatch.setattr(diagnostics, "calculate", lambda *a, **k: pytest.fail("Inapplicable statistical method"))
     frame, _, _ = read_analysis_source(csv, ROLES)
@@ -190,11 +190,14 @@ def test_fixed_origin_masks_selection_and_test_independence(csv, tmp_path):
     assert all(i["validation"]["scored_positions"] == 23 and i["unit"] == "degC" for i in records)
     log = [json.loads(line) for line in ledger.read_text().splitlines()]
     assert [c["operation"] for c in log] == ["baseline_prepare", "baseline_predict"] * 2 + [
-        "selection", "baseline_predict"
+        "selection",
+        "baseline_predict",
     ]
     assert [c["training_rows"] for c in log if c["operation"] == "baseline_prepare"] == [168, 168]
     assert [c["forecast_horizon"] for c in log if c["operation"] == "baseline_predict"] == [
-        list(range(1, 25)), list(range(1, 25)), list(range(25, 73))
+        list(range(1, 25)),
+        list(range(1, 25)),
+        list(range(25, 73)),
     ]
     for record in records:
         train = result["arrays"][record["arrays"]["train"]]
@@ -258,15 +261,15 @@ def reseal(root):
     meta = a.read_json(root / "analysis.json")
     a.write_json(
         root / "complete.json",
-        dict(
-            schema=a.SCHEMA,
-            status=meta["status"],
-            files={
-                p.relative_to(root).as_posix(): dict(sha256=a.sha(p), bytes=p.stat().st_size)
+        {
+            "schema": a.SCHEMA,
+            "status": meta["status"],
+            "files": {
+                p.relative_to(root).as_posix(): {"sha256": a.sha(p), "bytes": p.stat().st_size}
                 for p in root.rglob("*")
                 if p.is_file() and p.name != "complete.json"
             },
-        ),
+        },
     )
 
 
@@ -321,7 +324,7 @@ def test_complete_diagnostic_evidence_and_import_failure(csv, tmp_path, monkeypa
     root = publish_computed(tmp_path / "diagnostics", csv, plan, ledger, computed)
     verified = verify_analysis(root)[-1]
     assert not verified["statistical_recomputation"] and verified["recorded_calls"]["statistical_estimation"] == 6
-    import ai4ts.analysis.diagnostics as diagnostics
+    from ai4ts.analysis import diagnostics
 
     def unavailable(*args, **kwargs):
         raise ImportError("controlled backend import failure")
@@ -335,8 +338,8 @@ def test_complete_diagnostic_evidence_and_import_failure(csv, tmp_path, monkeypa
 
 def test_saved_baseline_closed_form_and_views_are_compute_free(saved_bundle, monkeypatch, tmp_path):
     import socket
-    import ai4ts.analysis.diagnostics as diagnostics
-    import ai4ts.analysis.baselines as baselines
+
+    from ai4ts.analysis import baselines, diagnostics
 
     monkeypatch.setattr(diagnostics, "calculate", lambda *a, **k: pytest.fail("Statistical computation"))
     monkeypatch.setattr(baselines, "compute_baselines", lambda *a, **k: pytest.fail("Forecasting computation"))
@@ -345,9 +348,9 @@ def test_saved_baseline_closed_form_and_views_are_compute_free(saved_bundle, mon
     assert verify_analysis(saved_bundle)[-1]["closed_form_baseline_verified"]
     for view, selector in [
         ("summary", {}),
-        ("feature", dict(feature="x")),
-        ("entity", dict(entity="001")),
-        ("method", dict(method="seasonal-naive")),
+        ("feature", {"feature": "x"}),
+        ("entity", {"entity": "001"}),
+        ("method", {"method": "seasonal-naive"}),
     ]:
         assert inspect_analysis(saved_bundle, view, **selector)["matched"]
     assert not inspect_analysis(saved_bundle, "feature", feature="unknown")["matched"]
@@ -400,7 +403,7 @@ def test_reader_trust_boundaries(saved_bundle, fault, tmp_path):
         (saved_bundle / "figures/000.png").unlink()
     elif fault == "escape":
         complete = a.read_json(saved_bundle / "complete.json")
-        complete["files"]["../outside"] = dict(bytes=0, sha256="0" * 64)
+        complete["files"]["../outside"] = {"bytes": 0, "sha256": "0" * 64}
         a.write_json(saved_bundle / "complete.json", complete)
     elif fault == "symlink":
         (saved_bundle / "report.md").unlink()
@@ -426,7 +429,11 @@ def test_worker_profile_public_api_does_not_overwrite(csv, tmp_path):
     output = tmp_path / "analysis"
     result = a.diagnose(csv, plan, output)
     assert result["status"] == "success", result
-    assert result["verification"]["recorded_calls"] == dict(statistical_estimation=0, baseline_prepare=0, baseline_predict=0)
+    assert result["verification"]["recorded_calls"] == {
+        "statistical_estimation": 0,
+        "baseline_prepare": 0,
+        "baseline_predict": 0,
+    }
     assert "0 empty cells among 240" in (output / "report.md").read_text()
     with pytest.raises(FileExistsError):
         a.diagnose(csv, plan, output)
@@ -439,7 +446,7 @@ def test_bounds_require_explicit_reduction_and_never_clip(csv):
     plan = a.create_plan(csv, roles=ROLES)
     assert plan["status"] == "blocked" and "8 series" in plan["errors"][0]
     repeated = pd.concat([frame] * 18, ignore_index=True)
-    repeated["time"] = pd.date_range("2024-01-01", periods=len(repeated), freq="5min")
+    repeated["time"] = pd.date_range("2024-01-01", periods=len(repeated), freq="5min", tz="UTC")
     repeated.to_csv(csv, index=False)
     assert a.create_plan(csv, roles=ROLES)["status"] == "blocked"
     reduced = a.create_plan(csv, roles=ROLES, rows=list(range(24)))
@@ -482,3 +489,88 @@ def test_source_change_and_partial_io_leave_evidence(csv, tmp_path, monkeypatch)
     result = a.diagnose(csv, plan, tmp_path / "io-failure")
     assert result["status"] == "failed" and "controlled write failure" in result["error"]
     assert csv.read_bytes() == before
+
+
+def test_a_plan_that_reads_rows_in_place_takes_the_general_bound(tmp_path, monkeypatch):
+    from ai4ts.data_protocols import analysis_rows
+    from ai4ts.data_protocols.profiling import analysis_plans
+    from ai4ts.tsa_cli_core import from_error
+    from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
+
+    source = tmp_path / "source.csv"
+    times = pd.date_range("2024-01-01", periods=48, freq="h")
+    source.write_text(
+        "time,x\n" + "".join(f"{t:%Y-%m-%dT%H:%M:%S},{'' if i % 9 == 0 else i}\n" for i, t in enumerate(times))
+    )
+    roles = {"timestamp_col": "time", "sample_id_col": None, "feature_cols": ["x"]}
+    monkeypatch.setattr(analysis_plans, "MAX_ANALYSIS_CSV_BYTES", 256)  # the source is larger
+    copied = a.create_plan(source, roles=roles, methods=[], timezone="UTC")
+    assert copied["status"] == "blocked" and "snapshot" not in copied["request"]
+    plan = a.create_plan(source, roles=roles, methods=[], timezone="UTC", snapshot=False)
+    assert plan["status"] == "ready" and plan["request"]["snapshot"] is False, plan
+    rows = analysis_rows(source, plan)
+    assert rows["time"].iloc[1].isoformat() == "2024-01-01T01:00:00+00:00"
+    assert rows["x"].isna().sum() == 6 and rows["x"].iloc[1] == 1.0
+    # diagnose copies the source into its evidence, so it refuses a plan made to read the rows in place.
+    with pytest.raises(ValueError) as caught:
+        a.diagnose(source, plan, tmp_path / "evidence")
+    assert_produced(from_error(caught.value, "ai4ts-cli"), REGISTRY, "PLAN_KIND_MISMATCH", "matching")
+    assert not (tmp_path / "evidence").exists()
+    # The rows are read only after the plan verifies by replay.
+    source.write_text(source.read_text().replace(",1\n", ",2\n", 1))
+    with pytest.raises(ValueError):
+        analysis_rows(source, plan)
+
+
+@pytest.mark.parametrize("operation", ["diagnose", "compare_baselines"])
+@pytest.mark.parametrize("factory", ["create_analysis_plan", "create_plan"])
+def test_a_plan_read_in_place_is_never_executed(csv, tmp_path, factory, operation):
+    from ai4ts.data_protocols import create_analysis_plan
+    from ai4ts.tsa_cli_core import from_error
+    from tests.test_tsa_cli_reasons import REGISTRY, assert_produced
+
+    make = create_analysis_plan if factory == "create_analysis_plan" else a.create_plan  # without, with an identity
+    kind = {"diagnose": "diagnostics", "compare_baselines": "forecast-baselines"}[operation]
+    extra = (
+        {"targets": ["x"], "split_policy": "chronological", "seasonal_period": 12} if operation != "diagnose" else {}
+    )
+    plan = make(csv, kind=kind, roles=ROLES, snapshot=False, **extra)
+    assert plan["status"] == "ready", plan
+    with pytest.raises(ValueError) as caught:
+        getattr(a, operation)(csv, plan, tmp_path / "evidence")
+    assert_produced(from_error(caught.value, "ai4ts-cli"), REGISTRY, "PLAN_KIND_MISMATCH", "matching")
+    assert not (tmp_path / "evidence").exists()
+
+
+def test_rows_read_in_place_stay_in_the_plan_scope(csv):
+    from ai4ts.data_protocols import analysis_rows, create_analysis_plan, create_ingestion_plan
+
+    picked = create_analysis_plan(csv, roles=ROLES, rows=[1, 4, 8, 121], snapshot=False)
+    assert analysis_rows(csv, picked).index.tolist() == [1, 4, 8, 121]
+    split = create_ingestion_plan(csv, "imputation", roles=ROLES, split_policy="chronological", window_size=12)
+    for part, rows in split["split"]["rows"].items():
+        plan = create_analysis_plan(csv, roles=ROLES, scope=part, scope_plan=split, snapshot=False)
+        read = analysis_rows(csv, plan)
+        assert read.index.tolist() == rows and set(read["id"]) == {"001"}, part
+        assert read["x"].tolist() == [float(row % 12) for row in rows]
+
+
+def test_a_plan_read_in_place_takes_no_execution_budget(tmp_path):
+    """The 8-series and 4096-rows-per-entity budgets bound executed methods; a plan read in place executes none."""
+    from ai4ts.data_protocols import analysis_rows, create_analysis_plan
+
+    source = tmp_path / "long.csv"
+    long, short = (
+        pd.date_range("2024-01-01", periods=4100, freq="h", tz="UTC"),
+        pd.date_range("2024-01-01", periods=50, freq="h", tz="UTC"),
+    )
+    ids = ["000"] * len(long) + [f"{entity:03d}" for entity in range(1, 9) for _ in short]
+    times = [*long, *(time for _ in range(1, 9) for time in short)]
+    pd.DataFrame({"id": ids, "time": times, "x": np.arange(len(ids), dtype=float)}).to_csv(source, index=False)
+    copied = create_analysis_plan(source, roles=ROLES)
+    assert copied["status"] == "blocked"
+    assert {item["reason"] for item in copied["diagnostics"]} == {"RESOURCE_LIMIT_EXCEEDED"}
+    plan = create_analysis_plan(source, roles=ROLES, snapshot=False)
+    assert plan["status"] == "ready", plan
+    rows = analysis_rows(source, plan)
+    assert len(rows) == 4500 and rows["id"].nunique() == 9 and rows["id"].iloc[0] == "000"

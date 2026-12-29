@@ -1,0 +1,238 @@
+{
+  "schema": "tsa-cli/1",
+  "tool": "ai4ts-cli",
+  "command": "analyze plan",
+  "status": "needs_input",
+  "complete": true,
+  "payloads": 1,
+  "data": {
+    "stage": "ready",
+    "artifacts": [
+      {
+        "role": "plan",
+        "access": "written",
+        "path": {
+          "path": "out/plan.json",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      },
+      {
+        "role": "preview",
+        "access": "written",
+        "path": {
+          "path": "out/preview.md",
+          "base": "cwd"
+        },
+        "exists": true,
+        "usable": true,
+        "sha256": "<verified>",
+        "bytes": "<verified>"
+      }
+    ],
+    "plan_sha256": "<verified>",
+    "kind": "diagnostics",
+    "semantic_version": "analysis-diagnostics-1",
+    "budget": {
+      "compute_seconds": 60,
+      "max_frequency_points": 256,
+      "neural_fit": 0,
+      "neural_predict": 0,
+      "baseline_prepare": 0,
+      "baseline_predict": 0,
+      "provider": 0,
+      "replay": 0
+    },
+    "columns": [
+      {
+        "role": "timestamp_col",
+        "reason": "Role supplied by the caller or verified result.",
+        "origin": "declared",
+        "evidence": {
+          "dtype": "str",
+          "distinct_values": 4,
+          "empty_cells": 0,
+          "unique_with_timestamp": false,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "time",
+        "position": 0,
+        "entity_candidate": false,
+        "timestamp_candidate": true
+      },
+      {
+        "role": "feature_cols",
+        "reason": "Role supplied by the caller or verified result.",
+        "origin": "declared",
+        "evidence": {
+          "dtype": "int64",
+          "distinct_values": 8,
+          "empty_cells": 0,
+          "unique_with_timestamp": true,
+          "constant_and_distinct_by_source": false,
+          "shared_across_nonoverlapping_sources": false
+        },
+        "column": "x",
+        "position": 1,
+        "entity_candidate": false,
+        "timestamp_candidate": false
+      }
+    ],
+    "unstable": {
+      "producer": "<environment>",
+      "column_account": {
+        "header": [
+          "time",
+          "x"
+        ],
+        "columns": {
+          "time": {
+            "role": "timestamp_col",
+            "reason": "Role supplied by the caller or verified result.",
+            "origin": "declared",
+            "evidence": {
+              "dtype": "str",
+              "distinct_values": 4,
+              "empty_cells": 0,
+              "unique_with_timestamp": false,
+              "constant_and_distinct_by_source": false,
+              "shared_across_nonoverlapping_sources": false
+            }
+          },
+          "x": {
+            "role": "feature_cols",
+            "reason": "Role supplied by the caller or verified result.",
+            "origin": "declared",
+            "evidence": {
+              "dtype": "int64",
+              "distinct_values": 8,
+              "empty_cells": 0,
+              "unique_with_timestamp": true,
+              "constant_and_distinct_by_source": false,
+              "shared_across_nonoverlapping_sources": false
+            }
+          }
+        },
+        "sample_rows": [
+          [
+            "2024-01-01T00:00:00Z",
+            "0"
+          ],
+          [
+            "2024-01-01T00:00:00Z",
+            "1"
+          ],
+          [
+            "2024-01-01T01:00:00Z",
+            "2"
+          ]
+        ],
+        "timestamp_candidates": [
+          "time"
+        ],
+        "timestamp_rules": {},
+        "value_rules": {},
+        "entity_candidates": [],
+        "source_identity_candidate": false,
+        "nonoverlapping_source_ranges": false,
+        "long_layouts": [],
+        "questions": [
+          "Timestamps in 'time' repeat. To keep observations on the right timeline, supply an entity column with --sample-id or resolve repeated observations in the source."
+        ]
+      }
+    }
+  },
+  "diagnostics": [],
+  "questions": [
+    {
+      "id": "q1",
+      "origin": "ai4ts-cli",
+      "reason": "ENTITY_UNDECLARED",
+      "question": "Several rows have the same time. Which column names the series, such as the shop, product or sensor?",
+      "why": "Rows of different series must not be mixed into one history.",
+      "target": "--sample-id",
+      "details": {
+        "timestamp": "time"
+      },
+      "choices": [
+        {
+          "id": "c1",
+          "value": "entity_column",
+          "label": "A column identifies the series",
+          "supply": {
+            "option": "--sample-id",
+            "value_type": "string"
+          }
+        },
+        {
+          "id": "c2",
+          "value": "keep_first",
+          "label": "One series: keep the first row of each time, with data compose --single-series --duplicate-policy keep-first",
+          "argv": [
+            "ai4ts-cli",
+            "data",
+            "compose",
+            "--input",
+            "repeated.csv",
+            "--output",
+            "composed",
+            "--timestamp-column",
+            "time",
+            "--duplicate-policy",
+            "keep-first",
+            "--single-series",
+            "--json"
+          ]
+        },
+        {
+          "id": "c3",
+          "value": "keep_last",
+          "label": "One series: keep the last row of each time, with data compose --single-series --duplicate-policy keep-last",
+          "argv": [
+            "ai4ts-cli",
+            "data",
+            "compose",
+            "--input",
+            "repeated.csv",
+            "--output",
+            "composed",
+            "--timestamp-column",
+            "time",
+            "--duplicate-policy",
+            "keep-last",
+            "--single-series",
+            "--json"
+          ]
+        },
+        {
+          "id": "c4",
+          "value": "resolve_in_source",
+          "label": "Resolve the repeated observations in the source"
+        }
+      ],
+      "answer": {
+        "form": "choose",
+        "command": "ai4ts-cli analyze plan --input repeated.csv --timestamp time --features x --output out-2 --json",
+        "argv": [
+          "ai4ts-cli",
+          "analyze",
+          "plan",
+          "--input",
+          "repeated.csv",
+          "--timestamp",
+          "time",
+          "--features",
+          "x",
+          "--output",
+          "out-2",
+          "--json"
+        ]
+      }
+    }
+  ],
+  "next_steps": []
+}

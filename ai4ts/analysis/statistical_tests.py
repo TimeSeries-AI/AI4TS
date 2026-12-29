@@ -7,10 +7,16 @@ from math import ceil
 import numpy as np
 
 from ai4ts import __version__
+from ai4ts.refusals import refusal
 
 # The rules are included in the confirmed plan, before any statistics are calculated.
 TEST_RULES = {
-    "stationarity": "ADF (AIC, max lag min(12, n//4-1)) and KPSS (auto lags), with intercept and linear trend pairs.",
+    "stationarity": (
+        "ADF (AIC, max lag min(12, n//4-1)) and KPSS (auto lags), with intercept and linear trend pairs. "
+        "With gaps, test the longest run of consecutive observed bins (the earliest on a tie), "
+        "which must hold at least 16 bins, and report that span. "
+        "A span shorter than 100 bins adds a caveat that ADF then rejects more often than its stated level."
+    ),
     "trend": (
         "Two-sided Mann–Kendall with tie and continuity corrections. Hamed–Rao weights on significant "
         "detrended rank ACF through min(20, n//4), using pointwise 95% bounds and no variance deflation. "
@@ -19,7 +25,19 @@ TEST_RULES = {
         "The seasonal_trend method uses a declared period, within-season scores and slopes, "
         "and the Hirsch–Slack covariance across seasons."
     ),
-    "seasonality": "Robust STL at the stated period. Ljung–Box on the detrended series through that period.",
+    "seasonality": (
+        "OLS F-test of period - 1 phase dummies (phase = grid position mod period; phase 0 is the first bin) added "
+        "to a cubic B-spline trend with max(4, ceil(bins / (1.5 period))) basis functions, clamped at the first and "
+        "last bin with equally spaced interior knots, both models fitted on the observed bins at their grid "
+        "positions. Require at least 8 observed bins, two cycles on the grid, 2 observations at every phase, "
+        "full column rank and at least 10 residual degrees of freedom. "
+        "Basis functions with no observed bin are dropped before both fits. "
+        "Seasonal strength is 1 - RSS(full) / RSS(trend), at least zero. "
+        "With no variation around the trend, the statistic and p-value are null and a caveat says so. "
+        "When the lag-1 autocorrelation of the full model's residuals, from observed adjacent pairs, is at least 0.5, "
+        "a caveat warns that the test "
+        "rejects somewhat more often than its stated level."
+    ),
     "autocorrelation": "Ljung–Box omnibus test through the stated lag.",
     "ccf": (
         "Fit ARIMA(1,0,0) on the input and apply its AR filter to both series. Pick the largest absolute "
@@ -32,6 +50,9 @@ TEST_RULES = {
         "stated maximum, including zero. Use the directional F-test and check VAR stability and whiteness."
     ),
 }
+# The families that accept missing bins in run_test; the others require complete grids.
+GAP_FAMILIES = ("seasonality", "stationarity")
+INFINITE_LISTED = 5
 
 
 def check(name, outcome, **details):
@@ -52,9 +73,7 @@ def evidence(
     **details,
 ):
     """Build a JSON-ready statistical evidence record."""
-    if any(
-        value is not None and not np.isfinite(value) for value in (statistic, p_value)
-    ):
+    if any(value is not None and not np.isfinite(value) for value in (statistic, p_value)):
         raise ValueError("The test did not produce finite statistics.")
     library_version = __version__ if library == "AI4TS" else version(library)
     return {
@@ -107,11 +126,7 @@ def _stationarity(x, trend):
             "statsmodels",
             kp[0],
             kp[1],
-            checks=[
-                check(
-                    "lag selection", "recorded", rule="automatic", selected=int(kp[2])
-                )
-            ],
+            checks=[check("lag selection", "recorded", rule="automatic", selected=int(kp[2]))],
             deterministic_terms=deterministic,
             warnings=[str(item.message) for item in captured],
         ),
@@ -239,16 +254,37 @@ def _trend(x, alpha, step_unit, positions=None):
     )
 
 
+def _parameter_details(parameter, value, check, **bounds):
+    details = {"parameter": parameter, "check": check, **bounds}
+    if type(value) in (int, float) and abs(value) <= 2**53 and np.isfinite(value):
+        details["actual"] = value
+    else:
+        details["actual_type"] = type(value).__name__
+    return details
+
+
 def _trend_bins(x, min_bins):
     if np.isinf(x).any():
         raise ValueError("trend needs complete finite and nonconstant observations.")
     if min_bins is not None and (type(min_bins) is not int or min_bins < 5):
-        raise ValueError("Trend min_bins must be an integer of at least 5.")
+        raise refusal(
+            ValueError("Trend min_bins must be an integer of at least 5."),
+            "STATISTICAL_PARAMETER_INVALID",
+            variant="recover",
+            details=_parameter_details(
+                "min_bins", min_bins, "type" if type(min_bins) is not int else "range", minimum=5
+            ),
+        )
     missing = np.isnan(x)
     n_used = len(x) - np.count_nonzero(missing)
     required = min_bins if min_bins is not None else (max(10, ceil(0.75 * len(x))) if missing.any() else 5)
     if n_used < required:
-        raise ValueError(f"trend needs at least {required} observed bins; found {n_used}.")
+        raise refusal(
+            ValueError(f"trend needs at least {required} observed bins; found {n_used}."),
+            "STATISTICAL_SUPPORT_TOO_SHORT",
+            variant="choice",
+            details={"parameter": "min_bins", "minimum": int(required), "available": int(n_used)},
+        )
     return missing
 
 
@@ -305,36 +341,6 @@ def _ljung_box(x, lag):
     return float(row["lb_stat"]), float(row["lb_pvalue"])
 
 
-def _seasonality(x, period):
-    from statsmodels.tsa.seasonal import STL
-
-    result = STL(x, period=period, robust=True).fit()
-    detrended = result.seasonal + result.resid
-    variance = float(np.var(detrended))
-    strength = max(0.0, 1 - float(np.var(result.resid)) / variance) if variance else 0.0
-    statistic, p_value = _ljung_box(detrended, period) if variance else (None, None)
-    return evidence(
-        f"There is no serial dependence through lag {period} after STL detrending.",
-        "Robust STL and Ljung–Box",
-        len(x),
-        "statsmodels",
-        statistic,
-        p_value,
-        effect={
-            "name": "STL seasonal strength",
-            "value": strength,
-            "unit": "fraction",
-            "confidence_interval": None,
-        },
-        checks=[
-            check("at least two cycles", "pass", period=period, cycles=len(x) / period)
-        ],
-        caveats=[
-            "Ljung–Box is an omnibus serial dependence test. STL strength is descriptive."
-        ],
-    )
-
-
 def _ccf(x, y, max_lag, alpha, step_unit):
     from scipy.stats import pearsonr
     from statsmodels.tsa.arima.model import ARIMA
@@ -344,13 +350,7 @@ def _ccf(x, y, max_lag, alpha, step_unit):
     x, y = (z[1:] - coefficient * z[:-1] for z in (x, y))
     peaks = []
     for lag in range(-max_lag, max_lag + 1):
-        left, right = (
-            (x[:-lag], y[lag:])
-            if lag > 0
-            else (x[-lag:], y[:lag])
-            if lag < 0
-            else (x, y)
-        )
+        left, right = (x[:-lag], y[lag:]) if lag > 0 else (x[-lag:], y[:lag]) if lag < 0 else (x, y)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", category=RuntimeWarning)
             correlation, p = pearsonr(left, right)
@@ -358,9 +358,7 @@ def _ccf(x, y, max_lag, alpha, step_unit):
             peaks.append((lag, len(left), correlation, p))
     if not peaks:
         raise ValueError("The filtered series have no defined Pearson correlations.")
-    lag, n, ccf, p = max(
-        peaks, key=lambda peak: (abs(peak[2]), -abs(peak[0]), -peak[0])
-    )
+    lag, n, ccf, p = max(peaks, key=lambda peak: (abs(peak[2]), -abs(peak[0]), -peak[0]))
     whiteness_lag = min(12, len(x) // 4)
     whiteness = [_ljung_box(z, whiteness_lag)[1] for z in (x, y)]
     converged = bool(result.mle_retvals["converged"])
@@ -415,12 +413,7 @@ def _granger(x, y, max_lag, alpha):
         "The F-test is conditional on the AIC-selected lag.",
     ]
     for differences in (0, 1):
-        outcomes = [
-            [e["p_value"] for e in _stationarity(col, "c")]
-            if np.ptp(col)
-            else [None, None]
-            for col in pair.T
-        ]
+        outcomes = [[e["p_value"] for e in _stationarity(col, "c")] if np.ptp(col) else [None, None] for col in pair.T]
         stationary = all(a is not None and a <= alpha < k for a, k in outcomes)
         checks.append(
             check(
@@ -445,9 +438,7 @@ def _granger(x, y, max_lag, alpha):
         )
     model = VAR((pair - pair.mean(axis=0)) / pair.std(axis=0))
     order = int(model.select_order(maxlags=max_lag).aic)
-    checks.append(
-        check("lag selection", "recorded", rule="AIC", maximum=max_lag, selected=order)
-    )
+    checks.append(check("lag selection", "recorded", rule="AIC", maximum=max_lag, selected=order))
     if order == 0:
         return evidence(
             hypothesis,
@@ -502,9 +493,19 @@ def run_test(
 ):
     """Run one planned test family on a regular time grid, in input/response order."""
     if not 0 < alpha < 1:
-        raise ValueError("Alpha must be between zero and one.")
+        raise refusal(
+            ValueError("Alpha must be between zero and one."),
+            "STATISTICAL_PARAMETER_INVALID",
+            variant="recover",
+            details=_parameter_details("alpha", alpha, "range", minimum=0, maximum=1),
+        )
     if method is not None and (family != "trend" or method != "seasonal_trend"):
-        raise ValueError("The supported method selector is seasonal_trend in the trend family.")
+        raise refusal(
+            ValueError("The supported method selector is seasonal_trend in the trend family."),
+            "STATISTICAL_PARAMETER_INVALID",
+            variant="recover",
+            details=_parameter_details("method", method, "range"),
+        )
     minimum = {
         "trend": 5,
         "stationarity": 16,
@@ -514,22 +515,37 @@ def run_test(
         "granger": 24,
     }[family]
     x = np.asarray(values, dtype=float)
-    columns = (
-        (x, np.asarray(response, dtype=float)) if family in ("ccf", "granger") else (x,)
-    )
+    columns = (x, np.asarray(response, dtype=float)) if family in ("ccf", "granger") else (x,)
+    # Seasonality and stationarity accept a grid with missing bins; the others keep this guard.
+    gaps = family in GAP_FAMILIES and x.ndim == 1 and bool(np.isnan(x).any()) and not np.isinf(x).any()
     for column in columns:
         if column.ndim != 1 or len(column) != len(x) or len(column) < minimum:
             raise ValueError(f"{family} needs aligned one-dimensional series with at least {minimum} observations.")
-        if family != "trend" and (not np.all(np.isfinite(column)) or np.ptp(column) == 0):
+        if family in GAP_FAMILIES and np.isinf(column).any():
+            infinite = np.flatnonzero(np.isinf(column))
+            first = ", ".join(str(position) for position in infinite[:INFINITE_LISTED])
+            more = f" and {len(infinite) - INFINITE_LISTED} more" if len(infinite) > INFINITE_LISTED else ""
+            raise ValueError(
+                f"{family} needs finite values; {len(infinite)} bins are infinite, at positions {first}{more}."
+            )
+        # Seasonality states its own refusal for constant values, with the observed count and the value.
+        constant = family != "seasonality" and np.ptp(column) == 0
+        if family != "trend" and not gaps and (not np.all(np.isfinite(column)) or constant):
             raise ValueError(f"{family} needs complete finite and nonconstant observations.")
     n = len(x)
     if family == "stationarity":
-        records = _stationarity(x, "c") + _stationarity(x, "ct")
-        interpretation = stationarity_interpretation(
-            [record["p_value"] for record in records], alpha
-        )
+        span = x
+        if gaps:
+            from .gap_statistics import describe_span, stationarity_span
+
+            start, stop = stationarity_span(x)
+            span = x[start:stop]
+        records = _stationarity(span, "c") + _stationarity(span, "ct")
+        interpretation = stationarity_interpretation([record["p_value"] for record in records], alpha)
         for record in records:
             record["details"]["joint_interpretation_before_adjustment"] = interpretation
+        if gaps:
+            describe_span(records, x, start, stop)
         return records
     if family == "trend":
         missing = _trend_bins(x, min_bins)
@@ -538,10 +554,29 @@ def run_test(
         if np.ptp(observed) == 0:
             raise ValueError("trend needs complete finite and nonconstant observations.")
         if n > 5000:
-            raise ValueError("Exact Sen slope supports up to 5000 points. Declare a coarser aggregation.")
+            raise refusal(
+                ValueError("Exact Sen slope supports up to 5000 points. Declare a coarser aggregation."),
+                "RESOURCE_LIMIT_EXCEEDED",
+                variant="scope_limit",
+                details={"limit": "sen_slope_points", "measured": n, "maximum": 5000, "unit": "points"},
+            )
         if method == "seasonal_trend":
-            if type(period) is not int or not 2 <= period <= n // 2:
-                raise ValueError("Declare a seasonal period of at least two steps and provide at least two cycles.")
+            if type(period) is not int or period < 2:
+                raise refusal(
+                    ValueError("Declare a seasonal period of at least two steps and provide at least two cycles."),
+                    "STATISTICAL_PARAMETER_INVALID",
+                    variant="recover",
+                    details=_parameter_details(
+                        "period", period, "type" if type(period) is not int else "range", minimum=2
+                    ),
+                )
+            if period > n // 2:
+                raise refusal(
+                    ValueError("Declare a seasonal period of at least two steps and provide at least two cycles."),
+                    "STATISTICAL_SUPPORT_TOO_SHORT",
+                    variant="choice",
+                    details={"parameter": "period", "minimum": 2 * period, "available": n},
+                )
             record = _seasonal_trend(x, period, step_unit)
         else:
             record = _trend(observed, alpha, step_unit, positions)
@@ -553,14 +588,38 @@ def run_test(
             )
         return [record]
     if family == "seasonality":
-        if type(period) is not int or not 2 <= period <= n // 2:
-            raise ValueError(
-                "Declare a seasonal period of at least two steps and provide at least two cycles."
+        if type(period) is not int or period < 2:
+            raise refusal(
+                ValueError("Declare a seasonal period of at least two steps and provide at least two cycles."),
+                "STATISTICAL_PARAMETER_INVALID",
+                variant="recover",
+                details=_parameter_details("period", period, "type" if type(period) is not int else "range", minimum=2),
             )
-        return [_seasonality(x, period)]
+        if period > n // 2:
+            raise refusal(
+                ValueError("Declare a seasonal period of at least two steps and provide at least two cycles."),
+                "STATISTICAL_SUPPORT_TOO_SHORT",
+                variant="choice",
+                details={"parameter": "period", "minimum": 2 * period, "available": n},
+            )
+        from .seasonality import seasonality
+
+        return [seasonality(x, period)]
     if family == "autocorrelation":
-        if type(lag) is not int or not 1 <= lag < n:
-            raise ValueError("Declare a Ljung–Box lag between 1 and n - 1.")
+        if type(lag) is not int or lag < 1:
+            raise refusal(
+                ValueError("Declare a Ljung–Box lag between 1 and n - 1."),
+                "STATISTICAL_PARAMETER_INVALID",
+                variant="recover",
+                details=_parameter_details("lag", lag, "type" if type(lag) is not int else "range", minimum=1),
+            )
+        if lag >= n:
+            raise refusal(
+                ValueError("Declare a Ljung–Box lag between 1 and n - 1."),
+                "STATISTICAL_SUPPORT_TOO_SHORT",
+                variant="choice",
+                details={"parameter": "lag", "maximum": n - 1, "available": n},
+            )
         statistic, p_value = _ljung_box(x, lag)
         return [
             evidence(
@@ -573,13 +632,19 @@ def run_test(
                 checks=[check("lag specified before execution", "recorded", lag=lag)],
             )
         ]
-    if (
-        type(max_lag) is not int
-        or max_lag < 1
-        or max_lag > (n - 5) // (3 if family == "granger" else 1)
-    ):
-        raise ValueError(
-            "The stated maximum lag is too large for the available observations."
+    if type(max_lag) is not int or max_lag < 1:
+        raise refusal(
+            ValueError("The stated maximum lag is too large for the available observations."),
+            "STATISTICAL_PARAMETER_INVALID",
+            variant="recover",
+            details=_parameter_details("max_lag", max_lag, "type" if type(max_lag) is not int else "range", minimum=1),
+        )
+    if max_lag > (n - 5) // (3 if family == "granger" else 1):
+        raise refusal(
+            ValueError("The stated maximum lag is too large for the available observations."),
+            "STATISTICAL_SUPPORT_TOO_SHORT",
+            variant="choice",
+            details={"parameter": "max_lag", "maximum": (n - 5) // (3 if family == "granger" else 1), "available": n},
         )
     if family == "ccf":
         return [_ccf(*columns, max_lag, alpha, step_unit)]
@@ -592,7 +657,5 @@ def adjust_confirmatory(p_values):
 
     if not p_values:
         return []
-    adjusted = multipletests(
-        [1.0 if p is None else p for p in p_values], method="fdr_bh"
-    )[1]
+    adjusted = multipletests([1.0 if p is None else p for p in p_values], method="fdr_bh")[1]
     return [None if p is None else float(q) for p, q in zip(p_values, adjusted)]
