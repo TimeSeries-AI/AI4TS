@@ -1,10 +1,9 @@
-<h3 align="center">AI4TS</h3>
-<h3 align="center">AI for Time Series: open data and evaluation protocols for time-series analysis</h3>
+<p align="center"><a href="https://time-series.ai"><img alt="AI4TS, by Time-Series.AI. Open data and evaluation protocols for time-series analysis. A folding ribbon of small grey and black dots flows from left to right behind the words." src="https://time-series.ai/brand/ai4ts-banner.png"></a></p>
 
-AI4TS turns raw time-series files into verified, model-ready inputs and judges results under fixed protocols. Agents
-and people use it to inspect a source, decide how time and columns should be read, prepare task data without leaking
-information across splits, run prespecified statistical analyses, and evaluate candidates fairly. Planning and
-transform steps write plans and results with hashes, so a result can be traced back to its source rows.
+AI4TS (AI for Time Series) turns raw time-series files into verified, model-ready inputs and judges results under fixed
+protocols. Agents and people use it to inspect a source, decide how time and columns should be read, prepare task data
+without leaking information across splits, run prespecified statistical analyses, and evaluate candidates fairly.
+Planning and transform steps write plans and results with hashes, so a result can be traced back to its source rows.
 
 AI4TS works with:
 - [PyPOTS](https://github.com/WenjieDu/PyPOTS), which trains and evaluates models on the data AI4TS prepares;
