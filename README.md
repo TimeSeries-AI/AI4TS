@@ -1,4 +1,4 @@
-<p align="center"><a href="https://time-series.ai"><img alt="AI4TS, by Time-Series.AI. Open data and evaluation protocols for time-series analysis. A folding ribbon of small grey and black dots flows from left to right behind the words." src="https://time-series.ai/brand/ai4ts-banner.png"></a></p>
+<p align="center"><a href="https://time-series.ai"><img alt="AI4TS, by Time-Series.AI. Open data and evaluation protocols for time-series analysis. A folding ribbon of small grey and black dots flows from left to right behind the words." src="https://time-series.ai/assets/banners/ai4ts.png"></a></p>
 
 AI4TS (AI for Time Series) turns raw time-series files into verified, model-ready inputs and judges results under fixed
 protocols. Agents and people use it to inspect a source, decide how time and columns should be read, prepare task data

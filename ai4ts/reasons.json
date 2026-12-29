@@ -11,7 +11,7 @@
         "type": "object",
         "properties": {}
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/cli/plan_steps.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -114,7 +114,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/contracts/limits.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -162,7 +162,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/profiling/column_account.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -194,7 +194,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/profiling/column_account.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -223,7 +223,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/profiling/column_account.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -248,7 +248,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/profiling/column_account.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -273,7 +273,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/profiling/column_account.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -298,7 +298,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/profiling/column_account.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -320,7 +320,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/profiling/column_account.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -352,7 +352,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/profiling/column_account.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -377,7 +377,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/profiling/column_account.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -406,7 +406,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/profiling/column_account.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -428,7 +428,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/profiling/column_account.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -450,7 +450,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/profiling/column_account.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -475,7 +475,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/preparation/ingestion_plans.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -493,7 +493,7 @@
         "type": "object",
         "properties": {}
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/preparation/ingestion_plans.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -528,7 +528,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/preparation/source_splits.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -546,7 +546,7 @@
         "type": "object",
         "properties": {}
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/preparation/ingestion_plans.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -564,7 +564,7 @@
         "type": "object",
         "properties": {}
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/preparation/ingestion_plans.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -582,7 +582,7 @@
         "type": "object",
         "properties": {}
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/preparation/ingestion_plans.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -600,7 +600,7 @@
         "type": "object",
         "properties": {}
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/preparation/ingestion_plans.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -618,7 +618,7 @@
         "type": "object",
         "properties": {}
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/preparation/ingestion_plans.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -636,7 +636,7 @@
         "type": "object",
         "properties": {}
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/profiling/analysis_plans.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -654,7 +654,7 @@
         "type": "object",
         "properties": {}
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/profiling/analysis_plans.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -672,7 +672,7 @@
         "type": "object",
         "properties": {}
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/profiling/analysis_plans.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -690,7 +690,7 @@
         "type": "object",
         "properties": {}
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/profiling/analysis_plans.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -715,7 +715,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/temporal/sources.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -733,7 +733,7 @@
         "type": "object",
         "properties": {}
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/temporal/sources.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -751,7 +751,7 @@
         "type": "object",
         "properties": {}
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/temporal/selection.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -769,7 +769,7 @@
         "type": "object",
         "properties": {}
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/temporal/selection.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -792,7 +792,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/temporal/plans.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -810,7 +810,7 @@
         "type": "object",
         "properties": {}
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/temporal/plans.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -853,7 +853,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/temporal/plans.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -888,7 +888,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/temporal/plans.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -913,7 +913,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/tabular/reshape_source.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -936,7 +936,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/tabular/reshape.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -967,7 +967,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/tabular/merge.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -985,7 +985,7 @@
         "type": "object",
         "properties": {}
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/tabular/merge.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -1003,7 +1003,7 @@
         "type": "object",
         "properties": {}
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/tabular/merge.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -1025,7 +1025,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/tabular/merge.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -1076,7 +1076,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/contracts/entries.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -1112,7 +1112,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/analysis/artifacts.py",
       "fix_variants": {
@@ -1150,7 +1150,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/analysis/artifacts.py",
       "fix_variants": {
@@ -1196,7 +1196,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/cli/derived_input.py",
       "fix_variants": {
@@ -1238,7 +1238,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/data_protocols/metadata/feature_semantics.py",
       "fix_variants": {
@@ -1287,7 +1287,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/data_protocols/preparation/ingestion_plans.py",
       "fix_variants": {
@@ -1343,7 +1343,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/data_protocols/preparation/pipeline.py",
       "fix_variants": {
@@ -1381,7 +1381,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/analysis/artifacts.py",
       "fix_variants": {
@@ -1418,7 +1418,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/data_protocols/preparation/composition.py",
       "fix_variants": {
@@ -1455,7 +1455,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/data_protocols/preparation/composition.py",
       "fix_variants": {
@@ -1489,7 +1489,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/data_protocols/temporal/selection.py",
       "fix_variants": {
@@ -1522,7 +1522,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/data_protocols/preparation/composition.py",
       "fix_variants": {
@@ -1563,7 +1563,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/data_protocols/preparation/composition.py",
       "fix_variants": {
@@ -1601,7 +1601,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/data_protocols/preparation/composition.py",
       "fix_variants": {
@@ -1645,7 +1645,7 @@
           "option"
         ]
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/cli/analyze.py",
       "fix_variants": {
@@ -1680,7 +1680,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/data_protocols/contracts/validation.py",
       "fix_variants": {
@@ -1736,7 +1736,7 @@
           "parameter"
         ]
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/data_protocols/profiling/analysis_plans.py",
       "fix_variants": {
@@ -1774,7 +1774,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/data_protocols/metadata/feature_semantics.py",
       "fix_variants": {
@@ -1807,7 +1807,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/data_protocols/metadata/feature_semantics.py",
       "fix_variants": {
@@ -1845,7 +1845,7 @@
           "check"
         ]
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/evaluation/positions.py",
       "fix_variants": {
@@ -1883,7 +1883,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/data_protocols/preparation/ingestion_preview.py",
       "fix_variants": {
@@ -1919,7 +1919,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/data_protocols/preparation/covariates.py",
       "fix_variants": {
@@ -1952,7 +1952,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/data_protocols/temporal/sources.py",
       "fix_variants": {
@@ -1997,7 +1997,7 @@
           "roles_total"
         ]
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/data_protocols/temporal/sources.py",
       "fix_variants": {
@@ -2039,7 +2039,7 @@
           "check"
         ]
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/data_protocols/preparation/source_splits.py",
       "fix_variants": {
@@ -2112,7 +2112,7 @@
           "check"
         ]
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/data_protocols/preparation/source_splits.py",
       "fix_variants": {
@@ -2149,7 +2149,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/data_protocols/preparation/source_splits.py",
       "fix_variants": {
@@ -2208,7 +2208,7 @@
           "required_roles_total"
         ]
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/evaluation/sample_data.py",
       "fix_variants": {
@@ -2290,7 +2290,7 @@
           "unit"
         ]
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/data_protocols/preparation/source_splits.py",
       "fix_variants": {
@@ -2343,7 +2343,7 @@
           "classes_total"
         ]
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/evaluation/sample_data.py",
       "fix_variants": {
@@ -2386,7 +2386,7 @@
           "field"
         ]
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/data_protocols/preparation/source_splits.py",
       "fix_variants": {
@@ -2445,7 +2445,7 @@
           "unit"
         ]
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/evaluation/bootstrap.py",
       "fix_variants": {
@@ -2480,7 +2480,7 @@
           "method"
         ]
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/evaluation/bootstrap.py",
       "fix_variants": {
@@ -2516,7 +2516,7 @@
           "role"
         ]
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/evaluation/bootstrap.py",
       "fix_variants": {
@@ -2565,7 +2565,7 @@
           "task"
         ]
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/evaluation/bootstrap.py",
       "fix_variants": {
@@ -2612,7 +2612,7 @@
           "field"
         ]
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/evaluation/bootstrap.py",
       "fix_variants": {
@@ -2669,7 +2669,7 @@
           "field"
         ]
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/evaluation/bootstrap.py",
       "fix_variants": {
@@ -2723,7 +2723,7 @@
           "check"
         ]
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/analysis/statistical_tests.py",
       "fix_variants": {
@@ -2780,7 +2780,7 @@
           "available"
         ]
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/analysis/statistical_tests.py",
       "fix_variants": {
@@ -2815,7 +2815,7 @@
           "maximum_bytes"
         ]
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/client.py",
       "fix_variants": {
@@ -2849,7 +2849,7 @@
           "check"
         ]
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/analysis/verify.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -2889,7 +2889,7 @@
           "path"
         ]
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/evaluation/receipts.py",
       "fix_variants": {
         "recover": {
@@ -2920,7 +2920,7 @@
           "path"
         ]
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/evaluation/receipts.py",
       "fix_variants": {
         "restore": {
@@ -2955,7 +2955,7 @@
           "required_version"
         ]
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/evaluation/receipts.py",
       "fix_variants": {
         "choice": {
@@ -2995,7 +2995,7 @@
           "check"
         ]
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/evaluation/receipts.py",
       "fix_variants": {
         "restore": {
@@ -3029,7 +3029,7 @@
           "stage"
         ]
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/evaluation/receipts.py",
       "fix_variants": {
         "resume": {
@@ -3072,7 +3072,7 @@
           "test_access"
         ]
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/evaluation/receipts.py",
       "fix_variants": {
         "choice": {
@@ -3106,7 +3106,7 @@
           "stage"
         ]
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/evaluation/receipts.py",
       "fix_variants": {
         "retry_allowed": {
@@ -3137,7 +3137,7 @@
           "check"
         ]
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/evaluation/receipts.py",
       "fix_variants": {
         "recover": {
@@ -3169,7 +3169,7 @@
         },
         "required": []
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/evaluation/anomaly.py",
       "fix_variants": {
         "used_or_unknown": {
@@ -3218,7 +3218,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/contracts/csv_records.py",
       "retired": false,
       "fix_variants": {
@@ -3284,7 +3284,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/contracts/validation.py",
       "retired": false,
       "fix_variants": {
@@ -3316,7 +3316,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/contracts/validation.py",
       "retired": false,
       "fix_variants": {
@@ -3351,7 +3351,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/contracts/validation.py",
       "retired": false,
       "fix_variants": {
@@ -3390,7 +3390,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/contracts/validation.py",
       "retired": false,
       "fix_variants": {
@@ -3448,7 +3448,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/contracts/validation.py",
       "retired": false,
       "fix_variants": {
@@ -3519,7 +3519,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/contracts/validation.py",
       "retired": false,
       "fix_variants": {
@@ -3559,7 +3559,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/file_conversion.py",
       "retired": false,
       "fix_variants": {
@@ -3595,7 +3595,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/file_conversion.py",
       "retired": false,
       "fix_variants": {
@@ -3623,7 +3623,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/contracts/validation.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -3673,7 +3673,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/metadata/feature_semantics.py",
       "retired": false,
       "fix_variants": {
@@ -3706,7 +3706,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/metadata/feature_semantics.py",
       "retired": false,
       "fix_variants": {
@@ -3763,7 +3763,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/preparation/covariates.py",
       "retired": false,
       "fix_variants": {
@@ -3835,7 +3835,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/preparation/covariates.py",
       "retired": false,
       "fix_variants": {
@@ -3908,7 +3908,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/preparation/covariates.py",
       "retired": false,
       "fix_variants": {
@@ -3954,7 +3954,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/preparation/covariates.py",
       "retired": false,
       "fix_variants": {
@@ -4015,7 +4015,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/preparation/covariates.py",
       "retired": false,
       "fix_variants": {
@@ -4053,7 +4053,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/preparation/covariates.py",
       "retired": false,
       "fix_variants": {
@@ -4085,7 +4085,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/preparation/covariates.py",
       "retired": false,
       "fix_variants": {
@@ -4132,7 +4132,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/preparation/covariates.py",
       "retired": false,
       "fix_variants": {
@@ -4180,7 +4180,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/preparation/covariates.py",
       "retired": false,
       "fix_variants": {
@@ -4227,7 +4227,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/preparation/covariates.py",
       "retired": false,
       "fix_variants": {
@@ -4280,7 +4280,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/preparation/composition.py",
       "retired": false,
       "fix_variants": {
@@ -4318,7 +4318,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/preparation/composition.py",
       "retired": false,
       "fix_variants": {
@@ -4366,7 +4366,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/preparation/composition.py",
       "retired": false,
       "fix_variants": {
@@ -4404,7 +4404,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/preparation/composition.py",
       "retired": false,
       "fix_variants": {
@@ -4448,7 +4448,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/preparation/composition.py",
       "retired": false,
       "fix_variants": {
@@ -4503,7 +4503,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/preparation/values.py",
       "retired": false,
       "fix_variants": {
@@ -4554,7 +4554,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/tabular/reshape_source.py",
       "retired": false,
       "fix_variants": {
@@ -4586,7 +4586,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/tabular/reshape_source.py",
       "retired": false,
       "fix_variants": {
@@ -4635,7 +4635,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/temporal/sources.py",
       "retired": false,
       "fix_variants": {
@@ -4689,7 +4689,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/contracts/validation.py",
       "retired": false,
       "fix_variants": {
@@ -4718,7 +4718,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/profiling/dataset.py",
       "retired": false,
       "fix_variants": {
@@ -4751,7 +4751,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/cli/temporal.py",
       "retired": false,
       "fix_variants": {
@@ -4800,7 +4800,7 @@
           "check"
         ]
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/analysis/verify.py",
       "groups": [
@@ -4958,7 +4958,7 @@
           "check"
         ]
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/analysis/verify.py",
       "groups": [
@@ -4998,7 +4998,7 @@
           "check"
         ]
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/analysis/verify.py",
       "groups": [
@@ -5029,7 +5029,7 @@
           "check"
         ]
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/analysis/verify.py",
       "groups": [
@@ -5062,7 +5062,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/analysis/verify.py",
       "groups": [
@@ -5090,7 +5090,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/derived_sources.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -5128,7 +5128,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/derived_sources.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -5193,7 +5193,7 @@
           "limit_seconds"
         ]
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/data_protocols/temporal/artifacts.py",
       "fix_variants": {
@@ -5239,7 +5239,7 @@
           "methods_total"
         ]
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/cli/analyze_payloads.py",
       "fix_variants": {
@@ -5282,7 +5282,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/cli/services.py",
       "fix_variants": {
@@ -5313,7 +5313,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/profiling/column_hints.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -5346,7 +5346,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "retired": false,
       "module": "ai4ts/data_protocols/preparation/ingestion_plans.py",
       "fix_variants": {
@@ -5416,7 +5416,7 @@
         "type": "object",
         "properties": {}
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/evaluation/sample_data.py",
       "retired": false,
       "fix_variants": {
@@ -5440,7 +5440,7 @@
         "type": "object",
         "properties": {}
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/evaluation/sample_data.py",
       "retired": false,
       "fix_variants": {
@@ -5464,7 +5464,7 @@
         "type": "object",
         "properties": {}
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/evaluation/anomaly.py",
       "retired": false,
       "fix_variants": {
@@ -5509,7 +5509,7 @@
           "mode"
         ]
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/evaluation/anomaly.py",
       "retired": false,
       "fix_variants": {
@@ -5550,7 +5550,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/preparation/composition.py",
       "origin": "ai4ts-cli",
       "groups": [
@@ -5585,7 +5585,7 @@
           }
         }
       },
-      "since": "unreleased",
+      "since": "0.2",
       "module": "ai4ts/data_protocols/preparation/composition.py",
       "origin": "ai4ts-cli",
       "groups": [
